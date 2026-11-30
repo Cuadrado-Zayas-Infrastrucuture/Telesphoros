@@ -23,7 +23,15 @@ export function GenomicGlossary({ children }: { children: ReactNode }) {
   return (
     <GlossaryContext.Provider value={setView}>
       {children}
-      <ContextDrawer open={view !== null} onClose={() => setView(null)} title={title} id="genomic-glossary" closeLabel={GLOSSARY_WORDS.close} headingRef={heading}>
+      <ContextDrawer
+        open={view !== null}
+        onClose={() => setView(null)}
+        title={title}
+        id="genomic-glossary"
+        closeLabel={GLOSSARY_WORDS.close}
+        headingRef={heading}
+        dismissOnBackdrop
+      >
         {entry && (
           <div className="flex flex-col gap-3">
             <p>{entry.body}</p>
