@@ -198,6 +198,25 @@ describe('the sidebar width (specs/034 D8)', () => {
     expect(handle()).toHaveAttribute('aria-valuenow', '24');
   });
 
+  it('ignores extra pointers while a resize drag is active so touch points never jump the sidebar', async () => {
+    open('/settings', ['clinician']);
+    await primary();
+    expect(width()).toBe('17rem');
+    fireEvent.pointerDown(handle(), { button: 0, clientX: 272, pointerId: 1 });
+    fireEvent.pointerMove(handle(), { clientX: 336, pointerId: 1 });
+    expect(width()).toBe('21rem');
+    // A second pointer moving or releasing must not move the width or end the first pointer's drag.
+    fireEvent.pointerMove(handle(), { clientX: 500, pointerId: 2 });
+    fireEvent.pointerUp(handle(), { clientX: 500, pointerId: 2 });
+    expect(width()).toBe('21rem');
+    expect(window.localStorage.getItem('telesphoros.sidebar-width')).toBeNull();
+    // The original pointer continues cleanly and commits on release.
+    fireEvent.pointerMove(handle(), { clientX: 352, pointerId: 1 });
+    expect(width()).toBe('22rem');
+    fireEvent.pointerUp(handle(), { clientX: 352, pointerId: 1 });
+    expect(window.localStorage.getItem('telesphoros.sidebar-width')).toBe('22');
+  });
+
   it('moves with the arrow keys, Home and End, and a double click restores the default', async () => {
     open('/settings', ['clinician']);
     await primary();
