@@ -41,8 +41,9 @@ test('the built package carries Help and answers exactly as the source does, wit
   const built = createRequire(import.meta.url)(resolve(outDir, 'index.cjs')) as typeof Entry;
   for (const question of QUESTIONS) {
     const port = counting();
+    const sourcePort = scripted(() => null);
     const fromBuild = await built.runHelpAnswer(question, port);
-    expect(fromBuild).toEqual(await runHelpAnswer(question, scripted(() => null)));
+    expect(fromBuild).toEqual(await runHelpAnswer(question, sourcePort));
     expect(port.calls(), question.question).toBe(0);
   }
   // Every product article is still a draft, so even a good match never reaches a model.
