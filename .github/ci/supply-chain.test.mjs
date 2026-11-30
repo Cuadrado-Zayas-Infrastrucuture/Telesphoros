@@ -97,7 +97,8 @@ export function supplyChainProblems({ workflows, requirementsIn, requirementsTxt
   const packages = requirementsTxt.split(/\n(?=[a-z0-9])/i).filter((b) => /^[a-z0-9]/i.test(b));
   need(packages.length >= 10, `requirements.txt must list the whole dependency tree (found ${packages.length} packages)`);
   for (const p of packages) need(/^[a-z0-9._[\]-]+==[^\s\\]+ \\\n\s+--hash=sha256:[0-9a-f]{64}/i.test(p), `requirements.txt: ${p.split('\n')[0]} must be pinned with == and hashed`);
-  need(packages.some((p) => /^moto==/.test(p)), 'requirements.txt must contain moto');
+  // Dependabot writes the emulator with its extra (moto[server]==), uv without it (moto==): either is the same pinned, hashed package.
+  need(packages.some((p) => /^moto(?:\[server\])?==/.test(p)), 'requirements.txt must contain moto');
 
   // Dependabot keeps the image base layers current (the workflow service images are not covered by any ecosystem: see rescan.yml).
   need(/package-ecosystem: docker\n\s+directory: \/infrastructure\/docker\n/.test(dependabot), 'Dependabot must watch the Dockerfiles in infrastructure/docker');
@@ -152,8 +153,8 @@ test('the supply-chain rules report each way the files could be weakened (contro
     ['the nightly browser suite builds no database', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('scripts/e2e-storage/provision.sh', 'true') } }],
     ['the nightly browser suite may write', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('permissions:\n  contents: read\n', 'permissions:\n  contents: read\n  issues: write\n') } }],
     ['the rescan may write', { workflows: { ...real.workflows, 'rescan.yml': rescan.replace('permissions:\n  contents: read\n', 'permissions:\n  contents: read\n  issues: write\n') } }],
-    ['a package without a hash', { requirementsTxt: real.requirementsTxt.replace(/(\nmoto==[^\n]+) \\\n(\s+--hash=sha256:[0-9a-f]{64} \\\n)+/, '$1\n') }],
-    ['a package by range', { requirementsTxt: real.requirementsTxt.replace(/\nmoto==/, '\nmoto>=') }],
+    ['a package without a hash', { requirementsTxt: real.requirementsTxt.replace(/(\nmoto(?:\[server\])?==[^\n]+) \\\n(\s+--hash=sha256:[0-9a-f]{64} \\\n)+/, '$1\n') }],
+    ['a package by range', { requirementsTxt: real.requirementsTxt.replace(/\nmoto(\[server\])?==/, '\nmoto$1>=') }],
     ['a hand-edited requirements file', { requirementsTxt: real.requirementsTxt.replace('uv pip compile requirements.in --generate-hashes', 'pip freeze') }],
     ['the emulator by range', { requirementsIn: real.requirementsIn.replace(/moto\[server\]==/, 'moto[server]>=') }],
     ['the OIDC job installs packages', { workflows: { ...real.workflows, 'staging-frontend.yml': frontend.replace('      - name: The downloaded bundle is the one build packed\n', '      - run: pnpm install --frozen-lockfile\n      - name: The downloaded bundle is the one build packed\n') } }],
