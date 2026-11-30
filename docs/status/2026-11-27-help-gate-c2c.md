@@ -27,5 +27,10 @@ broken copy of each check HC1 to HC6 turns it red. It pins the digests of:
 - the model identity;
 - the limits.
 
-Changing an article therefore re-pins and re-measures. The digests start unset: the first CI run prints them, and a reviewed follow-up
-commit pins them. No route, setting or host is added.
+Changing an article therefore re-pins and re-measures. The digests started unset: the first CI run printed them, and a reviewed follow-up
+commit pinned them. No route, setting or host is added.
+
+That first run also released one of the 160 seeded wrong replies. The runner, not the lane, was wrong. It chose the wrong role by looking
+for the exact word "administrator", so for the usage article ("Usage is for administrators.") it seeded "for an administrator". HC3
+drops the plural "s", so it found that word in the passage, and the reply was not actually wrong. The runner now compares words as HC3
+does.

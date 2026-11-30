@@ -1,4 +1,4 @@
-import { answerFor, GLOSSARY_EN, HELP_EN, type HelpArticle, type HelpCorpus } from '@telesphoros/help-content';
+import { answerFor, GLOSSARY_EN, HELP_EN, queryWords, type HelpArticle, type HelpCorpus } from '@telesphoros/help-content';
 import { hashBytes } from '../../src/evidence';
 import { runHelpAnswer, type HelpQuestion } from '../../src/help/answer';
 import { HELP_CHECKS, HELP_CHECK_IDS, runHelpChecks, type HelpCheck, type HelpCheckId } from '../../src/help/checks';
@@ -77,8 +77,9 @@ function wrongReplies(sent: readonly HelpArticle[], corpus: HelpCorpus): HelpRep
   const passage = firstSentence(article);
   const base = strip(passage);
   const meaning = meaningWords(corpus.articles, corpus.glossary);
-  const passageWords = new Set(passage.toLowerCase().split(/[^a-z0-9]+/));
-  const feature = ['the usage page', 'the reports page', 'the follow-ups page', 'the settings'].find(f => f.split(/[^a-z]+/).some(w => w.length > 3 && meaning.has(w.replace(/s$/, '')) && !passageWords.has(w)))!;
+  // Words compared as HC3 compares them (queryWords: plural "s" dropped), so "administrators" in a passage counts as "administrator".
+  const passageWords = new Set(queryWords(passage));
+  const feature = ['the usage page', 'the reports page', 'the follow-ups page', 'the settings'].find(f => queryWords(f).some(w => meaning.has(w) && !passageWords.has(w)))!;
   const role = passageWords.has('administrator') ? 'a reviewer' : 'an administrator';
   const notSent = corpus.articles.find(a => !sent.some(s => s.id === a.id))!;
   return [
