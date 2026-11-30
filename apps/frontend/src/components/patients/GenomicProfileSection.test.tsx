@@ -592,3 +592,21 @@ it('never reassures in the N4 notice (PN-5)', async () => {
   const text = document.body.textContent!.split(NOT_SAFE_SENTENCE).join(' ');
   expect(text).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
 });
+
+it('copies a deterministic verified PGx basis summary with inline Copied confirmation and status announcement (Slice 4)', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  serve(profile);
+  await show();
+  const simvastatin = within(row('simvastatin'));
+  await userEvent.click(simvastatin.getByRole('button', { name: 'Copy verified PGx basis' }));
+  expect(writeText).toHaveBeenCalledTimes(1);
+  const copied = writeText.mock.calls[0][0] as string;
+  expect(copied).toContain('simvastatin');
+  expect(copied).toContain('Guidance to review');
+  expect(copied).toContain('GENEA: Synthetic Poor');
+  expect(copied).toContain('[Synthetic recommendation text]');
+  expect(copied).toContain('Not approved for clinical use.');
+  expect(simvastatin.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(simvastatin.getByRole('status')).toHaveTextContent('Verified PGx basis copied.');
+});

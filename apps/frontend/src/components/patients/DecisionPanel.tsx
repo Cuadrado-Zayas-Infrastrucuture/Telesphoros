@@ -10,6 +10,7 @@ import { useFollowupRecording } from '@/hooks/useFollowupRecording';
 import { DecisionForm } from './DecisionForm';
 import { DecisionNote } from './DecisionNote';
 import { clinicianLabel } from '@/lib/clinicianLabel';
+import { formatStoredResultBasis } from '@/lib/pgxBasisText';
 
 export function DecisionPanel({
   evaluation,
@@ -105,6 +106,7 @@ export function DecisionPanel({
           kind={editing}
           initial={head}
           subject={drugPresentation({ name: result.drug }).displayName}
+          basisText={formatStoredResultBasis(evaluation, result)}
           followup={editing !== 'decision' ? undefined : recording === 'paused' ? 'paused' : followupBusy ? undefined : 'offer'}
           onCancel={() => reload()}
           onSaved={(next) => {

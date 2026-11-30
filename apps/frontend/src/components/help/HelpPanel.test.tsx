@@ -198,3 +198,15 @@ it('sends nothing and stores nothing while the person asks, refused questions in
   expect({ local: JSON.stringify({ ...window.localStorage }), session: JSON.stringify({ ...window.sessionStorage }) }).toEqual(stored);
   expect(window.location.href).toBe(address);
 });
+
+it('expands source citation details from a citation pill while keeping the draft/signer foot visible (Slice 4)', async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  const quoted = within(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` }));
+  expect(quoted.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  const pill = quoted.getByRole('button', { name: /Source details/ });
+  expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(pill);
+  expect(pill).toHaveAttribute('aria-expanded', 'true');
+  expect(quoted.getByText(/Article ID: held-results/)).toBeVisible();
+});
