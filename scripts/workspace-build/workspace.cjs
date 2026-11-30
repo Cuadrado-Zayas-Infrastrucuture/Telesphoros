@@ -3,7 +3,8 @@ const { resolve } = require('node:path');
 
 const root = resolve(__dirname, '../..');
 const prepared = 'TELESPHOROS_WORKSPACE_PREPARED';
-const libraries = ['shared-types', 'cpic-schema', 'fake-idp', 'jobs'];
+// ai-service depends on jobs and shared-types; pnpm builds a batch in dependency order, so it is listed last only for readability.
+const libraries = ['shared-types', 'cpic-schema', 'fake-idp', 'jobs', 'ai-service'];
 
 /**
  * `run typecheck|test --except a,b` leaves out those workspace packages (`@telesphoros/a`, ...). CI's verify job uses it for suites that
@@ -25,7 +26,9 @@ function run(args, env = process.env, execute = spawnSync) {
     const result = execute('pnpm', argv, { cwd: root, env: childEnv, stdio: 'inherit' });
     return result.error || result.signal ? 1 : (result.status ?? 1);
   };
-  const buildLibraries = names => call(names.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), env);
+  // A library's own prepare hook (ai-service's prebuild) would rebuild its dependencies while this batch builds them: the batch is the one
+  // producer, in dependency order, so its builds run marked as prepared.
+  const buildLibraries = names => call(names.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), { ...env, [prepared]: '1' });
   if (mode === 'prepare') {
     const names = [command, ...rest];
     if (names.some(name => !libraries.includes(name))) return 1;
@@ -37,7 +40,7 @@ function run(args, env = process.env, execute = spawnSync) {
   const cleanEnv = { ...env };
   delete cleanEnv[prepared];
   if (command !== 'build') {
-    const status = call(libraries.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), cleanEnv);
+    const status = call(libraries.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), { ...cleanEnv, [prepared]: '1' });
     if (status !== 0) return status;
   }
   // For build, pnpm's topological graph itself builds libraries before their consumers.

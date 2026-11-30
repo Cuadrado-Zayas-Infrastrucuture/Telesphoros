@@ -40,7 +40,9 @@ test('P1-26 refuses live models and harness disabled', () => {
 });
 test('P1-26 permits live models and harness disabled control', async () => {
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
-  expect(Object.keys(pkg.dependencies).sort()).toEqual(['@telesphoros/help-content', '@telesphoros/jobs', '@telesphoros/shared-types', 'zod']);
+  expect(Object.keys(pkg.dependencies).sort()).toEqual(['@telesphoros/jobs', '@telesphoros/shared-types', 'zod']);
+  // Help's articles are compiled into the build (tsup noExternal, spec 053 C3a), so the package is a build-time dependency only.
+  expect(pkg.devDependencies['@telesphoros/help-content']).toBe('workspace:*');
   expect(Object.keys(pkg.scripts).sort()).toEqual(['build', 'lint', 'prebuild', 'pretest', 'pretypecheck', 'test', 'test:durable:pg', 'typecheck']);
   const files = readdirSync(resolve(root, 'src'), { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.ts'));
   expect(files.some((f) => f.includes('/'))).toBe(true);
@@ -57,9 +59,11 @@ test('P1-27 refuses fixture and production boundary', () => {
   expect(exports).not.toMatch(/memory-adapters|synthetic-sop|ReleaseReceipt|InvocationReceipt/);
 });
 test('P1-27 permits fixture and production boundary control', async () => {
-  await build({ entry: [resolve(root, 'src/index.ts')], outDir: resolve(root, 'dist'), format: ['esm', 'cjs'], dts: false, clean: true, silent: true });
+  // Built into a private folder, never dist: the backend loads dist, and another package's test run may be reading it (spec 053 C3a).
+  const outDir = resolve(root, 'node_modules/.cache/boundaries-build');
+  await build({ entry: [resolve(root, 'src/index.ts')], outDir, format: ['esm', 'cjs'], dts: false, clean: true, silent: true });
   for (const f of ['index.js', 'index.cjs']) {
-    const body = readFileSync(resolve(root, 'dist', f), 'utf8');
+    const body = readFileSync(resolve(outDir, f), 'utf8');
     expect(body).not.toContain('Record the ticket reference');
     expect(body).not.toContain('MemoryStore');
     expect(body).not.toContain('SYNTHETIC_CANARY');
@@ -91,4 +95,30 @@ test('slice 1 subdirectories are scanned by the same rules (positive and negativ
 });
 test('the dormant harness is not exported from the package entry', () => {
   expect(readFileSync(resolve(root, 'src/index.ts'), 'utf8')).not.toMatch(/evaluators|prompts|model-clients|fallback|explain|tasks|outcome-v2|trace|keyed-digest|receipt/);
+});
+// Spec 053 slice C3a: the entry adds the help lane and nothing else from the harness. A new export, from the lane or anywhere, fails here until
+// it is added to this list on purpose. Types leave no trace at run time, so the help lane's types are named in src/help/index.ts only.
+const ENTRY_EXPORTS = [
+  'HELP_LABEL',
+  'HELP_LIMITS',
+  'HELP_REASONS',
+  'HELP_TASK',
+  'candidateSchema',
+  'contextSchema',
+  'liveReadiness',
+  'outcomeSchema',
+  'parseRequest',
+  'profileSchema',
+  'requestSchema',
+  'runHelpAnswer',
+  'runSynthetic',
+  'syntheticProfile',
+  'verdictSchema',
+];
+test('the package entry exports exactly the synthetic kernel and the help lane', async () => {
+  const entry = await import('../src/index');
+  expect(Object.keys(entry).sort()).toEqual([...ENTRY_EXPORTS].sort());
+  // The help lane's surface re-exports only from inside src/help and the port's types; the checks and the prompt stay inside the lane.
+  const surface = readFileSync(resolve(root, 'src/help/index.ts'), 'utf8');
+  expect(surface).not.toMatch(/['"]\.\/(checks|prompt-v1|lexicons)['"]|scripted|obedient|evals/);
 });

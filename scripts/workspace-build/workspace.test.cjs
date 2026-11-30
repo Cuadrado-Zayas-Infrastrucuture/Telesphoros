@@ -23,7 +23,8 @@ for (const command of ['typecheck', 'test']) {
     const events = [];
     const execute = (_bin, args, options) => {
       if (args[0] === '--filter') {
-        assert.equal(options.env[prepared], undefined);
+        // The batch is the one producer: its builds run marked, so a library's own prepare hook (ai-service's) cannot rebuild another.
+        assert.equal(options.env[prepared], '1');
         events.push('libraries ready');
       } else {
         assert.deepEqual(args, ['-r', '--if-present', command]);
@@ -88,8 +89,8 @@ test('a failed or interrupted check cannot report success', () => {
 
 test('an inherited prepared marker cannot bypass the root prerequisite phase', () => {
   let calls = 0;
-  assert.equal(run(['run', 'typecheck'], { [prepared]: '1' }, (_bin, _args, options) => {
-    if (++calls === 1) assert.equal(options.env[prepared], undefined);
+  assert.equal(run(['run', 'typecheck'], { [prepared]: '1' }, (_bin, args) => {
+    if (++calls === 1) assert.deepEqual(args.slice(-1), ['build']); // the libraries are still built: the inherited marker skipped nothing
     return { status: 0 };
   }), 0);
   assert.equal(calls, 2);
@@ -117,4 +118,17 @@ test('--except is refused for builds, for libraries and when malformed, and then
     ['run', 'test', '--except', 'backend', 'extra']]) {
     assert.equal(run(args, {}, () => { throw new Error('must not run'); }), 1, args.join(' '));
   }
+});
+
+test('a prepare builds the named libraries as one marked batch, so ai-service\'s own prepare hook rebuilds nothing (spec 053 C3a)', () => {
+  assert.ok(libraries.includes('ai-service'));
+  const calls = [];
+  assert.equal(run(['prepare', 'shared-types', 'jobs', 'ai-service'], {}, (_bin, argv, options) => {
+    calls.push(argv);
+    assert.equal(options.env[prepared], '1');
+    // What ai-service's prebuild does inside the batch: nothing, because the batch is already building its dependencies.
+    assert.equal(run(['prepare', 'jobs', 'shared-types'], options.env, () => { throw new Error('nested writer'); }), 0);
+    return { status: 0 };
+  }), 0);
+  assert.deepEqual(calls, [['--filter', '@telesphoros/shared-types', '--filter', '@telesphoros/jobs', '--filter', '@telesphoros/ai-service', 'build']]);
 });
