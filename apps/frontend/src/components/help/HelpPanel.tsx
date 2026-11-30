@@ -66,7 +66,7 @@ export function HelpPanel({ open, onClose, pathname, roles }: { open: boolean; o
   };
 
   return (
-    <ContextDrawer open={open} onClose={close} title={HELP_WORDS.title} id="help-panel" closeLabel={HELP_WORDS.close} headingRef={heading}>
+    <ContextDrawer open={open} onClose={close} title={HELP_WORDS.title} id="help-panel" closeLabel={HELP_WORDS.close} headingRef={heading} dismissOnBackdrop>
       <div className="flex min-h-full flex-col gap-4">
         {exchanges.length === 0 ? (
           <div className="flex flex-col gap-4">

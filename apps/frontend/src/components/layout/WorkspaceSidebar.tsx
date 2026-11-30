@@ -46,28 +46,43 @@ export function WorkspaceSidebar() {
     [],
   );
   // Specs/034 D8: the right edge drags the desktop width, within fixed bounds. The arrow keys, Home and End do the same; a double click restores the default.
-  const drag = useRef<{ startX: number; startWidth: number; rootPx: number } | null>(null);
+  const drag = useRef<{ pointerId: number; startX: number; startWidth: number; latestWidth: number; rootPx: number } | null>(null);
   function resizeTo(rem: number, keep = true) {
     const next = clampSidebarWidth(rem);
     setWidth(next);
     if (keep) writeSidebarWidth(next);
   }
   function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || drag.current) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    drag.current = { startX: event.clientX, startWidth: width, rootPx: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 };
+    drag.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: width,
+      latestWidth: width,
+      rootPx: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+    };
     document.body.classList.add('is-resizing-sidebar');
   }
   function moveDrag(event: ReactPointerEvent<HTMLDivElement>) {
     const current = drag.current;
-    if (current) resizeTo(current.startWidth + (event.clientX - current.startX) / current.rootPx, false);
+    if (!current || event.pointerId !== current.pointerId) return;
+    const next = clampSidebarWidth(current.startWidth + (event.clientX - current.startX) / current.rootPx);
+    if (next === current.latestWidth) return;
+    current.latestWidth = next;
+    // Update the sidebar width on the DOM directly during drag so pointermove never triggers full React subtree re-renders.
+    header.current?.style.setProperty('--size-sidebar', `${next}rem`);
+    event.currentTarget.setAttribute('aria-valuenow', String(next));
+    event.currentTarget.setAttribute('aria-valuetext', words.widthValue(String(next)));
   }
-  function endDrag() {
-    if (!drag.current) return;
+  function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const current = drag.current;
+    if (!current || event.pointerId !== current.pointerId) return;
     drag.current = null;
     document.body.classList.remove('is-resizing-sidebar');
-    writeSidebarWidth(width);
+    setWidth(current.latestWidth);
+    writeSidebarWidth(current.latestWidth);
   }
   function resizeByKey(event: KeyboardEvent<HTMLDivElement>) {
     const next =
