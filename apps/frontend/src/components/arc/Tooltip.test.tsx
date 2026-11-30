@@ -69,3 +69,29 @@ it('has no WCAG A or AA violations while it shows', async () => {
   await screen.findByRole('tooltip');
   expect(await axe(document.body, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).toHaveNoViolations();
 });
+
+it('delays the first hover tooltip, then opens an adjacent tooltip with 0ms delay', async () => {
+  const user = userEvent.setup();
+  render(
+    <div>
+      <Tooltip label="Patients">
+        <button type="button" aria-label="Patients">
+          P
+        </button>
+      </Tooltip>
+      <Tooltip label="Reports">
+        <button type="button" aria-label="Reports">
+          R
+        </button>
+      </Tooltip>
+    </div>,
+  );
+  const patients = screen.getByRole('button', { name: 'Patients' });
+  const reports = screen.getByRole('button', { name: 'Reports' });
+  await user.hover(patients);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Patients');
+  await user.unhover(patients);
+  await user.hover(reports);
+  // Within the skip-delay window, the adjacent tooltip opens synchronously/immediately without another 250ms wait.
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Reports');
+});

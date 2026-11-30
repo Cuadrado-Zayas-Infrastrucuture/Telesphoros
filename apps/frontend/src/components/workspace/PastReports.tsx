@@ -32,7 +32,7 @@ export function PastReports({ open, onClose }: { open: boolean; onClose: () => v
   }, [open, apiFetch, attempt]);
   useEffect(() => onReportsChanged(() => setAttempt((n) => n + 1)), []);
   return (
-    <ContextDrawer open={open} onClose={onClose} title="Past reports" id="one-screen-history">
+    <ContextDrawer open={open} onClose={onClose} title="Past reports" id="one-screen-history" dismissOnBackdrop>
       {error ? (
         <div role="alert" className="flex flex-col items-start gap-3 text-sm">
           <p className="text-destructive">{error}</p>

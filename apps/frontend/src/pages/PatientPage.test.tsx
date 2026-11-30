@@ -495,3 +495,26 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
     expect(await axe(view.container)).toHaveNoViolations();
   });
 });
+
+describe('sticky patient orientation bar (Slice 2)', () => {
+  it('shows the synthetic label and section jump links tailored to the caller role', async () => {
+    const { view } = await openPage(['clinician']);
+    const nav = within(screen.getByRole('navigation', { name: 'Patient sections' }));
+    expect(nav.getByText('SYN-004')).toBeVisible();
+    expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '#genomic-profile-heading');
+    expect(nav.getByRole('link', { name: 'Check drug' })).toHaveAttribute('href', '#genomic-check-heading');
+    expect(nav.getByRole('link', { name: 'Demographics' })).toHaveAttribute('href', '#demographics-heading');
+    expect(nav.getByRole('link', { name: 'Medications' })).toHaveAttribute('href', '#medications-heading');
+    expect(nav.getByRole('link', { name: 'Results' })).toHaveAttribute('href', '#patient-results');
+    expect(nav.getByRole('link', { name: 'Follow-ups' })).toHaveAttribute('href', '#followups');
+    expect(await axe(view.container)).toHaveNoViolations();
+  });
+
+  it('omits Results and Follow-ups jump links for a reader who does not view those sections', async () => {
+    await openPage(['reader']);
+    const nav = within(screen.getByRole('navigation', { name: 'Patient sections' }));
+    expect(nav.getByRole('link', { name: 'Profile' })).toBeVisible();
+    expect(nav.queryByRole('link', { name: 'Results' })).toBeNull();
+    expect(nav.queryByRole('link', { name: 'Follow-ups' })).toBeNull();
+  });
+});
