@@ -59,10 +59,10 @@
 .workspace-body { min-width: 0; }
 .workspace-main { width: 100%; min-width: 0; padding: 2rem; }
 .workspace-shell .workspace-main:has(.chat-workspace) { padding-block: 1.5rem; }
-.context-drawer { position: fixed; inset: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) auto; margin: 0; width: min(calc(100% - var(--safe-area-inline)), var(--size-context-drawer)); max-width: 100vw; height: var(--size-safe-viewport); max-height: var(--size-safe-viewport); padding: 0; border: 0; border-left: 1px solid var(--divider); background: var(--panel); color: var(--foreground); overflow: hidden; transition: transform var(--duration-drawer) var(--ease-ui-out); }
+.context-drawer { position: fixed; inset: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) auto; margin: 0; width: min(calc(100% - var(--safe-area-inline)), var(--size-context-drawer)); max-width: 100vw; height: var(--size-safe-viewport); max-height: var(--size-safe-viewport); padding: 0; border: 0; border-left: 1px solid var(--divider); background: var(--panel); color: var(--foreground); overflow: hidden; clip-path: inset(0 0 0 0); transition: clip-path var(--duration-drawer) var(--ease-ui-out); }
 .context-drawer[open] { display: flex; flex-direction: column; }
 @starting-style {
-  .context-drawer[open] { transform: translateX(1.5rem); }
+  .context-drawer[open] { clip-path: inset(0 0 0 1.5rem); }
 }
 .context-drawer::backdrop { background: color-mix(in srgb, var(--foreground) 22%, transparent); opacity: 1; transition: opacity var(--duration-drawer) var(--ease-ui-out); }
 @starting-style {
