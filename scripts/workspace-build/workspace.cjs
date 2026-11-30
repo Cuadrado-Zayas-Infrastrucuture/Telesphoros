@@ -3,7 +3,8 @@ const { resolve } = require('node:path');
 
 const root = resolve(__dirname, '../..');
 const prepared = 'TELESPHOROS_WORKSPACE_PREPARED';
-// ai-service depends on jobs and shared-types; pnpm builds a batch in dependency order, so it is listed last only for readability.
+// ai-service depends on jobs and shared-types. pnpm builds a batch in dependency order, so its own prepare hook (prebuild) runs only after
+// both are built; rebuilding them then races with nothing, because no other library reads them. It is listed last only for readability.
 const libraries = ['shared-types', 'cpic-schema', 'fake-idp', 'jobs', 'ai-service'];
 
 /**
@@ -26,9 +27,7 @@ function run(args, env = process.env, execute = spawnSync) {
     const result = execute('pnpm', argv, { cwd: root, env: childEnv, stdio: 'inherit' });
     return result.error || result.signal ? 1 : (result.status ?? 1);
   };
-  // A library's own prepare hook (ai-service's prebuild) would rebuild its dependencies while this batch builds them: the batch is the one
-  // producer, in dependency order, so its builds run marked as prepared.
-  const buildLibraries = names => call(names.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), { ...env, [prepared]: '1' });
+  const buildLibraries = names => call(names.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), env);
   if (mode === 'prepare') {
     const names = [command, ...rest];
     if (names.some(name => !libraries.includes(name))) return 1;
@@ -40,7 +39,7 @@ function run(args, env = process.env, execute = spawnSync) {
   const cleanEnv = { ...env };
   delete cleanEnv[prepared];
   if (command !== 'build') {
-    const status = call(libraries.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), { ...cleanEnv, [prepared]: '1' });
+    const status = call(libraries.flatMap(name => ['--filter', `@telesphoros/${name}`]).concat('build'), cleanEnv);
     if (status !== 0) return status;
   }
   // For build, pnpm's topological graph itself builds libraries before their consumers.
