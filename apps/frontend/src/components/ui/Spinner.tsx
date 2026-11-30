@@ -3,5 +3,5 @@ import { cn } from '@/lib/utils';
 
 /** Decorative: always sits next to visible text that states what is loading. */
 export function Spinner({ className }: { className?: string }) {
-  return <Loader2 aria-hidden="true" className={cn('size-4 animate-spin', className)} />;
+  return <Loader2 aria-hidden="true" className={cn('spinner-fast size-4', className)} />;
 }

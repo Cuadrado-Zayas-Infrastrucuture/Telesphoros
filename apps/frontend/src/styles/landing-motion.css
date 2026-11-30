@@ -167,10 +167,10 @@
 .product-landing.is-motion .landing-fragment-verified { transition: transform var(--landing-scene-duration) var(--landing-ease-out) calc(var(--landing-fragment-step) * 5); }
 .product-landing.is-motion .landing-fragment-bubble--question { transition: transform var(--landing-scene-duration) var(--landing-ease-out); }
 .product-landing.is-motion :not(.is-revealed) > div > .landing-fragment .landing-fragment-wire { transform: scaleX(0); }
-.product-landing.is-motion :not(.is-revealed) > div > .landing-fragment :is(.landing-fragment-chip--file, .landing-fragment-verified) { transform: scale(.6); }
+.product-landing.is-motion :not(.is-revealed) > div > .landing-fragment :is(.landing-fragment-chip--file, .landing-fragment-verified) { transform: scale(0.95); }
 .product-landing.is-motion :not(.is-revealed) > div > .landing-fragment :is(.landing-fragment-row, .landing-fragment-bubble--question) { transform: translateY(.625rem); }
 .product-landing.is-motion .landing-fragment-typing { display: flex; }
-.product-landing.is-motion .landing-fragment-answer { transform: scale(0); }
+.product-landing.is-motion .landing-fragment-answer { opacity: 0; transform: scale(0.95) translateY(.25rem); }
 .product-landing.is-motion .is-revealed .landing-fragment-typing {
   animation: landing-typing-out .2s linear calc(var(--landing-typing-cycle) * 3 + var(--landing-scene-duration)) both;
 }
@@ -180,11 +180,11 @@
 .product-landing.is-motion .is-revealed .landing-fragment-typing > span:nth-child(2) { animation-delay: calc(var(--landing-scene-duration) + var(--landing-fragment-step)); }
 .product-landing.is-motion .is-revealed .landing-fragment-typing > span:nth-child(3) { animation-delay: calc(var(--landing-scene-duration) + var(--landing-fragment-step) * 2); }
 .product-landing.is-motion .is-revealed .landing-fragment-answer {
-  animation: landing-answer-in var(--landing-scene-duration) var(--landing-ease-out) calc(var(--landing-typing-cycle) * 3 + var(--landing-scene-duration) + .1s) both;
+  animation: landing-answer-in var(--duration-drawer) var(--ease-ui-out) calc(var(--landing-typing-cycle) * 3 + var(--landing-scene-duration) + .1s) both;
 }
 
-/* FAQ: the answer settles in as its question opens (the + already turns into ×). */
-.product-landing.is-motion .landing-questions details[open] p { animation: landing-answer-open var(--landing-scene-duration) var(--landing-ease-out) both; }
+/* FAQ: the answer settles in crisply under 200ms as its question opens (the + already turns into ×). */
+.product-landing.is-motion .landing-questions details[open] p { animation: landing-answer-open var(--duration-popover) var(--ease-ui-out) both; }
 
 @keyframes landing-line-up { from { transform: translateY(105%); } to { transform: none; } }
 @keyframes landing-cue { 0%, 100% { transform: none; } 50% { transform: translateY(var(--landing-cue-distance)); } }
@@ -194,9 +194,9 @@
   to { transform: translateY(calc(var(--particle-depth) * var(--landing-drift-distance) * -1)); }
 }
 @keyframes landing-typing-dot { 0%, 100% { transform: none; } 50% { transform: translateY(-.25rem); } }
-@keyframes landing-typing-out { from { transform: none; opacity: 1; } to { transform: scale(.8); opacity: 0; } }
-@keyframes landing-answer-in { from { transform: scale(0); } to { transform: none; } }
-@keyframes landing-answer-open { from { transform: translateY(-.5rem); } to { transform: none; } }
+@keyframes landing-typing-out { from { transform: none; opacity: 1; } to { transform: scale(0.95); opacity: 0; } }
+@keyframes landing-answer-in { from { opacity: 0; transform: scale(0.95) translateY(.25rem); } to { opacity: 1; transform: none; } }
+@keyframes landing-answer-open { from { transform: translateY(-.375rem); } to { transform: none; } }
 
 /*
  * Reduced motion, including a preference that changes after load: everything sits in its final place.
@@ -210,6 +210,7 @@
   .product-landing .landing-fragment-row,
   .product-landing .landing-fragment-bubble--question,
   .product-landing .landing-fragment-answer { transform: none !important; }
+  .product-landing .landing-fragment-answer { opacity: 1 !important; }
   .product-landing .landing-fragment-typing { display: none !important; }
 }
 @media (forced-colors: active) {
