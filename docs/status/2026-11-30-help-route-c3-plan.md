@@ -9,7 +9,11 @@ in two pull requests:
 - **C3b** adds `POST /help/answer` behind a switch, `HELP_MODEL`, that configuration refuses to turn on until C4 adds a real model. It also
   adds the help lane's own caps in the database, and one log line per question that holds no text.
 
-Nothing on screen changes: the Help drawer keeps its C1 answers, and nothing calls the route yet. Three decisions are open for the founder
-(C3-D1 to C3-D3).
+Nothing on screen changes: the Help drawer keeps its C1 answers, and nothing calls the route yet.
+
+The founder decided on 2026-11-30, as recommended:
+- the caps live in the database, in C3b (C3-D1);
+- the route answers 503 while the switch is off (C3-D2);
+- the receipt is one log line per question, with no text (C3-D3).
 
 Plan only: no code or test change.

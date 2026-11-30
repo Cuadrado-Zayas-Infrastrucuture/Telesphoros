@@ -1,6 +1,6 @@
 # Plan: spec 053, slice C3, the backend route for Help's model path, off
 
-**Status**: **Draft for the founder's approval (section 7: C3-D1 to C3-D3).** Plan only: no code or test changes. Read against `main` at
+**Status**: **Approved by the founder on 2026-11-30: C3-D1 to C3-D3 as recommended (section 7).** Plan only: no code or test changes. Read against `main` at
 `c2c62542`, after #507, #509 and #513 (C2: the help lane and its gate) and the three dependency bumps.
 
 C3 connects the backend to the help lane that C2 built, and keeps it **off everywhere**:
@@ -137,17 +137,17 @@ not describe a Terraform change: C3 adds none.
 
 ## 7. Decisions for the founder
 
-- **C3-D1. Where the help lane's caps live.**
+- **C3-D1. Where the help lane's caps live.** **Decided 2026-11-30: as recommended (in the database, in C3b).**
   - **Recommended:** in the database, in C3b, as help-lane.md FR-H10 says. Every API task shares them, they survive a restart, and C4
     only sets the numbers.
   - **Alternative:** leave the caps to C4. C3 cannot be switched on anyway, so C3b would only add the route, with the per-person rate limit.
     It is a smaller PR, but C4 would then add a migration and a host in the same slice.
-- **C3-D2. What the route answers while the switch is off.**
+- **C3-D2. What the route answers while the switch is off.** **Decided 2026-11-30: as recommended (503 `HELP_MODEL_OFF`).**
   - **Recommended:** 503 `HELP_MODEL_OFF`, as the synthetic assessment's routes do, after sign-in and role. The drawer keeps using C1 in
     the browser, and C4 makes it show C1 whenever the route does not answer.
   - **Alternative:** the route answers with the C1 answer, computed on the server, even while off. The drawer could then always call the
     server, but it would send every question to the server for no gain while the model is off.
-- **C3-D3. Where the receipt goes.**
+- **C3-D3. Where the receipt goes.** **Decided 2026-11-30: as recommended (one log line, no text).**
   - **Recommended:** one structured log line per question, holding no text. C4's monitor counts from the logs, and nothing new is stored.
   - **Alternative:** a database table of receipts. It is queryable and kept longer, but it is a new table of usage by person, which
     needs its own retention rule and review.
