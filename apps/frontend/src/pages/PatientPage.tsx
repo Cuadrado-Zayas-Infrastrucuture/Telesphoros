@@ -20,6 +20,7 @@ import { failsThePage, IDENTITY_TABLE, RecordingHeldContext } from '@/lib/patien
 import { PATIENT_PAGE_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 import { PatientBanner } from '@/components/patients/PatientBanner';
+import { PatientStickyBar } from '@/components/patients/PatientStickyBar';
 import { PatientLabelContext } from '@/lib/patientLabel';
 
 /** What the page knows about one patient's identity. `unknown`: it could not be read now (docs/design/plans/patient-page-identity-outage.md). */
@@ -136,7 +137,7 @@ export default function PatientPage() {
   return (
     <PatientLabelContext.Provider value={patient.label}>
       <RecordingHeldContext.Provider value={held}>
-        <div className="flex max-w-5xl flex-col gap-6">
+        <div className="patient-section-anchors flex max-w-5xl flex-col gap-6">
           <div className="flex max-w-3xl flex-col gap-6">
             <div className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -149,6 +150,7 @@ export default function PatientPage() {
               {read.kind === 'found' && version === undefined && <PatientBanner value={read.value} />}
               {held && <IdentityUnknown label={patient.label} onRetry={retryIdentity} />}
             </div>
+            <PatientStickyBar label={patient.label} showClinical={canReadClinical} showResultsAndFollowups={(roles.includes('clinician') || roles.includes('reviewer')) && !held} />
             {/* Spec 044 slice B (decision B-D1): what the patient's genomic results mean for their medications comes first, under the banner. */}
             {canReadClinical && <GenomicProfileSection key={`genomic-${id}`} patientId={id} />}
             <DemographicsSection patientId={id} read={read} version={version} canWrite={canWrite} onViewVersion={view} onSaved={reload} />
