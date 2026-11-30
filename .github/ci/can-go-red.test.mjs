@@ -39,6 +39,7 @@ const INVENTED_PATHS = [
   { literal: 'infrastructure/lambda/x/index.js', why: 'scope.test.mjs: invented Lambda source that must count as infrastructure.' },
   { literal: 'infrastructure/terraform/api.tf', why: 'scope.test.mjs: an invented Terraform file that must count as infrastructure.' },
   { literal: 'knowledge/lab-report-reader/v2-handoff/ORIGIN.md', why: 'scope.test.mjs: markdown outside docs/ that must not count as documentation.' },
+  { literal: 'packages/fhir-utils/package.json', why: 'cache.test.mjs: a new workspace manifest the image does not copy, which the install-input rule must report.' },
   { literal: 'scripts/staging/run-task.mjs', why: 'scope.test.mjs: an invented script that must not count as infrastructure.' },
   { literal: 'tests/policy.tftest.hcl', why: 'guard.test.mjs: relative to infrastructure/terraform-state, where the file exists.' },
 ];
