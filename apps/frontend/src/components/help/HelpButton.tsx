@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { CircleHelp } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { LazyTooltip } from '@/components/arc/LazyTooltip';
+import { onOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';
 import { cn } from '@/lib/utils';
 
@@ -20,6 +21,16 @@ export function HelpButton({ iconsOnly, onKeyDown }: { iconsOnly: boolean; onKey
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [initialArticleId, setInitialArticleId] = useState<string | null>(null);
+  useEffect(
+    () =>
+      onOpenHelp((articleId) => {
+        setLoaded(true);
+        setInitialArticleId(articleId ?? null);
+        setOpen(true);
+      }),
+    [],
+  );
   return (
     <>
       <LazyTooltip label={iconsOnly ? HELP_WORDS.button : undefined} side="right">
@@ -29,6 +40,7 @@ export function HelpButton({ iconsOnly, onKeyDown }: { iconsOnly: boolean; onKey
           aria-haspopup="dialog"
           onClick={() => {
             setLoaded(true);
+            setInitialArticleId(null);
             setOpen(true);
           }}
           className={cn(
@@ -43,7 +55,17 @@ export function HelpButton({ iconsOnly, onKeyDown }: { iconsOnly: boolean; onKey
       {loaded &&
         createPortal(
           <Suspense fallback={null}>
-            <HelpPanel open={open} onClose={() => setOpen(false)} pathname={pathname} roles={roles} />
+            <HelpPanel
+              open={open}
+              onClose={() => {
+                setOpen(false);
+                setInitialArticleId(null);
+              }}
+              pathname={pathname}
+              roles={roles}
+              initialArticleId={initialArticleId}
+              onInitialArticleHandled={() => setInitialArticleId(null)}
+            />
           </Suspense>,
           document.body,
         )}

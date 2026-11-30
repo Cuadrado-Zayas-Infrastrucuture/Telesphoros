@@ -7,6 +7,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { ADMIN_ROLES, CLINICAL_READ_ROLES, primaryRole } from '@/auth/roles';
 import { LazyTooltip } from '@/components/arc/LazyTooltip';
 import { SidebarLink } from '@/components/layout/SidebarLink';
+import { CommandBarButton } from '@/components/layout/CommandBarButton';
 import { HelpButton } from '@/components/help/HelpButton';
 import { FollowupsNavLink } from '@/components/workspace/FollowupsNavLink';
 import { SidebarReports } from '@/components/workspace/SidebarReports';
@@ -259,9 +260,14 @@ export function WorkspaceSidebar() {
               ),
             )}
             {status === 'signedIn' && (
-              <li>
-                <HelpButton iconsOnly={iconsOnly} onKeyDown={dismiss} />
-              </li>
+              <>
+                <li>
+                  <CommandBarButton iconsOnly={iconsOnly} onKeyDown={dismiss} />
+                </li>
+                <li>
+                  <HelpButton iconsOnly={iconsOnly} onKeyDown={dismiss} />
+                </li>
+              </>
             )}
           </ul>
           {lists && <SidebarReports onNavigate={close} />}

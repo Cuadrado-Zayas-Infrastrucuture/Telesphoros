@@ -141,3 +141,30 @@
   .workspace-account-menu { transform: none !important; transition: none !important; }
   .context-drawer::backdrop { transition: opacity var(--duration-press) ease-out !important; }
 }
+
+/* Slice 2: sticky patient orientation strip and jump-anchor clearance. */
+.patient-sticky-bar { position: sticky; top: var(--safe-area-top); z-index: 15; }
+.patient-section-anchors :is(#genomic-profile-heading, #genomic-check-heading, #demographics-heading, #medications-heading, #patient-results, #followups) {
+  scroll-margin-top: 4.5rem;
+}
+
+/* Slice 2: zero-animation keyboard Command Bar (instant open/close for power-tool speed; opaque surface, no blur). */
+.command-bar {
+  position: fixed;
+  inset: min(12vh, 5rem) auto auto 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: min(calc(100% - 2rem), 36rem);
+  max-height: calc(var(--size-safe-viewport) - 6rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  background: var(--panel);
+  color: var(--foreground);
+  box-shadow: var(--elevation-panel);
+  overflow: hidden;
+  transition: none;
+}
+.command-bar[open] { display: flex; flex-direction: column; }
+.command-bar::backdrop { background: color-mix(in srgb, var(--foreground) 22%, transparent); transition: none; }
+.command-bar-results { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
