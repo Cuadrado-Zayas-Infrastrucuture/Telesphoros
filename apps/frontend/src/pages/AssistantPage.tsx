@@ -156,6 +156,8 @@ export default function AssistantPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
+          {/* The page's level 2 heading for the answers' level 3 ones (the drawer's title was it before). Read by screen readers only. */}
+          <h2 className="sr-only">{HELP_WORDS.conversation}</h2>
           <div className="flex justify-end">
             <Button type="button" variant="ghost" size="sm" onClick={clearConversation}>
               {HELP_WORDS.clear}
