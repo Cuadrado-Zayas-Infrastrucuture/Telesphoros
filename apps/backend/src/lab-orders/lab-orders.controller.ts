@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
 import { CurrentPrincipal, Roles } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -38,7 +39,7 @@ export class LabOrdersController {
 
   @Get(':id')
   @Roles('clinician')
-  getOne(@CurrentPrincipal() principal: Principal, @Param('id', ParseUUIDPipe) id: string) {
+  getOne(@CurrentPrincipal() principal: Principal, @Param('id', new ZodValidationPipe(z.uuid())) id: string) {
     return this.service.getOrder(principal.tenantId, id);
   }
 
