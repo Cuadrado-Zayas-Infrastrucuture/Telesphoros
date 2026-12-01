@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { GenomicProfileDto, GenomicProfileQuery } from '@telesphoros/shared-types';
+import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
 import type { Principal } from '../auth/principal';
 import { EvaluationsService } from '../lab-reports/evaluations.service';
 import { GENE_MODIFIERS, type GeneModifierSet } from '../gene-modifiers/gene-modifier-set';
@@ -8,6 +9,9 @@ import { buildGenomicProfile } from './genomic-profile.builder';
 
 /** At most this many pages of the evaluation list's largest size are read for one patient; beyond it the profile says it is capped. */
 export const GENOMIC_PROFILE_MAX_PAGES = 10;
+
+const DRUG_NAME_BY_RXCUI: ReadonlyMap<string, string> = new Map((BUNDLED_DRUG_LIST?.entries ?? []).map((entry) => [entry.rxcui, entry.displayName]));
+const drugNameOf = (rxcui: string): string | null => DRUG_NAME_BY_RXCUI.get(rxcui) ?? null;
 
 /**
  * Spec 044 slice A. The only module that reads both a patient's medications and their stored results (the MD-6 boundary, D8): it reads, in
@@ -28,6 +32,16 @@ export class GenomicProfileService {
     const { items: evaluations, capped } = await this.evaluations.currentForPatient(principal, patientId, GENOMIC_PROFILE_MAX_PAGES);
     const modifiers = this.modifiers;
     const modifiersOf = modifiers ? (rxcui: string) => modifiers.modifiersOf(rxcui) : undefined;
-    return buildGenomicProfile({ patientId, evaluations, medications, checkRxcui: query.rxcui, capped, modifiersOf });
+    return buildGenomicProfile({
+      patientId,
+      evaluations,
+      medications,
+      checkRxcui: query.rxcui,
+      capped,
+      modifiersOf,
+      simulateAddRxcuis: query.addRxcui,
+      simulateStopRxcuis: query.stopRxcui,
+      drugNameOf,
+    });
   }
 }
