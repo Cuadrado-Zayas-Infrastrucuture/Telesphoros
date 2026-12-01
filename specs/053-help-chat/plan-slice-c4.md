@@ -113,6 +113,9 @@ Each is its own branch off `main`, never stacked, and they merge in order. Nothi
 
 ## 6. C4c: the drawer (C4-D3)
 
+*Amended 2026-12-01:* Help becomes the "AI assistance" page ([plan-slice-c1b.md](plan-slice-c1b.md), AI-D1), which merges before C4c. Everything
+below applies to that page instead of the drawer.
+
 - The drawer computes the curated answer first, as today. It calls `POST /help/answer` only when that answer would ask the model: not
   refused, a good match, and at least one signed article among the hits. While every article is a draft, the drawer never calls the route.
 - While it waits, Help's message reads "Writing an answer…". It then shows **exactly one answer**: the released model answer, with its
