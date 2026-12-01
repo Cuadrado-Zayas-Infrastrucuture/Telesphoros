@@ -3,6 +3,7 @@ import {
   CALLER_REASON_CODES,
   canonicalDiplotype,
   drugResultSchema,
+  evaluationOptionsSchema,
   geneInputSchema,
   geneMapFileSchema,
   geneModifierListFileSchema,
@@ -12,10 +13,12 @@ import {
   isRxcuiForm,
   knowledgeFileSchema,
   OUTCOMES,
+  parseCopyNumberAllele,
   REASON_CODES,
   REASON_MESSAGES,
   REASON_OUTCOME,
   REASON_PRECEDENCE,
+  resolveDiplotypeAlleles,
   RETIRED_REASON_CODES,
   REVIEWER_ACTIONS,
   signableKnowledgeFileSchema,
@@ -907,5 +910,122 @@ describe('gene modifier list (spec 045 N1)', () => {
     expect(signableKnowledgeFileSchema.parse(list())).toEqual(list());
     // control: the signable union still reads the CPIC kinds as they are
     expect(signableKnowledgeFileSchema.parse(functionPairMap())).toEqual(geneMapFileSchema.parse(functionPairMap()));
+  });
+});
+
+describe('schema 1.4 ontology extensions (spec 054)', () => {
+  const s14Base = { ...base, schemaVersion: '1.4' } as const;
+
+  it('parses copy-number alleles and resolves canonical CNV diplotypes only when opted in', () => {
+    expect(parseCopyNumberAllele('*1x2')).toEqual({ base: '*1', copies: 2 });
+    expect(parseCopyNumberAllele('*1xN')).toBeUndefined();
+    expect(parseCopyNumberAllele('*1x0')).toBeUndefined();
+
+    const names = ['*1', '*2', '*4'];
+    expect(resolveDiplotypeAlleles(names, '*4/*1x2')).toBeUndefined();
+    expect(resolveDiplotypeAlleles(names, '*4/*1x2', { maxCopies: 6 })).toEqual({
+      canonical: '*1x2/*4',
+      left: { name: '*1x2', base: '*1', copies: 2 },
+      right: { name: '*4', base: '*4', copies: 1 },
+    });
+    expect(resolveDiplotypeAlleles(names, '*1x7/*4', { maxCopies: 6 })).toBeUndefined();
+    expect(resolveDiplotypeAlleles(names, '*4x2/*1', { maxCopies: 6, copyableAlleles: ['*1'] })).toBeUndefined();
+  });
+
+  it('accepts schema 1.4 copyNumberSupport, allele-carrier, and quantitative-activity gene maps', () => {
+    const cnvMap = {
+      ...s14Base,
+      id: 'gened-cnv',
+      kind: 'gene-phenotype-map',
+      gene: 'GENED',
+      hgncId: 'syn-hgnc-gened',
+      origin: 'cpic',
+      pharmvarVersion: 'syn-pharmvar-1',
+      copyNumberSupport: { maxCopies: 6, multiplierMethod: 'linear', copyableAlleles: ['*1'] },
+      alleles: makeAlleles(),
+      phenotypes: ['Low', 'High'],
+      method: {
+        type: 'activity-score',
+        ranges: [
+          { min: 0, minInclusive: true, max: 1, maxInclusive: true, phenotype: 'Low' },
+          { min: 1, minInclusive: false, max: 10, maxInclusive: true, phenotype: 'High' },
+        ],
+      },
+    };
+    expect(geneMapFileSchema.parse(cnvMap)).toEqual(cnvMap);
+
+    const carrierMap = {
+      ...s14Base,
+      id: 'genee-hla',
+      kind: 'gene-phenotype-map',
+      gene: 'GENEE',
+      hgncId: 'syn-hgnc-genee',
+      origin: 'cpic',
+      pharmvarVersion: 'syn-pharmvar-1',
+      alleles: [{ name: '*57:01', function: 'Positive' }],
+      phenotypes: ['Positive', 'Negative'],
+      method: {
+        type: 'allele-carrier',
+        rows: [
+          { allele: '*57:01', carrierState: 'positive', phenotype: 'Positive' },
+          { allele: '*57:01', carrierState: 'negative', phenotype: 'Negative' },
+        ],
+      },
+    };
+    expect(geneMapFileSchema.parse(carrierMap)).toEqual(carrierMap);
+
+    const enzymeMap = {
+      ...s14Base,
+      id: 'genef-g6pd',
+      kind: 'gene-phenotype-map',
+      gene: 'GENEF',
+      hgncId: 'syn-hgnc-genef',
+      origin: 'cpic',
+      phenotypes: ['Deficient', 'Normal'],
+      method: {
+        type: 'quantitative-activity',
+        unit: 'U/g Hb',
+        ranges: [
+          { min: 0, minInclusive: true, max: 4.5, maxInclusive: false, phenotype: 'Deficient' },
+          { min: 4.5, minInclusive: true, max: 100, maxInclusive: true, phenotype: 'Normal' },
+        ],
+      },
+    };
+    expect(geneMapFileSchema.parse(enzymeMap)).toEqual(enzymeMap);
+
+    // Schema 1.3 refuses 1.4-only fields and methods
+    expect(geneMapFileSchema.safeParse({ ...cnvMap, schemaVersion: '1.3' }).success).toBe(false);
+    expect(geneMapFileSchema.safeParse({ ...carrierMap, schemaVersion: '1.3' }).success).toBe(false);
+    expect(geneMapFileSchema.safeParse({ ...enzymeMap, schemaVersion: '1.3' }).success).toBe(false);
+  });
+
+  it('accepts schema 1.4 guideline context, cpicLevel, and externalRefs, and refuses them on 1.3', () => {
+    const g14 = {
+      ...s14Base,
+      id: 'druga-pci',
+      kind: 'guideline',
+      guidelineVersion: '2026.1',
+      title: 'Synthetic DrugA PCI Guideline',
+      drug: 'druga',
+      rxcui: 'syn-rxcui-druga',
+      cpicLevel: 'A',
+      context: {
+        indication: { system: 'snomed', code: '415070008', label: 'Percutaneous coronary intervention' },
+        population: 'adult',
+        route: ['oral'],
+      },
+      externalRefs: [{ origin: 'fda', label: 'FDA PGx Association Table', url: 'https://example.invalid/fda' }],
+      genes: ['GENEA'],
+      supersedes: [],
+      recommendations: [cell({ GENEA: 'Normal' }, { origin: 'cpic' })],
+    };
+    expect(guidelineFileSchema.parse(g14)).toEqual(g14);
+    expect(guidelineFileSchema.safeParse({ ...g14, schemaVersion: '1.3' }).success).toBe(false);
+  });
+
+  it('accepts carrier and activity gene inputs and evaluation context options', () => {
+    expect(geneInputSchema.parse({ gene: 'GENEE', state: 'carrier', allele: '*57:01', carrierState: 'positive', callSource: 'lab-report' })).toBeTruthy();
+    expect(geneInputSchema.parse({ gene: 'GENEF', state: 'activity', value: 3.25, unit: 'U/g Hb', callSource: 'lab-report' })).toBeTruthy();
+    expect(evaluationOptionsSchema.parse({ drugs: ['druga'], context: { indicationCode: '415070008', population: 'adult', route: 'oral' } })).toBeTruthy();
   });
 });

@@ -1,6 +1,7 @@
 import {
   type Citation,
   type DrugResult,
+  type EvaluationContext,
   evaluationOptionsSchema,
   type EvaluationOptions,
   type EvaluationResult,
@@ -15,8 +16,8 @@ import {
   type RecommendationRow,
   type ResultIdentifiers,
 } from '@telesphoros/cpic-schema';
-import { mapPhenotype } from '../phenotype-engine/phenotype-engine';
-import type { KnowledgeSet } from '../knowledge/knowledge-set';
+import { mapCarrierPhenotype, mapPhenotype, mapQuantitativeActivity } from '../phenotype-engine/phenotype-engine';
+import { genesKey, type KnowledgeSet } from '../knowledge/knowledge-set';
 
 /** Thrown for a programming error (input that breaks the contract). The message never includes input values. */
 export class EngineInputError extends Error {
@@ -57,10 +58,26 @@ export function evaluate(knowledge: KnowledgeSet, inputs: readonly GeneInput[], 
     }
     // A combined table replaces the narrower tables it names: those are never shown on their own.
     const superseded = new Set(guidelines.flatMap((guideline) => guideline.supersedes));
-    for (const guideline of guidelines) {
-      if (superseded.has(guideline.id)) continue;
-      guideline.genes.forEach((gene) => needed.add(gene));
-      results.push(evaluateGuideline(knowledge, guideline, stateOf));
+    const active = guidelines.filter((guideline) => !superseded.has(guideline.id));
+    const byGenes = new Map<string, GuidelineFile[]>();
+    for (const guideline of active) {
+      const key = genesKey(guideline);
+      byGenes.set(key, [...(byGenes.get(key) ?? []), guideline]);
+    }
+    for (const group of byGenes.values()) {
+      for (const guideline of group) guideline.genes.forEach((gene) => needed.add(gene));
+      if (group.length === 1 && group[0]!.context === undefined) {
+        results.push(evaluateGuideline(knowledge, group[0]!, stateOf));
+        continue;
+      }
+      const matched = group.filter((guideline) => matchesGuidelineContext(guideline, parsedOptions.data.context));
+      if (matched.length === 1) {
+        results.push(evaluateGuideline(knowledge, matched[0]!, stateOf));
+        continue;
+      }
+      const unionGenes = [...new Set(group.flatMap((g) => g.genes))].sort(byText);
+      const geneStates = unionGenes.map(stateOf).map(evidence);
+      results.push({ outcome: 'held', drug, genes: unionGenes, geneStates, reasonCode: 'knowledge-gap', citation: null });
     }
   }
 
@@ -90,6 +107,15 @@ function resolveSupplied(knowledge: KnowledgeSet, inputs: readonly GeneInput[]):
   return states;
 }
 
+function matchesGuidelineContext(guideline: GuidelineFile, context?: EvaluationContext): boolean {
+  const required = guideline.context;
+  if (!required) return true;
+  if (required.indication && context?.indicationCode !== required.indication.code) return false;
+  if (required.population && required.population !== 'all' && context?.population !== required.population) return false;
+  if (required.route && (context?.route === undefined || !required.route.includes(context.route))) return false;
+  return true;
+}
+
 function resolveOne(knowledge: KnowledgeSet, input: GeneInput): GeneStateResult {
   const { gene } = input;
   switch (input.state) {
@@ -111,6 +137,20 @@ function resolveOne(knowledge: KnowledgeSet, input: GeneInput): GeneStateResult 
       if (mapped.status === 'unresolved') return unresolved(gene, mapped.reasonCode);
       return { gene, state: 'canonical', phenotype: mapped.phenotype, diplotype: mapped.diplotype, activityScore: mapped.activityScore, reasonCode: null };
     }
+    case 'carrier': {
+      const map = knowledge.gene(gene);
+      if (!map) return unresolved(gene, 'no-gene-definition');
+      const mapped = mapCarrierPhenotype(map, input.allele, input.carrierState);
+      if (mapped.status === 'unresolved') return unresolved(gene, mapped.reasonCode);
+      return { gene, state: 'canonical', phenotype: mapped.phenotype, diplotype: null, activityScore: null, reasonCode: null };
+    }
+    case 'activity': {
+      const map = knowledge.gene(gene);
+      if (!map) return unresolved(gene, 'no-gene-definition');
+      const mapped = mapQuantitativeActivity(map, input.value, input.unit);
+      if (mapped.status === 'unresolved') return unresolved(gene, mapped.reasonCode);
+      return { gene, state: 'canonical', phenotype: mapped.phenotype, diplotype: null, activityScore: mapped.activityScore, reasonCode: null };
+    }
   }
 }
 
@@ -130,15 +170,17 @@ function citationFor(knowledge: KnowledgeSet, guideline: GuidelineFile, row: Rec
 }
 
 /**
- * The standard identifiers of a cell (spec 033 K2-6), only when the guideline and every gene map it reads are schema 1.3.
+ * The standard identifiers of a cell (spec 033 K2-6), only when the guideline and every gene map it reads are schema 1.3 or 1.4.
  * Copied, never looked up elsewhere, and never used to choose a cell or an outcome.
  */
 function identifiersFor(knowledge: KnowledgeSet, guideline: GuidelineFile, row: RecommendationRow): { identifiers?: ResultIdentifiers } {
-  if (guideline.schemaVersion !== '1.3' || guideline.rxcui === undefined || row.origin === undefined) return {};
+  const hasGuidelineIds = guideline.schemaVersion === '1.3' || guideline.schemaVersion === '1.4';
+  if (!hasGuidelineIds || guideline.rxcui === undefined || row.origin === undefined) return {};
   const genes: ResultIdentifiers['genes'] = [];
   for (const gene of guideline.genes) {
     const map = knowledge.gene(gene);
-    if (map?.schemaVersion !== '1.3' || map.hgncId === undefined) return {};
+    const hasMapIds = map?.schemaVersion === '1.3' || map?.schemaVersion === '1.4';
+    if (!hasMapIds || map.hgncId === undefined) return {};
     genes.push({ gene, hgncId: map.hgncId, pharmvarVersion: map.pharmvarVersion ?? null });
   }
   return { identifiers: { rxcui: guideline.rxcui, genes, origin: row.origin } };

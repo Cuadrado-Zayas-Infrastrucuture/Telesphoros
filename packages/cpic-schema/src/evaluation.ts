@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { drugNameSchema, geneSymbolSchema, KNOWLEDGE_ORIGINS } from './knowledge';
+import { hasAtMostTwoDecimals } from './diplotype';
+import { alleleNameSchema, drugNameSchema, geneSymbolSchema, KNOWLEDGE_ORIGINS } from './knowledge';
 import { callerReasonCodeSchema, cpicStrengthSchema, reasonCodeSchema, verificationStateSchema } from './vocabulary';
 
 /**
@@ -32,6 +33,20 @@ const source = { callSource: callSourceSchema.optional() };
 export const geneInputSchema = z.discriminatedUnion('state', [
   z.strictObject({ gene: geneSymbolSchema, state: z.literal('canonical'), phenotype: z.string().max(100), ...source }),
   z.strictObject({ gene: geneSymbolSchema, state: z.literal('diplotype'), diplotype: z.string().max(100), ...source }),
+  z.strictObject({
+    gene: geneSymbolSchema,
+    state: z.literal('carrier'),
+    allele: alleleNameSchema,
+    carrierState: z.enum(['positive', 'negative']),
+    ...source,
+  }),
+  z.strictObject({
+    gene: geneSymbolSchema,
+    state: z.literal('activity'),
+    value: z.number().min(0).max(1_000_000).refine(hasAtMostTwoDecimals, 'At most two decimal places.'),
+    unit: z.string().min(1).max(40),
+    ...source,
+  }),
   z.strictObject({ gene: geneSymbolSchema, state: z.literal('null'), ...source }),
   z.strictObject({ gene: geneSymbolSchema, state: z.literal('unresolved'), reasonCode: callerReasonCodeSchema, ...source }),
 ]);
@@ -40,9 +55,22 @@ export type GeneInput = z.infer<typeof geneInputSchema>;
 export const MAX_GENE_INPUTS = 200;
 export const geneInputsSchema = z.array(geneInputSchema).max(MAX_GENE_INPUTS);
 
+/** Optional clinical context predicates for evaluating context-scoped schema 1.4 guidelines. */
+export const evaluationContextSchema = z.strictObject({
+  indicationCode: z
+    .string()
+    .regex(/^[A-Za-z0-9.-]{1,32}$/, 'An indication code such as SNOMED or ICD-10.')
+    .optional(),
+  population: z.enum(['adult', 'pediatric']).optional(),
+  route: z.string().min(1).max(40).optional(),
+});
+export type EvaluationContext = z.infer<typeof evaluationContextSchema>;
+
 export const evaluationOptionsSchema = z.strictObject({
   /** Drugs to evaluate. Omit to evaluate every drug the loaded guidelines cover; an empty list evaluates none. */
   drugs: z.array(drugNameSchema).max(500).optional(),
+  /** Optional patient/prescription context used to select context-scoped schema 1.4 guidelines. */
+  context: evaluationContextSchema.optional(),
 });
 export type EvaluationOptions = z.infer<typeof evaluationOptionsSchema>;
 
