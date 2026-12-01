@@ -17,7 +17,7 @@ afterAll(async () => {
   await pg?.drop();
 });
 
-describe('PostgreSQL Zone K knowledge projection (migration 0078, spec 054)', () => {
+describe('PostgreSQL Zone K knowledge projection (migration 0079, spec 054)', () => {
   const [a, b] = TEST_SIGNERS as [(typeof TEST_SIGNERS)[number], (typeof TEST_SIGNERS)[number]];
   const provenance = {
     source: 'SYNTHETIC ZONE K TEST',

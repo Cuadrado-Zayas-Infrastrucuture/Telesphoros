@@ -48,7 +48,7 @@ A signed `KnowledgeSet` (and signed `GeneModifier` lists) can be projected idemp
 
 **Why this priority**: Establishes relational Zone K (`pgx-data-model-and-data-products.md`) for fast clinical queries, future FHIR/order integration, and AI context assembly without weakening the signed-JSON source of truth.
 
-**Independent Test**: PostgreSQL 16 integration test (`zone-k-projection.pg-spec.ts`) migrates `0078`, projects a synthetic Schema `1.4` knowledge set as migrator, verifies idempotency, verifies unverified/disputed cell text is stored as `NULL`, and proves `telesphoros_app` can `SELECT` but cannot `INSERT`/`UPDATE`/`DELETE`.
+**Independent Test**: PostgreSQL 16 integration test (`zone-k-projection.pg-spec.ts`) migrates `0079`, projects a synthetic Schema `1.4` knowledge set as migrator, verifies idempotency, verifies unverified/disputed cell text is stored as `NULL`, and proves `telesphoros_app` can `SELECT` but cannot `INSERT`/`UPDATE`/`DELETE`.
 
 ### Edge Cases
 
@@ -67,7 +67,7 @@ A signed `KnowledgeSet` (and signed `GeneModifier` lists) can be projected idemp
 - **FR-004**: `recommendation-engine.ts` MUST fail closed (`held` with `knowledge-gap`) when a context-scoped `(drug, genes)` group matches 0 or >1 guidelines for `options.context`.
 - **FR-005**: Schema `1.4` gene maps MUST support `copyNumberSupport` on `activity-score` maps, `allele-carrier` maps, and `quantitative-activity` maps (with optional `alleles` for enzyme-activity genes).
 - **FR-006**: `phenotype-engine.ts` MUST resolve linear copy-number activity scores, `(allele, carrierState)` lookups, and unit-matched quantitative activity ranges deterministically.
-- **FR-007**: Migration `0078_knowledge_zone_k_projection.{up,down}.sql` (`-- compat: expand`) MUST create global Zone K tables without `tenant_id`, grant `SELECT` only to `telesphoros_app` and `telesphoros_worker`, and enforce non-null `recommendation_text` only when `verification_state = 'verified'`.
+- **FR-007**: Migration `0079_knowledge_zone_k_projection.{up,down}.sql` (`-- compat: expand`) MUST create global Zone K tables without `tenant_id`, grant `SELECT` only to `telesphoros_app` and `telesphoros_worker`, and enforce non-null `recommendation_text` only when `verification_state = 'verified'`.
 - **FR-008**: All new tables MUST be classified in `apps/backend/src/db/append-only-tables.ts` and verified by `ledger-catalog.pg-spec.ts` and `schema-acceptance.pg-spec.ts`.
 
 ### Key Entities
@@ -81,4 +81,4 @@ A signed `KnowledgeSet` (and signed `GeneModifier` lists) can be projected idemp
 
 - **SC-001**: All existing `cpic-schema`, `knowledge-loader`, `phenotype-engine`, `recommendation-engine`, `migration-history`, `tenant-rls-catalog`, `ledger-catalog`, and `schema-acceptance` tests pass without modification to existing `1.2`/`1.3` behavior.
 - **SC-002**: Synthetic Schema `1.4` tests prove context branching, fail-closed context holds, `*1x2/*4` CNV scoring, *HLA*-style carrier mapping, and *G6PD*-style enzyme activity mapping.
-- **SC-003**: PostgreSQL 16 integration tests prove `0078` applies cleanly, rolls back cleanly, enforces `telesphoros_app` read-only permissions, and projects signed sets idempotently.
+- **SC-003**: PostgreSQL 16 integration tests prove `0079` applies cleanly, rolls back cleanly, enforces `telesphoros_app` read-only permissions, and projects signed sets idempotently.

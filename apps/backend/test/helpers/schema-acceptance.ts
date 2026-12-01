@@ -110,7 +110,7 @@ const relationships: [string, string, string, string][] = [
   ['agentic_synthetic_invocations_tenant_id_run_id_fkey', 'agentic_synthetic_invocations', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
   ['agentic_synthetic_outcomes_tenant_id_run_id_fkey', 'agentic_synthetic_outcomes', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
   ['agentic_synthetic_audit_tenant_id_run_id_fkey', 'agentic_synthetic_audit', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
-  // Spec 054 (0078): Zone K read-only relational projection.
+  // Spec 054 (0079): Zone K read-only relational projection.
   ['knowledge_genes_set_fk', 'knowledge_genes', 'knowledge_set_id', 'knowledge_sets:id'],
   ['knowledge_alleles_gene_fk', 'knowledge_alleles', 'knowledge_set_id,gene', 'knowledge_genes:knowledge_set_id,gene'],
   ['knowledge_guidelines_set_fk', 'knowledge_guidelines', 'knowledge_set_id', 'knowledge_sets:id'],

@@ -15,7 +15,7 @@ function highestSchemaVersion(maps: readonly GeneMapFile[], guidelines: readonly
 }
 
 /**
- * Projects a validated `KnowledgeSet` into the global read-only PostgreSQL Zone K tables (migration 0078, spec 054).
+ * Projects a validated `KnowledgeSet` into the global read-only PostgreSQL Zone K tables (migration 0079, spec 054).
  * Runs idempotently on `knowledge_set_id` inside the caller's client/transaction (typically the migrator/admin role).
  * Unverified or disputed guideline cells store NULL for `recommendation_text` and `implication`.
  */
