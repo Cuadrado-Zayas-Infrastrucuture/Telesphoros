@@ -7,6 +7,7 @@ import type { Role } from '@telesphoros/shared-types';
 import { HELP_EN } from '@telesphoros/help-content';
 import { AssistantProvider, HELP_EXCHANGE_LIMIT, type AssistantState } from '@/components/help/AssistantProvider';
 import { setAppLanguage } from '@/lib/appLanguage';
+import { MODEL_LABEL, modelMayAnswer } from '@/lib/assistantModel';
 import { requestOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';
 import AssistantPage, { HELP_QUESTION_LIMIT } from './AssistantPage';
@@ -26,7 +27,13 @@ vi.mock('@/auth/AuthProvider', async (original) => {
   const actual = await original<typeof import('@/auth/AuthProvider')>();
   return { ...actual, useAuth: () => mockAuth };
 });
-let mockAuth: { roles: Role[]; status: 'signedIn' | 'signedOut' } = { roles: ['reader'], status: 'signedIn' };
+// Spec 053 C4c: the rule for asking the server is the real one unless a test says otherwise (every product article is a draft, so it never asks).
+vi.mock('@/lib/assistantModel', async (original) => {
+  const actual = await original<typeof import('@/lib/assistantModel')>();
+  return { ...actual, modelMayAnswer: vi.fn(actual.modelMayAnswer) };
+});
+const apiFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
+let mockAuth: { roles: Role[]; status: 'signedIn' | 'signedOut'; apiFetch: typeof apiFetch } = { roles: ['reader'], status: 'signedIn', apiFetch };
 
 /** The page the test router shows elsewhere, to leave AI assistance and come back. */
 function Elsewhere() {
@@ -35,7 +42,7 @@ function Elsewhere() {
 
 /** The page as the sidebar opens it: from `from`, with the conversation held above the routes. */
 function show(from: string | undefined, roles: Role[], state: AssistantState = {}) {
-  mockAuth = { roles, status: 'signedIn' };
+  mockAuth = { roles, status: 'signedIn', apiFetch };
   const tree = (
     <MemoryRouter initialEntries={[{ pathname: '/assistant', state: { from, ...state } }]}>
       <AssistantProvider>
@@ -52,7 +59,9 @@ function show(from: string | undefined, roles: Role[], state: AssistantState = {
 }
 
 afterEach(() => {
-  mockAuth = { roles: ['reader'], status: 'signedIn' };
+  mockAuth = { roles: ['reader'], status: 'signedIn', apiFetch };
+  apiFetch.mockReset();
+  vi.mocked(modelMayAnswer).mockClear();
 });
 
 it('opens on the questions and articles for the page the person came from, before anything is asked', () => {
@@ -247,4 +256,68 @@ it('falls back cleanly to English with lang="en" when the app language is Spanis
   } finally {
     setAppLanguage('en');
   }
+});
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const released = {
+  kind: 'model',
+  label: MODEL_LABEL,
+  sentences: ['A held result is not shown on the patient’s page until a reviewer has looked at it.'],
+  cited: ['held-results'],
+  links: [{ screen: 'worklist', label: 'Open the worklist' }],
+};
+
+it('asks nothing of the server while the curated engine says no model may answer: every product article is a draft (spec 053 C4c)', async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  expect(apiFetch).not.toHaveBeenCalled();
+  expect(lastAnswer().getByText(HELP_WORDS.source)).toBeVisible();
+});
+
+it('when the model may answer: "Writing an answer…", then exactly one answer, the released one, labelled and citing its articles (C4-D3)', async () => {
+  // Forced for this one question only, so no later test inherits it.
+  vi.mocked(modelMayAnswer).mockReturnValueOnce(true);
+  let reply!: (response: Response) => void;
+  apiFetch.mockReturnValue(new Promise((resolve) => (reply = resolve)));
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  expect(lastAnswer().getByRole('status')).toHaveTextContent(HELP_WORDS.writing);
+  expect(lastAnswer().queryByText(HELP_WORDS.source)).not.toBeInTheDocument();
+  const [path, init] = apiFetch.mock.calls[0];
+  expect(path).toBe('/api/v1/help/answer');
+  expect(JSON.parse(String(init?.body))).toEqual({ question: 'what is a held result', pathname: '/workspace' });
+
+  reply(json(released));
+  expect(await lastAnswer().findByText(released.sentences[0])).toBeVisible();
+  expect(lastAnswer().getByText(MODEL_LABEL)).toBeVisible();
+  expect(lastAnswer().queryByText(HELP_WORDS.source)).not.toBeInTheDocument();
+  expect(lastAnswer().queryByRole('status')).not.toBeInTheDocument();
+  const cited = within(lastAnswer().getByRole('region', { name: HELP_WORDS.citedArticles }));
+  expect(cited.getByText(titleOf('held-results'))).toBeVisible();
+  expect(cited.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  expect(lastAnswer().getByRole('link', { name: 'Open the worklist' })).toHaveAttribute('href', '/workspace');
+  expect(answers()).toHaveLength(1);
+});
+
+it('when the server does not answer with a model answer (503 while off, an error), shows the curated answer at once, with no error (C4c)', async () => {
+  // Forced for these two questions only, so no later test inherits it.
+  vi.mocked(modelMayAnswer).mockReturnValueOnce(true).mockReturnValueOnce(true);
+  for (const reply of [json({ statusCode: 503, error: 'Service Unavailable' }, 503), json({ kind: 'curated', answer: { kind: 'closest', hits: [] } })]) {
+    apiFetch.mockResolvedValueOnce(reply);
+  }
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  expect(await lastAnswer().findByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();
+  expect(lastAnswer().getByText(HELP_WORDS.source)).toBeVisible();
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  expect(await lastAnswer().findByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();
+  expect(apiFetch).toHaveBeenCalledTimes(2);
+  expect(page().queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('a refusal never reaches the server (C4c)', async () => {
+  show(PATIENT, ['clinician']);
+  await userEvent.type(box(), 'can my patient take clopidogrel{Enter}');
+  expect(lastAnswer().getByText(HELP_EN.refusal!.body)).toBeVisible();
+  expect(apiFetch).not.toHaveBeenCalled();
 });
