@@ -4,6 +4,7 @@ import { Outlet, useMatches, useNavigation, useLocation } from 'react-router-dom
 import type { UIMatch } from 'react-router-dom';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { useAuth } from '@/auth/AuthProvider';
+import { AssistantProvider } from '@/components/help/AssistantProvider';
 import { WorkspaceSidebar } from '@/components/layout/WorkspaceSidebar';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SkipLink } from '@/components/layout/SkipLink';
@@ -52,47 +53,50 @@ export function AppFrame() {
 
   return (
     <ThemeProvider pathname={pathname}>
-      <ScreenLanguageContext.Provider value={shell}>
-        <div
-          className={`app-frame flex flex-col${workspace ? ' workspace-shell' : ''}${sidebar ? ' workspace-layout' : ''}`}
-          lang={!landing && shell.language !== app ? shell.language : undefined}
-        >
-          <SkipLink />
-          {sidebar ? <WorkspaceSidebar /> : <SiteHeader />}
-          <div className={sidebar ? 'workspace-body' : 'contents'}>
-            {/* Announced politely while a lazy route's JavaScript is being fetched. */}
-            <div role="status" aria-live="polite" className="mx-auto w-full max-w-page px-4 sm:px-6">
-              {navigation.state === 'loading' && <p className="sr-only">{frameWords.loadingPage}</p>}
+      {/* Spec 053 C1b: AI assistance's conversation stays while the person moves between pages, and ends at sign-out. */}
+      <AssistantProvider>
+        <ScreenLanguageContext.Provider value={shell}>
+          <div
+            className={`app-frame flex flex-col${workspace ? ' workspace-shell' : ''}${sidebar ? ' workspace-layout' : ''}`}
+            lang={!landing && shell.language !== app ? shell.language : undefined}
+          >
+            <SkipLink />
+            {sidebar ? <WorkspaceSidebar /> : <SiteHeader />}
+            <div className={sidebar ? 'workspace-body' : 'contents'}>
+              {/* Announced politely while a lazy route's JavaScript is being fetched. */}
+              <div role="status" aria-live="polite" className="mx-auto w-full max-w-page px-4 sm:px-6">
+                {navigation.state === 'loading' && <p className="sr-only">{frameWords.loadingPage}</p>}
+              </div>
+              <ScreenLanguage screen={screen} inherits={shell.language}>
+                {(lang) => (
+                  <main
+                    id="main"
+                    ref={mainRef}
+                    tabIndex={-1}
+                    aria-busy={navigation.state === 'loading' || undefined}
+                    lang={landing ? undefined : lang}
+                    className={
+                      sidebar
+                        ? `workspace-main relative focus:outline-none${navigation.state === 'loading' ? ' route-pending' : ''}`
+                        : landing
+                          ? `relative w-full flex-1 focus:outline-none${navigation.state === 'loading' ? ' route-pending' : ''}`
+                          : `relative mx-auto w-full max-w-page flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-10${navigation.state === 'loading' ? ' route-pending' : ''}`
+                    }
+                  >
+                    {navigation.state === 'loading' && (
+                      <div className="route-skeleton absolute inset-0 z-10 bg-background p-4 sm:p-6">
+                        <ContentSkeleton label="" variant="page" />
+                      </div>
+                    )}
+                    <Outlet />
+                  </main>
+                )}
+              </ScreenLanguage>
+              {!sidebar && <SiteFooter />}
             </div>
-            <ScreenLanguage screen={screen} inherits={shell.language}>
-              {(lang) => (
-                <main
-                  id="main"
-                  ref={mainRef}
-                  tabIndex={-1}
-                  aria-busy={navigation.state === 'loading' || undefined}
-                  lang={landing ? undefined : lang}
-                  className={
-                    sidebar
-                      ? `workspace-main relative focus:outline-none${navigation.state === 'loading' ? ' route-pending' : ''}`
-                      : landing
-                        ? `relative w-full flex-1 focus:outline-none${navigation.state === 'loading' ? ' route-pending' : ''}`
-                        : `relative mx-auto w-full max-w-page flex-1 px-4 py-6 focus:outline-none sm:px-6 sm:py-10${navigation.state === 'loading' ? ' route-pending' : ''}`
-                  }
-                >
-                  {navigation.state === 'loading' && (
-                    <div className="route-skeleton absolute inset-0 z-10 bg-background p-4 sm:p-6">
-                      <ContentSkeleton label="" variant="page" />
-                    </div>
-                  )}
-                  <Outlet />
-                </main>
-              )}
-            </ScreenLanguage>
-            {!sidebar && <SiteFooter />}
           </div>
-        </div>
-      </ScreenLanguageContext.Provider>
+        </ScreenLanguageContext.Provider>
+      </AssistantProvider>
     </ThemeProvider>
   );
 }

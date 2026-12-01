@@ -20,7 +20,8 @@ export function HelpAnswer({
   answer: Answer;
   id: string;
   onOpen: (hit: HelpHit) => void;
-  onLeave: () => void;
+  /** Called when a link in the answer leaves the conversation. */
+  onLeave?: () => void;
   refusalText?: string;
   contentLang?: AppLanguage;
 }) {

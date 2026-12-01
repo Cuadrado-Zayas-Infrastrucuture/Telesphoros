@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChartColumn, ChevronsUpDown, FileText, House, Menu, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
+import { ChartColumn, ChevronsUpDown, FileText, House, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
 import productMark from '@/assets/telesphoros-shield-rx.png';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -8,12 +8,13 @@ import { ADMIN_ROLES, CLINICAL_READ_ROLES, primaryRole } from '@/auth/roles';
 import { LazyTooltip } from '@/components/arc/LazyTooltip';
 import { SidebarLink } from '@/components/layout/SidebarLink';
 import { CommandBarButton } from '@/components/layout/CommandBarButton';
-import { HelpButton } from '@/components/help/HelpButton';
+import { ASSISTANT_PATH, assistantFrom, type AssistantState } from '@/components/help/AssistantProvider';
 import { FollowupsNavLink } from '@/components/workspace/FollowupsNavLink';
 import { SidebarReports } from '@/components/workspace/SidebarReports';
 import { WORKSPACE_PATH } from '@/lib/localWorkspace';
 import { preferenceStorage } from '@/lib/storageConsent';
 import { clampSidebarWidth, readSidebarCollapsed, readSidebarWidth, SIDEBAR_WIDTH, writeSidebarCollapsed, writeSidebarWidth } from '@/lib/sidebarPreference';
+import { HELP_WORDS } from '@/lib/helpWords';
 import { cn } from '@/lib/utils';
 import { SidebarAccountMenu } from '@/components/layout/SidebarAccountMenu';
 import { Button } from '@/components/ui/Button';
@@ -24,7 +25,7 @@ import { useWords } from '@/lib/words/screens';
 type PanelItem = { kind: 'link'; to: string; panel: string; label: string; icon: typeof FileText; show: boolean } | { kind: 'followups'; show: boolean };
 
 /**
- * The frame of every signed-in page (specs/018-unified-sidebar), laid out as specs/034: Home (the worklist, spec 049), Help, a short block
+ * The frame of every signed-in page (specs/018-unified-sidebar), laid out as specs/034: Home (the worklist, spec 049), AI assistance (spec 053 C1b), a short block
  * of destinations, one Recents list that takes the remaining height, and the account pinned at the bottom. On desktop it collapses to icons,
  * remembered in this browser; the layout narrows its column through `.workspace-layout:has(.is-collapsed)`. On small screens it is a
  * disclosure menu instead.
@@ -112,7 +113,8 @@ export function WorkspaceSidebar() {
   const accountToggle = useRef<HTMLButtonElement>(null);
   const canRead = roles.some((role) => CLINICAL_READ_ROLES.includes(role));
   // The local previews promise to make no API request of their own (local-e2e checks it), so their pages keep the panel's lists out.
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const lists = canRead && !pathname.startsWith('/local-');
   const followups = lists && roles.some((role) => role === 'clinician' || role === 'reviewer');
   // The destinations (specs/034 D1, replacing the order of specs/024 D2), each only for the roles that may use it. Home sits above them (spec 049),
@@ -257,7 +259,20 @@ export function WorkspaceSidebar() {
                   <CommandBarButton iconsOnly={iconsOnly} onKeyDown={dismiss} />
                 </li>
                 <li>
-                  <HelpButton iconsOnly={iconsOnly} onKeyDown={dismiss} />
+                  {/* Spec 053 C1b (AI-D1): Help is now the AI assistance page. It is told the page the person is on, never in the address. */}
+                  <LazyTooltip label={iconsOnly ? HELP_WORDS.button : undefined} side="right">
+                    <SidebarLink
+                      to={ASSISTANT_PATH}
+                      state={{ from: assistantFrom(pathname, location.state) } satisfies AssistantState}
+                      end
+                      onKeyDown={dismiss}
+                      onClick={close}
+                      styleFor={linkClass}
+                    >
+                      <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
+                      <span className="workspace-link-label">{HELP_WORDS.button}</span>
+                    </SidebarLink>
+                  </LazyTooltip>
                 </li>
               </>
             )}

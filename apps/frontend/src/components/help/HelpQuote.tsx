@@ -15,7 +15,7 @@ const quoteHeading = (hit: HelpHit) => (hit.kind === 'article' ? `${HELP_WORDS.f
  * screens, its always-visible review foot (draft or signers), and an expandable citation pill showing structured source provenance. The
  * words are the reviewed content's own; nothing is reworded.
  */
-export function HelpQuote({ hit, headingId, onLeave, contentLang }: { hit: HelpHit; headingId: string; onLeave: () => void; contentLang?: AppLanguage }) {
+export function HelpQuote({ hit, headingId, onLeave, contentLang }: { hit: HelpHit; headingId: string; onLeave?: () => void; contentLang?: AppLanguage }) {
   const [showSource, setShowSource] = useState(false);
   const detailsId = useId();
   const item = hit.kind === 'article' ? hit.article : hit.entry;

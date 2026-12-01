@@ -1,21 +1,21 @@
 {
   "language": "en",
   "refusal": {
-    "body": "Help explains how the product works. It does not answer questions about a patient. Open the patient's page to see their results and where each one comes from.",
+    "body": "AI assistance explains how the product works. It does not answer questions about a patient. Open the patient's page to see their results and where each one comes from.",
     "status": "draft",
     "signedBy": []
   },
   "articles": [
     {
       "id": "what-help-answers",
-      "title": "What Help can and cannot answer",
+      "title": "What AI assistance can and cannot answer",
       "body": [
-        "Help explains how the product works: what a screen shows, what a word or a status means, and why a control may be unavailable to you or in this environment.",
+        "AI assistance explains how the product works: what a screen shows, what a word or a status means, and why a control may be unavailable to you or in this environment.",
         "It does not answer questions about a patient. A patient's page shows their results, and each result shows where it comes from."
       ],
       "screens": ["worklist", "patients", "new-patient", "patient", "reports", "upload", "follow-ups", "settings", "usage"],
       "roles": "all",
-      "keywords": ["help", "question", "ask", "answer", "assistant"],
+      "keywords": ["help", "question", "ask", "answer", "assistant", "assistance"],
       "links": [],
       "status": "draft",
       "signedBy": []
@@ -197,7 +197,7 @@
       "id": "policies",
       "title": "Where the policies are",
       "body": [
-        "The product's policies, its privacy policy included, have not been published yet. Help will point to them here once they are."
+        "The product's policies, its privacy policy included, have not been published yet. AI assistance will point to them here once they are."
       ],
       "screens": ["worklist", "patients", "new-patient", "patient", "reports", "upload", "follow-ups", "settings", "usage"],
       "roles": "all",
