@@ -1,6 +1,5 @@
+import { hitKey, type HelpHit } from '@telesphoros/help-content';
 import { Button } from '@/components/ui/Button';
-import { hitKey } from '@/lib/helpConversation';
-import type { HelpHit } from '@/lib/helpSearch';
 import { hitTitle } from './HelpQuote';
 
 /** A list of articles and words to open next, each a button that adds its answer to the conversation (plan C1-D1). */

@@ -40,6 +40,9 @@ export const HELP_REASONS = [
   'INVALID_STRUCTURE',
   'OUT_OF_SCOPE',
   'CHECK_HOLD',
+  // The lane's own caps (FR-H10, spec 053 C3b): over the tenant's daily or the fleet's monthly cap, or the caps could not be read.
+  'OVER_CAP',
+  'CAP_ERROR',
 ] as const;
 export type HelpReason = (typeof HELP_REASONS)[number];
 

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { JobError, type ClaimedJob } from '@telesphoros/jobs';
+import { JobError, type ClaimedJob, silentLogger, type HandlerContext, type RegisteredJob } from '@telesphoros/jobs';
 import type { HandlerDeps, InspectedFile, JobData, ObjectInspector, VerifyOutcome, VerifyTarget } from '../deps';
-import { silentLogger } from '../log';
-import type { HandlerContext, RegisteredJob } from '../runner';
 import { filesVerifyJobs } from './files-verify';
 import { uploadsSweepJob } from './uploads-sweep';
 

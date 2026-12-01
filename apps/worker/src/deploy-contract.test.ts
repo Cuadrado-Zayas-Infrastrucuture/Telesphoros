@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config';
-import { jsonLogger } from './log';
+import { jsonLogger } from '@telesphoros/jobs';
 import { Ticker, type TickReport } from './scheduler';
 import { shutdownDeadlineMs } from './shutdown';
 

@@ -129,6 +129,14 @@ export const envSchema = z
      * set by the infrastructure of that one environment; nothing here can prove it. It never names real data: the origin it gives is `synthetic`.
      */
     SYNTHETIC_ASSESSMENT: z.enum(['disabled', 'enabled']).default('disabled'),
+    /**
+     * Help's model answers (spec 053 C3b, help-lane.md FR-H11): the switch of POST /help/answer. Off by default, and refused when enabled (below) until spec 053 C4
+     * adds a model adapter: while off the route answers 503 HELP_MODEL_OFF, and the Help drawer answers from its curated articles as it always has.
+     */
+    HELP_MODEL: z.enum(['disabled', 'enabled']).default('disabled'),
+    /** The help lane's own caps (FR-H10): model calls per organization per UTC day, and for the whole fleet per UTC month. 0 admits none; C4 sets them. */
+    HELP_MODEL_TENANT_DAILY_CAP: z.coerce.number().int().min(0).max(100000).default(0),
+    HELP_MODEL_FLEET_MONTHLY_CAP: z.coerce.number().int().min(0).max(10000000).default(0),
     /** The synthetic knowledge the assessment evaluates against, loaded once at start. Required when SYNTHETIC_ASSESSMENT is enabled; never the pipeline's knowledge. */
     SYNTHETIC_KNOWLEDGE_DIR: z.string().min(1).optional(),
     /**
@@ -315,6 +323,10 @@ export const envSchema = z
       if (env.ASSESSMENT_KNOWLEDGE === 'signed') problem('ASSESSMENT_KNOWLEDGE', 'can only be signed when SYNTHETIC_ASSESSMENT=enabled');
       if (env.SIGNED_KNOWLEDGE_DIR) problem('SIGNED_KNOWLEDGE_DIR', 'can only be set when SYNTHETIC_ASSESSMENT=enabled');
     }
+
+    // Spec 053 C3b: no model adapter exists yet, so there is nothing the switch could turn on. C4 replaces this with the adapter's own settings; production waits
+    // for the BAA (FR-H8) either way.
+    if (env.HELP_MODEL === 'enabled') problem('HELP_MODEL', 'cannot be enabled yet: no model adapter exists (spec 053 C4)');
 
     if (env.GENE_MODIFIERS_DIR) {
       // Spec 045 PN-1: the lists load under the production rules only, which check two signatures against these keys.

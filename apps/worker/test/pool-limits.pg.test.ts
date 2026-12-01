@@ -1,8 +1,7 @@
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
-import { JobQueue } from '@telesphoros/jobs';
-import { WORKER_POOL_LIMITS } from '../src/pool-limits';
+import { JobQueue, WORKER_POOL_LIMITS } from '@telesphoros/jobs';
 import { createFixture, type Fixture } from './support';
 
 // The limits on the worker's pool, against a real PostgreSQL and the worker's own login (what main.ts builds, minus the TLS setting the test server does not use).

@@ -1,4 +1,4 @@
-import type { Logger } from './log';
+import type { Logger } from '@telesphoros/jobs';
 
 /**
  * What a handler is given. A handler reaches data through these and nothing else: it receives no database connection, no repository and no credentials of its own.

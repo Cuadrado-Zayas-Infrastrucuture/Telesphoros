@@ -16,7 +16,6 @@ export const SIDEBAR_WORDS = defineWords({
     menu: 'Workspace navigation',
     primary: 'Primary',
     home: 'Home',
-    workspace: 'Workspace',
     patients: 'Patients',
     reports: 'Reports',
     followups: 'Follow-ups',

@@ -28,7 +28,7 @@ describe('what a job handler may import', () => {
   it.each(handlers.map((h) => [h.slice(here.length + 1), h]))('%s reaches the database, the API and the clinical services through nothing', (_name, file) => {
     // Node built-ins, the job contract package, zod, and the worker's own types and the dependency interfaces it is handed (deps.ts): nothing else. In particular not
     // `pg`, not the AWS SDK, not the API, no repository, no service: a handler reaches data only through what it is given.
-    const allowed = (spec: string) => spec.startsWith('node:') || spec === 'zod' || spec === '@telesphoros/jobs' || spec === '../runner' || spec === '../log' || spec === '../deps';
+    const allowed = (spec: string) => spec.startsWith('node:') || spec === 'zod' || spec === '@telesphoros/jobs' || spec === '../deps';
     for (const spec of importsOf(file as string)) expect(allowed(spec), `${spec} is not on the handler import allowlist`).toBe(true);
   });
   it('writes no SQL and names no clinical table', () => {

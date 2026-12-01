@@ -149,17 +149,11 @@ export const RENDER_EVENT_TABLES = ['result_render_events'] as const;
 export const FIELD_KEY_TABLES = ['patient_field_keys'] as const;
 
 /**
- * Global read-only PostgreSQL Zone K knowledge projection (migration 0078, spec 054). No tenant_id; owned by the migrator and
- * populated by the knowledge projector. Application and worker logins hold SELECT privilege only.
+ * The help lane's caps (migration 0078, spec 053 C3b), owned by the NOLOGIN role `telesphoros_jobs` as the synthetic agentic buckets are. No login holds a table
+ * privilege: the application calls `help_model_admit` only, which takes the organization from the transaction's binding. Usage counters that only grow: no
+ * question, answer, person or patient, and not a ledger record.
  */
-export const KNOWLEDGE_PROJECTION_TABLES = [
-  'knowledge_sets',
-  'knowledge_genes',
-  'knowledge_alleles',
-  'knowledge_guidelines',
-  'knowledge_recommendation_cells',
-  'knowledge_gene_modifiers',
-] as const;
+export const HELP_MODEL_TABLES = ['help_model_usage'] as const;
 
 export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...Object.values(APPEND_ONLY_CLASSES).flat(),
@@ -179,5 +173,5 @@ export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...EVALUATION_REQUEST_TABLES,
   ...RENDER_EVENT_TABLES,
   ...FIELD_KEY_TABLES,
-  ...KNOWLEDGE_PROJECTION_TABLES,
+  ...HELP_MODEL_TABLES,
 ];
