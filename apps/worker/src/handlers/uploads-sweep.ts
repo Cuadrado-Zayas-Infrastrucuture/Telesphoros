@@ -1,6 +1,5 @@
-import { uploadsSweep } from '@telesphoros/jobs';
+import { uploadsSweep, type RegisteredJob } from '@telesphoros/jobs';
 import type { HandlerDeps } from '../deps';
-import type { RegisteredJob } from '../runner';
 
 /**
  * `uploads.sweep`: closes the organization's abandoned upload attempts and returns their quota, exactly as `uploads sweep` does for an operator (the same database

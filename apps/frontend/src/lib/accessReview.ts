@@ -12,7 +12,7 @@ export interface AccessReviewFilter {
 export type AccessReviewResult = { kind: 'page'; page: AccessReviewPage } | { kind: 'forbidden' } | { kind: 'invalid' } | { kind: 'failed' };
 
 /** The query string for a filter and page: the end date is inclusive, so the window runs to the start of the next day. */
-export function accessReviewQuery(filter: AccessReviewFilter, page = 1): string {
+function accessReviewQuery(filter: AccessReviewFilter, page = 1): string {
   const params = new URLSearchParams();
   if (filter.patientId) params.set('patientId', filter.patientId);
   if (filter.member) params.set('member', filter.member);

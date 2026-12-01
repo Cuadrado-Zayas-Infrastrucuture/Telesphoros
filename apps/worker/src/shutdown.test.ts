@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LogFields } from './log';
+import type { LogFields } from '@telesphoros/jobs';
 import { createShutdown, shutdownDeadlineMs, type ShutdownParts } from './shutdown';
 
 const NEVER = () => new Promise<void>(() => undefined);

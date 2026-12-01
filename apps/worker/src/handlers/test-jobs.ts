@@ -1,8 +1,7 @@
 import { appendFile, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { defineJob, fatal, retryable } from '@telesphoros/jobs';
-import type { RegisteredJob } from '../runner';
+import { defineJob, fatal, retryable, type RegisteredJob } from '@telesphoros/jobs';
 
 /**
  * Jobs that exist only to prove the queue (M2.3a). They touch no clinical record and no database table: their one effect is a marker file under

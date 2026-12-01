@@ -1,5 +1,4 @@
-import { boundedStop } from '@telesphoros/jobs';
-import type { Logger } from './log';
+import { boundedStop, type Logger } from '@telesphoros/jobs';
 
 // The deadline and the bounded sequence are shared with the backend's evaluation worker, so they live in @telesphoros/jobs.
 export { SHUTDOWN_GRACE_SECONDS, shutdownDeadlineMs } from '@telesphoros/jobs';

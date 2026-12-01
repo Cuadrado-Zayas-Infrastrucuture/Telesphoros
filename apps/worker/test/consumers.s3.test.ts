@@ -2,12 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { DeleteObjectCommand, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
-import { JobQueue } from '@telesphoros/jobs';
+import { JobQueue, jsonLogger, silentLogger, Runner } from '@telesphoros/jobs';
 import { filesVerifyJobs } from '../src/handlers/files-verify';
 import { uploadsSweepJob } from '../src/handlers/uploads-sweep';
 import { PgJobData } from '../src/job-data';
-import { jsonLogger, silentLogger } from '../src/log';
-import { Runner } from '../src/runner';
 import { S3ObjectInspector } from '../src/storage';
 import { PERSON, REPORTS_BUCKET, TENANT_A, TENANT_B, TENANT_SUSPENDED, createFixture, enqueueAs, jobRow, s3Client, seedReport, until, type Fixture } from './support';
 

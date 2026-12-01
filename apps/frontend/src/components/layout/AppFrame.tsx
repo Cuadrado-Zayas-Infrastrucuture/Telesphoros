@@ -50,22 +50,6 @@ export function AppFrame() {
   // The frame provides the shell's language, so it reads its own words for it directly rather than through `useWords`.
   const frameWords = wordsIn(FRAME_WORDS, shell.language);
 
-  // The one-screen workspace (specs/016) is its own frame: no site header, sidebar or footer.
-  if (pathname === '/local-workspace') {
-    return (
-      <ThemeProvider pathname={pathname}>
-        <SkipLink />
-        <ScreenLanguage screen={screen}>
-          {(lang) => (
-            <main id="main" ref={mainRef} tabIndex={-1} lang={lang} className="focus:outline-none">
-              <Outlet />
-            </main>
-          )}
-        </ScreenLanguage>
-      </ThemeProvider>
-    );
-  }
-
   return (
     <ThemeProvider pathname={pathname}>
       <ScreenLanguageContext.Provider value={shell}>

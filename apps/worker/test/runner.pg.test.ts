@@ -1,7 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { JobQueue } from '@telesphoros/jobs';
-import { jsonLogger } from '../src/log';
-import { Runner } from '../src/runner';
+import { JobQueue, jsonLogger, Runner } from '@telesphoros/jobs';
 import { testJobs } from '../src/handlers/test-jobs';
 import { PERSON, TENANT_A, TENANT_B, attemptsOf, createFixture, effectDir, enqueueAs, heldBy, jobRow, until, type Fixture } from './support';
 
