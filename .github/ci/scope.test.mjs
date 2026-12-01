@@ -7,8 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { allRequiredPassed, changedFiles, classify, decide, docsPath, githubApi, main, outsideImagePath, postgresPath, requiredChecks, terraformChecks } from './scope.mjs';
-import { archiveCondition, gateCondition, guardsCondition, heavyCondition, heavyStepCondition, jobOf, postgresCondition, terraformCondition } from './service-layout.mjs';
+import { allRequiredPassed, changedFiles, classify, decide, docsPath, githubApi, main, outsideImagePath, outsideServicePath, postgresPath, requiredChecks, terraformChecks } from './scope.mjs';
+import { archiveCondition, gateCondition, guardsCondition, heavyCondition, heavyStepCondition, jobOf, postgresCondition, servicesCondition, terraformCondition } from './service-layout.mjs';
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const workflow = read('../workflows/ci.yml');
@@ -70,16 +70,38 @@ test('reuse: an up-to-date pull request merged with a merge commit, whose run pa
   const seen = [];
   const result = await decide(pushEnv(h.merge), { git: h.git, api: apiFor({ runs: green(h.head), seen }) });
   assert.equal(result.heavy, false, result.reason);
-  assert.deepEqual([result.guards, result.terraform, result.archive], [false, false, false]);
+  assert.deepEqual([result.guards, result.terraform, result.archive, result.services], [false, false, false, false]);
   assert.match(result.reason, /verified by pull-request run 700/);
-  assert.ok(seen[0].includes(`head_sha=${h.head}`) && seen[0].includes('event=pull_request'), 'it must ask for the pull-request head, not the merge commit');
+  assert.ok(seen.some(p => p.includes(`head_sha=${h.merge}`) && p.includes('event=merge_group')), 'it checks merge_group for the landed commit first');
+  assert.ok(seen.some(p => p.includes(`head_sha=${h.head}`) && p.includes('event=pull_request')), 'it asks for the pull-request head, not the merge commit');
   assert.equal((await decide({ ...pushEnv(h.merge), RELEASE_ENABLED: 'true' }, { git: h.git, api: apiFor({ runs: green(h.head) }) })).archive, true, 'an armed release keeps the image job');
+});
+
+test('reuse: a commit verified by a complete merge_group run skips the post-merge push run, and incomplete merge_group runs are refused', async t => {
+  const h = history(t);
+  const mgRuns = (sha, overrides = {}) => ({
+    workflow_runs: [{ id: 800, head_sha: sha, event: 'merge_group', status: 'completed', conclusion: 'success',
+      head_repository: { full_name: repository }, repository: { full_name: repository }, ...overrides }],
+  });
+  const ok = await decide(pushEnv(h.c1), { git: h.git, api: apiFor({ runs: mgRuns(h.c1) }) });
+  assert.deepEqual([ok.heavy, ok.guards, ok.terraform, ok.postgres, ok.archive, ok.services], [false, false, false, false, false, false], ok.reason);
+  assert.match(ok.reason, /verified by merge-queue run 800/);
+  assert.equal((await decide({ ...pushEnv(h.c1), RELEASE_ENABLED: 'true' }, { git: h.git, api: apiFor({ runs: mgRuns(h.c1) }) })).archive, true, 'an armed release still builds the image');
+  // Controls: any skipped/failed check or foreign repo on merge_group is refused.
+  for (const [label, runs, jobs] of [
+    ['skipped required check on merge_group', mgRuns(h.c1), jobsOf({ image: 'skipped' })],
+    ['failed required check on merge_group', mgRuns(h.c1), jobsOf({ verify: 'failure' })],
+    ['foreign repository on merge_group', mgRuns(h.c1, { head_repository: { full_name: 'attacker/repo' } }), jobsOf()],
+  ]) {
+    const refused = await decide(pushEnv(h.c1), { git: h.git, api: apiFor({ runs, jobs }) });
+    assert.equal(refused.heavy, true, label);
+  }
 });
 
 test('reuse is refused: every missing proof runs everything (controls)', async t => {
   const h = mergedUpToDate(t);
   const run = { git: h.git, api: apiFor({ runs: green(h.head) }) };
-  const refused = async (env, deps, pattern) => { const r = await decide(env, deps); for (const key of ['heavy', 'guards', 'terraform', 'postgres', 'archive']) assert.equal(r[key], true, key + ' must run: everything'); assert.match(r.reason, pattern); };
+  const refused = async (env, deps, pattern) => { const r = await decide(env, deps); for (const key of ['heavy', 'guards', 'terraform', 'postgres', 'archive', 'services']) assert.equal(r[key], true, key + ' must run: everything'); assert.match(r.reason, pattern); };
   await refused({ ...pushEnv(h.merge), GITHUB_EVENT_NAME: 'pull_request' }, run, /not a push to main/);
   await refused({ ...pushEnv(h.merge), GITHUB_EVENT_NAME: 'merge_group' }, run, /not a push to main/);
   await refused({ ...pushEnv(h.merge), GITHUB_REF: 'refs/heads/feature' }, run, /not a push to main/);
@@ -140,8 +162,8 @@ test('the image job is skipped only when every changed path is outside the image
   assert.equal((await decide(prEnv(lock), { git: lock.git, ...noApi })).archive, true, 'a lockfile change builds the image');
 });
 
-test('reuse: an image skipped in the pull-request run counts only when nothing the merge brings in reaches the image', async t => {
-  const skipped = jobsOf(Object.fromEntries([...terraformChecks, 'image'].map(name => [name, 'skipped'])));
+test('reuse: an image and service gate skipped in a frontend-only pull-request run count only when nothing the merge brings in reaches them', async t => {
+  const skipped = jobsOf(Object.fromEntries([...terraformChecks, 'image', 'database-and-storage'].map(name => [name, 'skipped'])));
   // Its own history, so the merge brings in nothing but the frontend file (the shared fixture's feature branch adds a root file).
   const front = repo(t);
   front.commit('apps/backend/a.ts', 'a', 'c0');
@@ -157,9 +179,9 @@ test('reuse: an image skipped in the pull-request run counts only when nothing t
   front.merge = front.git(['rev-parse', 'HEAD']).trim();
   const ok = await decide(pushEnv(front.merge), { git: front.git, api: apiFor({ runs: green(front.head), jobs: skipped }) });
   assert.equal(ok.heavy, false, ok.reason);
-  assert.match(ok.reason, /terraform, terraform-lint, image succeeded or were skipped/);
+  assert.match(ok.reason, /terraform, terraform-lint, image, database-and-storage succeeded or were skipped/);
   assert.equal((await decide({ ...pushEnv(front.merge), RELEASE_ENABLED: 'true' }, { git: front.git, api: apiFor({ runs: green(front.head), jobs: skipped }) })).archive, true, 'an armed release still builds the image on the push');
-  // Control: the plain fixture's merge brings in a root file, which is not outside the image, so a skipped image is a gap there.
+  // Control: the plain fixture's merge brings in a root file, which is not outside the image or service surface, so a skipped check is a gap there.
   const plain = mergedUpToDate(t);
   assert.equal((await decide(pushEnv(plain.merge), { git: plain.git, api: apiFor({ runs: green(plain.head), jobs: skipped }) })).heavy, true);
 });
@@ -222,15 +244,15 @@ test('main writes both outputs and a summary that names no value beyond ids', as
   writeFileSync(GITHUB_OUTPUT, ''); writeFileSync(GITHUB_STEP_SUMMARY, '');
   const result = await main({ ...pushEnv('a'.repeat(40)), GITHUB_OUTPUT, GITHUB_STEP_SUMMARY, GH_TOKEN: 'synthetic-token' }, { git: () => { throw new Error('x'); }, api: async () => { throw new Error('x'); } });
   assert.equal(result.heavy, true);
-  assert.equal(readFileSync(GITHUB_OUTPUT, 'utf8'), 'heavy=true\nguards=true\nterraform=true\npostgres=true\narchive=true\n');
+  assert.equal(readFileSync(GITHUB_OUTPUT, 'utf8'), 'heavy=true\nguards=true\nterraform=true\npostgres=true\narchive=true\nservices=true\n');
   await assert.rejects(main({ ...pushEnv('a'.repeat(40)) }, { git: () => { throw new Error('x'); }, api: async () => { throw new Error('x'); } }), /GITHUB_OUTPUT/, 'no output file must fail the step, so `changes` fails and every job runs');
   assert.doesNotMatch(readFileSync(GITHUB_STEP_SUMMARY, 'utf8'), /synthetic-token/);
 });
 
 // ---- ci.yml: who may be skipped, and by what ----
 
-const CONDITION = { verify: guardsCondition, 'service-memory': heavyCondition, 'service-postgres': postgresCondition, 'service-postgres-s3': heavyCondition,
-  browser: heavyCondition, terraform: terraformCondition, 'terraform-lint': terraformCondition };
+const CONDITION = { verify: guardsCondition, 'service-memory': servicesCondition, 'service-postgres': postgresCondition, 'service-postgres-s3': servicesCondition,
+  'service-worker': servicesCondition, browser: heavyCondition, terraform: terraformCondition, 'terraform-lint': terraformCondition };
 /** The steps of verify that only a code change needs. The install and the three guards that read documentation (test:infra, test:ci-config, check:workflows) are not here and carry no condition: test:infra loads the backend's config loader, which needs zod. */
 const HEAVY_STEPS = ['Typecheck', 'Lint', 'Workspace tests', 'Production builds', 'Cache the FHIR validator, the IG and its packages',
   'Published FHIR Genomics IG validation (synthetic only)', 'Frontend chunk budget', 'Knowledge directory loads under production rules', 'Demo users and verify-script reports'];
@@ -299,16 +321,17 @@ export function scopeProblems(text) {
   need(lines(changes, 'if').join('\n') === `    if: ${draftCondition}`, 'changes is skipped only for a draft pull request');
   const on = text.split(/^on:\s*$/m)[1]?.split(/^\S/m)[0] ?? '';
   need(on.includes('  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]\n'), 'a draft marked ready starts a run (ready_for_review)');
+  need(/^  merge_group:\s*$/m.test(on), 'merge_group trigger exists for GitHub Merge Queue');
   need(/fetch-depth: 0\n/.test(changes) && /persist-credentials: false\n/.test(changes), 'changes sees the history it compares and keeps no credentials');
   need(scopeRunBlock(changes) === SCOPE_RUN && /GH_TOKEN: \$\{\{ github\.token \}\}/.test(changes), 'changes runs the base branch copy of scope.mjs on a pull request, with the job token');
   need(changes.includes('          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n'), 'changes passes the pull-request base');
   need(changes.includes('          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n') && changes.includes('          BEFORE_SHA: ${{ github.event.before }}\n'), 'changes passes the pull-request head and the previous main tip');
   const outputs = changes.match(/^    outputs:\n((?: {6}\S.*\n)+)/m)?.[1].trimEnd().split('\n') ?? [];
-  need(JSON.stringify(outputs) === JSON.stringify(['heavy', 'guards', 'terraform', 'postgres', 'archive'].map(k => `      ${k}: \${{ steps.scope.outputs.${k} }}`)), 'changes exposes exactly the five outputs');
+  need(JSON.stringify(outputs) === JSON.stringify(['heavy', 'guards', 'terraform', 'postgres', 'archive', 'services'].map(k => `      ${k}: \${{ steps.scope.outputs.${k} }}`)), 'changes exposes exactly the six outputs');
   const everyUse = [...text.matchAll(/needs\.changes\.[^\s)]*/g)].map(m => m[0]);
-  need(everyUse.every(u => ['heavy', 'guards', 'terraform', 'postgres', 'archive'].map(k => `needs.changes.outputs.${k}`).concat('needs.changes.result').includes(u)), 'jobs read only the five outputs and the result');
+  need(everyUse.every(u => ['heavy', 'guards', 'terraform', 'postgres', 'archive', 'services'].map(k => `needs.changes.outputs.${k}`).concat('needs.changes.result').includes(u)), 'jobs read only the six outputs and the result');
   need(on.includes("  schedule:\n    - cron: '41 7 * * *'\n  workflow_dispatch:\n"), 'the nightly and the manual run exist');
-  need(/^    needs: \[service-memory, service-postgres, service-postgres-s3, changes\]$/m.test(jobOf(text, 'database-and-storage')), 'the joining gate reads the scope that narrows its expected profiles');
+  need(/^    needs: \[service-memory, service-postgres, service-postgres-s3, service-worker, changes\]$/m.test(jobOf(text, 'database-and-storage')), 'the joining gate reads the scope that narrows its expected profiles');
   return problems;
 }
 
@@ -331,6 +354,7 @@ test('the scope structure check turns red for each way a gate could be skipped w
     'secret-scan skipped when changes fails': swap(scan, '!cancelled() && ', ''),
     'secret-scan runs on drafts': swap(scan, '    needs: changes\n', ''),
     'a draft marked ready starts no run': workflow.replace('    types: [opened, synchronize, reopened, ready_for_review]\n', '    types: [opened, synchronize, reopened]\n'),
+    'merge_group trigger removed': workflow.replace('  merge_group:\n', ''),
     'drafts run the whole workflow': swap(changes, '    if: ${{ github.event.pull_request.draft != true }}\n', ''),
     'the draft check reads the wrong field': swap(changes, 'draft != true', 'draft == false'),
     'changes can write': swap(changes, 'actions: read', 'actions: write'),
@@ -339,7 +363,7 @@ test('the scope structure check turns red for each way a gate could be skipped w
     'another script decides': swap(changes, 'node .github/ci/scope.mjs', 'node .github/ci/other.mjs'),
     'a pull request runs the checked-out scope.mjs again': swap(changes, '          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then\n            printf \'%s\\n\' "$BASE_SHA" | grep -Eq \'^[0-9a-f]{40}$\'\n            git show "$BASE_SHA:.github/ci/scope.mjs" > "$RUNNER_TEMP/scope.mjs"\n            node "$RUNNER_TEMP/scope.mjs"\n          else\n            node .github/ci/scope.mjs\n          fi', '          node .github/ci/scope.mjs'),
     'the base copy is read from the head instead': swap(changes, 'git show "$BASE_SHA:.github/ci/scope.mjs"', 'git show "$PR_HEAD_SHA:.github/ci/scope.mjs"'),
-    'a fifth output leaks in': swap(changes, '      archive:', '      docs: ${{ steps.scope.outputs.docs }}\n      archive:'),
+    'an extra output leaks in': swap(changes, '      archive:', '      docs: ${{ steps.scope.outputs.docs }}\n      archive:'),
     'the joining gate always runs even with nothing to join (old shape)': workflow.replace(/    if: always\(\) && !\(needs\.service-memory.*\n/, '    if: always()\n'),
     'a documentation-only run skips the docs guard': workflow.replace('      - name: Terraform security tripwire\n        run: pnpm test:infra', `      - name: Terraform security tripwire\n        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm test:infra`),
     'the shared types are not built on a documentation-only change, so test:infra cannot import the configuration loader': workflow.replace('        run: pnpm --filter @telesphoros/shared-types build', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm --filter @telesphoros/shared-types build`),
@@ -350,7 +374,7 @@ test('the scope structure check turns red for each way a gate could be skipped w
     'verify is skipped by the heavy output (a documentation-only change would then skip the docs guards)': swap(verify, "needs.changes.outputs.guards == 'true'", "needs.changes.outputs.heavy == 'true'"),
     'the standalone PostgreSQL profile follows the heavy output (it would then run on every pull request)': swap(jobOf(workflow, 'service-postgres'), "needs.changes.outputs.postgres == 'true'", "needs.changes.outputs.heavy == 'true'"),
     'the nightly is removed': workflow.replace("  schedule:\n    - cron: '41 7 * * *'\n  workflow_dispatch:\n", ''),
-    'the joining gate stops reading the scope': workflow.replace('needs: [service-memory, service-postgres, service-postgres-s3, changes]', 'needs: [service-memory, service-postgres, service-postgres-s3]'),
+    'the joining gate stops reading the scope': workflow.replace('needs: [service-memory, service-postgres, service-postgres-s3, service-worker, changes]', 'needs: [service-memory, service-postgres, service-postgres-s3, service-worker]'),
     'terraform follows the heavy output': swap(terraform, "needs.changes.outputs.terraform == 'true'", "needs.changes.outputs.heavy == 'true'"),
   };
   for (const [label, text] of Object.entries(mutations)) {
@@ -362,7 +386,7 @@ test('the scope structure check turns red for each way a gate could be skipped w
 test('the scope conditions keep the failure arm and the status function that make a crashed changes job run everything', () => {
   // `!cancelled()` stops GitHub adding an implicit success(), and the failure arm turns a crashed changes job into "run". Both are pinned as text
   // here and by scopeProblems above, because GitHub's evaluation itself cannot run offline (reported in docs/ops/ci-cd.md).
-  for (const condition of [heavyCondition, guardsCondition, terraformCondition, archiveCondition]) {
+  for (const condition of [heavyCondition, servicesCondition, guardsCondition, terraformCondition, archiveCondition]) {
     assert.ok(condition.startsWith('${{ !cancelled() && (') && condition.includes("|| needs.changes.result == 'failure') }}"));
   }
   assert.ok(gateCondition.startsWith('always() && !('));
@@ -370,11 +394,27 @@ test('the scope conditions keep the failure arm and the status function that mak
 
 // ---- documentation-only and no-infrastructure scopes ----
 
-test('docsPath accepts only markdown under docs/ and in the repository root', () => {
-  for (const ok of ['docs/STATUS.md', 'docs/ops/ci-cd.md', 'docs/design/previews/notes.md', 'README.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md']) assert.equal(docsPath(ok), true, ok);
+test('docsPath accepts only markdown under docs/, in the repository root, and docs/ops/staging-expected.json', () => {
+  for (const ok of ['docs/STATUS.md', 'docs/ops/ci-cd.md', 'docs/ops/staging-expected.json', 'docs/design/previews/notes.md', 'README.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md']) assert.equal(docsPath(ok), true, ok);
   for (const no of ['docs/clinical-validation/report-lookup-offline-v1-results.json', 'docs/design/previews/landing-mobile-375.png', 'docs/.gitkeep', 'docs/x.MD', 'docs/x.md.bak',
     'docs/', 'docs', 'docs.md/x.ts', 'xdocs/a.md', 'apps/backend/README.md', 'knowledge/lab-report-reader/v2-handoff/ORIGIN.md', '.github/pull_request_template.md',
     '.claude/skills/speckit-plan/SKILL.md', 'specs/002-signed-image-release/spec.md', 'packages/smart-pilot/test/fhir-ig/README.md', 'docs/a\0b.md', 'a.md\0.ts']) assert.equal(docsPath(no), false, no);
+});
+
+test('outsideServicePath skips backend/worker service tests only for frontend, specs, and docsPath', async t => {
+  for (const ok of ['apps/frontend/src/a.tsx', 'specs/056-therapeutic-class-matrix/spec.md', 'docs/ops/ci-cd.md', 'docs/ops/staging-expected.json', 'README.md']) {
+    assert.equal(outsideServicePath(ok), true, ok);
+  }
+  for (const no of ['apps/backend/src/a.ts', 'apps/worker/src/a.ts', 'apps/ai-service/src/a.ts', 'packages/shared-types/src/a.ts', 'packages/fhir-utils/src/a.ts',
+    'infrastructure/terraform/api.tf', 'pnpm-lock.yaml', 'package.json', '.github/workflows/ci.yml', 'apps/frontendx/a.ts']) {
+    assert.equal(outsideServicePath(no), false, no);
+  }
+  const front = pullRequest(t, { change: r => r.commit('apps/frontend/src/a.tsx', 'x', 'fe') });
+  const r = await decide(prEnv(front), { git: front.git, ...noApi });
+  assert.deepEqual([r.heavy, r.guards, r.terraform, r.archive, r.services], [true, true, false, false, false], r.reason);
+  const opsFacts = pullRequest(t, { change: r2 => r2.commit('docs/ops/staging-expected.json', '{}', 'ops') });
+  const rOps = await decide(prEnv(opsFacts), { git: opsFacts.git, ...noApi });
+  assert.deepEqual([rOps.heavy, rOps.guards, rOps.terraform, rOps.archive, rOps.services], [false, true, false, false, false], rOps.reason);
 });
 
 test('every harness path that can change what the evaluation gate measures runs the whole verify job (FR-013)', () => {
@@ -393,11 +433,13 @@ test('every harness path that can change what the evaluation gate measures runs 
 });
 test('classify refuses a list it cannot trust, and separates documentation, code and infrastructure', () => {
   for (const bad of [null, undefined, 'docs/a.md', [], [''], [7], ['/etc/passwd'], ['docs/../apps/a.md'], ['../outside.md']]) assert.equal(classify(bad), null, JSON.stringify(bad));
-  assert.deepEqual(classify(['docs/a.md', 'README.md']), { docsOnly: true, terraform: false, postgres: false, image: false });
-  assert.deepEqual(classify(['docs/a.md', 'apps/backend/src/a.ts']), { docsOnly: false, terraform: false, postgres: false, image: true });
-  assert.deepEqual(classify(['docs/clinical-validation/r.json']), { docsOnly: false, terraform: false, postgres: false, image: true });
-  assert.deepEqual(classify(['apps/frontend/src/a.tsx', 'infrastructure/terraform/api.tf']), { docsOnly: false, terraform: true, postgres: false, image: false });
-  assert.deepEqual(classify(['apps/backend/migrations/0075_outbox_append_tenant_binding.up.sql']), { docsOnly: false, terraform: false, postgres: true, image: true });
+  assert.deepEqual(classify(['docs/a.md', 'README.md']), { docsOnly: true, terraform: false, postgres: false, image: false, services: false });
+  assert.deepEqual(classify(['docs/ops/staging-expected.json']), { docsOnly: true, terraform: false, postgres: false, image: false, services: false });
+  assert.deepEqual(classify(['docs/a.md', 'apps/backend/src/a.ts']), { docsOnly: false, terraform: false, postgres: false, image: true, services: true });
+  assert.deepEqual(classify(['docs/clinical-validation/r.json']), { docsOnly: false, terraform: false, postgres: false, image: true, services: true });
+  assert.deepEqual(classify(['apps/frontend/src/a.tsx', 'infrastructure/terraform/api.tf']), { docsOnly: false, terraform: true, postgres: false, image: false, services: true });
+  assert.deepEqual(classify(['apps/frontend/src/a.tsx']), { docsOnly: false, terraform: false, postgres: false, image: false, services: false });
+  assert.deepEqual(classify(['apps/backend/migrations/0075_outbox_append_tenant_binding.up.sql']), { docsOnly: false, terraform: false, postgres: true, image: true, services: true });
   for (const infra of ['infrastructure/docker/api.Dockerfile', 'infrastructure/lambda/x/index.js', '.tflint.hcl', '.github/workflows/ci.yml', '.github/ci/guard.test.mjs']) {
     assert.equal(classify([infra]).terraform, true, infra);
   }

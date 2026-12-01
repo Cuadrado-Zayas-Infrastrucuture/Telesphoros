@@ -15,7 +15,7 @@ import { catalogueMetricControl } from './fixtures/catalogue.mjs';
 
 const workflow = readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8');
 const identity = { repository: 'owner/repo', runId: '100', attempt: '1', headSha: 'a'.repeat(40), checkout: 'b'.repeat(40) };
-const needs = () => Object.fromEntries(Object.values(profiles).map(job => [job, { result: 'success', outputs: {} }]));
+const needs = () => Object.fromEntries([...Object.values(profiles), 'service-worker'].map(job => [job, { result: 'success', outputs: {} }]));
 const backendLog = 'PASS test/control.spec.ts (1 s)\nTest Suites: 1 skipped, 1 passed, 2 total\nTests: 2 skipped, 3 passed, 5 total\n';
 const workerLog = ' ✓ test/control.test.ts (3 tests) 100ms\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n';
 const json = (file, value) => writeFileSync(file, JSON.stringify(value) + '\n');
@@ -55,7 +55,18 @@ function fixture(t, serviceNeeds = needs(), profileList = Object.keys(profiles))
     rmSync(join(cwd, 'apps/backend/test-results'), { recursive: true });
     return directory;
   };
-  return { directory, cwd, budget, env, options, producer, download };
+  const downloadWorker = async () => {
+    assert.equal(await producer('worker'), 0);
+    const produced = join(env.RUNNER_TEMP, 'service-worker');
+    const staged = join(env.RUNNER_TEMP, 'service-worker-staged');
+    cpSync(produced, staged, { recursive: true });
+    rmSync(produced, { recursive: true });
+    mkdirSync(produced);
+    cpSync(staged, join(produced, `service-worker-${identity.attempt}`), { recursive: true });
+    rmSync(staged, { recursive: true });
+    return join(produced, `service-worker-${identity.attempt}`);
+  };
+  return { directory, cwd, budget, env, options, producer, download, downloadWorker };
 }
 
 test('all complete service profiles have isolated jobs feeding the required joining gate', () => {
@@ -65,11 +76,13 @@ test('layout controls reject orphaned, optional, swallowed, incomplete or cross-
   const gate = jobOf(workflow, 'database-and-storage');
   const commands = ['service-evidence.mjs dependencies', 'service-evidence.mjs collect', 'service-evidence.mjs finish', 'verify-recovery-metrics.mjs', 'verify-application-recovery.mjs', 'service-budget.mjs check'];
   const mutations = [
-    workflow.replace('needs: [service-memory, service-postgres, service-postgres-s3, changes]', 'needs: [service-memory, service-postgres, changes]'),
-    workflow.replace('needs: [service-memory, service-postgres, service-postgres-s3, changes]', 'needs: [service-memory, service-postgres, service-postgres-s3]'),
+    workflow.replace('needs: [service-memory, service-postgres, service-postgres-s3, service-worker, changes]', 'needs: [service-memory, service-postgres, service-worker, changes]'),
+    workflow.replace('needs: [service-memory, service-postgres, service-postgres-s3, service-worker, changes]', 'needs: [service-memory, service-postgres, service-postgres-s3, changes]'),
+    workflow.replace('needs: [service-memory, service-postgres, service-postgres-s3, service-worker, changes]', 'needs: [service-memory, service-postgres, service-postgres-s3, service-worker]'),
     workflow.replace(gate, gate.replace('    if: always() && !(', '    if: success() && !(')),
     workflow.replace(gate, gate.replace("needs.service-postgres.result == 'skipped'", "needs.service-postgres.result != 'x'")),
     workflow.replace('pattern: service-profile-*-${{ github.run_attempt }}', 'pattern: service-profile-*'),
+    workflow.replace('pattern: service-worker-${{ github.run_attempt }}', 'pattern: service-worker-*'),
     workflow.replace('merge-multiple: false', 'merge-multiple: true'),
     workflow.replace('digest-mismatch: error', 'digest-mismatch: warn'),
     workflow.replace('          merge-multiple: false', '          run-id: 99\n          merge-multiple: false'),
@@ -77,12 +90,13 @@ test('layout controls reject orphaned, optional, swallowed, incomplete or cross-
       workflow.replace(gate, gate.replace('run: node .github/ci/' + command, 'run: node .github/ci/' + command + ' || true #'))]),
     ...internalJobs.flatMap(key => {
       const job = jobOf(workflow, key);
+      const testCmd = key === 'service-worker' ? '--filter @telesphoros/worker test' : '--filter @telesphoros/backend test';
       return [workflow.replace(job, job.replace('    runs-on:', '    if: false\n    runs-on:')),
         workflow.replace(job, job.replace('    runs-on:', '    needs: verify\n    runs-on:')),
         workflow.replace(job, job.replace('timeout-minutes: 30', 'timeout-minutes: 31')),
         workflow.replace(job, job.replace('image: postgres:16', 'image: postgres:17')),
         workflow.replace(job, job.replace('        run: |', '        continue-on-error: true\n        run: |')),
-        workflow.replace(job, job.replace('--filter @telesphoros/backend test', '--filter @telesphoros/backend test --testPathPattern=one')),
+        workflow.replace(job, job.replace(testCmd, testCmd + ' --testPathPattern=one')),
         workflow.replace(job, job.replace('service-budget.mjs check', 'service-budget.mjs check || true'))];
     }),
   ];
@@ -222,17 +236,20 @@ test('early metrics, stale metrics, empty logs, missing services and write error
 
 test('the joining gate refuses every non-success dependency and missing or extra dependencies', () => {
   assert.doesNotThrow(() => validateNeeds(needs()));
-  for (const job of Object.values(profiles)) for (const result of ['failure', 'cancelled', 'skipped', '', undefined]) {
+  for (const job of [...Object.values(profiles), 'service-worker']) for (const result of ['failure', 'cancelled', 'skipped', '', undefined]) {
     const value = needs(); value[job].result = result; assert.throws(() => validateNeeds(value));
   }
-  for (const change of [v => { delete v['service-postgres']; }, v => { v.unknown = { result: 'success' }; }]) { const value = needs(); change(value); assert.throws(() => validateNeeds(value)); }
+  for (const change of [v => { delete v['service-postgres']; }, v => { delete v['service-worker']; }, v => { v.unknown = { result: 'success' }; }]) { const value = needs(); change(value); assert.throws(() => validateNeeds(value)); }
 });
 test('same-run, same-attempt, exact-checkout bundles join all nine metrics and the whole worker profile', async t => {
   const f = fixture(t); await f.download(); collect(f.options);
   assert.equal(readdirSync(join(f.cwd, 'apps/backend/test-results')).length, 9);
   assert.throws(() => finish(f.options));
-  assert.equal(await f.producer('worker'), 0); assert.doesNotThrow(() => finish(f.options));
+  const workerDir = await f.downloadWorker(); assert.doesNotThrow(() => finish(f.options));
   assert.throws(() => collect(f.options)); // existing metrics never count as a fresh transfer
+  writeFileSync(join(workerDir, 'unexpected'), ''); assert.throws(() => finish(f.options));
+  rmSync(join(workerDir, 'unexpected'));
+  assert.doesNotThrow(() => finish(f.options));
   const metric = join(f.cwd, 'apps/backend/test-results/evidence-catalogue-memory.json');
   const original = readFileSync(metric); writeFileSync(metric, original + '\n'); assert.throws(() => finish(f.options));
 });
@@ -267,9 +284,9 @@ test('collection refuses missing, extra, altered, unbound, incomplete and previo
 test('expired collection or final worker acceptance cannot obtain a new 30-minute window', async t => {
   const f = fixture(t); await f.download();
   assert.throws(() => collect({ ...f.options, now: () => f.budget.deadlineMs }));
-  collect(f.options); assert.equal(await f.producer('worker'), 0);
+  collect(f.options); const workerDir = await f.downloadWorker();
   assert.throws(() => finish({ ...f.options, now: () => f.budget.deadlineMs }));
-  const completion = join(f.directory, 'service-worker/completion.json');
+  const completion = join(workerDir, 'completion.json');
   const value = JSON.parse(readFileSync(completion)); value.summary.tests.failed = 1; json(completion, value);
   assert.throws(() => finish(f.options));
 });
@@ -283,7 +300,7 @@ test('CLI validation failures are generic and never print rejected environment d
 
 test('the joining gate expects exactly the profiles the scope names: two on a pull request, three in the nightly, three on any doubt', () => {
   const three = { ...needs(), changes: { result: 'success', outputs: { postgres: 'true' } } };
-  assert.doesNotThrow(() => validateNeeds(needs()), 'the old three-key shape still expects all three');
+  assert.doesNotThrow(() => validateNeeds(needs()), 'the old four-key shape still expects all three');
   assert.doesNotThrow(() => validateNeeds(three));
   assert.doesNotThrow(() => validateNeeds(reducedNeeds()));
   assert.deepEqual(expectedProfiles(reducedNeeds()), ['memory', 'postgres-s3']);
@@ -297,6 +314,7 @@ test('the joining gate expects exactly the profiles the scope names: two on a pu
     'changes gave nothing at all': { ...reducedNeeds(), changes: {} },
     'memory skipped in the reduced set': { ...reducedNeeds(), 'service-memory': { result: 'skipped', outputs: {} } },
     'PostgreSQL + S3 skipped in the reduced set': { ...reducedNeeds(), 'service-postgres-s3': { result: 'skipped', outputs: {} } },
+    'worker skipped in the reduced set': { ...reducedNeeds(), 'service-worker': { result: 'skipped', outputs: {} } },
     'memory failed in the reduced set': { ...reducedNeeds(), 'service-memory': { result: 'failure', outputs: {} } },
     'an unknown dependency': { ...reducedNeeds(), unknown: { result: 'success' } },
   })) assert.throws(() => validateNeeds(value), label);
@@ -308,7 +326,7 @@ test('two-profile evidence joins six metrics and the worker; evidence that does 
   const f = fixture(t, reducedNeeds(), ['memory', 'postgres-s3']); await f.download(); collect(f.options);
   assert.equal(readdirSync(join(f.cwd, 'apps/backend/test-results')).length, 6);
   assert.throws(() => finish(f.options));
-  assert.equal(await f.producer('worker'), 0); assert.doesNotThrow(() => finish(f.options));
+  await f.downloadWorker(); assert.doesNotThrow(() => finish(f.options));
   // An unexpected third bundle, or a missing expected one, never joins.
   const extra = fixture(t, reducedNeeds()); await extra.download();
   assert.throws(() => collect(extra.options)); assert.equal(existsSync(join(extra.cwd, 'apps/backend/test-results')), false);
