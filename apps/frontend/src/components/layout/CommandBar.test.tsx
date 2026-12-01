@@ -87,7 +87,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
     expect(within(dialog).queryAllByRole('option')).toHaveLength(0);
   });
 
-  it('jumps from a matching Help article directly into HelpPanel with that article open', async () => {
+  it('jumps from a matching Help article directly to AI assistance with that article open (spec 053 C1b)', async () => {
     const user = userEvent.setup();
     openApp(['clinician']);
     await screen.findByRole('button', { name: /Quick jump/ });
@@ -98,7 +98,8 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
     const article = await within(dialog).findByRole('option', { name: 'What a held result means' });
     await user.click(article);
 
-    const help = await screen.findByRole('dialog', { name: 'Help' });
-    expect(await within(help).findByRole('article', { name: 'From: What a held result means' })).toBeVisible();
+    const page = await screen.findByRole('main');
+    expect(await within(page).findByRole('heading', { level: 1, name: 'AI assistance' })).toBeVisible();
+    expect(await within(page).findByRole('article', { name: 'From: What a held result means' })).toBeVisible();
   });
 });
