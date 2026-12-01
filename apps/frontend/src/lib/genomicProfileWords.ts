@@ -267,6 +267,7 @@ export function candidateSentence(notice: CandidateNotice, name: string): string
 export const VIEW_WORDS = {
   tablistLabel: 'Genomic profile views',
   medicationsTab: 'Medications & checks',
+  classesTab: 'By clinical class',
   genesTab: 'By gene & panel coverage',
 } as const;
 
@@ -282,4 +283,28 @@ export const GENE_COVERAGE_WORDS = {
   noDrugRefs: 'No current medication or evaluated class peer relies on this gene.',
   notEvaluated: 'Not evaluated in stored reports',
   conflictNote: 'Two reports disagree. Both are shown under the evidence of each medication that uses this gene.',
+} as const;
+
+/**
+ * Spec 056 Slice 3: By clinical class comparison matrix wording (**draft wording, awaiting founder G3 review**; zero reassurance terms).
+ */
+export const CLASS_MATRIX_WORDS = {
+  heading: 'Compare medications by clinical class',
+  intro: 'Comparisons reflect stored confirmed reports only. Current medications are listed first, then class peers alphabetically. Nothing is saved.',
+  empty: 'No therapeutic class comparisons are available for this profile.',
+  activeClassesHeading: 'Classes for current medications',
+  allClassesHeading: 'Clinical classes',
+  exploreOtherClasses: 'Explore other clinical classes',
+  hideOtherClasses: 'Hide other clinical classes',
+  currentBadge: 'Current medication',
+  peerBadge: 'Class peer',
+  notEvaluated: 'Not evaluated in stored reports',
+  notEvaluatedDetail: 'No confirmed report evaluated this drug. Use Check a drug before prescribing to inspect its RxNorm code.',
+  noListedGenes: 'No specific gene hint listed for this peer.',
+  modifiersCheckedEmpty: 'No listed FDA modifier matched.',
+  modifiersNotChecked: 'Medication modifiers are not checked yet.',
+  sourcePrefix: 'Class grouping source:',
+  statusHeading: 'Stored CPIC status',
+  genesHeading: 'Gene basis & panel gaps',
+  modifiersHeading: 'Medication modifiers',
 } as const;
