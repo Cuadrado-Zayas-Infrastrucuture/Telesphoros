@@ -496,3 +496,74 @@ describe("spec 045 N4: the drug being checked is listed against a gene this pati
     expect(profile.check).not.toHaveProperty('candidateNotices');
   });
 });
+
+describe('spec 056 slice 1: classComparisons from stored evaluations only (no engine, no safe labels)', () => {
+  const CLOPIDOGREL = '32968';
+  const PRASUGREL = '613391';
+  const TICAGRELOR = '1116632';
+  const FLUVOXAMINE = '42355';
+  const modifier = (gene: string, over: Partial<ProfileModifier> = {}): ProfileModifier => ({
+    gene,
+    effect: 'inhibitor',
+    strength: 'strong',
+    locator: { table: 'FDA Table 1', row: 'Synthetic' },
+    listId: 'syn-list',
+    source: 'SYNTHETIC',
+    sourceVersion: '1',
+    sourceUrl: 'https://example.invalid/fda',
+    ...over,
+  });
+
+  it('orders active classes first, exposes stored peer results without engine calls, and marks unevaluated peers explicitly', () => {
+    const stored = evaluation({
+      genes: [{ gene: 'GENEA', phenotype: 'Poor' }],
+      results: [
+        { outcome: 'shown', rxcui: CLOPIDOGREL, drug: 'clopidogrel', genes: ['GENEA'] },
+        { outcome: 'abstained', rxcui: PRASUGREL, drug: 'prasugrel', genes: ['GENEA'] },
+      ],
+    });
+    const profile = build([stored], [medication(CLOPIDOGREL, 'clopidogrel')]);
+    const parsed = genomicProfileDtoSchema.parse(profile);
+    expect(parsed.classComparisons).toBeDefined();
+    expect(parsed.classComparisons![0]!.id).toBe('antiplatelets-p2y12');
+    expect(parsed.classComparisons![0]!.activeMedicationRxcuis).toEqual([CLOPIDOGREL]);
+    expect(parsed.classComparisons![0]!.peers.map((p) => [p.rxcui, p.isActiveMedication, p.evaluatedInStoredReports, p.check?.word ?? null])).toEqual([
+      [CLOPIDOGREL, true, true, 'review'],
+      [PRASUGREL, false, true, 'no-recommendation'],
+      [TICAGRELOR, false, false, null],
+    ]);
+  });
+
+  it('isolates unverified, retracted, rejected, and non-current evaluations out of classComparisons', () => {
+    const unverified = evaluation({ link: 'unverified', results: [{ outcome: 'shown', rxcui: PRASUGREL, genes: ['GENEA'] }] });
+    const rejected = evaluation({ link: 'rejected', results: [{ outcome: 'shown', rxcui: TICAGRELOR, genes: ['GENEA'] }] });
+    const profile = build([unverified, rejected], [medication(CLOPIDOGREL, 'clopidogrel')]);
+    const group = profile.classComparisons!.find((c) => c.id === 'antiplatelets-p2y12')!;
+    expect(group.peers.every((p) => !p.evaluatedInStoredReports && p.check === null)).toBe(true);
+  });
+
+  it('attaches candidateNotices to class peers even when unevaluated in stored reports, and skips them when modifier lists are unloaded', () => {
+    const stored = evaluation({
+      genes: [{ gene: 'GENEA', phenotype: 'Poor' }],
+      results: [{ outcome: 'shown', rxcui: CLOPIDOGREL, drug: 'clopidogrel', genes: ['GENEA'] }],
+    });
+    const modifiersOf: ModifierLookup = (rxcui) => (rxcui === FLUVOXAMINE ? [modifier('GENEA')] : []);
+    const withMods = buildGenomicProfile({
+      patientId: PATIENT,
+      evaluations: [stored],
+      medications: [medication(CLOPIDOGREL, 'clopidogrel')],
+      capped: false,
+      modifiersOf,
+    });
+    const ssris = withMods.classComparisons!.find((c) => c.id === 'ssris')!;
+    const fluvoxamine = ssris.peers.find((p) => p.rxcui === FLUVOXAMINE)!;
+    expect(fluvoxamine.evaluatedInStoredReports).toBe(false);
+    expect(fluvoxamine.candidateNotices).toHaveLength(1);
+    expect(fluvoxamine.candidateNotices![0]!.affected).toEqual([{ rxcui: CLOPIDOGREL, name: 'clopidogrel', self: false }]);
+    expect(JSON.stringify(withMods)).not.toMatch(/\b(safe|no interaction|not affected|normal response|ok)\b/i);
+
+    const withoutMods = build([stored], [medication(CLOPIDOGREL, 'clopidogrel')]);
+    const ssrisNoMods = withoutMods.classComparisons!.find((c) => c.id === 'ssris')!;
+    expect(ssrisNoMods.peers.find((p) => p.rxcui === FLUVOXAMINE)!).not.toHaveProperty('candidateNotices');
+  });
+});

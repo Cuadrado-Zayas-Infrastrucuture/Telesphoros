@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import type { GenomicCheck, GenomicGene } from '@telesphoros/shared-types';
 import { GenomicCandidateNotices } from '@/components/patients/GenomicCandidateNotices';
 import { GenomicCheckLayerOne } from '@/components/patients/GenomicCheckLayerOne';
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { checkSentence, conflictLine, noticeEvidenceOf, PROFILE_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
 import { requestOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';
+import { formatCheckBasis } from '@/lib/pgxBasisText';
 import { showsWording } from '@/lib/resultStatus';
 
 const WORD_TONE: Readonly<Record<GenomicCheck['word'], string>> = {
@@ -21,6 +23,8 @@ const WORD_TONE: Readonly<Record<GenomicCheck['word'], string>> = {
   'no-guideline-loaded': '',
 };
 
+const COPY_FEEDBACK_MS = 1800;
+
 /**
  * One medication, or one drug checked before prescribing, in three layers (spec 044 slice B, section 4). Layer 1 is always shown: the drug,
  * its word, the sentence that word carries and, where a verified cell gives one, CPIC's recommendation quoted exactly with its strength and
@@ -30,12 +34,33 @@ const WORD_TONE: Readonly<Record<GenomicCheck['word'], string>> = {
 export function GenomicCheckRow({ check, name, genes, combination }: { check: GenomicCheck; name: string; genes: readonly GenomicGene[]; combination: boolean }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sentence = checkSentence(check);
   const conflict = conflictLine(check, genes);
   // K2c's label (B2-D5), once per row: some result here was made with the signed, real knowledge.
   const signed = check.results.some((result) => usesSignedKnowledge({ scope: result.scope ?? null }));
   const compact = check.word === 'no-recommendation' || check.word === 'no-guideline-loaded';
   const accent = check.word === 'review' ? 'border-l-4 border-l-primary' : check.word === 'held' ? 'border-l-4 border-l-warning' : '';
+
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
+
+  const copyBasis = async () => {
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    try {
+      await navigator.clipboard.writeText(formatCheckBasis(check, name, genes));
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+    resetTimer.current = setTimeout(() => setCopyState('idle'), COPY_FEEDBACK_MS);
+  };
+
   return (
     <article
       aria-labelledby={`${id}-name`}
@@ -90,10 +115,28 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
       <GenomicContextNotices notices={check.contextNotices} place="row" checkRxcui={check.rxcui} />
       <GenomicCandidateNotices notices={check.candidateNotices} name={name} />
       {check.results.length > 0 && (
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" aria-expanded={open} aria-controls={`${id}-layers`} onClick={() => setOpen((value) => !value)}>
             {open ? PROFILE_WORDS.close : PROFILE_WORDS.open}
           </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => void copyBasis()}>
+            {copyState === 'copied' ? (
+              <>
+                <Check aria-hidden="true" className="size-4 text-primary" />
+                Copied
+              </>
+            ) : (
+              <>
+                <Copy aria-hidden="true" className="size-4" />
+                Copy verified PGx basis
+              </>
+            )}
+          </Button>
+          {copyState !== 'idle' && (
+            <span role="status" className="sr-only">
+              {copyState === 'copied' ? 'Verified PGx basis copied.' : 'Could not copy to clipboard.'}
+            </span>
+          )}
         </div>
       )}
       {open && (

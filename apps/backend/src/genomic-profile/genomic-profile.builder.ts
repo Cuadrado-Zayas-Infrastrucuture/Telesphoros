@@ -1,4 +1,5 @@
 import {
+  BUNDLED_THERAPEUTIC_CLASSES,
   CLINICAL_USE,
   type CandidateNotice,
   type ContextNotice,
@@ -6,9 +7,12 @@ import {
   type GenomicCheck,
   type GenomicCheckResult,
   type GenomicCheckWord,
+  type GenomicClassComparison,
+  type GenomicClassPeer,
   type GenomicGene,
   type GenomicGeneSource,
   type GenomicProfileDto,
+  type TherapeuticClass,
 } from '@telesphoros/shared-types';
 
 /**
@@ -56,6 +60,8 @@ export interface ProfileInput {
   capped: boolean;
   /** Spec 045 N2: the loaded gene modifier lists; undefined when none is loaded. */
   modifiersOf?: ModifierLookup;
+  /** Spec 056 Slice 1: therapeutic class groupings; defaults to `BUNDLED_THERAPEUTIC_CLASSES`. */
+  therapeuticClasses?: readonly TherapeuticClass[];
 }
 
 /** Rule 1: current, active and verified. Only these feed the profile and the checks. */
@@ -194,6 +200,7 @@ function noticesFor(genes: Iterable<string>, active: readonly ProfileMedication[
  */
 function candidateNoticesFor(check: GenomicCheck, medications: readonly GenomicCheck[], modifiersOf: ModifierLookup): CandidateNotice[] {
   if (medications.some((m) => m.rxcui === check.rxcui)) return [];
+  if (check.results.length === 0 && medications.every((m) => m.results.length === 0)) return [];
   const notices: CandidateNotice[] = [];
   const seen = new Set<string>();
   for (const modifier of modifiersOf(check.rxcui)) {
@@ -225,6 +232,51 @@ function candidateNoticesFor(check: GenomicCheck, medications: readonly GenomicC
   return notices.sort((a, b) => byText(a.gene, b.gene));
 }
 
+function classComparisonsOf(
+  classes: readonly TherapeuticClass[],
+  evaluations: readonly ProfileEvaluation[],
+  genes: readonly GenomicGene[],
+  activeMedChecks: readonly GenomicCheck[],
+  withNotices?: (c: GenomicCheck) => GenomicCheck,
+  modifiersOf?: ModifierLookup,
+): GenomicClassComparison[] {
+  const activeByRxcui = new Set(activeMedChecks.map((m) => m.rxcui));
+  const groups = classes.map((group): GenomicClassComparison => {
+    const activeMedicationRxcuis = [...new Set(group.drugs.map((d) => d.rxcui).filter((rxcui) => activeByRxcui.has(rxcui)))].sort(byText);
+    const peers: GenomicClassPeer[] = group.drugs.map((drug) => {
+      const isActiveMedication = activeByRxcui.has(drug.rxcui);
+      const rawCheck = checkOf(drug.rxcui, null, evaluations, genes);
+      const evaluatedInStoredReports = rawCheck.results.length > 0;
+      const peerGenes = [...new Set([...rawCheck.results.flatMap((r) => r.genes), ...(drug.requiredGenesHint ?? [])])].sort(byText);
+      const check = evaluatedInStoredReports ? (withNotices ? withNotices(rawCheck) : rawCheck) : null;
+      return {
+        rxcui: drug.rxcui,
+        name: drug.name,
+        displayName: drug.displayName,
+        isActiveMedication,
+        evaluatedInStoredReports,
+        check,
+        genes: peerGenes,
+        ...(modifiersOf ? { candidateNotices: candidateNoticesFor(rawCheck, activeMedChecks, modifiersOf) } : {}),
+      };
+    });
+    peers.sort((a, b) => (a.isActiveMedication === b.isActiveMedication ? byText(a.name, b.name) : a.isActiveMedication ? -1 : 1));
+    return {
+      id: group.id,
+      label: group.label,
+      ...(group.atcPrefix !== undefined ? { atcPrefix: group.atcPrefix } : {}),
+      sourceCitation: group.sourceCitation,
+      activeMedicationRxcuis,
+      peers,
+    };
+  });
+  return groups.sort((a, b) => {
+    const aActive = a.activeMedicationRxcuis.length > 0;
+    const bActive = b.activeMedicationRxcuis.length > 0;
+    return aActive === bActive ? byText(a.label, b.label) : aActive ? -1 : 1;
+  });
+}
+
 export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
   const used = input.evaluations.filter((e) => usable(e.evaluation));
   const genes = genesOf(used);
@@ -232,6 +284,7 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
   const active = input.medications.filter((m) => m.current && m.status === 'active');
   const medications = active.map((m) => checkOf(m.rxcui, m.name, used, genes));
   const check = input.checkRxcui === undefined ? null : checkOf(input.checkRxcui, null, used, genes);
+  const classes = input.therapeuticClasses ?? BUNDLED_THERAPEUTIC_CLASSES;
   const profile: GenomicProfileDto = {
     patientId: input.patientId,
     clinicalUse: CLINICAL_USE,
@@ -243,7 +296,13 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
   };
   const { modifiersOf } = input;
   // Rule 7 (PN-6): with no list loaded, nothing is added but the flag that says so.
-  if (!modifiersOf) return { ...profile, modifierLists: { loaded: false } };
+  if (!modifiersOf) {
+    return {
+      ...profile,
+      modifierLists: { loaded: false },
+      classComparisons: classComparisonsOf(classes, used, genes, medications),
+    };
+  }
   // Rules 2 and 3: a check's notices come from the genes its matching results used, so a check with no result has none. Rule 4: a card's from its gene.
   const withNotices = (c: GenomicCheck): GenomicCheck => ({
     ...c,
@@ -253,11 +312,13 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
       modifiersOf,
     ),
   });
+  const medicationChecks = medications.map(withNotices);
   return {
     ...profile,
     genes: genes.map((gene) => ({ ...gene, contextNotices: noticesFor([gene.gene], active, modifiersOf) })),
-    medications: medications.map(withNotices),
+    medications: medicationChecks,
     check: check === null ? null : { ...withNotices(check), candidateNotices: candidateNoticesFor(check, medications, modifiersOf) },
     modifierLists: { loaded: true },
+    classComparisons: classComparisonsOf(classes, used, genes, medicationChecks, withNotices, modifiersOf),
   };
 }
