@@ -275,7 +275,8 @@ it('asks nothing of the server while the curated engine says no model may answer
 });
 
 it('when the model may answer: "Writing an answer…", then exactly one answer, the released one, labelled and citing its articles (C4-D3)', async () => {
-  vi.mocked(modelMayAnswer).mockReturnValue(true);
+  // Forced for this one question only, so no later test inherits it.
+  vi.mocked(modelMayAnswer).mockReturnValueOnce(true);
   let reply!: (response: Response) => void;
   apiFetch.mockReturnValue(new Promise((resolve) => (reply = resolve)));
   show('/workspace', ['reader']);
@@ -299,7 +300,8 @@ it('when the model may answer: "Writing an answer…", then exactly one answer, 
 });
 
 it('when the server does not answer with a model answer (503 while off, an error), shows the curated answer at once, with no error (C4c)', async () => {
-  vi.mocked(modelMayAnswer).mockReturnValue(true);
+  // Forced for these two questions only, so no later test inherits it.
+  vi.mocked(modelMayAnswer).mockReturnValueOnce(true).mockReturnValueOnce(true);
   for (const reply of [json({ statusCode: 503, error: 'Service Unavailable' }, 503), json({ kind: 'curated', answer: { kind: 'closest', hits: [] } })]) {
     apiFetch.mockResolvedValueOnce(reply);
   }
