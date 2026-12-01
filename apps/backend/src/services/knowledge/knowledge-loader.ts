@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GENE_MODIFIER_LIST_KIND, type GeneMapFile, type GuidelineFile, knowledgeFileSchema, type KnowledgeFile } from '@telesphoros/cpic-schema';
-import { contentSha256, fullSha256, knowledgeSetId } from './content-hash';
+import { canonicalJson, contentSha256, fullSha256, knowledgeSetId } from './content-hash';
 import { genesKey, type KnowledgeFileInfo, KnowledgeSet } from './knowledge-set';
 import { checkSignatures, type SignerKeys } from './signatures';
 
@@ -81,7 +81,7 @@ export async function loadKnowledge(options: LoadKnowledgeOptions): Promise<Know
     // Two signers, with keys configured outside the repository, stand behind every real reviewed file (audit CLIN-01). A synthetic, unreviewed or
     // schema 1.2 file is refused above, so its signatures are not checked as well.
     let signedBy: string[] | undefined;
-    if (strict && !file.synthetic && file.review.status === 'reviewed' && file.schemaVersion === '1.3') {
+    if (strict && !file.synthetic && file.review.status === 'reviewed' && file.schemaVersion !== '1.2') {
       const checked = checkSignatures(path, file, hash, options.signerKeys ?? new Map());
       problems.push(...checked.problems);
       signedBy = checked.signedBy;
@@ -91,8 +91,12 @@ export async function loadKnowledge(options: LoadKnowledgeOptions): Promise<Know
       if (geneMaps.has(file.gene)) problems.push(`${path}: gene ${file.gene} already has a phenotype map.`);
       geneMaps.set(file.gene, file);
     } else {
-      const key = `${file.drug}\0${genesKey(file)}`;
-      if (guidelineKeys.has(key)) problems.push(`${path}: there is already a guideline for ${file.drug} and ${file.genes.join(' + ')}.`);
+      const groupKey = `${file.drug}\0${genesKey(file)}`;
+      const ctxKey = file.context ? canonicalJson(file.context) : '';
+      const key = `${groupKey}\0${ctxKey}`;
+      if (guidelineKeys.has(key)) {
+        problems.push(`${path}: there is already a guideline for ${file.drug} and ${file.genes.join(' + ')} with this context.`);
+      }
       guidelineKeys.add(key);
       guidelines.push(file);
     }
@@ -128,6 +132,7 @@ export async function loadKnowledge(options: LoadKnowledgeOptions): Promise<Know
     if (strict) checkCoverage(path, file, geneMaps, problems);
     checkSupersession(path, file, guidelineById, supersededBy, problems);
   }
+  checkContextGroups(candidates, problems);
   checkIdentifierKeys(candidates, problems);
 
   if (problems.length > 0) throw new KnowledgeLoadError(problems);
@@ -182,6 +187,9 @@ function checkSupersession(path: string, file: GuidelineFile, byId: ReadonlyMap<
     const covered = target.genes.every((gene) => file.genes.includes(gene)) && target.genes.length < file.genes.length;
     if (!covered) problems.push(`${path}: supersedes "${id}", whose genes are not a smaller subset of this guideline's genes.`);
     if (target.supersedes.length > 0) problems.push(`${path}: supersedes "${id}", which itself supersedes others (chains are not allowed).`);
+    const targetCtx = target.context ? canonicalJson(target.context) : '';
+    const fileCtx = file.context ? canonicalJson(file.context) : '';
+    if (targetCtx !== fileCtx) problems.push(`${path}: supersedes "${id}", whose clinical context differs.`);
     const other = supersededBy.get(id);
     if (other !== undefined && other !== file.id) problems.push(`${path}: "${id}" is already superseded by "${other}".`);
     supersededBy.set(id, file.id);
@@ -189,30 +197,56 @@ function checkSupersession(path: string, file: GuidelineFile, byId: ReadonlyMap<
 }
 
 /**
+ * Spec 054: multiple guidelines for one `(drug, genes)` are permitted only when every guideline in that group declares a distinct
+ * clinical context; mixing a context-free fallback with context-scoped tables would create ambiguity.
+ */
+function checkContextGroups(candidates: readonly Candidate[], problems: string[]): void {
+  const groups = new Map<string, { hasContextFree: boolean; contextualPaths: string[] }>();
+  for (const { path, file } of candidates) {
+    if (file.kind !== 'guideline') continue;
+    const key = `${file.drug}\0${genesKey(file)}`;
+    const group = groups.get(key) ?? { hasContextFree: false, contextualPaths: [] };
+    if (file.context === undefined) group.hasContextFree = true;
+    else group.contextualPaths.push(path);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    if (group.hasContextFree && group.contextualPaths.length > 0) {
+      for (const path of group.contextualPaths) {
+        problems.push(`${path}: cannot mix context-free and context-scoped guidelines for the same drug and genes.`);
+      }
+    }
+  }
+}
+
+/**
  * Spec 039 IK-1 and IK-2, in every mode: an RxNorm id names one drug and an HGNC id one gene, a drug states one RxNorm id in all its files,
- * and a drug is identified in all its files or in none (all schema 1.3, or all 1.2). Without these, a lookup by id would pick whichever file
+ * and a drug is identified in all its files or in none (all schema 1.3+, or all 1.2). Without these, a lookup by id would pick whichever file
  * came last. Each problem names the drug and both files, never an id: the drug name is already a closed lower-case form.
  */
 function checkIdentifierKeys(candidates: readonly Candidate[], problems: string[]): void {
   const rxcuiOfDrug = new Map<string, { rxcui: string; path: string }>();
   const drugOfRxcui = new Map<string, { drug: string; path: string }>();
   const geneOfHgnc = new Map<string, { gene: string; path: string }>();
-  const versionOfDrug = new Map<string, { version: string; path: string }>();
+  const versionOfDrug = new Map<string, { identified: boolean; version: string; path: string }>();
   for (const { path, file } of candidates) {
+    const identified = file.schemaVersion === '1.3' || file.schemaVersion === '1.4';
     if (file.kind === 'gene-phenotype-map') {
-      if (file.schemaVersion !== '1.3' || file.hgncId === undefined) continue;
+      if (!identified || file.hgncId === undefined) continue;
       const owner = geneOfHgnc.get(file.hgncId);
       if (owner === undefined) geneOfHgnc.set(file.hgncId, { gene: file.gene, path });
       else if (owner.gene !== file.gene) problems.push(`${owner.path} and ${path} state the same HGNC id for two genes.`);
       continue;
     }
     const first = versionOfDrug.get(file.drug);
-    if (first === undefined) versionOfDrug.set(file.drug, { version: file.schemaVersion, path });
-    else if (first.version !== file.schemaVersion) {
-      const [older, newer] = first.version === '1.2' ? [first.path, path] : [path, first.path];
-      problems.push(`drug "${file.drug}": ${older} is schema 1.2 and ${newer} is 1.3; a drug is identified in all its files or in none.`);
+    if (first === undefined) versionOfDrug.set(file.drug, { identified, version: file.schemaVersion, path });
+    else if (first.identified !== identified) {
+      const [older, newer] = !first.identified ? [first.path, path] : [path, first.path];
+      problems.push(
+        `drug "${file.drug}": ${older} is schema 1.2 and ${newer} is ${identified ? file.schemaVersion : first.version}; a drug is identified in all its files or in none.`,
+      );
     }
-    if (file.schemaVersion !== '1.3' || file.rxcui === undefined) continue;
+    if (!identified || file.rxcui === undefined) continue;
     const stated = rxcuiOfDrug.get(file.drug);
     if (stated === undefined) rxcuiOfDrug.set(file.drug, { rxcui: file.rxcui, path });
     else if (stated.rxcui !== file.rxcui) problems.push(`drug "${file.drug}": ${stated.path} and ${path} state different RxNorm ids.`);
