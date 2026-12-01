@@ -1,7 +1,7 @@
 # Contributing
 
 - Branch every PR off `main`; never stack PRs.
-- Backend: NestJS, TypeScript on Node >=22. Workspace: pnpm; an external dependency uses one version range in every package, and a workspace package is referenced as `workspace:*` (`pnpm test` fails otherwise). Python only under `ml/training/` and `sidecars/` (a sidecar is a small helper outside the TypeScript workspace. The public checkout holds one, `sidecars/report-lookup/`, a Python oracle that only the offline conformance tests run. The report-reader sidecar the backend starts, `sidecars/report-reader/`, is optional and private: it is not in this checkout).
+- Backend: NestJS, TypeScript on Node >=22. Workspace: pnpm; an external dependency uses one version range in every package, and a workspace package is referenced as `workspace:*` (`pnpm test` fails otherwise). Python only under `sidecars/` (a sidecar is a small helper outside the TypeScript workspace. The public checkout holds one, `sidecars/report-lookup/`, a Python oracle that only the offline conformance tests run. The report-reader sidecar the backend starts, `sidecars/report-reader/`, is optional and private: it is not in this checkout).
 - Parameterized SQL, every query tenant-scoped; no PHI in logs.
 - A promise is awaited, handled or explicitly `void`ed: `pnpm lint` checks it with types (`scripts/lint/promise-rules.mjs`). A suppression names the rule and gives its reason after `--`; one that suppresses nothing fails lint.
 - An import used only as a type is written `import type`, on its own line (`scripts/lint/type-imports.mjs`; `eslint --fix` writes it). In the backend, decorator metadata needs the runtime import, so the rule runs only with type information there; `pnpm test` fails if it does not.
