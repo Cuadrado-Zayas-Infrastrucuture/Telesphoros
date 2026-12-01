@@ -113,6 +113,10 @@ test('slice 1 subdirectories are scanned by the same rules (positive and negativ
 });
 test('the dormant harness is not exported from the package entry', () => {
   expect(readFileSync(resolve(root, 'src/index.ts'), 'utf8')).not.toMatch(/evaluators|prompts|model-clients|fallback|explain|tasks|outcome-v2|trace|keyed-digest|receipt/);
+  // Spec 053 C4a: the adapters' surface names the Bedrock adapter and nothing else from model-clients (not the port's internals or the scripted model).
+  const adapters = readFileSync(resolve(root, 'src/adapters.ts'), 'utf8');
+  expect([...adapters.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['./model-clients/bedrock', './model-clients/bedrock']);
+  expect(adapters).not.toMatch(/scripted|obedient|replyFromConverse|CONVERSE_REQUEST_KEYS/);
 });
 // Spec 053 slice C3a: the entry adds the help lane and nothing else from the harness. A new export, from the lane or anywhere, fails here until
 // it is added to this list on purpose. Types leave no trace at run time, so the help lane's types are named in src/help/index.ts only.
