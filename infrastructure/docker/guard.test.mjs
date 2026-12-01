@@ -77,6 +77,9 @@ test('detects writable tmp defect: the API task mounts its scratch volume elsewh
 // prebuilds name is copied and built before the marker that makes those prebuilds skip the rebuild.
 const NOT_COPIED={'apps/backend':['test','scripts','README.md','eslint.config.mjs','jest.config.js'],'apps/worker':['test','README.md','eslint.config.mjs','vitest.config.mts']};
 const UNTRACKED=new Set(['node_modules','dist','coverage']); // excluded by .dockerignore and never tracked
+// A library's build inputs are its packages/ directory, except the AI service (spec 053 C3a): an app built as a library, whose build compiles Help's
+// articles in, so their source must be in the image too.
+const LIBRARY_INPUTS={'ai-service':['apps/ai-service/src','apps/ai-service/tsconfig.json','apps/ai-service/tsup.config.ts','packages/help-content/src']};
 const repo=new URL('../../',import.meta.url);
 const layout=()=>Object.fromEntries(Object.keys(NOT_COPIED).map(dir=>[dir,{
   entries:readdirSync(new URL(dir+'/',repo)).filter(name=>!UNTRACKED.has(name)&&!name.endsWith('.log')),
@@ -94,7 +97,7 @@ export function inputProblems(source,apps=layout()){
     for(const name of entries)if(!sources.includes(`${dir}/${name}`)&&!NOT_COPIED[dir].includes(name))problems.push(`${dir}/${name} is neither copied nor listed as not shipped`);
     const libs=prebuild===''?[]:prebuild.match(/workspace\.cjs prepare ([a-z0-9 -]+)$/)?.[1].trim().split(/\s+/);
     if(!libs){problems.push(`${dir}: unreadable prebuild`);continue;}
-    for(const lib of libs)if(!prepared.includes(lib)||!sources.includes(`packages/${lib}`))problems.push(`${dir} needs packages/${lib} copied and built in the image`);
+    for(const lib of libs)if(!prepared.includes(lib)||!(LIBRARY_INPUTS[lib]??[`packages/${lib}`]).every(input=>sources.includes(input)))problems.push(`${dir} needs the ${lib} library copied and built in the image`);
   }
   return problems;
 }
@@ -107,6 +110,8 @@ for(const [name,source,apps] of [
   ['the backend prebuild names a library the image does not build',text,withBackend(b=>{b.prebuild+=' fhir-utils';})],
   ['the image stops building a library',text.replace('prepare shared-types cpic-schema jobs','prepare shared-types jobs'),undefined],
   ['the image stops copying a library',text.replace('COPY packages/jobs packages/jobs\n',''),undefined],
+  ['the image stops copying the AI service',text.replace('COPY apps/ai-service/src apps/ai-service/src\n',''),undefined],
+  ['the image stops copying the articles the AI service compiles in',text.replace('COPY packages/help-content/src packages/help-content/src\n',''),undefined],
   ['the marker is set before the libraries are built',text.replace('ENV TELESPHOROS_WORKSPACE_PREPARED=1\n','').replace('COPY scripts/workspace-build/','ENV TELESPHOROS_WORKSPACE_PREPARED=1\nCOPY scripts/workspace-build/'),undefined],
   ['an unreadable prebuild',text,withBackend(b=>{b.prebuild='node build.mjs';})],
 ]){

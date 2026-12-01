@@ -2,3 +2,6 @@ export { parseRequest, requestSchema, contextSchema, profileSchema, candidateSch
 export type { Context, Profile, Ports, Outcome, Candidate, Verdict, Run, State, Observation } from './contracts';
 export { syntheticProfile, liveReadiness } from './policy';
 export { runSynthetic } from './kernel';
+// The help lane (spec 053 slice C3a): the only part of the model harness the backend may load. Its surface is src/help/index.ts.
+export { runHelpAnswer, HELP_LABEL, HELP_LIMITS, HELP_REASONS, HELP_TASK } from './help';
+export type { HelpLaneOptions, HelpQuestion, HelpLaneOutcome, HelpLink, HelpReason, HelpReceipt, ModelIdentity, ModelPort, ModelReply, ModelRequest } from './help';
