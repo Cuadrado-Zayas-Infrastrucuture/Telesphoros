@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { HelpAnswer } from '@telesphoros/help-content';
 import { useAuth } from '@/auth/AuthProvider';
+import type { ModelAnswer } from '@/lib/assistantModel';
 import { onOpenHelp } from '@/lib/helpEvents';
 
 /** The page AI assistance lives on (spec 053 slice C1b, AI-D1). Not `/chat`, which still goes to the home (spec 052 RC-D2). */
@@ -14,7 +15,12 @@ export interface Exchange {
   id: number;
   /** What the person typed; null when they chose an article or it was opened for them, because they typed nothing (plan C1-D1). */
   asked: string | null;
+  /** The curated answer, always: it shows unless a model answer was released for this exchange. */
   answer: HelpAnswer;
+  /** Spec 053 C4c: true while the server's help lane is writing; the page shows one line instead of an answer until it settles. */
+  pending?: boolean;
+  /** The released model answer, when the lane gave one. */
+  model?: ModelAnswer | null;
 }
 
 /**
@@ -33,8 +39,10 @@ export function assistantFrom(pathname: string, state: unknown): string | undefi
 
 interface Conversation {
   exchanges: readonly Exchange[];
-  /** Adds one exchange and returns its id. */
-  add: (asked: string | null, answer: HelpAnswer) => number;
+  /** Adds one exchange and returns its id; `pending` when the server is asked for a model answer (C4c). */
+  add: (asked: string | null, answer: HelpAnswer, pending?: boolean) => number;
+  /** Settles a pending exchange with the released model answer, or null to show the curated one. A cleared exchange stays cleared. */
+  settle: (id: number, model: ModelAnswer | null) => void;
   clear: () => void;
 }
 
@@ -77,11 +85,12 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
 
   const value: Conversation = {
     exchanges,
-    add: (asked, answer) => {
+    add: (asked, answer, pending = false) => {
       const id = nextId.current++;
-      setExchanges((before) => [...before, { id, asked, answer }].slice(-HELP_EXCHANGE_LIMIT));
+      setExchanges((before) => [...before, { id, asked, answer, pending }].slice(-HELP_EXCHANGE_LIMIT));
       return id;
     },
+    settle: (id, model) => setExchanges((before) => before.map((exchange) => (exchange.id === id ? { ...exchange, pending: false, model } : exchange))),
     clear: () => setExchanges([]),
   };
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

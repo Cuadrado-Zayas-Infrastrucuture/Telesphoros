@@ -17,6 +17,9 @@ export const HELP_WORDS = {
   helpSays: 'AI assistance',
   /** On every answer this slice gives (AI-D2, R4). C4 adds "Written by an assistant from the articles below." for a model's released answer only. */
   source: 'From the reviewed help articles',
+  /** Spec 053 C4c: while the server's help lane writes (C4-D3: one answer, after a wait). */
+  writing: 'Writing an answer…',
+  citedArticles: 'From these articles',
   from: 'From',
   alsoInHelp: 'Also in the help articles',
   limit: 'Earlier messages are removed after 20.',
