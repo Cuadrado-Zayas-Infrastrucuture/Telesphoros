@@ -53,7 +53,10 @@ export const helpQuestionSchema = z
   .object({
     question: z.string().trim().min(1).max(HELP_LIMITS.maxQuestionChars),
     // An address in the app, as the browser shows it: a screen to read, never a link to follow.
-    pathname: z.string().max(200).regex(/^\/[A-Za-z0-9/_-]*$/),
+    pathname: z
+      .string()
+      .max(200)
+      .regex(/^\/[A-Za-z0-9/_-]*$/),
   })
   .strict();
 export type HelpQuestionBody = z.infer<typeof helpQuestionSchema>;

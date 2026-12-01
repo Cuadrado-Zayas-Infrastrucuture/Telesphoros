@@ -41,7 +41,8 @@ beforeAll(async () => {
     ],
   });
   // Both apps may share one database (the PostgreSQL tier), so the second registration of the same organization is allowed to find it there.
-  for (const app of [off, on]) await tenantsOf(app).registerTenant({ id: ORG, displayName: ORG, by: 'test-help' }).catch(() => undefined);
+  const register = (app: NestExpressApplication) => tenantsOf(app).registerTenant({ id: ORG, displayName: ORG, by: 'test-help' });
+  for (const app of [off, on]) await register(app).catch(() => undefined);
 });
 afterAll(async () => {
   await off.close();
