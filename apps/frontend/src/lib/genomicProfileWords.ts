@@ -260,3 +260,26 @@ export function candidateSentence(notice: CandidateNotice, name: string): string
   }
   return sentences.join(' ');
 }
+
+/**
+ * Spec 056 Slice 2: View Switcher and Gene & Panel Coverage wording (**draft wording, awaiting founder G3 review**; zero reassurance terms).
+ */
+export const VIEW_WORDS = {
+  tablistLabel: 'Genomic profile views',
+  medicationsTab: 'Medications & checks',
+  genesTab: 'By gene & panel coverage',
+} as const;
+
+export const GENE_COVERAGE_WORDS = {
+  summaryHeading: 'Panel coverage summary',
+  genesHeading: 'Genes and medication coverage',
+  resolvedCount: 'Resolved in reports',
+  conflictCount: 'Report disagreements',
+  notResolvedCount: 'Not resolved in reports',
+  notTestedCount: 'Not tested',
+  activeMedsHeading: 'Current medications using this gene',
+  classPeersHeading: 'Other class drugs referencing this gene',
+  noDrugRefs: 'No current medication or evaluated class peer relies on this gene.',
+  notEvaluated: 'Not evaluated in stored reports',
+  conflictNote: 'Two reports disagree. Both are shown under the evidence of each medication that uses this gene.',
+} as const;

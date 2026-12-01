@@ -5,7 +5,7 @@
 // anywhere else, or a model client added without updating this file, turns CI red.
 // Heuristic, not proof: it sees the switch's name written in source, not a name built at run time.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { after, test } from 'node:test';
@@ -13,8 +13,11 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SWITCH = 'PGX_CLINICAL_HOLD_LIFTED';
-/** Where code may read the switch. Empty until the real model client: its adapter is added here, with a test that only 'true' counts. */
-export const READERS = [];
+/**
+ * Where code may read the switch. Spec 053 C4b adds its one reader, with the first code that builds a real model client: the backend builds Help's
+ * Bedrock port only when HELP_MODEL is enabled and this reader says the hold is lifted. Its spec holds that only the exact text 'true' counts.
+ */
+export const READERS = ['apps/backend/src/help/clinical-hold.ts'];
 /**
  * The model clients that exist. A new one is the change that must also add the adapter above (FR-012, spec 003). Spec 053 C4a adds bedrock.ts,
  * Help's first real client, dormant. The founder decided on 2026-12-01 that the clinical hold governs Help's model too, and that the reader arrives
@@ -62,6 +65,14 @@ after(() => ROOTS.forEach((r) => rmSync(r, { recursive: true, force: true })));
 
 test('no code reads the clinical-hold switch except the adapter named here (today: none)', () => {
   assert.deepEqual(readersOf(ROOT), [...READERS].sort());
+});
+
+test('the one reader turns only the exact text true into a lifted hold, and its spec says so', () => {
+  for (const reader of READERS) {
+    const text = readFileSync(join(ROOT, reader), 'utf8');
+    assert.match(text, /=== 'true'/, reader);
+    assert.ok(existsSync(join(ROOT, reader.replace(/\.ts$/, '.spec.ts'))), `${reader} needs its spec`);
+  }
 });
 
 test('no real model client is built outside apps/ai-service until the clinical-hold reader exists (spec 053 C4a, founder decision 2026-12-01)', () => {
