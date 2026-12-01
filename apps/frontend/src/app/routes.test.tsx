@@ -99,11 +99,11 @@ describe('protected pages', () => {
     expect(screen.queryByRole('link', { name: 'Upload report' })).not.toBeInTheDocument();
   });
 
-  it('show Home, Help, the role and a sign-out control in the sidebar to a clinician, and no chat (spec 052 RC-6)', async () => {
+  it('show Home, AI assistance, the role and a sign-out control in the sidebar to a clinician, and no chat (spec 052 RC-6, spec 053 C1b)', async () => {
     renderApp('/settings', { signedInAs: ['clinician'] });
     await screen.findByRole('button', { name: 'Collapse sidebar' });
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/workspace');
-    expect(screen.getByRole('button', { name: 'Help' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'AI assistance' })).toHaveAttribute('href', '/assistant');
     expect(screen.queryByRole('link', { name: 'Chat' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Upload report' })).not.toBeInTheDocument();
     const sidebar = document.querySelector('header.workspace-navigation') as HTMLElement;
