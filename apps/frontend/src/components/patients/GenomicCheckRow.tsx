@@ -9,6 +9,8 @@ import { GlossaryTerm } from '@/components/patients/GlossaryTerm';
 import { SIGNED_ASSESSMENT_SCOPE, SignedKnowledgeLabel, usesSignedKnowledge } from '@/components/SignedKnowledgeLabel';
 import { Button } from '@/components/ui/Button';
 import { checkSentence, conflictLine, noticeEvidenceOf, PROFILE_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { requestOpenHelp } from '@/lib/helpEvents';
+import { HELP_WORDS } from '@/lib/helpWords';
 import { showsWording } from '@/lib/resultStatus';
 
 const WORD_TONE: Readonly<Record<GenomicCheck['word'], string>> = {
@@ -55,9 +57,21 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
             {name}
           </h4>
           {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
-          <p className={`font-semibold ${WORD_TONE[check.word]}`}>
-            <GlossaryTerm text={WORD_LABELS[check.word]} />
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className={`font-semibold ${WORD_TONE[check.word]}`}>
+              <GlossaryTerm text={WORD_LABELS[check.word]} />
+            </p>
+            {check.word === 'held' && (
+              <button
+                type="button"
+                onClick={() => requestOpenHelp('held-results')}
+                aria-label="Learn why this result is held"
+                className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              >
+                {HELP_WORDS.learnWhy}
+              </button>
+            )}
+          </div>
         </>
       )}
       {compact && signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}

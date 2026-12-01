@@ -26,6 +26,12 @@ export const HELP_WORDS = {
   patientResults: "Open this patient's results",
   /** Shown only if the refusal sentence is missing from the content, which its test forbids for English. */
   refusalFallback: 'Help does not answer questions about a patient.',
+  clear: 'Clear conversation',
+  suggestedQuestions: 'Common questions',
+  learnWhy: 'Learn why',
+  readMoreInHelp: 'Read more in Help',
+  askHelpAboutThis: 'Ask Help about this',
+  englishFallbackNote: 'Spanish Help articles are not yet published; showing English.',
 } as const;
 
 /** The foot of an article: who signed it and when, or that it is a draft, in the glossary's own words (spec 051 H-D1, spec 044 B2-D2). */
