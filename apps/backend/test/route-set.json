@@ -60,6 +60,7 @@
   { "route": "POST /api/v1/evaluation-results/:id/clinician-decisions", "access": ["clinician"], "gate": "pipeline" },
   { "route": "POST /api/v1/evaluations/:id/corrections", "access": ["reviewer"], "gate": "pipeline" },
   { "route": "POST /api/v1/followups/:id/acknowledge", "access": ["clinician"], "gate": "always" },
+  { "route": "POST /api/v1/help/answer", "access": ["admin", "clinician", "reader", "reviewer"], "gate": "always" },
   { "route": "POST /api/v1/me/sign-out", "access": "any-member", "gate": "always" },
   { "route": "POST /api/v1/members/invitations", "access": ["admin"], "gate": "always" },
   { "route": "POST /api/v1/patient-merges", "access": ["clinician", "reviewer"], "gate": "always" },
