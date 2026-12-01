@@ -1,0 +1,238 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
+import type { Role } from '@telesphoros/shared-types';
+import { HELP_EN } from '@telesphoros/help-content';
+import { AssistantProvider, HELP_EXCHANGE_LIMIT, type AssistantState } from '@/components/help/AssistantConversation';
+import { setAppLanguage } from '@/lib/appLanguage';
+import { requestOpenHelp } from '@/lib/helpEvents';
+import { HELP_WORDS } from '@/lib/helpWords';
+import AssistantPage, { HELP_QUESTION_LIMIT } from './AssistantPage';
+
+// Spec 053 slice C1b: Help, made the AI assistance page (AI-D1 to AI-D3). The drawer's cases (spec 051 slice H2, spec 053 slice C1, UI slice 3)
+// are carried over one by one; the articles are the real drafts. Hand-written expectations from plan-slice-c1b.md sections 3 to 6.
+const titleOf = (id: string) => HELP_EN.articles.find((item) => item.id === id)!.title;
+const page = () => within(screen.getByRole('main'));
+const box = () => page().getByRole('textbox', { name: HELP_WORDS.ask });
+const conversation = () => within(page().getByRole('log', { name: HELP_WORDS.conversation }));
+const asked = () => conversation().queryAllByRole('listitem', { name: HELP_WORDS.you });
+const answers = () => conversation().getAllByRole('listitem', { name: HELP_WORDS.helpSays });
+const lastAnswer = () => within(answers().at(-1)!);
+const PATIENT = '/patients/0f8fad5b-d9cb-469f-a165-70867728950e';
+
+vi.mock('@/auth/AuthProvider', async (original) => {
+  const actual = await original<typeof import('@/auth/AuthProvider')>();
+  return { ...actual, useAuth: () => mockAuth };
+});
+let mockAuth: { roles: Role[]; status: 'signedIn' | 'signedOut' } = { roles: ['reader'], status: 'signedIn' };
+
+/** The page the test router shows elsewhere, to leave AI assistance and come back. */
+function Elsewhere() {
+  return <p>{useLocation().pathname}</p>;
+}
+
+/** The page as the sidebar opens it: from `from`, with the conversation held above the routes. */
+function show(from: string | undefined, roles: Role[], state: AssistantState = {}) {
+  mockAuth = { roles, status: 'signedIn' };
+  const tree = (
+    <MemoryRouter initialEntries={[{ pathname: '/assistant', state: { from, ...state } }]}>
+      <AssistantProvider>
+        <main>
+          <Routes>
+            <Route path="/assistant" element={<AssistantPage />} />
+            <Route path="*" element={<Elsewhere />} />
+          </Routes>
+        </main>
+      </AssistantProvider>
+    </MemoryRouter>
+  );
+  return render(tree);
+}
+
+afterEach(() => {
+  mockAuth = { roles: ['reader'], status: 'signedIn' };
+});
+
+it('opens on the questions and articles for the page the person came from, before anything is asked', () => {
+  show('/workspace', ['reader']);
+  expect(page().getByRole('heading', { level: 1, name: HELP_WORDS.title })).toBeVisible();
+  expect(page().getByText(HELP_WORDS.intro)).toBeVisible();
+  expect(page().queryByRole('log')).not.toBeInTheDocument();
+  const list = within(page().getByRole('region', { name: HELP_WORDS.forThisPage }));
+  expect(list.getByRole('button', { name: titleOf('the-worklist') })).toBeVisible();
+  expect(list.getByRole('button', { name: titleOf('held-results') })).toBeVisible();
+  // a reader does not read follow-ups and does not attach reports
+  expect(list.queryByRole('button', { name: titleOf('follow-ups') })).not.toBeInTheDocument();
+  expect(list.queryByRole('button', { name: titleOf('attach-a-report') })).not.toBeInTheDocument();
+  expect(page().getByRole('link', { name: HELP_WORDS.backToHome })).toHaveAttribute('href', '/workspace');
+});
+
+it('goes back to the page it was opened from, and home when it was opened from nowhere it knows', () => {
+  const { unmount } = show('/reports', ['clinician']);
+  expect(page().getByRole('link', { name: HELP_WORDS.backTo('Reports') })).toHaveAttribute('href', '/reports');
+  unmount();
+  show(undefined, ['clinician']);
+  expect(page().getByRole('link', { name: HELP_WORDS.backToHome })).toHaveAttribute('href', '/workspace');
+  expect(page().getByText(HELP_WORDS.nothingForThisPage)).toBeVisible();
+});
+
+it("Enter sends: the question shows as the person's message and the best article is quoted under it, from the reviewed articles; the box empties and keeps the focus", async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  expect(asked()).toHaveLength(1);
+  expect(asked()[0]).toHaveTextContent('what is a held result');
+  const quoted = within(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` }));
+  for (const paragraph of HELP_EN.articles.find((item) => item.id === 'held-results')!.body) expect(quoted.getByText(paragraph)).toBeVisible();
+  expect(quoted.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  expect(lastAnswer().getByText(HELP_WORDS.source)).toBeVisible();
+  expect(lastAnswer().getByText(HELP_WORDS.alsoInHelp)).toBeVisible();
+  expect(box()).toHaveValue('');
+  expect(box()).toHaveFocus();
+});
+
+it('Shift+Enter starts a new line instead of sending; Send sends too; a blank box sends nothing', async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'held{Shift>}{Enter}{/Shift}result');
+  expect(box()).toHaveValue('held\nresult');
+  expect(page().queryByRole('log')).not.toBeInTheDocument();
+  await userEvent.clear(box());
+  await userEvent.type(box(), '   ');
+  await userEvent.click(page().getByRole('button', { name: HELP_WORDS.send }));
+  expect(page().queryByRole('log')).not.toBeInTheDocument();
+  expect(box()).toHaveFocus();
+  await userEvent.clear(box());
+  await userEvent.type(box(), 'phenotype');
+  await userEvent.click(page().getByRole('button', { name: HELP_WORDS.send }));
+  expect(lastAnswer().getByRole('article', { name: `${HELP_WORDS.word}: Phenotype` })).toBeVisible();
+  expect(box()).toHaveFocus();
+});
+
+it(`takes at most ${HELP_QUESTION_LIMIT} characters, what the server will take`, () => {
+  show('/workspace', ['reader']);
+  expect(box()).toHaveAttribute('maxlength', String(HELP_QUESTION_LIMIT));
+});
+
+it("quotes an article with its links to the app's screens", async () => {
+  show('/workspace', ['clinician']);
+  await userEvent.type(box(), 'overdue follow-up reminder{Enter}');
+  expect(lastAnswer().getByRole('link', { name: 'Open Follow-ups' })).toHaveAttribute('href', '/follow-ups');
+});
+
+it('a chosen article joins the conversation with no message from the person, and the focus moves to it (C1-D1)', async () => {
+  show('/workspace', ['clinician']);
+  await userEvent.click(page().getByRole('button', { name: titleOf('follow-ups') }));
+  expect(asked()).toHaveLength(0);
+  const heading = lastAnswer().getByRole('heading', { name: `${HELP_WORDS.from}: ${titleOf('follow-ups')}` });
+  expect(heading).toHaveFocus();
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  await userEvent.click(within(lastAnswer().getByRole('list', { name: HELP_WORDS.alsoInHelp })).getAllByRole('button')[0]);
+  expect(asked()).toHaveLength(1);
+  expect(answers()).toHaveLength(3);
+  expect(lastAnswer().getByRole('heading', { level: 3 })).toHaveFocus();
+});
+
+it('says when no article answers, and offers the closest instead of guessing', async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'zebra{Enter}');
+  expect(lastAnswer().getByText(HELP_WORDS.weak)).toBeVisible();
+  const closest = within(lastAnswer().getByRole('list', { name: HELP_WORDS.weak })).getAllByRole('button');
+  expect(closest.length).toBeGreaterThan(0);
+  expect(closest.length).toBeLessThanOrEqual(3);
+  expect(lastAnswer().queryByRole('article')).not.toBeInTheDocument();
+  expect(lastAnswer().getByText(HELP_WORDS.source)).toBeVisible();
+});
+
+it('refuses a question about a patient before searching: the fixed sentence, no article, and from a patient page the way back to their results', async () => {
+  show(PATIENT, ['clinician']);
+  expect(page().getByRole('link', { name: HELP_WORDS.backTo('the patient') })).toHaveAttribute('href', PATIENT);
+  await userEvent.type(box(), 'can my patient take clopidogrel{Enter}');
+  expect(lastAnswer().getByText(HELP_EN.refusal!.body)).toBeVisible();
+  expect(lastAnswer().queryByRole('article')).not.toBeInTheDocument();
+  expect(lastAnswer().getByRole('link', { name: HELP_WORDS.patientResults })).toHaveAttribute('href', `${PATIENT}#patient-results`);
+});
+
+it('refuses from any other page too, without a link to a patient', async () => {
+  show('/workspace', ['clinician']);
+  await userEvent.type(box(), 'dose for SYN-0042{Enter}');
+  expect(lastAnswer().getByText(HELP_EN.refusal!.body)).toBeVisible();
+  expect(lastAnswer().queryByRole('link', { name: HELP_WORDS.patientResults })).not.toBeInTheDocument();
+});
+
+it('keeps the conversation when the person leaves the page and comes back, and empties it on Clear (UI slice 3)', async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  await userEvent.type(box(), 'zebra{Enter}');
+  expect(asked().map((item) => item.textContent)).toEqual([`${HELP_WORDS.you}what is a held result`, `${HELP_WORDS.you}zebra`]);
+  await userEvent.click(page().getByRole('link', { name: HELP_WORDS.backToHome }));
+  expect(page().getByText('/workspace')).toBeVisible();
+  requestOpenHelp();
+  expect(await page().findByRole('log', { name: HELP_WORDS.conversation })).toBeVisible();
+  expect(asked().map((item) => item.textContent)).toEqual([`${HELP_WORDS.you}what is a held result`, `${HELP_WORDS.you}zebra`]);
+
+  await userEvent.click(page().getByRole('button', { name: HELP_WORDS.clear }));
+  expect(page().queryByRole('log')).not.toBeInTheDocument();
+  expect(page().getByRole('region', { name: HELP_WORDS.forThisPage })).toBeVisible();
+});
+
+it('shows screen- and role-aware question chips that ask directly (UI slice 3)', async () => {
+  const view = show(PATIENT, ['clinician']);
+  const chip = page().getByRole('button', { name: 'What does a held result mean?' });
+  expect(chip).toBeVisible();
+  await userEvent.click(chip);
+  expect(asked()).toHaveLength(1);
+  expect(asked()[0]).toHaveTextContent('What does a held result mean?');
+  expect(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();
+  view.unmount();
+
+  show('/usage', ['admin']);
+  expect(page().getByRole('button', { name: 'What does the usage page count?' })).toBeVisible();
+  expect(page().queryByRole('button', { name: 'What does a held result mean?' })).not.toBeInTheDocument();
+});
+
+it('answers "What can AI assistance answer?" with the article about itself', async () => {
+  show(undefined, ['reader']);
+  await userEvent.click(page().getByRole('button', { name: 'What can AI assistance answer?' }));
+  expect(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('what-help-answers')}` })).toBeVisible();
+});
+
+it(`keeps the last ${HELP_EXCHANGE_LIMIT} exchanges, and says so (C1-D2)`, async () => {
+  show('/workspace', ['reader']);
+  for (let n = 1; n <= HELP_EXCHANGE_LIMIT + 1; n += 1) await userEvent.type(box(), `zebra ${n}{Enter}`);
+  expect(asked()).toHaveLength(HELP_EXCHANGE_LIMIT);
+  expect(asked()[0]).toHaveTextContent('zebra 2');
+  expect(asked().at(-1)).toHaveTextContent(`zebra ${HELP_EXCHANGE_LIMIT + 1}`);
+  expect(page().getByText(HELP_WORDS.limit)).toBeVisible();
+}, 20_000);
+
+it('opens at an article it is asked for, once, with no message from the person (the command bar, "Learn why", the glossary)', async () => {
+  show(PATIENT, ['clinician'], { articleId: 'held-results' });
+  expect(await page().findByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();
+  expect(asked()).toHaveLength(0);
+  expect(answers()).toHaveLength(1);
+  expect(page().getByRole('link', { name: HELP_WORDS.backTo('the patient') })).toHaveAttribute('href', PATIENT);
+});
+
+it('has no WCAG A/AA violation, before anything is asked and with three exchanges', async () => {
+  const { container } = show(PATIENT, ['clinician']);
+  expect(await axe(container)).toHaveNoViolations();
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  await userEvent.type(box(), 'zebra{Enter}');
+  await userEvent.type(box(), 'can my patient take clopidogrel{Enter}');
+  expect(await axe(container)).toHaveNoViolations();
+});
+
+it('falls back cleanly to English with lang="en" when the app language is Spanish and no Spanish article is published yet (UI slice 3)', async () => {
+  setAppLanguage('es');
+  try {
+    show('/workspace', ['reader']);
+    expect(page().getByText(HELP_WORDS.englishFallbackNote)).toBeVisible();
+    await userEvent.type(box(), 'what is a held result{Enter}');
+    const article = lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` });
+    expect(article).toBeVisible();
+    expect(article).toHaveAttribute('lang', 'en');
+  } finally {
+    setAppLanguage('en');
+  }
+});

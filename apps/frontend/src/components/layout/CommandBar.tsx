@@ -175,9 +175,9 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
       {
         kind: 'action',
         id: 'action-help',
-        label: 'Open Help',
+        label: 'Open AI assistance',
         group: 'Actions',
-        keywords: 'help documentation guide faq',
+        keywords: 'ai assistance assistant help chat documentation guide faq',
         run: () => {
           close();
           requestOpenHelp();

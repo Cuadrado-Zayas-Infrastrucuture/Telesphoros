@@ -37,12 +37,14 @@ export const routes: RouteObject[] = [
         element: <ProtectedRoute />,
         children: [
           // The signed-in pages, in every build, for any signed-in member. Spec 049: the home at /workspace is the worklist. Spec 052 RC1b: the chat
-          // is gone; Help (spec 051) answers how-to questions and Attach a report (/reports/upload) attaches reports.
+          // is gone; AI assistance (spec 051 Help, spec 053 C1b) answers how-to questions and Attach a report (/reports/upload) attaches reports.
           {
             children: [
               { path: 'workspace', handle: { screen: 'home' }, lazy: async () => ({ Component: (await import('@/pages/WorklistPage')).default }) },
               // RC-5, RC-D2: an old link or bookmark to the chat lands on the home, never on an error.
               { path: 'chat', element: <Navigate to="/workspace" replace /> },
+              // Spec 053 C1b: AI assistance (Help, made a page) for every signed-in member, as Help was: it explains the product and reads nothing clinical.
+              { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/AssistantPage')).default }) },
               // Every signed-in member, including one with no role: it shows their own account, roles and session, nothing clinical.
               { path: 'settings', lazy: async () => ({ Component: (await import('@/pages/SettingsPage')).default }) },
               // Every build: the API authorizes each read. Only file download is owned-storage only (ReportsPage).

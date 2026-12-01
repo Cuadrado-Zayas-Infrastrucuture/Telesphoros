@@ -63,14 +63,14 @@ afterEach(() => {
 describe('one sidebar for every signed-in page (specs/018-unified-sidebar)', () => {
   it('frames Settings with the sidebar, holding the feature panel for a clinician', async () => {
     open('/settings', ['clinician']);
-    // Follow-ups is a link to its page now (specs/041 C2), not a button that opened a drawer.
-    expect(await linkNames()).toEqual(['Home', 'Patients', 'Reports', 'Follow-ups']);
+    // Follow-ups is a link to its page now (specs/041 C2), not a button that opened a drawer; so is AI assistance, once Help (spec 053 C1b).
+    expect(await linkNames()).toEqual(['Home', 'Patients', 'Reports', 'Follow-ups', 'AI assistance']);
     expect(sidebar()).not.toBeNull();
   });
 
   it('gives an administrator Usage and no clinical link that would lead to "no access"', async () => {
     open('/usage', ['admin']);
-    expect(await linkNames()).toEqual(['Usage']);
+    expect(await linkNames()).toEqual(['Usage', 'AI assistance']);
     expect(await panelItems()).toEqual(['Usage']);
   });
 
@@ -238,7 +238,7 @@ describe('the sidebar width (specs/034 D8)', () => {
 describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
   it('lists, in order, only the items the role may use', async () => {
     const cases: [Role[], string[]][] = [
-      // Spec 049: Home (the worklist) for the clinical read roles. Spec 052 RC-6: no Chat for anyone; Help is a button, not a panel item.
+      // Spec 049: Home (the worklist) for the clinical read roles. Spec 052 RC-6: no Chat for anyone; AI assistance (spec 053 C1b) is not a panel item.
       [['clinician'], ['Home', 'Patients', 'Reports', 'Follow-ups', 'Recents']],
       [['reader'], ['Home', 'Patients', 'Reports', 'Recents']],
       [['reviewer'], ['Home', 'Patients', 'Reports', 'Follow-ups', 'Recents']],
@@ -272,11 +272,12 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
     const href = (name: string) => nav.getByRole('link', { name }).getAttribute('href');
     expect(nav.queryByRole('link', { name: 'Chat' })).toBeNull();
     expect(nav.getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain('/chat');
-    expect({ home: href('Home'), patients: href('Patients'), reports: href('Reports'), usage: href('Usage') }).toEqual({
+    expect({ home: href('Home'), patients: href('Patients'), reports: href('Reports'), usage: href('Usage'), assistance: href('AI assistance') }).toEqual({
       home: '/workspace',
       patients: '/patients',
       reports: '/reports',
       usage: '/usage',
+      assistance: '/assistant',
     });
   });
 

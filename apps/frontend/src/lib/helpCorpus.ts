@@ -107,12 +107,12 @@ const SCREEN_PROMPTS: Readonly<Record<HelpScreen, readonly PromptSpec[]>> = {
   ],
   settings: [
     { prompt: 'How do my settings work?', roles: 'all' },
-    { prompt: 'What can Help answer?', roles: 'all' },
+    { prompt: 'What can AI assistance answer?', roles: 'all' },
   ],
 };
 
 const FALLBACK_PROMPTS: readonly PromptSpec[] = [
-  { prompt: 'What can Help answer?', roles: 'all' },
+  { prompt: 'What can AI assistance answer?', roles: 'all' },
   { prompt: 'What can each role do?', roles: 'all' },
 ];
 

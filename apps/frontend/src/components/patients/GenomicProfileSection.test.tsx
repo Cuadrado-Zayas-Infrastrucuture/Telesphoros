@@ -362,7 +362,7 @@ it('changes nothing else on the screen: without the notice texts, the page reads
   const noticeTexts = [
     NOTICE_WORDS.lead,
     GLOSSARY_WORDS.phenoconversion,
-    'Read more in Help',
+    'Read more in AI assistance',
     sertralineOnRow,
     simvastatinOnRow,
     sertralineOnCard,
@@ -657,10 +657,10 @@ it('dispatches contextual Help articles from Learn why triggers and Glossary han
     await userEvent.click(screen.getByRole('button', { name: 'Learn why this result is held' }));
     await userEvent.click(screen.getAllByRole('button', { name: "Learn why another medication can change a gene's effect" })[0]);
 
-    // Glossary -> Help handoff closes the glossary drawer and requests the related Help article.
+    // Glossary -> AI assistance handoff closes the glossary drawer and requests the related help article.
     await userEvent.click(within(row('sertraline')).getByRole('button', { name: 'Held' }));
     const glossary = screen.getByRole('dialog', { name: 'Held' });
-    await userEvent.click(within(glossary).getByRole('button', { name: 'Ask Help about this' }));
+    await userEvent.click(within(glossary).getByRole('button', { name: 'Ask AI assistance about this' }));
     expect(document.getElementById('genomic-glossary')).not.toHaveAttribute('open');
 
     expect(requested).toEqual(['held-results', 'phenoconversion-notice', 'held-results']);
