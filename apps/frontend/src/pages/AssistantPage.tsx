@@ -53,7 +53,8 @@ export default function AssistantPage() {
   const resolved = useMemo(() => helpCorpusFor(language), [language]);
   const { exchanges, add, clear } = useAssistantConversation();
   const [draft, setDraft] = useState('');
-  const [focusOn, setFocusOn] = useState<number | null>(null);
+  // The answer to focus once it is drawn: a chosen or requested article, so it is read next. A ref, because it only moves the focus.
+  const focusNext = useRef<number | null>(null);
   const newest = useRef<HTMLLIElement>(null);
   const handled = useRef<string | null>(null);
   const forThisPage = articlesFor(resolved.corpus.articles, screen, roles).map((article): HelpHit => ({ kind: 'article', article }));
@@ -65,8 +66,8 @@ export default function AssistantPage() {
   // The newest answer is brought into view; after a chosen article, the focus moves to its heading so it is read next.
   useEffect(() => {
     newest.current?.scrollIntoView?.({ block: 'start' });
-    if (focusOn !== null) document.getElementById(`help-answer-${focusOn}-heading`)?.focus();
-  }, [newestId, focusOn]);
+    if (focusNext.current !== null && focusNext.current === newestId) document.getElementById(`help-answer-${newestId}-heading`)?.focus();
+  }, [newestId]);
 
   // An article asked for (the command bar, a "Learn why" link, the glossary) is answered once per visit; the state is then replaced, so going
   // back or reloading does not add it again.
@@ -76,24 +77,26 @@ export default function AssistantPage() {
     handled.current = location.key;
     void navigate(ASSISTANT_PATH, { replace: true, state: { from } satisfies AssistantState });
     const article = resolved.corpus.articles.find((item) => item.id === articleId);
-    if (article) setFocusOn(add(null, answerForHit({ kind: 'article', article })));
+    if (article) focusNext.current = add(null, answerForHit({ kind: 'article', article }));
   }, [articleId, location.key, from, navigate, add, resolved.corpus.articles]);
 
   const ask = (question: string) => {
+    focusNext.current = null;
     add(question, answerFor(question, resolved.corpus, answeringFor, roles));
     setDraft('');
-    setFocusOn(null);
   };
   const send = () => {
     const question = draft.trim();
     focusQuestion();
     if (question.length > 0) ask(question);
   };
-  const openHit = (hit: HelpHit) => setFocusOn(add(null, answerForHit(hit)));
+  const openHit = (hit: HelpHit) => {
+    focusNext.current = add(null, answerForHit(hit));
+  };
   const clearConversation = () => {
+    focusNext.current = null;
     clear();
     setDraft('');
-    setFocusOn(null);
     focusQuestion();
   };
 
