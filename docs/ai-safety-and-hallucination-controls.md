@@ -11,6 +11,11 @@ only the exact text `true` makes it the `founderFlagSet` condition of `readiness
 code reads it, and `.github/ci/clinical-hold.test.mjs` fails if any code starts to, or if a model client is added,
 so the two arrive together and reviewed. Every model needs a model card and an evaluation gate before use.
 
+*Amended 2026-12-01 (founder decision, spec 053 C4a):* the clinical hold governs Help's model too. The first real model client, the Bedrock
+adapter for Help (`apps/ai-service/src/model-clients/bedrock.ts`), arrives dormant: nothing builds it, and the CI guard refuses any code outside
+`apps/ai-service` that names its builder until the switch's reader exists. That reader arrives in spec 053 C4b, the first change that builds the
+client, and the backend then builds it only when `HELP_MODEL=enabled` **and** `PGX_CLINICAL_HOLD_LIFTED` is exactly `true`.
+
 ## Requirements for any model path
 
 These bind the first change that adds a model call. At the time of writing, `apps/` and `packages/`

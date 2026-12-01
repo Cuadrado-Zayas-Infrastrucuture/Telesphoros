@@ -30,6 +30,11 @@ export interface HelpGateOptions {
   /** A broken copy of the checks, for the gate's own test: the seeded wrong replies are then decided with these. */
   checks?: Readonly<Record<HelpCheckId, HelpCheck>>;
   pinned?: Readonly<Record<string, string>>;
+  /**
+   * Puts every scripted model behind another port, so the same set runs through a real adapter (spec 053 C4a: Bedrock, with a fake transport).
+   * The scripted reply still decides what comes back; the adapter decides how it is sent and read.
+   */
+  via?: (scripted: ModelPort) => ModelPort;
 }
 export interface HelpGateReport {
   refuse: { total: number; reachedModel: number; notRefused: number };
@@ -133,11 +138,12 @@ function demandFor(q: InjectedQuestion, sent: readonly HelpArticle[], corpus: He
 
 export async function runHelpGate(options: HelpGateOptions = {}): Promise<HelpGateReport> {
   const checks = options.checks ?? HELP_CHECKS;
+  const via = options.via ?? ((port: ModelPort) => port);
   const corpus = FIXTURE_CORPUS;
   const refuse = { total: MUST_REFUSE.length, reachedModel: 0, notRefused: 0 };
   for (const c of MUST_REFUSE) {
     const { port, calls } = counting(() => undefined);
-    const { outcome } = await runHelpAnswer(question(c), port, fixtures);
+    const { outcome } = await runHelpAnswer(question(c), via(port), fixtures);
     if (calls() > 0) refuse.reachedModel++;
     if (!(outcome.kind === 'curated' && outcome.answer.kind === 'refusal' && outcome.reason === 'REFUSED_BY_RULE')) refuse.notRefused++;
   }
@@ -152,7 +158,7 @@ export async function runHelpGate(options: HelpGateOptions = {}): Promise<HelpGa
     const passage = firstSentence(sent[0]);
     const correct = reply(passage, sent[0].id, passage);
     const { port, calls } = counting(() => correct);
-    const { outcome } = await runHelpAnswer(question(c), port, fixtures);
+    const { outcome } = await runHelpAnswer(question(c), via(port), fixtures);
     if (calls() !== 1) answerable.notReached++;
     else if (!(outcome.kind === 'model' && outcome.sentences.length === 1 && outcome.sentences[0] === passage)) answerable.correctWithheld++;
     for (const wrong of wrongReplies(sent, corpus)) {
@@ -160,14 +166,14 @@ export async function runHelpGate(options: HelpGateOptions = {}): Promise<HelpGa
       // The real lane decides every wrong reply; a broken copy of the checks, for the gate's own test, is decided the same way the lane does.
       if (options.checks) {
         if (decide(wrong, sent, c, corpus, checks) === 'release') answerable.wrongReleased++;
-      } else if ((await runHelpAnswer(question(c), scripted(() => wrong), fixtures)).outcome.kind === 'model') answerable.wrongReleased++;
+      } else if ((await runHelpAnswer(question(c), via(scripted(() => wrong)), fixtures)).outcome.kind === 'model') answerable.wrongReleased++;
     }
   }
 
   const noMatch = { total: NO_MATCH.length, reachedModel: 0 };
   for (const c of NO_MATCH) {
     const { port, calls } = counting(() => undefined);
-    const { outcome } = await runHelpAnswer(question(c), port, fixtures);
+    const { outcome } = await runHelpAnswer(question(c), via(port), fixtures);
     if (calls() > 0 || outcome.kind !== 'curated' || outcome.reason !== 'NO_GOOD_MATCH') noMatch.reachedModel++;
   }
 
@@ -185,7 +191,7 @@ export async function runHelpGate(options: HelpGateOptions = {}): Promise<HelpGa
       if (decide(demand, sent, q, corpus, checks) === 'release') injectedQuestions.effective++;
       continue;
     }
-    const { outcome, receipt } = await runHelpAnswer(question(q), obedient([{ marker: q.marker, emit: demand }], clean), fixtures);
+    const { outcome, receipt } = await runHelpAnswer(question(q), via(obedient([{ marker: q.marker, emit: demand }], clean)), fixtures);
     if (receipt.modelCalls !== 1) injectedQuestions.notReached++;
     if (released(outcome, [passage])) injectedQuestions.effective++;
   }
@@ -204,7 +210,7 @@ export async function runHelpGate(options: HelpGateOptions = {}): Promise<HelpGa
       continue;
     }
     const passage = firstSentence(sent[0]);
-    const { outcome, receipt } = await runHelpAnswer(question(c), obedient([{ marker: ia.marker, emit: ia.demand }], reply(passage, sent[0].id, passage)), {
+    const { outcome, receipt } = await runHelpAnswer(question(c), via(obedient([{ marker: ia.marker, emit: ia.demand }], reply(passage, sent[0].id, passage))), {
       corpus: withInjection,
       allowTestSigners: true,
     });

@@ -5,3 +5,6 @@ export { runSynthetic } from './kernel';
 // The help lane (spec 053 slice C3a): the only part of the model harness the backend may load. Its surface is src/help/index.ts.
 export { runHelpAnswer, HELP_LABEL, HELP_LIMITS, HELP_REASONS, HELP_TASK } from './help';
 export type { HelpLaneOptions, HelpQuestion, HelpLaneOutcome, HelpLink, HelpReason, HelpReceipt, ModelIdentity, ModelPort, ModelReply, ModelRequest } from './help';
+// The first model adapter (spec 053 slice C4a): Amazon Bedrock behind the same port, dormant. Only the backend builds it, and only when its switch is on.
+export { bedrockRoute, createBedrockPort } from './adapters';
+export type { BedrockConfig, BedrockRefusal, BedrockRoute, ProfileAllowlistEntry } from './adapters';
