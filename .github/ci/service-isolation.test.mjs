@@ -57,14 +57,7 @@ function fixture(t, serviceNeeds = needs(), profileList = Object.keys(profiles))
   };
   const downloadWorker = async () => {
     assert.equal(await producer('worker'), 0);
-    const produced = join(env.RUNNER_TEMP, 'service-worker');
-    const staged = join(env.RUNNER_TEMP, 'service-worker-staged');
-    cpSync(produced, staged, { recursive: true });
-    rmSync(produced, { recursive: true });
-    mkdirSync(produced);
-    cpSync(staged, join(produced, `service-worker-${identity.attempt}`), { recursive: true });
-    rmSync(staged, { recursive: true });
-    return join(produced, `service-worker-${identity.attempt}`);
+    return join(env.RUNNER_TEMP, 'service-worker');
   };
   return { directory, cwd, budget, env, options, producer, download, downloadWorker };
 }

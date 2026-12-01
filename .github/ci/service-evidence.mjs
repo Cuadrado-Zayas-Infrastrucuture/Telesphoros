@@ -214,14 +214,11 @@ export function finish({ env = process.env, cwd = root, now = Date.now } = {}) {
     const result = join(cwd, 'apps/backend/test-results', name); safeFile(result);
     if (sha(readFileSync(result)) !== sha(bytes)) refuse();
   }
-  const workerRoot = join(temporary(env), 'service-worker');
-  if (!lstatSync(workerRoot).isDirectory()) refuse();
-  const workerBundleName = `service-worker-${budget.attempt}`;
-  if (JSON.stringify(readdirSync(workerRoot).sort()) !== JSON.stringify([workerBundleName])) refuse();
-  const workerBundle = join(workerRoot, workerBundleName);
-  if (!lstatSync(workerBundle).isDirectory()) refuse();
-  if (JSON.stringify(readdirSync(workerBundle).sort()) !== JSON.stringify(['completion.json'])) refuse();
-  const workerFile = join(workerBundle, 'completion.json');
+  // actions/download-artifact@v8 extracts a single matched artifact directly into `path` (no extra artifact-name subdir).
+  const workerDir = join(temporary(env), 'service-worker');
+  if (!lstatSync(workerDir).isDirectory()) refuse();
+  if (JSON.stringify(readdirSync(workerDir).sort()) !== JSON.stringify(['completion.json'])) refuse();
+  const workerFile = join(workerDir, 'completion.json');
   safeFile(workerFile);
   const worker = readJson(workerFile);
   validateCompletion(worker, 'worker', budget); exactKeys(worker.hashes, []);
