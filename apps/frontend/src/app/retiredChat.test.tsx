@@ -61,8 +61,10 @@ describe('the retired chat (spec 052)', () => {
     for (const roles of [['clinician'], ['reader'], ['reviewer'], ['admin'], []] as Role[][]) {
       const view = open('/assistant', roles);
       await screen.findByRole('heading', { level: 1, name: 'AI assistance' });
-      const boxes = within(screen.getByRole('main')).getAllByRole('textbox');
-      expect(boxes.map((box) => box.getAttribute('aria-label')), roles.join('+') || 'no role').toEqual(['Ask AI assistance']);
+      const labels = within(screen.getByRole('main'))
+        .getAllByRole('textbox')
+        .map((box) => box.getAttribute('aria-label'));
+      expect(labels, roles.join('+') || 'no role').toEqual(['Ask AI assistance']);
       expect(view.router.state.location.pathname).toBe('/assistant');
       view.unmount();
     }
