@@ -61,8 +61,7 @@ records live in `docs/verification/`, not in `specs/`.
 - Run `pnpm test:infra` after touching `infrastructure/terraform`; run
   `pnpm test:ci-config` after touching `.github/` or `CLAUDE.md`.
 - Every GitHub Action is pinned to a commit SHA.
-- Backend: NestJS, TypeScript, Node >= 22, pnpm workspace. Python only under
-  `ml/training/` and `sidecars/`.
+- Backend: NestJS, TypeScript, Node >= 22, pnpm workspace. Python only under `sidecars/`.
 
 ## Delivery workflow
 
