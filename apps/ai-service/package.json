@@ -29,9 +29,11 @@
     "lint": "eslint .",
     "pretest": "node ../../scripts/workspace-build/workspace.cjs prepare jobs shared-types",
     "test": "vitest run",
-    "test:durable:pg": "node ../../scripts/workspace-build/workspace.cjs prepare jobs shared-types && vitest run --config vitest.durable.config.mts"
+    "test:durable:pg": "node ../../scripts/workspace-build/workspace.cjs prepare jobs shared-types && vitest run --config vitest.durable.config.mts",
+    "help:live": "node ../../scripts/workspace-build/workspace.cjs prepare jobs shared-types && vitest run --config vitest.live.config.mts"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "3.1153.0",
     "@telesphoros/jobs": "workspace:*",
     "@telesphoros/shared-types": "workspace:*",
     "zod": "^4.6.7"
@@ -50,5 +52,5 @@
     "@telesphoros/cpic-schema": "workspace:*",
     "@telesphoros/help-content": "workspace:*"
   },
-  "description": "Synthetic control-flow library only; no models, service, effects or deployment. Holds the explanation harness and the help lane (spec 003), both dormant. The help lane is exported for the backend, with Help's articles bundled into the build"
+  "description": "Synthetic control-flow library; no service, effects or deployment. Holds the explanation harness and the help lane (spec 003), both dormant. The help lane is exported for the backend, with Help's articles bundled into the build, and so is the Bedrock adapter (spec 053 C4a), which nothing constructs until the backend's switch is on"
 }

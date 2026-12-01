@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'tsup';
 import ts from 'typescript';
 import { expect, test } from 'vitest';
+import { BEDROCK_SDK_VERSION } from '../src/model-clients/bedrock';
 import { liveReadiness, syntheticProfile, validProfile } from '../src/policy';
 import { runSynthetic } from '../src/kernel';
 import { outcomeSchema } from '../src/contracts';
@@ -18,13 +19,16 @@ const insideSrc = (name: string, dir: string) =>
 // network, file or provider access. Only files in src/help may import them, and nothing else from outside src is allowed anywhere.
 const HELP_LANE_PACKAGES = ['@telesphoros/help-content', '@telesphoros/shared-types/drug-list-data'];
 const helpLaneImport = (name: string, dir: string) => (dir === 'help' || dir.startsWith('help/')) && HELP_LANE_PACKAGES.includes(name);
-function sourceAllowed(source: string, dir = ''): boolean {
+// Spec 053 slice C4a: the one adapter that reaches a model, Bedrock, may import its SDK, and only in its own file (D4: no other model package).
+const BEDROCK_ADAPTER = 'model-clients/bedrock.ts';
+const adapterImport = (name: string, file: string) => file === BEDROCK_ADAPTER && name === '@aws-sdk/client-bedrock-runtime';
+function sourceAllowed(source: string, dir = '', file = ''): boolean {
   const f = ts.createSourceFile('boundary.ts', source, ts.ScriptTarget.Latest, true);
   let allowed = true;
   function visit(n: ts.Node) {
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
       const name = n.moduleSpecifier.text;
-      if (!(name === 'zod' || name === 'node:crypto' || insideSrc(name, dir) || helpLaneImport(name, dir))) allowed = false;
+      if (!(name === 'zod' || name === 'node:crypto' || insideSrc(name, dir) || helpLaneImport(name, dir) || adapterImport(name, file))) allowed = false;
     }
     if (ts.isIdentifier(n) && ['process', 'fetch', 'WebSocket', 'XMLHttpRequest', 'eval', 'Function', 'require'].includes(n.text)) allowed = false;
     if (n.kind === ts.SyntaxKind.ImportKeyword) allowed = false;
@@ -40,13 +44,19 @@ test('P1-26 refuses live models and harness disabled', () => {
 });
 test('P1-26 permits live models and harness disabled control', async () => {
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
-  expect(Object.keys(pkg.dependencies).sort()).toEqual(['@telesphoros/jobs', '@telesphoros/shared-types', 'zod']);
+  expect(Object.keys(pkg.dependencies).sort()).toEqual(['@aws-sdk/client-bedrock-runtime', '@telesphoros/jobs', '@telesphoros/shared-types', 'zod']);
+  // D4: the Bedrock SDK at an exact version, the one the receipts name (spec 053 C4a).
+  expect(pkg.dependencies['@aws-sdk/client-bedrock-runtime']).toBe(BEDROCK_SDK_VERSION);
   // Help's articles are compiled into the build (tsup noExternal, spec 053 C3a), so the package is a build-time dependency only.
   expect(pkg.devDependencies['@telesphoros/help-content']).toBe('workspace:*');
-  expect(Object.keys(pkg.scripts).sort()).toEqual(['build', 'lint', 'prebuild', 'pretest', 'pretypecheck', 'test', 'test:durable:pg', 'typecheck']);
+  // `help:live` is the founder's live run (spec 053 C4a), which refuses to start in CI or without HELP_LIVE=run.
+  expect(Object.keys(pkg.scripts).sort()).toEqual(['build', 'help:live', 'lint', 'prebuild', 'pretest', 'pretypecheck', 'test', 'test:durable:pg', 'typecheck']);
   const files = readdirSync(resolve(root, 'src'), { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.ts'));
   expect(files.some((f) => f.includes('/'))).toBe(true);
-  for (const file of files) expect(sourceAllowed(readFileSync(resolve(root, 'src', file), 'utf8'), posix.dirname(file.split(sep).join('/')).replace(/^\.$/, '')), file).toBe(true);
+  for (const file of files) {
+    const path = file.split(sep).join('/');
+    expect(sourceAllowed(readFileSync(resolve(root, 'src', file), 'utf8'), posix.dirname(path).replace(/^\.$/, ''), path), file).toBe(true);
+  }
   const s = scenario();
   const r = await runSynthetic(s.request, s.context, s.ports);
   expect(r.counters.actualModelCalls).toBe(0);
@@ -92,9 +102,21 @@ test('slice 1 subdirectories are scanned by the same rules (positive and negativ
   expect(sourceAllowed("import { ROLES } from '@telesphoros/shared-types';", 'help')).toBe(false);
   expect(sourceAllowed("import x from 'helpers';", 'help')).toBe(false);
   expect(sourceAllowed("const x = fetch('https://example.invalid');", 'model-clients')).toBe(false);
+  // Spec 053 C4a: the Bedrock SDK only in the adapter's own file, and no other AWS or model package even there (D4).
+  const sdk = "import { ConverseCommand } from '@aws-sdk/client-bedrock-runtime';";
+  expect(sourceAllowed(sdk, 'model-clients', 'model-clients/bedrock.ts')).toBe(true);
+  expect(sourceAllowed(sdk, 'model-clients', 'model-clients/scripted.ts')).toBe(false);
+  expect(sourceAllowed(sdk, 'help', 'help/answer.ts')).toBe(false);
+  expect(sourceAllowed(sdk, '', 'index.ts')).toBe(false);
+  expect(sourceAllowed("import { S3Client } from '@aws-sdk/client-s3';", 'model-clients', 'model-clients/bedrock.ts')).toBe(false);
+  expect(sourceAllowed("import Anthropic from '@anthropic-ai/sdk';", 'model-clients', 'model-clients/bedrock.ts')).toBe(false);
 });
 test('the dormant harness is not exported from the package entry', () => {
   expect(readFileSync(resolve(root, 'src/index.ts'), 'utf8')).not.toMatch(/evaluators|prompts|model-clients|fallback|explain|tasks|outcome-v2|trace|keyed-digest|receipt/);
+  // Spec 053 C4a: the adapters' surface names the Bedrock adapter and nothing else from model-clients (not the port's internals or the scripted model).
+  const adapters = readFileSync(resolve(root, 'src/adapters.ts'), 'utf8');
+  expect([...adapters.matchAll(/from '([^']+)'/g)].map((m) => m[1])).toEqual(['./model-clients/bedrock', './model-clients/bedrock']);
+  expect(adapters).not.toMatch(/scripted|obedient|replyFromConverse|CONVERSE_REQUEST_KEYS/);
 });
 // Spec 053 slice C3a: the entry adds the help lane and nothing else from the harness. A new export, from the lane or anywhere, fails here until
 // it is added to this list on purpose. Types leave no trace at run time, so the help lane's types are named in src/help/index.ts only.
@@ -103,8 +125,10 @@ const ENTRY_EXPORTS = [
   'HELP_LIMITS',
   'HELP_REASONS',
   'HELP_TASK',
+  'bedrockRoute',
   'candidateSchema',
   'contextSchema',
+  'createBedrockPort',
   'liveReadiness',
   'outcomeSchema',
   'parseRequest',
@@ -115,7 +139,7 @@ const ENTRY_EXPORTS = [
   'syntheticProfile',
   'verdictSchema',
 ];
-test('the package entry exports exactly the synthetic kernel and the help lane', async () => {
+test('the package entry exports exactly the synthetic kernel, the help lane and the Bedrock adapter', async () => {
   const entry = await import('../src/index');
   expect(Object.keys(entry).sort()).toEqual([...ENTRY_EXPORTS].sort());
   // The help lane's surface re-exports only from inside src/help and the port's types; the checks and the prompt stay inside the lane.

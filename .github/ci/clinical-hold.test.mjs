@@ -15,14 +15,29 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SWITCH = 'PGX_CLINICAL_HOLD_LIFTED';
 /** Where code may read the switch. Empty until the real model client: its adapter is added here, with a test that only 'true' counts. */
 export const READERS = [];
-/** The model clients that exist. A new one is the change that must also add the adapter above (FR-012, spec 003). */
-export const MODEL_CLIENTS = ['port.ts', 'scripted.ts'];
+/**
+ * The model clients that exist. A new one is the change that must also add the adapter above (FR-012, spec 003). Spec 053 C4a adds bedrock.ts,
+ * Help's first real client, dormant. The founder decided on 2026-12-01 that the clinical hold governs Help's model too, and that the reader arrives
+ * in C4b with the first code that builds a client. Until READERS names it, no code outside apps/ai-service may build one (BUILDERS, below).
+ */
+export const MODEL_CLIENTS = ['bedrock.ts', 'port.ts', 'scripted.ts'];
+/** What builds a real model client. While READERS is empty, no code outside apps/ai-service names these. */
+export const BUILDERS = ['createBedrockPort'];
 const CODE = /\.(ts|tsx|js|jsx|cjs|mjs|py|sh)$/;
 const SKIP = new Set(['node_modules', 'dist', 'build', 'coverage', '.turbo', '.vite']);
 const THIS_FILE = '.github/ci/clinical-hold.test.mjs';
 
 /** Code files under the given folders of `root` whose text names the switch, as paths relative to `root`. */
 export function readersOf(root, folders = ['apps', 'packages', 'scripts', 'infrastructure', '.github']) {
+  return filesNaming(root, [SWITCH], folders);
+}
+
+/** Code files outside apps/ai-service that name a client's builder, as paths relative to `root`. */
+export function buildersOf(root, folders = ['apps', 'packages', 'scripts', 'infrastructure', '.github']) {
+  return filesNaming(root, BUILDERS, folders).filter((p) => !p.startsWith('apps/ai-service/'));
+}
+
+function filesNaming(root, names, folders) {
   const found = [];
   const walk = (dir) => {
     let entries;
@@ -35,7 +50,7 @@ export function readersOf(root, folders = ['apps', 'packages', 'scripts', 'infra
       if (SKIP.has(entry.name)) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (CODE.test(entry.name) && readFileSync(path, 'utf8').includes(SWITCH)) found.push(relative(root, path));
+      else if (CODE.test(entry.name) && names.some((name) => readFileSync(path, 'utf8').includes(name))) found.push(relative(root, path));
     }
   };
   for (const folder of folders) walk(join(root, folder));
@@ -49,7 +64,24 @@ test('no code reads the clinical-hold switch except the adapter named here (toda
   assert.deepEqual(readersOf(ROOT), [...READERS].sort());
 });
 
-test('the model clients are the port and the scripted stand-in only', () => {
+test('no real model client is built outside apps/ai-service until the clinical-hold reader exists (spec 053 C4a, founder decision 2026-12-01)', () => {
+  assert.deepEqual(READERS.length === 0 ? buildersOf(ROOT) : [], []);
+});
+
+test('control: a builder named outside apps/ai-service is found, and the adapter itself is not', () => {
+  const root = mkdtempSync(join(tmpdir(), 'clinical-hold-builders-'));
+  ROOTS.push(root);
+  const put = (path, text) => {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  put('apps/backend/src/help/help.module.ts', "import { createBedrockPort } from '@telesphoros/ai-service';\n");
+  put('apps/ai-service/src/model-clients/bedrock.ts', 'export function createBedrockPort() {}\n');
+  put('apps/backend/README.md', 'createBedrockPort is documented here.\n');
+  assert.deepEqual(buildersOf(root), ['apps/backend/src/help/help.module.ts']);
+});
+
+test('the model clients are the port, the scripted stand-in and the dormant Bedrock adapter only', () => {
   const dir = join(ROOT, 'apps/ai-service/src/model-clients');
   assert.deepEqual(readdirSync(dir).sort(), [...MODEL_CLIENTS].sort());
 });
