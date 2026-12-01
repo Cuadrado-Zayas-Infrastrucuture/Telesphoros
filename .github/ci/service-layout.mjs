@@ -1,21 +1,22 @@
 import { readFileSync } from 'node:fs';
 const supervisorSource = readFileSync(new URL('./service-deadline.mjs', import.meta.url), 'utf8');
 // Structural tripwire; native execution and evidence controls live in service-isolation.test.mjs.
-export const internalJobs = ['service-memory', 'service-postgres', 'service-postgres-s3'];
+export const internalJobs = ['service-memory', 'service-postgres', 'service-postgres-s3', 'service-worker'];
 // The one condition by which a job may be skipped. `!cancelled()` is the status function that stops GitHub adding an implicit success(), which would skip
 // the job whenever `changes` fails; the failure arm makes a broken `changes` run everything. Event, branch and draft logic stays inside scope.mjs, so no required job's `if`
 // reads the event or the branch (a merge-queue batch has neither a pull request nor a branch of its own).
 export const heavyCondition = "${{ !cancelled() && (needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure') }}";
+export const servicesCondition = "${{ !cancelled() && ((needs.changes.outputs.heavy == 'true' && needs.changes.outputs.services != 'false') || needs.changes.result == 'failure') }}";
 export const guardsCondition = "${{ !cancelled() && (needs.changes.outputs.guards == 'true' || needs.changes.result == 'failure') }}";
 export const terraformCondition = "${{ !cancelled() && (needs.changes.outputs.terraform == 'true' || needs.changes.result == 'failure') }}";
 /** The condition of a step inside a job that always runs (verify): the heavy half of its work. No status function, so GitHub keeps its implicit success(). */
 export const heavyStepCondition = "${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}";
 export const postgresCondition = "${{ !cancelled() && (needs.changes.outputs.postgres == 'true' || needs.changes.result == 'failure') }}";
 export const archiveCondition = "${{ !cancelled() && (needs.changes.outputs.archive == 'true' || needs.changes.result == 'failure') }}";
-// The joining gate is skipped only when ALL three producers were skipped; one skipped beside a producer that ran still reaches its dependency check.
-export const gateCondition = "always() && !(needs.service-memory.result == 'skipped' && needs.service-postgres.result == 'skipped' && needs.service-postgres-s3.result == 'skipped')";
+// The joining gate is skipped only when ALL four producers were skipped; one skipped beside a producer that ran still reaches its dependency check.
+export const gateCondition = "always() && !(needs.service-memory.result == 'skipped' && needs.service-postgres.result == 'skipped' && needs.service-postgres-s3.result == 'skipped' && needs.service-worker.result == 'skipped')";
 /** A job with its scope condition and `needs: changes` removed, so the rest of its shape can be checked as before. */
-export const withoutScopeGate = job => [heavyCondition, guardsCondition, terraformCondition, postgresCondition, archiveCondition].reduce((text, c) => text.replace(`    if: ${c}\n`, ''), job).replace('    needs: changes\n', '');
+export const withoutScopeGate = job => [heavyCondition, servicesCondition, guardsCondition, terraformCondition, postgresCondition, archiveCondition].reduce((text, c) => text.replace(`    if: ${c}\n`, ''), job).replace('    needs: changes\n', '');
 export function jobOf(text, key) {
   return text.split(/^jobs:\s*$/m)[1]?.split(/^  (?=[a-z][a-z0-9-]*:\s*$)/m).find(b => b.startsWith(key + ':')) ?? '';
 }
@@ -29,23 +30,26 @@ export function serviceLayoutProblems(text) {
   const require = (ok, label) => { if (!ok) problems.push(label); };
   const embedded = text.match(/<<'SERVICE_DEADLINE'\n([\s\S]*?)^          SERVICE_DEADLINE$/m)?.[1]?.replace(/^ {10}/gm, '');
   require(embedded === supervisorSource, 'bootstrap exactly matches the canonical supervisor');
-  require((text.match(/- &service_deadline$/gm) ?? []).length === 1 && (text.match(/- \*service_deadline$/gm) ?? []).length === 3, 'every service job arms the same first-step supervisor');
+  require((text.match(/- &service_deadline$/gm) ?? []).length === 1 && (text.match(/- \*service_deadline$/gm) ?? []).length === 4, 'every service job arms the same first-step supervisor');
   require(!text.includes('fromJSON(steps.budget.outputs.minutes)'), 'no stale relative action timeout');
   const gate = resolvedJob(text, 'database-and-storage');
   require((gate.match(/^    if:.*$/gm) ?? []).join('\n') === `    if: ${gateCondition}`, 'joining gate runs unless every producer was skipped');
-  require(/^    needs: \[service-memory, service-postgres, service-postgres-s3, changes\]$/m.test(gate), 'joining gate needs all three producers and the scope that says which are expected');
+  require(/^    needs: \[service-memory, service-postgres, service-postgres-s3, service-worker, changes\]$/m.test(gate), 'joining gate needs all four producers and the scope that says which are expected');
   for (const key of [...internalJobs, 'database-and-storage']) {
     const job = resolvedJob(text, key);
     require(/^    timeout-minutes: 30$/m.test(job), key + ' keeps the timeout');
     require(/^    permissions:\n      contents: read\n      actions: read$/m.test(job), key + ' has only clock API read permission');
-    require(/^    runs-on: ubuntu-24.04$/m.test(job) && /image: postgres:16/.test(job)
-      && /TEST_DATABASE_URL: postgres:\/\/postgres:postgres@127.0.0.1:5432\/postgres/.test(job)
-      && /TEST_S3_ENDPOINT: http:\/\/127.0.0.1:5555/.test(job) && /moto_server -H 127.0.0.1 -p 5555/.test(job), key + ' owns its services');
+    require(/^    runs-on: ubuntu-24.04$/m.test(job), key + ' runs on ubuntu-24.04');
+    if (internalJobs.includes(key)) {
+      require(/image: postgres:16/.test(job)
+        && /TEST_DATABASE_URL: postgres:\/\/postgres:postgres@127\.0\.0\.1:5432\/postgres/.test(job)
+        && /TEST_S3_ENDPOINT: http:\/\/127\.0\.0\.1:5555/.test(job) && /moto_server -H 127\.0\.0\.1 -p 5555/.test(job), key + ' owns its services');
+    }
     require(job.includes('      SERVICE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}'), key + ' binds the API head');
     require(!/continue-on-error:/.test(job) && !/TELESPHOROS_WORKSPACE_PREPARED/.test(job), key + ' cannot swallow failures or inherit preparation');
-    require(job.includes('      SERVICE_WATCHDOG_REQUIRED: \"1\"'), key + ' requires a live supervisor');
+    require(job.includes('      SERVICE_WATCHDOG_REQUIRED: "1"'), key + ' requires a live supervisor');
     require(/    steps:\n      - (?:&service_deadline\n        name:|name:) Arm the shared deadline before action setup\n/.test(job), key + ' arms before checkout');
-    require(job.indexOf('node \"$RUNNER_TEMP/service-deadline.mjs\" bootstrap') < job.indexOf('uses: actions/checkout@'), key + ' bootstrap precedes all actions');
+    require(job.indexOf('node "$RUNNER_TEMP/service-deadline.mjs" bootstrap') < job.indexOf('uses: actions/checkout@'), key + ' bootstrap precedes all actions');
     const boot = job.split(/^      - /m).slice(1)[0] ?? '';
     const harness = `          umask 077
           test -d "$RUNNER_TEMP" && test ! -L "$RUNNER_TEMP"
@@ -69,28 +73,40 @@ export function serviceLayoutProblems(text) {
         && matches[0]?.includes('run: ' + command + '\n'), key + ' mandatory ' + command);
     }
     require(job.lastIndexOf('service-budget.mjs check') > job.lastIndexOf('uses:'), key + ' checks the clock after transfers');
-    require(job.indexOf('service-budget.mjs init') < job.indexOf('pnpm install --frozen-lockfile'), key + ' starts clock before install');
     if (internalJobs.includes(key)) {
-      require((job.match(/^    if:.*$/gm) ?? []).join('\n') === `    if: ${key === 'service-postgres' ? postgresCondition : heavyCondition}` && (job.match(/^    needs:.*$/gm) ?? []).join('\n') === '    needs: changes', key + ' independent producer skipped only by the scope condition');
+      require(job.indexOf('service-budget.mjs init') < job.indexOf('pnpm install --frozen-lockfile'), key + ' starts clock before install');
+      require((job.match(/^    if:.*$/gm) ?? []).join('\n') === `    if: ${key === 'service-postgres' ? postgresCondition : servicesCondition}` && (job.match(/^    needs:.*$/gm) ?? []).join('\n') === '    needs: changes', key + ' independent producer skipped only by the scope condition');
       const profile = key.slice('service-'.length);
-      const command = { memory: 'pnpm --filter @telesphoros/backend test', postgres: 'TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test',
-        'postgres-s3': 'TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test' }[profile];
-      const log = { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log' }[profile];
-      const script = `node .github/ci/service-evidence.mjs run ${profile} <<'PROFILE'\n          set -o pipefail\n          ${command} 2>&1 | tee ${log}\n          ! grep -F "[jest] NOT RUNNING" ${log}\n          PROFILE\n`;
-      const matches = steps.filter(s => s.includes(script));
-      require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the exact whole profile');
-      require(job.includes(`name: service-profile-${profile}-` + '${{ github.run_attempt }}') && job.includes(`path: ` + '${{ runner.temp }}' + `/service-profile-${profile}\n`), key + ' retains attempt-specific completion');
+      if (profile === 'worker') {
+        const script = `node .github/ci/service-evidence.mjs run worker <<'PROFILE'\n          set -o pipefail\n          pnpm --filter @telesphoros/worker test 2>&1 | tee tier-worker.log\n          ! grep -F "NOT RUNNING" tier-worker.log\n          PROFILE\n`;
+        const matches = steps.filter(s => s.includes(script));
+        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the unchanged whole worker profile');
+        require(job.includes('name: service-worker-${{ github.run_attempt }}') && job.includes('path: ${{ runner.temp }}/service-worker\n'), key + ' retains attempt-specific worker completion');
+      } else {
+        const command = { memory: 'pnpm --filter @telesphoros/backend test', postgres: 'TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test',
+          'postgres-s3': 'TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test' }[profile];
+        const log = { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log' }[profile];
+        const script = `node .github/ci/service-evidence.mjs run ${profile} <<'PROFILE'\n          set -o pipefail\n          ${command} 2>&1 | tee ${log}\n          ! grep -F "[jest] NOT RUNNING" ${log}\n          PROFILE\n`;
+        const matches = steps.filter(s => s.includes(script));
+        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the exact whole profile');
+        require(job.includes(`name: service-profile-${profile}-` + '${{ github.run_attempt }}') && job.includes(`path: ` + '${{ runner.temp }}' + `/service-profile-${profile}\n`), key + ' retains attempt-specific completion');
+      }
     }
   }
   require(gate.includes('      SERVICE_NEEDS: ${{ toJSON(needs) }}'), 'joining gate reads actual dependency results');
-  const download = gate.split(/^      - /m).find(s => s.includes('uses: actions/download-artifact@')) ?? '';
-  require(download.includes('pattern: service-profile-*-${{ github.run_attempt }}') && download.includes('merge-multiple: false')
-    && download.includes('digest-mismatch: error') && download.includes('path: ${{ runner.temp }}/service-profiles')
-    && !/(?:run-id|repository|github-token|artifact-ids|\n          name):/.test(download), 'download only current run and attempt, without merging');
-  const positions = ['service-evidence.mjs dependencies', 'service-budget.mjs init', 'uses: actions/download-artifact@',
-    'service-evidence.mjs collect', 'service-evidence.mjs run worker', 'verify-recovery-metrics.mjs',
+  const downloads = gate.split(/^      - /m).filter(s => s.includes('uses: actions/download-artifact@'));
+  const profileDownload = downloads.find(s => s.includes('service-profile-')) ?? '';
+  const workerDownload = downloads.find(s => s.includes('service-worker-')) ?? '';
+  require(downloads.length === 2, 'joining gate downloads both profile and worker artifacts');
+  require(profileDownload.includes('pattern: service-profile-*-${{ github.run_attempt }}') && profileDownload.includes('merge-multiple: false')
+    && profileDownload.includes('digest-mismatch: error') && profileDownload.includes('path: ${{ runner.temp }}/service-profiles')
+    && !/(?:run-id|repository|github-token|artifact-ids|\n          name):/.test(profileDownload), 'download only current run and attempt profiles, without merging');
+  require(workerDownload.includes('pattern: service-worker-${{ github.run_attempt }}') && workerDownload.includes('merge-multiple: false')
+    && workerDownload.includes('digest-mismatch: error') && workerDownload.includes('path: ${{ runner.temp }}/service-worker')
+    && !/(?:run-id|repository|github-token|artifact-ids|\n          name):/.test(workerDownload), 'download only current run and attempt worker evidence, without merging');
+  const positions = ['service-evidence.mjs dependencies', 'service-budget.mjs init', 'pattern: service-profile-*-${{ github.run_attempt }}',
+    'pattern: service-worker-${{ github.run_attempt }}', 'service-evidence.mjs collect', 'verify-recovery-metrics.mjs',
     'verify-application-recovery.mjs', 'service-evidence.mjs finish', 'service-budget.mjs check'].map(s => gate.indexOf(s));
   require(positions.every((p, i) => p >= 0 && (!i || p > positions[i - 1])), 'joining gate proof ordering');
-  require(gate.includes(`node .github/ci/service-evidence.mjs run worker <<'PROFILE'\n          set -o pipefail\n          pnpm --filter @telesphoros/worker test 2>&1 | tee tier-worker.log\n          ! grep -F "NOT RUNNING" tier-worker.log\n          PROFILE\n`), 'unchanged whole worker profile');
   return problems;
 }

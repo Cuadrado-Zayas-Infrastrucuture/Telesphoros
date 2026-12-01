@@ -14,8 +14,8 @@ A first job, `changes`, decides how much of the rest a run must do (next section
 | Job | Required | What a green result proves |
 | --- | --- | --- |
 | `verify` | yes | Typecheck and lint pass; the unit and API suites pass on the in-memory store; everything builds; the frontend stays inside its chunk budget; the real `knowledge/cpic` directory loads under **production** rules (nothing synthetic or unreviewed); the Terraform security tripwire (`pnpm test:infra`), the CI-configuration tripwire (`pnpm test:ci-config`) and the agent workflow pack checker (`pnpm check:workflows`) pass |
-| `database-and-storage` | yes | Joining gate: every **expected** isolated backend profile succeeds (memory and PostgreSQL + S3 on a pull request or push; all three in the nightly and whenever the scope is in doubt), their current-checkout recovery records validate (six, or nine for three profiles), and the complete worker suite passes on a fresh PostgreSQL/Moto pair, within one shared 30-minute run-attempt budget. Native failures and missing-service notices fail the gate |
-| `service-memory`, `service-postgres`, `service-postgres-s3` | through the joining gate | The same complete backend commands as before, each on its own PostgreSQL 16, Moto and runner filesystem. The memory profile still includes database/S3 specs; PostgreSQL/S3 settings, discovery, workers and test deadlines are unchanged. `service-postgres` (the PostgreSQL store with the in-memory object store) runs in the nightly, not on pull requests |
+| `database-and-storage` | yes | Joining gate: every **expected** isolated backend profile succeeds (memory and PostgreSQL + S3 on a pull request or push; all three in the nightly, `merge_group`, and whenever the scope is in doubt), their current-checkout recovery records validate (six, or nine for three profiles), and `service-worker` succeeds with its verified completion bundle, all within one shared 30-minute run-attempt budget. Native failures and missing-service notices fail the gate |
+| `service-memory`, `service-postgres`, `service-postgres-s3`, `service-worker` | through the joining gate | Isolated producers running in parallel, each on its own PostgreSQL 16, Moto and runner filesystem. The three backend profiles run the unchanged backend commands; `service-worker` runs the complete `@telesphoros/worker` suite in parallel instead of serially inside `database-and-storage`. `service-postgres` runs in the nightly, `merge_group`, and when its own inputs change |
 | `browser` | yes | The login flow and pages, driven by Chromium at 375 px and 1280 px against the fake identity provider (test only), the built API and the built frontend. Then the investor demo suite (`pnpm test:product-demo:ci`, [investor demo](../investor-demo.md)) against a freshly started owned synthetic stack: its own PostgreSQL 16 cluster from the runner image, the pinned Moto, the built API and the demo build, stopped through its own teardown. The login-flow suite's API runs on the in-memory store, which has no ledger: there the patient demographics, medications, follow-ups and structured-record routes answer 503 by design (`apps/backend/src/storage/storage.module.ts`), so a patient page there shows its "identity could not be loaded" state (`e2e/patient-identity-unknown.spec.ts` tests it), and a test that needs the normal page answers the demographics read itself; those routes are browser-tested on PostgreSQL by the nightly, advisory `e2e-storage` suite (below). Temporarily (`PRODUCT_DEMO_TEARDOWN_FAILURE=warn`, from 2026-11-21): about one run in four that teardown exits non-zero after every test passed; until the cause is fixed, that one case is a warning annotation carrying the launcher's reason, while a failed test, a stack that never starts or one that does not stop still fails the check. On failure, traces and screenshots are kept 7 days |
 | `terraform` | yes | `terraform fmt -check`, `init -backend=false`, `validate`, then `terraform test`: an offline plan of the whole root under each deployment profile with every provider mocked (what each profile builds, what it refuses, that the default variables plan). No credentials; nothing is created or applied, and it does not prove AWS accepts the plan |
 | `secret-scan` | yes | gitleaks over the **full git history** (rules and the one named allowlist entry in `.gitleaks.toml`) |
@@ -28,54 +28,40 @@ A green run is evidence about the code at that commit. It is not evidence about 
 ### Skipping work: what is proved
 
 GitHub Actions minutes are a budget, so a run does not repeat work whose result is already proved. The `changes` job runs
-`.github/ci/scope.mjs` and writes four outputs; every other job reads only those:
+`.github/ci/scope.mjs` and writes six outputs; every other job reads only those:
 
-- `heavy`: the service path (`service-memory`, `service-postgres`, `service-postgres-s3`, `database-and-storage`) and `browser` run,
-  and `verify` runs all of its steps.
+- `heavy`: `browser` runs and `verify` runs all of its steps (service jobs also require `services` not to be `'false'`).
 - `guards`: `verify` runs at all. With `heavy` false it runs only `pnpm test:infra`, `pnpm test:ci-config` and `pnpm check:workflows` (below).
 - `terraform`: `terraform` and `terraform-lint` run.
+- `postgres`: the standalone `service-postgres` profile runs and the joining gate expects all three backend profiles.
 - `archive`: the `image` job runs (it also feeds `release-image`, so it is kept whenever the release variables are set).
+- `services`: the isolated backend/worker service jobs (`service-memory`, `service-postgres-s3`, `service-worker`) and `database-and-storage` run; false on pull requests when every changed path is outside the backend/worker surface (`apps/frontend/`, `specs/`, and `docsPath`). `merge_group` batches and the nightly always run everything.
 
 `secret-scan` never waits for `changes` and is never skipped: it scans every commit, and a secret can sit in a skipped file.
 Every doubt resolves to "run everything". If `changes` itself fails, the other jobs run anyway (`needs.changes.result == 'failure'`
 is an arm of their condition, and `!cancelled()` stops GitHub adding an implicit `success()`), so a broken decision costs minutes,
 never coverage. The decision logic lives in `scope.mjs`, not in the jobs' `if:` lines, so that no required job's condition reads the event or the
-branch: a merge-queue batch (a future option, see "Draft pull requests") has no pull request, and a condition that assumed one would
-skip or hang a required check.
+branch: a `merge_group` batch has no pull request, and a condition that assumed one would skip or hang a required check.
 
-**Tree reuse after a merge (push to `main`).** The ruleset requires a pull request to be up to date with `main`, so the merged head
-`P` contains main's previous tip `B`, and the merge commit `M` keeps exactly `P`'s tree. The pull-request run tested the merge of
-`P` with an older `main` that is an ancestor of `B`, so it tested that same tree. The push run skips the heavy jobs only when
-**all** of these hold, each checked by `scope.mjs` and none assumed:
-
-1. the event is a push to `refs/heads/main`;
-2. `M` is a merge commit with exactly two parents `B` and `P` (a squash or rebase merge records no head, so it runs everything);
-3. `tree(M)` equals `tree(P)`, and `P` contains `B` (`git merge-base --is-ancestor B P`);
-4. a completed run of `ci.yml` in this repository (not a fork) has event `pull_request`, `head_sha` `P` and conclusion success;
-5. that run's latest attempt shows each of the seven required checks as a job that completed with conclusion **success**. A skipped job
-   does not count: a draft or documentation-only run reports every check as skipped, which proves nothing about code. One exception:
-   when what the merge brings in (`B..M`) changes nothing under `infrastructure/`, `.tflint.hcl` or `.github/`, this push would skip
-   `terraform` and `terraform-lint` itself, so those two may have succeeded **or** been skipped; they must still be there and completed, and
-   the other five must have succeeded. `image` may be skipped on the same terms when every path the merge brings in is outside the image. Before this (2026-11-19), every merge of a pull request that skipped them re-ran the whole suite on
-   `main`. A diff that cannot be read keeps the strict rule.
+**Tree reuse after a merge (push to `main`).** Either a completed, successful `merge_group` run of `ci.yml` in this repository already verified the exact landed commit `M` with all seven required checks succeeding, or the ruleset's up-to-date merge commit `M` (parents `B` and `P`, `tree(M) == tree(P)`, `P` contains `B`) matches a completed, successful `pull_request` run at `head_sha` `P` where every required check succeeded (allowing `terraform`, `terraform-lint`, `image`, or `database-and-storage` to have been skipped only when `B..M` would skip those exact same checks on this push too). A diff that cannot be read keeps the strict rule.
 
 When the proof holds, the push run still runs `secret-scan`, and `image` only while the release variables are set. The step
-summary of `changes` names the pull-request run that supplied the proof. When it does not hold (a stale branch merged by an
-admin, a squash merge, an API error, a missing run) the push run is the full run it always was. The lookup uses the job token with
-`actions: read`, the permission the four service jobs already hold; no top-level permission changes.
+summary of `changes` names the merge-queue or pull-request run that supplied the proof. When it does not hold (a stale branch merged by an
+admin, a squash merge without a `merge_group` run, an API error, a missing run) the push run is the full run it always was. The lookup uses the job token with
+`actions: read`, the permission the service jobs already hold; no top-level permission changes.
 
-**Documentation only (pull requests and pushes).** When every changed file is `docs/**/*.md` or a `*.md` in the repository root, `heavy`,
-`terraform` and `archive` are false and `guards` is true: `verify` still runs and reports, but only its `test:infra`, `test:ci-config` and `check:workflows`
+**Documentation and ops-facts only (pull requests and pushes).** When every changed file is `docs/**/*.md`, a `*.md` in the repository root, or `docs/ops/staging-expected.json`, `heavy`,
+`terraform`, `archive` and `services` are false and `guards` is true: `verify` still runs and reports, but only its `test:infra`, `test:ci-config` and `check:workflows`
 steps (after the install, which `test:infra` needs: it loads the backend's configuration loader), and the other required checks report as skipped. The rule is that narrow on purpose, from what the repository's
 own tests read: `knowledge/lab-report-reader/v2-handoff/ORIGIN.md` is read by a backend test, and `docs/` also holds JSON results and PNG
 previews that are not documentation. The only code that reads documentation is `test:infra` (`docs/ops/break-glass.md`,
-`docs/ops/staging-plan-review.md`) `test:ci-config` (`docs/status/`, `CLAUDE.md`, and `docs/ops/environments.md` against `docs/ops/staging-expected.json`) and `check:workflows` (`docs/engineering/workflows.md`), which is why those three stay. `scope.test.mjs`
+`docs/ops/staging-plan-review.md`, `docs/ops/staging-expected.json`) `test:ci-config` (`docs/status/`, `CLAUDE.md`, and `docs/ops/environments.md` against `docs/ops/staging-expected.json`) and `check:workflows` (`docs/engineering/workflows.md`), which is why those three stay. `scope.test.mjs`
 lists the readers it can see (literal docs paths beside a file call), so a new one turns the guard red before it can be skipped.
 A new `verify` step that carries an `if:` must join `HEAVY_STEPS` in `scope.test.mjs` in the same change: the guard refuses any
 other conditional step.
 The changed files come from the test merge GitHub checks out for a pull request (two parents, the second being the event's head;
 anything else runs everything) and from `before..after` for a push to `main`. Renames are listed as a delete plus an add, so moving a
-code file into `docs/` is not documentation only. A `merge_group` run (not enabled: see "Draft pull requests") would always run everything.
+code file into `docs/` is not documentation only. A `merge_group` run always runs everything.
 
 **No infrastructure change (pull requests and pushes).** `terraform` and `terraform-lint` are skipped when no changed file is under
 `infrastructure/`, is `.tflint.hcl` or is under `.github/`. Their only inputs are the two Terraform roots, `infrastructure/lambda/` and
