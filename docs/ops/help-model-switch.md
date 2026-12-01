@@ -7,12 +7,12 @@ Date: 2026-12-01. Synthetic data only. **Nothing here can be switched on yet, an
 
 `HELP_MODEL` is a setting of the API, `disabled` by default. It opens one route, `POST /api/v1/help/answer`, which sends a person's Help question, the screen they
 are on, and their roles from their session to the help lane in `apps/ai-service`. The lane answers with a model answer that passed every check, or with exactly the
-curated answer the Help drawer already shows.
+curated answer the AI assistance page (once the Help drawer; spec 053 C1b) already shows.
 
 | | While `disabled` (today, everywhere) |
 | --- | --- |
 | The route | Answers 401 without sign-in, 403 without a role, and then 503 with the reason `HELP_MODEL_OFF`, before the body is read |
-| The Help drawer | Unchanged: it answers from the curated articles in the browser and does not call the route |
+| The AI assistance page | Answers from the curated articles in the browser. It calls the route only when the curated answer is a good match with an article signed by two pharmacists, in English (spec 053 C4c); every article is a draft today, so it never does. A 503 or any other failure shows the curated answer, with no error |
 | The caps | Not consulted |
 
 ## What turns it on (spec 053 C4b)
@@ -58,6 +58,6 @@ counts releases and withholdings by reason from these lines.
 - ~~a model adapter behind the lane's port, chosen by configuration, that passes the help gate in `verify`~~: C4a (Bedrock), registered by C4b;
 - the caps' values, and a kill switch rehearsed like `ASSESSMENT-OFF` ([synthetic-assessment-switch.md](synthetic-assessment-switch.md));
 - the monitor, the shadow review, and the readiness record;
-- the Help drawer calling the route, and showing the curated answer whenever the route does not answer.
+- ~~the Help drawer calling the route, and showing the curated answer whenever the route does not answer~~: done in C4c, on the AI assistance page.
 
 None of this is applied by an agent session: the founder approves and applies C4.
