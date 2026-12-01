@@ -434,11 +434,13 @@
 .product-landing .landing-questions summary span {
   transition: transform var(--landing-feedback-duration) var(--landing-ease), background-color var(--landing-feedback-duration) var(--landing-ease), color var(--landing-feedback-duration) var(--landing-ease), border-color var(--landing-feedback-duration) var(--landing-ease);
 }
-.product-landing .landing-primary:hover { transform: translateY(-0.0625rem); }
-.product-landing .landing-primary:active { transform: translateY(0) scale(0.98); }
-.product-landing .landing-primary:hover > svg { transform: translateX(0.25rem); }
-.product-landing .landing-secondary:hover > span { transform: translateY(0.1875rem); }
-.product-landing .landing-questions summary:hover { color: var(--primary-hover); }
+.product-landing .landing-primary:active { transform: translateY(0) scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .product-landing .landing-primary:hover { transform: translateY(-0.0625rem); }
+  .product-landing .landing-primary:hover > svg { transform: translateX(0.25rem); }
+  .product-landing .landing-secondary:hover > span { transform: translateY(0.1875rem); }
+  .product-landing .landing-questions summary:hover { color: var(--primary-hover); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .product-landing * {

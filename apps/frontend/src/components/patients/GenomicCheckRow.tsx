@@ -34,6 +34,8 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
   const conflict = conflictLine(check, genes);
   // K2c's label (B2-D5), once per row: some result here was made with the signed, real knowledge.
   const signed = check.results.some((result) => usesSignedKnowledge({ scope: result.scope ?? null }));
+  const compact = check.word === 'no-recommendation' || check.word === 'no-guideline-loaded';
+  const accent = check.word === 'review' ? 'border-l-4 border-l-primary' : check.word === 'held' ? 'border-l-4 border-l-warning' : '';
   return (
     <article aria-labelledby={`${id}-name`} className="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4">
       <h4 id={`${id}-name`} className="text-base font-semibold wrap-anywhere">
@@ -56,12 +58,12 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
         )}
       </div>
       {sentence && (
-        <p className="text-sm text-muted-foreground">
+        <p className={compact ? 'text-xs text-muted-foreground' : 'text-sm text-muted-foreground'}>
           {sentence.message}
           {sentence.nextStep && ` ${sentence.nextStep}`}
         </p>
       )}
-      {combination && <p className="text-sm">{PROFILE_WORDS.combination}</p>}
+      {combination && <p className={compact ? 'text-xs' : 'text-sm'}>{PROFILE_WORDS.combination}</p>}
       {check.knowledgeChanged && <p className="text-sm font-medium text-warning">{PROFILE_WORDS.knowledgeChanged}</p>}
       {conflict && <p className="text-sm font-medium text-warning">{conflict}</p>}
       {check.results.filter(showsWording).map((result) => (

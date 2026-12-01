@@ -214,6 +214,7 @@ export default function ReportsPage() {
           }}
           headingRef={detailHeading}
           closeLabel="Back to reports"
+          dismissOnBackdrop
         >
           {selected && (
             <section aria-label="Report details">

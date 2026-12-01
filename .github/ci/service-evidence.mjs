@@ -114,7 +114,7 @@ export function validateMetric(value, family, checkout) {
 function validateTiming(value) {
   exactKeys(value, ['format', 'phase', 'libraries', 'durationMs', 'exitCode', 'nodeVersion']);
   if (value.format !== 1 || value.phase !== 'shared-library-build' || value.exitCode !== 0 || value.nodeVersion !== '22.23.5'
-    || JSON.stringify(value.libraries) !== JSON.stringify(['shared-types', 'cpic-schema', 'fake-idp', 'jobs'])
+    || JSON.stringify(value.libraries) !== JSON.stringify(['shared-types', 'cpic-schema', 'fake-idp', 'jobs', 'ai-service'])
     || !Number.isSafeInteger(value.durationMs) || value.durationMs < 0) refuse();
 }
 function validateCompletion(value, profile, budget) {

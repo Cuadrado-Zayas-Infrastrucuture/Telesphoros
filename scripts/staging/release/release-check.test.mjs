@@ -92,9 +92,12 @@ const cases = [
   ['harmless drift: CloudTrail reads recursive_logging, new in the provider', 'INFRA', newAttr('aws_cloudtrail', 'recursive_logging', null, true), true],
   ['harmless drift: RDS reads multi_tenant, new in the provider, with its restore mark', 'INFRA', () => {
     const p = infra(); p.resource_drift = drift('aws_db_instance.main', 'aws_db_instance', { latest_restorable_time: 'a', multi_tenant: null }, { latest_restorable_time: 'b', multi_tenant: false }); return p; }, true],
+  ['harmless drift: subnet reads network_firewall_connectivity_type, new in the provider (#512)', 'INFRA', newAttr('aws_subnet', 'network_firewall_connectivity_type', null, ''), true],
+  ['real drift: subnet network_firewall_connectivity_type changes from empty string to a value', 'INFRA', newAttr('aws_subnet', 'network_firewall_connectivity_type', '', 'direct'), false],
   ['real drift: a new-in-provider attribute changes value', 'INFRA', newAttr('aws_cloudtrail', 'recursive_logging', true, false), false],
   ['real drift: an attribute not on the reviewed list reads a value', 'INFRA', newAttr('aws_cloudtrail', 'enable_log_file_validation', null, false), false],
   ['real drift: a reviewed attribute name on another type', 'INFRA', newAttr('aws_s3_bucket', 'multi_tenant', null, false), false],
+  ['real drift: subnet network_firewall_connectivity_type on another type', 'INFRA', newAttr('aws_vpc', 'network_firewall_connectivity_type', null, ''), false],
   ['real drift: a new-in-provider attribute reads an object', 'INFRA', newAttr('aws_db_instance', 'multi_tenant', null, { enabled: true }), false],
   ['harmless drift: a role reads back its own policy (same document, other formatting)', 'INFRA', () => roleReadBack([{ name: 'check-and-publish', policy: REFORMATTED }]), true],
   ['real drift: a role gains an inline policy Terraform does not hold', 'INFRA', () => roleReadBack([{ name: 'check-and-publish', policy: POLICY }, { name: 'deny-publish', policy: POLICY }]), false],

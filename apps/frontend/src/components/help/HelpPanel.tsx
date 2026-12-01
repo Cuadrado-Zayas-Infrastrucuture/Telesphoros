@@ -113,7 +113,7 @@ export function HelpPanel({
   };
 
   return (
-    <ContextDrawer open={open} onClose={close} title={HELP_WORDS.title} id="help-panel" closeLabel={HELP_WORDS.close} headingRef={heading}>
+    <ContextDrawer open={open} onClose={close} title={HELP_WORDS.title} id="help-panel" closeLabel={HELP_WORDS.close} headingRef={heading} dismissOnBackdrop>
       <div className="flex min-h-full flex-col gap-4">
         {resolved.showingEnglishFallback && (
           <p lang="en" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">

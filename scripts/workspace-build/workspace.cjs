@@ -3,7 +3,9 @@ const { resolve } = require('node:path');
 
 const root = resolve(__dirname, '../..');
 const prepared = 'TELESPHOROS_WORKSPACE_PREPARED';
-const libraries = ['shared-types', 'cpic-schema', 'fake-idp', 'jobs'];
+// ai-service depends on jobs and shared-types. pnpm builds a batch in dependency order, so its own prepare hook (prebuild) runs only after
+// both are built; rebuilding them then races with nothing, because no other library reads them. It is listed last only for readability.
+const libraries = ['shared-types', 'cpic-schema', 'fake-idp', 'jobs', 'ai-service'];
 
 /**
  * `run typecheck|test --except a,b` leaves out those workspace packages (`@telesphoros/a`, ...). CI's verify job uses it for suites that

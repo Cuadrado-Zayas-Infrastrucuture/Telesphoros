@@ -60,7 +60,8 @@ function assemble(dest) {
     fs.copyFileSync(file, target);
     fs.chmodSync(target, fs.statSync(file).mode & 0o777);
   };
-  rejectNativeAddons('/runtime-input');
+  // The application is checked for native code where it is built (`check /output`, the last step of the image's build stage), so this root reads
+  // nothing from the application and stays cached while the application changes.
   const libs = libraryPaths(execFileSync('ldd', ['/usr/local/bin/node'], {encoding: 'utf8'}));
   for (const file of ['/usr/local/bin/node', ...libs, '/etc/os-release', '/etc/debian_version']) copy(file);
   const write = (file, text) => {
@@ -82,5 +83,11 @@ function assemble(dest) {
   scratchDir(dest);
   console.log(`runtime root: Node and ${libs.length} reviewed shared libraries; ${packages.length} Debian inventory records`);
 }
-module.exports = {libraryPaths, rejectNativeAddons, scratchDir};
-if (require.main === module) assemble(process.argv[2] || '/runtime-rootfs');
+function main(args) {
+  if (args[0] !== 'check') return assemble(args[0] || '/runtime-rootfs');
+  assert.ok(args.length === 2 && path.isAbsolute(args[1]), 'usage: runtime-rootfs.cjs check <absolute application directory>');
+  rejectNativeAddons(args[1]);
+  console.log(`runtime input: no native code in ${args[1]}`);
+}
+module.exports = {libraryPaths, rejectNativeAddons, scratchDir, main};
+if (require.main === module) main(process.argv.slice(2));
