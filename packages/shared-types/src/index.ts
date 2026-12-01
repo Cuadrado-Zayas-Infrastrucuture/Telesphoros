@@ -23,6 +23,7 @@ export * from './drug-list';
 export * from './patient-medications';
 export * from './patient-followups';
 export * from './genomic-profile';
+export * from './therapeutic-classes';
 
 export * from './synthetic-pgx';
 export * from './structured-preview';
