@@ -63,6 +63,7 @@ class CountingProvider implements FieldKeyProvider {
   const events = () => lab.count('ledger_events', "tenant_id = $1 AND event_type = 'patient-demographics'", [lab.tenant]);
   const erase = (patientId: string) => withAdmin(db.adminUrl, (c) => c.query('SELECT patient_field_key_erase($1, $2)', [lab.tenant, patientId]));
   const reason = (res: { body: Json }) => res.body.error?.details?.[0]?.reason;
+  const withoutRequestId = (res: { body: Json }) => JSON.stringify({ ...res.body, error: res.body.error ? { ...res.body.error, requestId: undefined } : undefined });
 
   async function clinicianAndPatient() {
     const clinician = await lab.person('dr', ['clinician']);
@@ -177,7 +178,7 @@ class CountingProvider implements FieldKeyProvider {
       for (const who of [reader, reviewer]) expect((await get(who, patientId).expect(200)).body).toMatchObject({ givenName: GIVEN, familyName: FAMILY, dateOfBirth: DOB });
       for (const who of [admin, nobody]) {
         const res = await get(who, patientId).expect(403);
-        expect(JSON.stringify(res.body)).not.toMatch(/Zzyzx|Qwerty|1971|givenName/); // a role without clinical read gets no identity, not even a field name
+        expect(withoutRequestId(res)).not.toMatch(/Zzyzx|Qwerty|1971|givenName/); // a role without clinical read gets no identity, not even a field name
       }
       expect(await stored(patientId)).toBe(1);
     });
@@ -397,7 +398,7 @@ class CountingProvider implements FieldKeyProvider {
         expect(res.status).toBe(410);
         expect(reason(res)).toBe('identity-erased');
         expect(res.body.error.message).toMatch(/erased/);
-        expect(JSON.stringify(res.body)).not.toMatch(/Zzyzx|Qwerty|1971/);
+        expect(withoutRequestId(res)).not.toMatch(/Zzyzx|Qwerty|1971/);
       }
       // A replay of a request that succeeded before the erasure cannot be answered either: there is no key to open its fields with.
       expect(await stored(patientId)).toBe(2);
