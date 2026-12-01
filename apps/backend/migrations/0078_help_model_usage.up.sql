@@ -22,7 +22,8 @@ CREATE TABLE public.help_model_usage (
   -- The fleet's row has one key; an organization's row is keyed by its id.
   CHECK (scope = 'tenant' OR scope_key = 'fleet')
 );
-REVOKE ALL ON public.help_model_usage FROM PUBLIC;
+-- No GRANT and no REVOKE on the table: a new table gives PUBLIC nothing, and an explicit REVOKE would write the owner's own rights into its access list,
+-- which a restore does not reproduce (the backup's ownership-and-privileges check would then differ), as for the other tables this role owns (0029, 0048).
 
 CREATE FUNCTION public.help_model_admit(p_tenant_cap integer, p_fleet_cap integer) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
