@@ -10,7 +10,7 @@ Workspace packages: code the apps import, with two exceptions that are run inste
 | [`jobs`](jobs) | Queue, backoff, runner and shutdown primitives | backend, worker, ai-service | `src/index.ts` |
 | [`fake-idp`](fake-idp) | A test-only identity provider. **Never deploy it, and never point production at it** | backend and frontend tests | `src/` |
 | [`smart-pilot`](smart-pilot) | A local, synthetic-only SMART/FHIR rehearsal with its own entry (`src/start.ts`), tests and UI. The package you run rather than import | nothing | `src/start.ts` |
-| [`fhir-utils`](fhir-utils) | An empty placeholder (a `.gitkeep`); nothing to read yet | nothing | none |
+| [`fhir-utils`](fhir-utils) | Deterministic, fail-closed FHIR R4 Genomics Reporting (`3.0.0`) and HL7 v2 `OML^O21` / `ORU^R01` PGx order builders and structured result parsers (spec 055, ADR 0002) | nothing yet (Spec 056 wires backend) | `src/index.ts` |
 
 [The layout decision](../docs/adr/0001-repository-layout.md) says `packages/` holds shared libraries and `apps/` holds deployable units. Two things do not fit that rule and the decision does not record them: `smart-pilot` is run rather than imported, and `apps/ai-service` is a library under `apps/`. Importer lists were read from each `package.json` on 2026-11-07; `fake-idp` is a dev dependency of the backend and the frontend.
 
