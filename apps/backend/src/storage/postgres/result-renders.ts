@@ -31,7 +31,7 @@ export class PostgresResultRendersRepository {
   }
 }
 
-export async function recordBatch(client: PoolClient, tenantId: string, viewer: string, batch: ResultRenderBatch): Promise<ResultRenderBatchResult> {
+async function recordBatch(client: PoolClient, tenantId: string, viewer: string, batch: ResultRenderBatch): Promise<ResultRenderBatchResult> {
   // 1.
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`result-render:${tenantId}:${viewer}`]);
   const events = batch.events
@@ -101,7 +101,7 @@ export async function recordBatch(client: PoolClient, tenantId: string, viewer: 
 }
 
 /** The trigger's refusals, as the refusals the service answers; anything else passes through unchanged. */
-export function resultRenderError(error: unknown): unknown {
+function resultRenderError(error: unknown): unknown {
   const { code } = (error ?? {}) as { code?: string };
   if (code === NOT_READER || code === '42501') return new ResultRenderNotReaderError();
   if (code === NO_EXPOSURE) return new ResultRenderExposureMissingError();

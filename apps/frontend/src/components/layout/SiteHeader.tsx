@@ -20,9 +20,6 @@ export function SiteHeader() {
     { to: '/', label: 'Overview', end: true, show: !landing },
     // The page needs a clinical-read role (routes.tsx), so an administrator alone is not offered a link that ends in "forbidden".
     { to: '/reports', label: 'Reports', end: true, show: roles.some((r) => CLINICAL_READ_ROLES.includes(r)) },
-    ...(import.meta.env.DEV && location.hostname === '127.0.0.1' && ownedStorageMode() && roles.length > 0 && pathname !== '/reports'
-      ? [{ to: '/local-interpretation', label: 'AI preview', end: true, show: true }]
-      : []),
     { to: '/reports/upload', label: 'Upload report', end: false, show: !ownedStorageMode() && roles.some((r) => WRITER_ROLES.includes(r)) },
     { to: '/usage', label: 'Usage', end: true, show: !landing && roles.some((r) => ADMIN_ROLES.includes(r)) },
     { to: '/settings', label: 'Settings', end: true, show: !landing && status === 'signedIn' },
@@ -74,25 +71,6 @@ export function SiteHeader() {
                     </NavLink>
                   </li>
                 ))}
-                {import.meta.env.DEV && location.hostname === '127.0.0.1' && ownedStorageMode() && roles.length > 0 && pathname === '/reports' && (
-                  <li>
-                    <a
-                      href="#ai-assistant"
-                      className="inline-flex min-h-control items-center border-b-2 border-transparent px-2 text-sm font-medium text-foreground hover:bg-muted"
-                      onClick={(event) => {
-                        const panel = document.getElementById('ai-assistant') as HTMLDetailsElement | null;
-                        if (panel) {
-                          event.preventDefault();
-                          panel.open = true;
-                          panel.scrollIntoView?.({ block: 'start' });
-                          panel.querySelector('summary')?.focus({ preventScroll: true });
-                        }
-                      }}
-                    >
-                      AI preview
-                    </a>
-                  </li>
-                )}
               </ul>
             </nav>
             <AccountMenu />

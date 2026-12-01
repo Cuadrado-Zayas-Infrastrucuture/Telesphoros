@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sweepCapabilities } from './job-data';
-import type { LogFields, Logger } from './log';
+import type { LogFields, Logger } from '@telesphoros/jobs';
 import { Ticker } from './scheduler';
 
 type Line = [level: string, event: string, fields: LogFields | undefined];

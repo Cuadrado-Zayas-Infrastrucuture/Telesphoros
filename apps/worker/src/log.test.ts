@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jsonLogger } from './log';
+import { jsonLogger } from '@telesphoros/jobs';
 
 describe('the log', () => {
   it('writes one JSON line per event with only the fixed fields', () => {

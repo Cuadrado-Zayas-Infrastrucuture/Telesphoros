@@ -376,12 +376,6 @@ export class PostgresReportsRepository extends ReportsRepository {
       return r.rows.map(attemptRecord);
     });
   }
-  async hasAttempts(tenantId: string, reportId: string) {
-    return this.db.withTenant(
-      tenantId,
-      async (c) => (await c.query('SELECT EXISTS(SELECT 1 FROM report_upload_attempts WHERE tenant_id=$1 AND report_id=$2) AS found', [tenantId, reportId])).rows[0].found === true,
-    );
-  }
   async sweepCandidates(tenantId: string, runId: string) {
     return this.db.withTenant(tenantId, async (c) => {
       const r = await c.query("SELECT * FROM report_upload_attempts WHERE tenant_id=$1 AND run_id=$2 AND state NOT IN ('committed','cleaned') ORDER BY created_at LIMIT 101", [

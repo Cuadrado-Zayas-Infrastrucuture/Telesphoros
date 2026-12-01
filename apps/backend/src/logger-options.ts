@@ -54,7 +54,7 @@ export function pinoHttpOptions(config: Pick<Env, 'LOG_LEVEL'>): Options {
 }
 
 /**
- * The only field names a log line may carry (audit finding INF-10). The worker does the same (apps/worker/src/log.ts). A field that is not listed
+ * The only field names a log line may carry (audit finding INF-10). The worker does the same (packages/jobs/src/log.ts). A field that is not listed
  * here is dropped and only its NAME is kept, in `droppedFields`, so the omission shows up in the logs instead of passing silently. Add a name here
  * only for an id, a count, a code or a fixed sentence: never a value a user, a patient record or an outside system supplied.
  */

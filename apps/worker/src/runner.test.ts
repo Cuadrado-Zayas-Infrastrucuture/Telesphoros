@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { defineJob, fatal, retryable, type ClaimedJob, type JobQueue } from '@telesphoros/jobs';
-import { claimBackoffMs, Runner, type Handler } from './runner';
-import { silentLogger } from './log';
+import { defineJob, fatal, retryable, type ClaimedJob, type JobQueue, claimBackoffMs, Runner, type Handler, silentLogger } from '@telesphoros/jobs';
 
 const def = (type: string, extra: Partial<Parameters<typeof defineJob>[0]> = {}) =>
   defineJob({ type, payload: z.strictObject({}), maxAttempts: 3, leaseSeconds: 5, timeoutSeconds: 30, ...extra });

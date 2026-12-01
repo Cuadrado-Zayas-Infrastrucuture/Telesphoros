@@ -84,7 +84,6 @@ describe('reports page with real auth and route guards', () => {
       expect(screen.queryByRole('dialog', { name: 'Report history' })).not.toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: 'Report details' })).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox', { name: 'Sample question' })).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'AI preview' })).toHaveAttribute('href', '/local-interpretation');
       const attach = screen.queryByRole('link', { name: 'Attach a report' });
       expect(Boolean(attach)).toBe(roles.includes('clinician'));
       // Spec 052 RC-2: attaching is a page of its own, not the chat.
@@ -97,18 +96,6 @@ describe('reports page with real auth and route guards', () => {
       expect(await axe(container)).toHaveNoViolations();
     },
   );
-  it.each([
-    { hostname: 'localhost', dev: true },
-    { hostname: 'example.com', dev: true },
-    { hostname: '127.0.0.1', dev: false },
-  ])('does not offer the assistant outside the permitted development host: %j', async ({ hostname, dev }) => {
-    vi.stubGlobal('location', { hostname });
-    vi.stubEnv('DEV', dev);
-    renderApp('/reports', { signedInAs: ['clinician'], fetchImpl: fetcher(['clinician']) });
-    await heading();
-    expect(screen.queryByRole('region', { name: 'AI-assisted PGx preview' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'AI preview' })).not.toBeInTheDocument();
-  });
   it('redirects an anonymous visitor and preserves the return path', async () => {
     const { client } = renderApp('/reports');
     await screen.findByRole('heading', { name: 'Sign in' });
@@ -340,31 +327,6 @@ describe('reports page with real auth and route guards', () => {
     expect(screen.getByRole('button', { name: 'Open synthetic.json' })).toBeInTheDocument();
     expect(downloadReport).not.toHaveBeenCalled();
   });
-});
-
-it('opens a separate synthetic preview without passing report or patient context', async () => {
-  vi.stubGlobal('location', { hostname: '127.0.0.1' });
-  try {
-    const api = fetcher(['reader']);
-    const { router } = renderApp('/reports', { signedInAs: ['reader'], fetchImpl: api });
-    await heading();
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Open synthetic.json' }));
-    await user.click(screen.getByRole('button', { name: 'Back to reports' }));
-    const link = await screen.findByRole('link', { name: 'AI preview' });
-    expect(link).toHaveAttribute('href', '/local-interpretation');
-    const calls = api.mock.calls.length;
-    await user.click(link);
-    await screen.findByRole('heading', { name: 'AI preview' });
-    expect(router.state.location.search).toBe('');
-    expect(router.state.location.state).toBeNull();
-    expect(screen.queryByText('synthetic.json')).not.toBeInTheDocument();
-    expect(screen.queryByText('SYN-1')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
-    expect(api.mock.calls.length).toBe(calls);
-  } finally {
-    vi.unstubAllGlobals();
-  }
 });
 
 describe('dashboard presentation', () => {
