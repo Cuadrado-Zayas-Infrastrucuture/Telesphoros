@@ -134,8 +134,6 @@ export abstract class LedgerRecordsRepository {
   abstract evaluationView(tenantId: string, id: string): Promise<EvaluationView | undefined>;
   /** The same for an evaluation record already in hand, e.g. one just stored. */
   abstract viewOfEvaluation(tenantId: string, record: Projected): Promise<EvaluationView>;
-  /** How many disputes are active (open or upheld): the count of `listDisputes` without the dismissed ones, without loading them. */
-  abstract activeDisputeCount(tenantId: string): Promise<number>;
 
   abstract insertCorrection(tenantId: string, actor: string, input: CorrectionInput): Promise<InsertResult>;
   abstract listCorrections(tenantId: string, evaluationId: string): Promise<Projected[]>;

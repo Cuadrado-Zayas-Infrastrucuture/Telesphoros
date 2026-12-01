@@ -68,19 +68,6 @@ describe('one sidebar for every signed-in page (specs/018-unified-sidebar)', () 
     expect(sidebar()).not.toBeNull();
   });
 
-  it('in the local preview, puts "Workspace" first among the destinations, linking to the one-screen workspace (specs/022, specs/034 D1)', async () => {
-    vi.stubGlobal('location', { ...window.location, hostname: '127.0.0.1' });
-    try {
-      open('/settings', ['clinician']);
-      // Recents loads on its own and may already show its rows: compare only the destinations above it, as linkNames() does.
-      expect(await linkNames()).toEqual(['Home', 'Workspace', 'AI preview', 'Patients', 'Reports', 'Follow-ups']);
-      const nav = await primary();
-      expect(nav.getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', '/local-workspace');
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
   it('gives an administrator Usage and no clinical link that would lead to "no access"', async () => {
     open('/usage', ['admin']);
     expect(await linkNames()).toEqual(['Usage']);

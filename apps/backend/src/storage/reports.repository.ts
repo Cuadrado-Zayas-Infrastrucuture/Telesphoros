@@ -32,8 +32,6 @@ export abstract class ReportsRepository {
   abstract runAttempts(tenantId: string, runId: string): Promise<UploadAttempt[]>;
   /** Every intake attempt of one report (any state); refuses rather than truncates. */
   abstract reportAttempts(tenantId: string, reportId: string): Promise<UploadAttempt[]>;
-  /** True when the report has ever had an intake attempt: the legacy direct-upload routes then refuse it. */
-  abstract hasAttempts(tenantId: string, reportId: string): Promise<boolean>;
   abstract sweepCandidates(tenantId: string, runId: string): Promise<UploadAttempt[]>;
   abstract claimCleanup(tenantId: string, id: string, graceSeconds: number): Promise<boolean>;
   abstract finishCleanup(tenantId: string, id: string): Promise<void>;
@@ -226,9 +224,6 @@ export class InMemoryReportsRepository extends ReportsRepository {
   }
   async reportAttempts(tenantId: string, reportId: string) {
     return [...this.attempts.values()].filter((a) => a.tenantId === tenantId && a.reportId === reportId).map((a) => ({ ...a }));
-  }
-  async hasAttempts(tenantId: string, reportId: string) {
-    return [...this.attempts.values()].some((a) => a.tenantId === tenantId && a.reportId === reportId);
   }
   async sweepCandidates(tenantId: string, runId: string) {
     return [...this.attempts.values()].filter((a) => a.tenantId === tenantId && a.runId === runId && !['committed', 'cleaned'].includes(a.state)).map((a) => ({ ...a }));

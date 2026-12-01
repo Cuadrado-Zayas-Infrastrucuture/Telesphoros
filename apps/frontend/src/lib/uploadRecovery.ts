@@ -67,7 +67,7 @@ function armExpiry(entry: RecoveryEntry): void {
     Math.max(0, Date.parse(entry.savedAt) + RECOVERY_LIFETIME_MS - Date.now()),
   );
 }
-export function recoverySessionActive(session: RecoverySession | null | undefined): session is RecoverySession {
+function recoverySessionActive(session: RecoverySession | null | undefined): session is RecoverySession {
   return !!session && active.has(session);
 }
 /** Discard foreign, stale and unbound metadata before the authenticated route is mounted. */

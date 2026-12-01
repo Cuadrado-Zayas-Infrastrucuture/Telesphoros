@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:http';
-import type { Runner } from './runner';
+import type { Runner } from '@telesphoros/jobs';
 
 /**
  * `GET /livez`: 200 while the claim loop has gone round recently (it goes round at least once per poll interval, and a stuck database call shows here).
