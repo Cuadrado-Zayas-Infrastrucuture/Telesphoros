@@ -60,6 +60,55 @@ const profileFor = (patientId: string) => ({
   ],
   check: null,
   modifierLists: { loaded: false },
+  classComparisons: [
+    {
+      id: 'statins',
+      label: 'Statins (HMG-CoA reductase inhibitors)',
+      atcPrefix: 'C10AA',
+      sourceCitation: 'WHO ATC C10AA; CPIC Statins Guideline (2022)',
+      activeMedicationRxcuis: ['36567'],
+      peers: [
+        {
+          rxcui: '36567',
+          name: 'simvastatin',
+          displayName: 'simvastatin',
+          isActiveMedication: true,
+          evaluatedInStoredReports: true,
+          check: {
+            rxcui: '36567',
+            name: null,
+            word: 'review',
+            knowledgeChanged: false,
+            conflict: false,
+            results: [
+              {
+                evaluationId: EVALUATION,
+                resultId: RESULT,
+                outcome: 'shown',
+                reasonCode: null,
+                strength: 'Strong',
+                recommendationText: '[Synthetic recommendation text]',
+                implication: null,
+                citation: { guidelineId: 'syn-guideline', guidelineVersion: '1', locator: { table: 'Table 2', row: 'Synthetic Poor' }, verification: 'verified' },
+                genes: ['GENEA'],
+                scope: 'synthetic-patient-signed-knowledge',
+              },
+            ],
+          },
+          genes: ['GENEA'],
+        },
+        {
+          rxcui: '301542',
+          name: 'rosuvastatin',
+          displayName: 'rosuvastatin',
+          isActiveMedication: false,
+          evaluatedInStoredReports: false,
+          check: null,
+          genes: ['GENEA', 'ABCG2'],
+        },
+      ],
+    },
+  ],
 });
 
 const section = (page: Page) => page.locator('section[aria-labelledby="genomic-profile-heading"]');
@@ -185,4 +234,19 @@ test('"Record a decision" opens the result in the results list, and the row says
   await row.getByRole('link', { name: 'Record a decision on this result' }).click();
   await expect(page).toHaveURL(new RegExp(`\\?result=${RESULT}$`));
   await expect(page.getByRole('region', { name: 'Recorded results' })).toBeVisible();
+});
+
+test('switches to By clinical class and By gene & panel coverage with no sideways scroll and no WCAG A/AA violation (Spec 056)', async ({ page }) => {
+  await openProfile(page, 'light');
+  const profile = section(page);
+  await profile.getByRole('tab', { name: 'By clinical class' }).click();
+  await expect(profile.getByRole('heading', { name: 'Compare medications by clinical class' })).toBeVisible();
+  await expect(profile.getByRole('article', { name: 'rosuvastatin' })).toContainText('Not evaluated in stored reports');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sectionViolations(page)).toEqual([]);
+
+  await profile.getByRole('tab', { name: 'By gene & panel coverage' }).click();
+  await expect(profile.getByRole('heading', { name: 'Panel coverage summary' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sectionViolations(page)).toEqual([]);
 });
