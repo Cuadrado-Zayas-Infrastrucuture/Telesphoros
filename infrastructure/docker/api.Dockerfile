@@ -17,6 +17,7 @@ COPY apps/frontend/package.json apps/frontend/
 COPY apps/worker/package.json apps/worker/
 COPY packages/cpic-schema/package.json packages/cpic-schema/
 COPY packages/fake-idp/package.json packages/fake-idp/
+COPY packages/fhir-utils/package.json packages/fhir-utils/
 COPY packages/help-content/package.json packages/help-content/
 COPY packages/jobs/package.json packages/jobs/
 COPY packages/shared-types/package.json packages/shared-types/
