@@ -86,12 +86,11 @@ Resource and connection sources: [web](infrastructure/terraform/web.tf), [API ed
 | `apps/backend` | NestJS API: tenancy, authentication, reports and uploads, the lab-report pipeline, the records and audit ledger, the phenotype and recommendation engines, backup and restore. Entry: [`src/main.ts`](apps/backend/src/main.ts), then [`src/app.module.ts`](apps/backend/src/app.module.ts). It also holds two optional entry points: the [issuer](apps/backend/src/issuer/main.ts) (its own enable switch) and the gated [evaluation worker](apps/backend/src/evaluation-worker.ts) |
 | `apps/worker` | A separate process: the queue consumers and the scheduler (upload sweep, stored-file checks, expired-capability removal). Entry: [`src/main.ts`](apps/worker/src/main.ts). Not the same thing as the evaluation worker above. See [jobs](docs/ops/jobs.md) |
 | `apps/ai-service` | A **library**, not a service: synthetic control flow, explanation contracts, policy/budget checks and evaluations. It has no model, no process and no deployment |
-| `packages/` | `shared-types` (API contracts), `cpic-schema` (knowledge and engine schemas), `jobs` (queue and runner primitives the backend and worker share), `smart-pilot` (a local, synthetic-only SMART/FHIR rehearsal with its own [`src/start.ts`](packages/smart-pilot/src/start.ts): the one package you run rather than import), `fake-idp` (test identity provider, never deployed), `fhir-utils` (empty placeholder) |
+| `packages/` | `shared-types` (API contracts), `cpic-schema` (knowledge and engine schemas), `jobs` (queue and runner primitives the backend and worker share), `smart-pilot` (a local, synthetic-only SMART/FHIR rehearsal with its own [`src/start.ts`](packages/smart-pilot/src/start.ts): the one package you run rather than import), `fake-idp` (test identity provider, never deployed) |
 | `knowledge/` | Clinical-reference content and reader integration; real content and the optional reader remain gated. `knowledge/schemas` is an empty placeholder: the real schemas are in `packages/cpic-schema` |
 | `sidecars/report-lookup` | Three files for the offline conformance tests of report lookup: a restricted JSON/hash oracle, its frozen vectors and a mutation test. They run in tests, never in the product ([results](docs/clinical-validation/report-lookup-offline-v1.md)) |
 | `sidecars/report-reader` | **Not in this public checkout.** The Python wrapper for the imported reader engine is optional and private; see "What the public checkout can and cannot run" below |
-| `tests/` | Hand-written expected results (`report_adapter`, `report_reader`, `clinical_scenarios`) and backup fixtures. `tests/e2e` holds only a `.gitkeep`: the browser suites are under `apps/frontend` |
-| `ml/` | Model training, evaluation, model cards (not started; empty scaffolding) |
+| `tests/` | Hand-written expected results (`report_adapter`, `report_reader`, `clinical_scenarios`) and backup fixtures. The browser suites are under `apps/frontend` |
 | `data/` | **Synthetic data only**, including the test-only knowledge the adapter tests use |
 | `infrastructure/` | Terraform application and state roots, deployment profiles and security guard tests |
 | `scripts/` | Automation grouped by purpose: `local-storage/` (the demo), `local-review/`, `staging/` (release and status), `workspace-build/`, `lint/`. The root `package.json` exposes a subset as `pnpm` commands |
@@ -116,4 +115,4 @@ Resource and connection sources: [web](infrastructure/terraform/web.tf), [API ed
 - How we work, and the rules that are not negotiable: [CONTRIBUTING.md](CONTRIBUTING.md) and the working agreements in [docs/STATUS.md](docs/STATUS.md).
 
 ## Data rules
-No real PHI in git, `data/`, or `ml/`. Training data is synthetic or de-identified only. No secret is ever committed or printed.
+No real PHI in git or `data/`. Training data is synthetic or de-identified only. No secret is ever committed or printed.
