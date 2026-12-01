@@ -1,6 +1,6 @@
 # Spec 056 — Therapeutic Class Comparison Matrix & Genomic Profile View Switcher
 
-Status: Approved slice plan (`Slice 1` backend + schema in progress; `Slice 2` & `Slice 3` frontend follow-ups)
+Status: Approved slice plan (`Slice 1` merged via PR #534; `Slice 2` View Switcher + Gene & Panel Coverage in review; `Slice 3` pending)
 Date: 2026-12-01
 
 ## 1. Purpose

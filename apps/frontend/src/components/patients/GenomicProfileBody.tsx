@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { type KeyboardEvent, useId, useRef, useState } from 'react';
 import type { GenomicCheck, GenomicProfileDto } from '@telesphoros/shared-types';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
 import { GenomicDrugCheck } from '@/components/patients/GenomicDrugCheck';
 import { GenomicGeneCards } from '@/components/patients/GenomicGeneCards';
+import { GenomicGeneCoverageView } from '@/components/patients/GenomicGeneCoverageView';
 import { Button } from '@/components/ui/Button';
 import { InfoButton } from '@/components/ui/InfoButton';
 import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
-import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
 
 type MedicationFilter = 'all' | 'review' | 'held' | 'other';
+type ProfileView = 'medications' | 'genes';
 
 function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
   if (filter === 'all') return true;
@@ -18,13 +20,19 @@ function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
 }
 
 /**
- * The loaded profile, in the order of decision B-D1. Under the medications heading, one line always says what the medication check covers,
- * or that it is not running yet (spec 045 N3-D2), so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
+ * The loaded profile, in the order of decision B-D1, paired with Spec 056 Slice 2's accessible view switcher (`Medications & checks` |
+ * `By gene & panel coverage`). Under the medications heading, one line always says what the medication check covers, or that it is not
+ * running yet (spec 045 N3-D2), so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
  */
 export function GenomicProfileBody({ profile, patientId }: { profile: GenomicProfileDto; patientId: string }) {
   const awaiting = awaitingLine(profile.awaitingLinkReview.length);
   const [about, setAbout] = useState(false);
   const [filter, setFilter] = useState<MedicationFilter>('all');
+  const [view, setView] = useState<ProfileView>('medications');
+  const baseId = useId();
+  const medsTabRef = useRef<HTMLButtonElement>(null);
+  const genesTabRef = useRef<HTMLButtonElement>(null);
+
   const total = profile.medications.length;
   const reviewCount = profile.medications.filter((check) => check.word === 'review').length;
   const heldCount = profile.medications.filter((check) => check.word === 'held').length;
@@ -36,6 +44,28 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
     { key: 'held', label: `${WORD_LABELS.held} (${heldCount})` },
     { key: 'other', label: `Other (${otherCount})` },
   ];
+
+  const views: ReadonlyArray<{ key: ProfileView; label: string; ref: React.RefObject<HTMLButtonElement | null> }> = [
+    { key: 'medications', label: VIEW_WORDS.medicationsTab, ref: medsTabRef },
+    { key: 'genes', label: VIEW_WORDS.genesTab, ref: genesTabRef },
+  ];
+
+  const onTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
+    let next: number | null = null;
+    if (event.key === 'ArrowRight') next = (index + 1) % views.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + views.length) % views.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = views.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    const target = views[next]!;
+    setView(target.key);
+    target.ref.current?.focus();
+  };
+
+  const activeTabId = `${baseId}-tab-${view}`;
+  const activePanelId = `${baseId}-panel-${view}`;
+
   return (
     <div className="flex flex-col gap-6">
       <p className="rounded-lg bg-muted px-3 py-2 font-medium">{summaryLine(profile)}</p>
@@ -45,55 +75,88 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
         </p>
       )}
       {profile.capped && <p className="text-sm font-medium text-warning">{PROFILE_WORDS.capped}</p>}
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1">
-            <h3 id="genomic-medications-heading" className="font-semibold">
-              {PROFILE_WORDS.medicationsHeading}
-            </h3>
-            <InfoButton label={NOTICE_WORDS.aboutLabel} open={about} controls="genomic-medications-about" onToggle={() => setAbout((value) => !value)} />
-          </div>
-          <p className="text-sm text-muted-foreground">{coverageLine(profile)}</p>
-          {about && (
-            <p id="genomic-medications-about" className="text-sm text-muted-foreground">
-              {NOTICE_WORDS.about}
-            </p>
-          )}
-        </div>
-        {total > 0 && (
-          <div role="group" aria-label="Filter checked medications" className="flex flex-wrap gap-2">
-            {filterChoices.map((choice) => (
-              <Button
-                key={choice.key}
-                type="button"
-                size="sm"
-                variant={filter === choice.key ? 'default' : 'outline'}
-                aria-pressed={filter === choice.key}
-                onClick={() => setFilter(choice.key)}
-              >
-                {choice.label}
-              </Button>
-            ))}
-          </div>
-        )}
-        {total === 0 ? (
-          <p className="text-sm">{PROFILE_WORDS.noMedications}</p>
-        ) : visible.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No current medications match this filter.</p>
+
+      <div role="tablist" aria-label={VIEW_WORDS.tablistLabel} className="flex flex-wrap gap-2 border-b border-divider pb-3">
+        {views.map((item, index) => {
+          const selected = view === item.key;
+          return (
+            <Button
+              key={item.key}
+              ref={item.ref}
+              id={`${baseId}-tab-${item.key}`}
+              role="tab"
+              type="button"
+              size="sm"
+              variant={selected ? 'default' : 'outline'}
+              aria-selected={selected}
+              aria-controls={`${baseId}-panel-${item.key}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setView(item.key)}
+              onKeyDown={(event) => onTabKeyDown(index, event)}
+            >
+              {item.label}
+            </Button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel" id={activePanelId} aria-labelledby={activeTabId} className="flex flex-col gap-6">
+        {view === 'medications' ? (
+          <>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-1">
+                  <h3 id="genomic-medications-heading" className="font-semibold">
+                    {PROFILE_WORDS.medicationsHeading}
+                  </h3>
+                  <InfoButton label={NOTICE_WORDS.aboutLabel} open={about} controls="genomic-medications-about" onToggle={() => setAbout((value) => !value)} />
+                </div>
+                <p className="text-sm text-muted-foreground">{coverageLine(profile)}</p>
+                {about && (
+                  <p id="genomic-medications-about" className="text-sm text-muted-foreground">
+                    {NOTICE_WORDS.about}
+                  </p>
+                )}
+              </div>
+              {total > 0 && (
+                <div role="group" aria-label="Filter checked medications" className="flex flex-wrap gap-2">
+                  {filterChoices.map((choice) => (
+                    <Button
+                      key={choice.key}
+                      type="button"
+                      size="sm"
+                      variant={filter === choice.key ? 'default' : 'outline'}
+                      aria-pressed={filter === choice.key}
+                      onClick={() => setFilter(choice.key)}
+                    >
+                      {choice.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {total === 0 ? (
+                <p className="text-sm">{PROFILE_WORDS.noMedications}</p>
+              ) : visible.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No current medications match this filter.</p>
+              ) : (
+                visible.map((check, index) => (
+                  <GenomicCheckRow
+                    key={`${check.rxcui}-${index}`}
+                    check={check}
+                    name={check.name ?? drugName(check.rxcui) ?? check.rxcui}
+                    genes={profile.genes}
+                    combination={isCombination(check.rxcui)}
+                  />
+                ))
+              )}
+            </div>
+            <GenomicDrugCheck patientId={patientId} />
+            <GenomicGeneCards genes={profile.genes} untested={untestedGenes(profile)} />
+          </>
         ) : (
-          visible.map((check, index) => (
-            <GenomicCheckRow
-              key={`${check.rxcui}-${index}`}
-              check={check}
-              name={check.name ?? drugName(check.rxcui) ?? check.rxcui}
-              genes={profile.genes}
-              combination={isCombination(check.rxcui)}
-            />
-          ))
+          <GenomicGeneCoverageView profile={profile} />
         )}
       </div>
-      <GenomicDrugCheck patientId={patientId} />
-      <GenomicGeneCards genes={profile.genes} untested={untestedGenes(profile)} />
     </div>
   );
 }
