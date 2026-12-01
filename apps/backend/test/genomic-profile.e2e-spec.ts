@@ -92,6 +92,8 @@ describe('the genomic profile with both evaluation switches off (the default)', 
     // The synthetic knowledge is schema 1.2, so its results carry no RxCUI and no real medication can match one (GP-6).
     expect(body.medications).toHaveLength(1);
     expect(body.medications[0]).toMatchObject({ rxcui: '5470', word: 'no-guideline-loaded', knowledgeChanged: false, conflict: false, results: [] });
+    expect(body.classComparisons?.length).toBeGreaterThanOrEqual(8);
+    expect(body.classComparisons?.every((group) => group.peers.every((peer) => !peer.evaluatedInStoredReports && peer.check === null))).toBe(true);
 
     const checked = genomicProfileDtoSchema.parse((await profile(s.patientId, reader, '?rxcui=5470').expect(200)).body);
     expect(checked.check).toMatchObject({ rxcui: '5470', name: null, word: 'no-guideline-loaded', results: [] });
