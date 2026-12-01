@@ -1,0 +1,558 @@
+import { parseDiscreteGenotypeCall, sha256Hex } from '../call-parser';
+import {
+  MAX_INGESTION_BYTES,
+  PGX_INGESTION_SCHEMA_VERSION,
+  pgxCanonicalIngestionResultSchema,
+  type ParseOptions,
+  type PgxAuditAttachment,
+  type PgxCanonicalFinding,
+  type PgxCanonicalIngestionResult,
+  type PgxHoldReason,
+} from '../contracts';
+import { ALLOWLISTED_OBSERVATION_LOINC_CODES, FHIR_GENOMICS_PROFILE_BASE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, resolveAllowlistedGene } from '../terminology';
+
+type JsonRecord = Record<string, unknown>;
+
+const ACCEPTED_REPORT_STATUSES = new Set(['final', 'amended', 'corrected']);
+const KNOWN_FINDING_STATUSES = new Set(['final', 'amended', 'corrected', 'preliminary', 'cancelled', 'entered-in-error']);
+
+function asRecord(value: unknown): JsonRecord | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as JsonRecord) : null;
+}
+
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function asNonBlankString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+function extractCodings(codeable: unknown): { system: string | null; code: string | null; display: string | null }[] {
+  const obj = asRecord(codeable);
+  if (!obj) return [];
+  return asArray(obj.coding)
+    .map((entry) => asRecord(entry))
+    .filter((entry): entry is JsonRecord => entry !== null)
+    .map((entry) => ({
+      system: asNonBlankString(entry.system),
+      code: asNonBlankString(entry.code),
+      display: asNonBlankString(entry.display),
+    }));
+}
+
+function findLoincCode(codeable: unknown): string | null {
+  for (const coding of extractCodings(codeable)) {
+    if (coding.code && (!coding.system || coding.system === LOINC_SYSTEM || coding.system.toLowerCase().includes('loinc'))) {
+      return coding.code;
+    }
+  }
+  return null;
+}
+
+function extractCodeableText(codeable: unknown): string | null {
+  const obj = asRecord(codeable);
+  if (!obj) return null;
+  const text = asNonBlankString(obj.text);
+  if (text) return text;
+  for (const coding of extractCodings(codeable)) {
+    if (coding.display) return coding.display;
+    if (coding.code) return coding.code;
+  }
+  return null;
+}
+
+function extractNoteTexts(resource: JsonRecord): string[] {
+  return asArray(resource.note)
+    .map((n) => asNonBlankString(asRecord(n)?.text))
+    .filter((t): t is string => t !== null);
+}
+
+function extractReferenceId(ref: unknown): string | null {
+  const obj = asRecord(ref);
+  if (!obj) return null;
+  const raw = asNonBlankString(obj.reference);
+  if (raw) return raw;
+  const identifier = asRecord(obj.identifier);
+  return asNonBlankString(identifier?.value);
+}
+
+function resolveResourceByRef(ref: string, index: Map<string, JsonRecord>): JsonRecord | null {
+  if (index.has(ref)) return index.get(ref) ?? null;
+  if (ref.startsWith('#') && index.has(ref.slice(1))) return index.get(ref.slice(1)) ?? null;
+  const tail = ref.split('/').pop();
+  if (tail && index.has(tail)) return index.get(tail) ?? null;
+  return null;
+}
+
+function buildHoldResult(rawBytes: number, rawSha256: string, receivedAt: string, synthetic: boolean, holdReasons: PgxHoldReason[]): PgxCanonicalIngestionResult {
+  return pgxCanonicalIngestionResultSchema.parse({
+    schemaVersion: PGX_INGESTION_SCHEMA_VERSION,
+    channel: 'fhir-r4-genomics-3.0.0',
+    status: 'held',
+    holdReasons,
+    synthetic,
+    clinicalUse: 'not-approved',
+    actionable: false,
+    provenance: {
+      rawPayloadSha256: rawSha256,
+      rawPayloadBytes: rawBytes,
+      sourceReportId: null,
+      placerOrderNumber: null,
+      fillerOrderNumber: null,
+      laboratoryId: null,
+      issuedAt: null,
+      receivedAt,
+      reportStatus: null,
+    },
+    patientReference: null,
+    assay: {
+      provided: false,
+      method: null,
+      referenceAssembly: null,
+      nomenclatureVersion: null,
+      limitations: [],
+    },
+    findings: [],
+    auditAttachments: [],
+  });
+}
+
+/**
+ * Deterministic, fail-closed parser for HL7 FHIR R4 Genomics Reporting IG (3.0.0)
+ * `Bundle` or `DiagnosticReport` payloads.
+ *
+ * Converts discrete `Observation` resources into canonical PGx findings while
+ * recording any attached PDFs (`DocumentReference` / `presentedForm`) strictly as
+ * hash-verified audit attachments. Never guesses missing genes, unallowlisted
+ * codes, or ambiguous diplotypes.
+ */
+export function parseFhirPgxDiagnosticReport(input: string | unknown, options: ParseOptions = {}): PgxCanonicalIngestionResult {
+  const receivedAt = options.receivedAt ?? new Date().toISOString();
+  const maxBytes = options.maxBytes ?? MAX_INGESTION_BYTES;
+  const synthetic = options.synthetic ?? true;
+
+  let rawText: string;
+  let parsedJson: unknown;
+  if (typeof input === 'string') {
+    rawText = input;
+    const byteLength = Buffer.byteLength(rawText, 'utf8');
+    const rawSha = sha256Hex(rawText);
+    if (byteLength > maxBytes) {
+      return buildHoldResult(byteLength, rawSha, receivedAt, synthetic, [{ code: 'payload-too-large', message: `FHIR payload exceeds max size of ${maxBytes} bytes.` }]);
+    }
+    try {
+      parsedJson = JSON.parse(rawText);
+    } catch {
+      return buildHoldResult(byteLength, rawSha, receivedAt, synthetic, [{ code: 'malformed-payload', message: 'FHIR payload is not valid JSON.' }]);
+    }
+  } else {
+    try {
+      rawText = JSON.stringify(input ?? null);
+    } catch {
+      return buildHoldResult(0, sha256Hex(''), receivedAt, synthetic, [{ code: 'malformed-payload', message: 'FHIR payload could not be serialized.' }]);
+    }
+    const byteLength = Buffer.byteLength(rawText, 'utf8');
+    const rawSha = sha256Hex(rawText);
+    if (byteLength > maxBytes) {
+      return buildHoldResult(byteLength, rawSha, receivedAt, synthetic, [{ code: 'payload-too-large', message: `FHIR payload exceeds max size of ${maxBytes} bytes.` }]);
+    }
+    parsedJson = input;
+  }
+
+  const rawBytes = Buffer.byteLength(rawText, 'utf8');
+  const rawSha = sha256Hex(rawText);
+  const root = asRecord(parsedJson);
+  if (!root) {
+    return buildHoldResult(rawBytes, rawSha, receivedAt, synthetic, [{ code: 'malformed-payload', message: 'FHIR root must be a JSON object.' }]);
+  }
+
+  const holdReasons: PgxHoldReason[] = [];
+  const resourceIndex = new Map<string, JsonRecord>();
+  const documentReferences: JsonRecord[] = [];
+  let report: JsonRecord | null = null;
+
+  const indexResource = (res: JsonRecord, fullUrl?: string | null) => {
+    const rt = asNonBlankString(res.resourceType);
+    const id = asNonBlankString(res.id);
+    if (fullUrl) resourceIndex.set(fullUrl, res);
+    if (rt && id) {
+      resourceIndex.set(`${rt}/${id}`, res);
+      resourceIndex.set(id, res);
+    }
+    if (rt === 'DocumentReference') {
+      documentReferences.push(res);
+    }
+  };
+
+  if (root.resourceType === 'Bundle') {
+    for (const rawEntry of asArray(root.entry)) {
+      const entry = asRecord(rawEntry);
+      const resource = asRecord(entry?.resource);
+      if (!resource) continue;
+      indexResource(resource, asNonBlankString(entry?.fullUrl));
+      if (resource.resourceType === 'DiagnosticReport' && !report) {
+        report = resource;
+      }
+    }
+  } else if (root.resourceType === 'DiagnosticReport') {
+    report = root;
+    indexResource(root);
+    for (const contained of asArray(root.contained)) {
+      const res = asRecord(contained);
+      if (res) indexResource(res);
+    }
+  } else {
+    return buildHoldResult(rawBytes, rawSha, receivedAt, synthetic, [{ code: 'malformed-payload', message: 'Expected FHIR Bundle or DiagnosticReport resource.' }]);
+  }
+
+  if (!report) {
+    return buildHoldResult(rawBytes, rawSha, receivedAt, synthetic, [{ code: 'missing-provenance', message: 'FHIR Bundle does not contain a DiagnosticReport.' }]);
+  }
+
+  const sourceReportId = asNonBlankString(report.id) ?? asNonBlankString(asRecord(asArray(report.identifier)[0])?.value);
+  const issuedAt = asNonBlankString(report.issued) ?? asNonBlankString(report.effectiveDateTime);
+  const reportStatus = asNonBlankString(report.status);
+  const patientReference = extractReferenceId(report.subject);
+
+  const identifiers = asArray(report.identifier)
+    .map((entry) => asRecord(entry))
+    .filter((entry): entry is JsonRecord => entry !== null);
+  const placerOrderNumber =
+    identifiers
+      .find((id) => asNonBlankString(id.system)?.includes('placer'))
+      ?.value?.toString()
+      .trim() ??
+    extractReferenceId(asArray(report.basedOn)[0]) ??
+    null;
+  const fillerOrderNumber =
+    identifiers
+      .find((id) => asNonBlankString(id.system)?.includes('filler'))
+      ?.value?.toString()
+      .trim() ?? sourceReportId;
+  const laboratoryId = extractReferenceId(asArray(report.performer)[0]);
+
+  const profiles = asArray(asRecord(report.meta)?.profile)
+    .map((p) => asNonBlankString(p))
+    .filter((p): p is string => p !== null);
+  const fhirProfile = profiles.find((p) => p.startsWith(FHIR_GENOMICS_PROFILE_BASE)) ?? profiles[0];
+
+  if (!sourceReportId || !issuedAt || !patientReference) {
+    holdReasons.push({
+      code: 'missing-provenance',
+      message: 'DiagnosticReport requires id/identifier, issued timestamp, and subject patient reference.',
+      path: 'DiagnosticReport',
+    });
+  }
+
+  if (!reportStatus || !ACCEPTED_REPORT_STATUSES.has(reportStatus)) {
+    holdReasons.push({
+      code: 'unsupported-report-status',
+      message: `DiagnosticReport status "${reportStatus ?? 'missing'}" is not final/amended/corrected.`,
+      path: 'DiagnosticReport.status',
+    });
+  }
+
+  const reportLoinc = findLoincCode(report.code);
+  if (reportLoinc !== PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT) {
+    holdReasons.push({
+      code: 'unrecognized-loinc-code',
+      message: `DiagnosticReport.code must include LOINC ${PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT} (got "${reportLoinc ?? 'missing'}").`,
+      path: 'DiagnosticReport.code',
+    });
+  }
+
+  // Gather audit attachments from DiagnosticReport.presentedForm and DocumentReference resources.
+  const auditAttachments: PgxAuditAttachment[] = [];
+  asArray(report.presentedForm).forEach((rawAtt, idx) => {
+    const att = asRecord(rawAtt);
+    if (!att) return;
+    if (asNonBlankString(att.contentType)?.toLowerCase() !== 'application/pdf') return;
+    const data = asNonBlankString(att.data);
+    if (!data) return;
+    const decoded = Buffer.from(data, 'base64');
+    if (decoded.byteLength === 0) return;
+    auditAttachments.push({
+      contentType: 'application/pdf',
+      title: asNonBlankString(att.title) ?? `DiagnosticReport presentedForm #${idx + 1}`,
+      sha256: sha256Hex(decoded),
+      sizeBytes: decoded.byteLength,
+      sourceRef: `DiagnosticReport/${sourceReportId ?? 'unknown'}/presentedForm/${idx}`,
+    });
+  });
+
+  for (const docRef of documentReferences) {
+    const docId = asNonBlankString(docRef.id) ?? 'doc';
+    for (const contentEntry of asArray(docRef.content)) {
+      const att = asRecord(asRecord(contentEntry)?.attachment);
+      if (!att) continue;
+      if (asNonBlankString(att.contentType)?.toLowerCase() !== 'application/pdf') continue;
+      const data = asNonBlankString(att.data);
+      if (!data) continue;
+      const decoded = Buffer.from(data, 'base64');
+      if (decoded.byteLength === 0) continue;
+      auditAttachments.push({
+        contentType: 'application/pdf',
+        title: asNonBlankString(att.title) ?? asNonBlankString(docRef.description) ?? `DocumentReference/${docId}`,
+        sha256: sha256Hex(decoded),
+        sizeBytes: decoded.byteLength,
+        sourceRef: `DocumentReference/${docId}`,
+      });
+    }
+  }
+
+  // Walk DiagnosticReport.result Observations (and expand 81247-9 master panel hasMember references).
+  const visitedObs = new Set<string>();
+  const leafObservations: { ref: string; resource: JsonRecord }[] = [];
+
+  const enqueueObservation = (ref: string) => {
+    if (visitedObs.has(ref)) return;
+    visitedObs.add(ref);
+    const obs = resolveResourceByRef(ref, resourceIndex);
+    if (!obs || obs.resourceType !== 'Observation') {
+      holdReasons.push({
+        code: 'malformed-payload',
+        message: `Referenced Observation "${ref}" could not be resolved in payload.`,
+        path: `DiagnosticReport.result[${ref}]`,
+      });
+      return;
+    }
+    const loinc = findLoincCode(obs.code);
+    const members = asArray(obs.hasMember)
+      .map((m) => extractReferenceId(m))
+      .filter((m): m is string => m !== null);
+    if (loinc === PGX_LOINC_CODES.MASTER_GENETIC_PANEL && members.length > 0) {
+      for (const memberRef of members) enqueueObservation(memberRef);
+      return;
+    }
+    leafObservations.push({ ref, resource: obs });
+  };
+
+  for (const resultRef of asArray(report.result)) {
+    const ref = extractReferenceId(resultRef);
+    if (ref) enqueueObservation(ref);
+  }
+
+  const assayLimitations: string[] = [...extractNoteTexts(report)];
+  let assayMethod: string | null = null;
+  let referenceAssembly: string | null = null;
+  let nomenclatureVersion: string | null = null;
+
+  const findings: PgxCanonicalFinding[] = [];
+  const findingsByGene = new Map<string, PgxCanonicalFinding>();
+
+  for (const { ref, resource: obs } of leafObservations) {
+    const obsId = asNonBlankString(obs.id) ?? ref;
+    const obsLoinc = findLoincCode(obs.code);
+    if (!obsLoinc || !ALLOWLISTED_OBSERVATION_LOINC_CODES.has(obsLoinc)) {
+      holdReasons.push({
+        code: 'unrecognized-loinc-code',
+        message: `Observation "${obsId}" carries unallowlisted LOINC code "${obsLoinc ?? 'missing'}".`,
+        path: ref,
+      });
+      continue;
+    }
+
+    const obsMethod = extractCodeableText(obs.method);
+    if (obsMethod && !assayMethod) assayMethod = obsMethod;
+
+    if (obsLoinc === PGX_LOINC_CODES.ASSAY_METHOD) {
+      const val = asNonBlankString(obs.valueString) ?? extractCodeableText(obs.valueCodeableConcept);
+      if (val) assayMethod = val;
+      for (const note of extractNoteTexts(obs)) assayLimitations.push(note);
+      continue;
+    }
+
+    // Extract gene studied (48018-6) and other components.
+    const components = asArray(obs.component)
+      .map((c) => asRecord(c))
+      .filter((c): c is JsonRecord => c !== null);
+
+    let rawGeneToken: string | null = null;
+    let componentDiplotype: string | null = null;
+    let componentPhenotype: string | null = null;
+    let componentCopyNumber: number | null = null;
+    let componentVariantHgvs: string | null = null;
+
+    for (const comp of components) {
+      const compLoinc = findLoincCode(comp.code);
+      if (!compLoinc) continue;
+      if (!ALLOWLISTED_OBSERVATION_LOINC_CODES.has(compLoinc)) {
+        holdReasons.push({
+          code: 'unrecognized-loinc-code',
+          message: `Observation "${obsId}" component carries unallowlisted LOINC code "${compLoinc}".`,
+          path: `${ref}.component`,
+        });
+        continue;
+      }
+
+      if (compLoinc === PGX_LOINC_CODES.GENE_STUDIED) {
+        const codings = extractCodings(comp.valueCodeableConcept);
+        const hgncCoding = codings.find((c) => c.system === HGNC_SYSTEM || c.code?.startsWith('HGNC:'));
+        rawGeneToken = hgncCoding?.code ?? hgncCoding?.display ?? extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+      } else if (compLoinc === PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE || compLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY) {
+        componentDiplotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+      } else if (compLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE || compLoinc === PGX_LOINC_CODES.THERAPEUTIC_IMPLICATION) {
+        componentPhenotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+      } else if (compLoinc === PGX_LOINC_CODES.COPY_NUMBER) {
+        const qty = asRecord(comp.valueQuantity)?.value;
+        const intVal = typeof comp.valueInteger === 'number' ? comp.valueInteger : typeof qty === 'number' ? qty : null;
+        if (intVal !== null && Number.isInteger(intVal) && intVal >= 0 && intVal <= 20) {
+          componentCopyNumber = intVal;
+        }
+      } else if (compLoinc === PGX_LOINC_CODES.GENOMIC_DNA_CHANGE) {
+        componentVariantHgvs = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+      }
+    }
+
+    if (!rawGeneToken) {
+      holdReasons.push({
+        code: 'missing-gene-identifier',
+        message: `Observation "${obsId}" is missing a 48018-6 (HGNC) gene studied component.`,
+        path: ref,
+      });
+      continue;
+    }
+
+    const resolvedGene = resolveAllowlistedGene(rawGeneToken);
+    if (!resolvedGene) {
+      holdReasons.push({
+        code: 'unrecognized-gene',
+        message: `Observation "${obsId}" references unallowlisted gene "${rawGeneToken}".`,
+        path: ref,
+      });
+      continue;
+    }
+
+    const obsNotes = extractNoteTexts(obs);
+    for (const note of obsNotes) {
+      const refMatch = note.match(/GRCh\d{2}/i);
+      if (refMatch && !referenceAssembly) referenceAssembly = refMatch[0];
+      const nomMatch = note.match(/PharmVar\s+v?\d+(?:\.\d+)*/i);
+      if (nomMatch && !nomenclatureVersion) nomenclatureVersion = nomMatch[0];
+    }
+
+    const obsStatusRaw = asNonBlankString(obs.status) ?? 'unknown';
+    const obsStatus = KNOWN_FINDING_STATUSES.has(obsStatusRaw) ? (obsStatusRaw as PgxCanonicalFinding['status']) : 'unknown';
+
+    const topLevelValue = extractCodeableText(obs.valueCodeableConcept) ?? asNonBlankString(obs.valueString);
+    const diplotypeText = componentDiplotype ?? (obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY || obsLoinc === PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE ? topLevelValue : null);
+    const phenotypeText = componentPhenotype ?? (obsLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE || obsLoinc === PGX_LOINC_CODES.THERAPEUTIC_IMPLICATION ? topLevelValue : null);
+
+    let analyticalState: PgxCanonicalFinding['analyticalState'] = 'no-call';
+    let reportedCall: PgxCanonicalFinding['reportedCall'] = null;
+    let copyNumber = componentCopyNumber;
+
+    if (diplotypeText) {
+      const parsed = parseDiscreteGenotypeCall(diplotypeText, componentCopyNumber);
+      analyticalState = parsed.analyticalState;
+      reportedCall = parsed.call;
+      copyNumber = parsed.inferredCopyNumber;
+      if (parsed.invalidFormat) {
+        holdReasons.push({
+          code: 'invalid-diplotype-format',
+          message: `Gene ${resolvedGene.symbol} has unrecognized genotype format "${diplotypeText}".`,
+          path: ref,
+        });
+      } else if (parsed.analyticalState === 'ambiguous' || parsed.analyticalState === 'no-call') {
+        holdReasons.push({
+          code: 'ambiguous-or-unresolved-call',
+          message: `Gene ${resolvedGene.symbol} has ${parsed.analyticalState} call "${diplotypeText}".`,
+          path: ref,
+        });
+      }
+    } else if (componentVariantHgvs) {
+      analyticalState = 'resolved';
+      reportedCall = { kind: 'variant', originalText: componentVariantHgvs, hgvs: componentVariantHgvs };
+    } else if (componentCopyNumber !== null) {
+      analyticalState = 'resolved';
+      reportedCall = { kind: 'copy-number', originalText: `CN=${componentCopyNumber}`, copyNumber: componentCopyNumber };
+    } else {
+      holdReasons.push({
+        code: 'ambiguous-or-unresolved-call',
+        message: `Observation "${obsId}" for ${resolvedGene.symbol} has no discrete genotype/variant/copy-number value.`,
+        path: ref,
+      });
+    }
+
+    const finding: PgxCanonicalFinding = {
+      findingId: obsId,
+      gene: resolvedGene.symbol,
+      hgncId: resolvedGene.hgncId,
+      loincCode: obsLoinc,
+      status: obsStatus,
+      analyticalState,
+      reportedCall,
+      labPhenotype: phenotypeText,
+      labActivityScore: null,
+      copyNumber,
+      limitations: obsNotes,
+      sourceObservationRef: ref,
+    };
+
+    const existing = findingsByGene.get(resolvedGene.symbol);
+    if (existing) {
+      const existingText = existing.reportedCall?.originalText ?? null;
+      const newText = finding.reportedCall?.originalText ?? null;
+      if (existingText !== newText || existing.copyNumber !== finding.copyNumber) {
+        holdReasons.push({
+          code: 'conflicting-target-calls',
+          message: `Conflicting calls for ${resolvedGene.symbol}: "${existingText ?? 'none'}" vs "${newText ?? 'none'}".`,
+          path: ref,
+        });
+      }
+    } else {
+      findingsByGene.set(resolvedGene.symbol, finding);
+    }
+    findings.push(finding);
+  }
+
+  if (findings.length === 0) {
+    holdReasons.push({
+      code: 'no-pgx-findings',
+      message: 'DiagnosticReport contained no valid PGx findings.',
+      path: 'DiagnosticReport.result',
+    });
+  }
+
+  const dedupLimitations = Array.from(new Set([...assayLimitations, ...findings.flatMap((f) => f.limitations)]));
+  if (dedupLimitations.length === 0) {
+    holdReasons.push({
+      code: 'missing-assay-limitations',
+      message: 'Report is missing assay limitation notes required for deterministic clinical review.',
+      path: 'DiagnosticReport.note',
+    });
+  }
+
+  return pgxCanonicalIngestionResultSchema.parse({
+    schemaVersion: PGX_INGESTION_SCHEMA_VERSION,
+    channel: 'fhir-r4-genomics-3.0.0',
+    status: holdReasons.length === 0 ? 'ready' : 'held',
+    holdReasons,
+    synthetic,
+    clinicalUse: 'not-approved',
+    actionable: false,
+    provenance: {
+      rawPayloadSha256: rawSha,
+      rawPayloadBytes: rawBytes,
+      sourceReportId,
+      placerOrderNumber,
+      fillerOrderNumber,
+      laboratoryId,
+      issuedAt,
+      receivedAt,
+      reportStatus,
+      ...(fhirProfile ? { fhirProfile } : {}),
+    },
+    patientReference,
+    assay: {
+      provided: dedupLimitations.length > 0 || assayMethod !== null,
+      method: assayMethod,
+      referenceAssembly,
+      nomenclatureVersion,
+      limitations: dedupLimitations,
+    },
+    findings,
+    auditAttachments,
+  });
+}

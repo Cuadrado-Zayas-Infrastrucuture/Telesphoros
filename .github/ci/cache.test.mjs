@@ -130,7 +130,7 @@ test('the image build stage: fetch, then a manifest-only install, then named sou
   }
   assert.ok(manifestsNow.includes('apps/backend/package.json') && manifestsNow.includes('infrastructure/lambda/staging-freshness/package.json'), 'the manifest list reads the real workspace');
   assert.ok(
-    cacheProblems(workflow, dockerfile, gitleaksPin, [...manifestsNow, 'packages/fhir-utils/package.json']).includes('the install must read exactly the root manifest, .npmrc and every workspace manifest'),
+    cacheProblems(workflow, dockerfile, gitleaksPin, [...manifestsNow, 'packages/example-new-pkg/package.json']).includes('the install must read exactly the root manifest, .npmrc and every workspace manifest'),
     'a new workspace package the image does not copy must be reported',
   );
 });
