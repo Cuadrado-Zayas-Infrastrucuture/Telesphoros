@@ -19,21 +19,25 @@ export const BEDROCK_REGION = 'us-east-2';
 export const CONVERSE_REQUEST_KEYS = ['inferenceConfig', 'messages', 'modelId'] as const;
 
 const REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
-const everyDestinationAllowed = (entry: { destinationRegions: string[]; organizationPolicy: Record<string, 'allowed'> }) =>
-  entry.destinationRegions.every((region) => entry.organizationPolicy[region] === 'allowed');
+interface RecordedPolicy {
+  destinationRegions: string[];
+  organizationPolicy: Record<string, 'allowed'>;
+}
+function everyDestinationAllowed(entry: RecordedPolicy): boolean {
+  return entry.destinationRegions.every((region) => entry.organizationPolicy[region] === 'allowed');
+}
 /**
  * The founder's record for one geographic (cross-region) inference profile (FR-016): the exact profile id, every region it may send to, the
  * organization policy's answer for each of them, and that the BAA and the residency claim cover them. Without it a profile is refused.
  */
-export const profileAllowlistSchema = z
-  .strictObject({
-    profileId: z.string().regex(PINNED_MODEL_ID),
-    destinationRegions: z.array(z.string().regex(REGION)).min(1),
-    organizationPolicy: z.record(z.string().regex(REGION), z.literal('allowed')),
-    baaAndResidencyCover: z.literal(true),
-    recordedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  })
-  .refine(everyDestinationAllowed, { message: 'every destination region needs the organization policy recorded as allowed' });
+const allowlistShape = z.strictObject({
+  profileId: z.string().regex(PINNED_MODEL_ID),
+  destinationRegions: z.array(z.string().regex(REGION)).min(1),
+  organizationPolicy: z.record(z.string().regex(REGION), z.literal('allowed')),
+  baaAndResidencyCover: z.literal(true),
+  recordedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+export const profileAllowlistSchema = allowlistShape.refine(everyDestinationAllowed, { message: 'every destination must be allowed by the organization policy' });
 export type ProfileAllowlistEntry = z.infer<typeof profileAllowlistSchema>;
 
 export interface BedrockConfig {
