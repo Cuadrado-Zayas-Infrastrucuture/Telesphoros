@@ -53,6 +53,11 @@ export class GeneModifierSet {
     return this.byRxcui.get(rxcui) ?? [];
   }
 
+  /** Every listed modifier across all loaded lists, in deterministic RxCUI and gene order. */
+  allModifiers(): readonly GeneModifier[] {
+    return [...this.byRxcui.keys()].sort().flatMap((rxcui) => this.byRxcui.get(rxcui) ?? []);
+  }
+
   get containsSynthetic(): boolean {
     return this.files.some((file) => file.synthetic);
   }

@@ -27,10 +27,13 @@ export function DecisionForm({
   onSaved,
   onStale,
   subject,
+  basisText,
   followup,
 }: {
   /** What the entry is about, in display words (the drug). The patient's label comes from the page. */
   subject?: string;
+  /** Deterministic verified PGx basis summary the clinician can optionally insert into their decision note (Slice 4). */
+  basisText?: string;
   /**
    * Whether a linked follow-up can be scheduled as a second step after a new decision (specs/038 D14): `offer` shows the optional choice,
    * `paused` says this environment records no follow-ups. Absent where the caller schedules none.
@@ -157,10 +160,30 @@ export function DecisionForm({
             )}
           </>
         )}
-        <label htmlFor={`${formId}-note`} className="flex flex-col gap-1 text-sm">
-          Decision note
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor={`${formId}-note`} className="text-sm">
+              Decision note
+            </label>
+            {basisText && kind !== 'entered-in-error' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setNote((current) => {
+                    const trimmed = current.trimEnd();
+                    const next = trimmed.length === 0 ? basisText : `${trimmed}\n\n${basisText}`;
+                    return next.slice(0, 1000);
+                  })
+                }
+              >
+                Insert verified PGx basis
+              </Button>
+            )}
+          </div>
           <Textarea id={`${formId}-note`} rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
-        </label>
+        </div>
         {/* Optional, and a second step with its own save: the decision never waits on it (specs/038 D14). */}
         {kind === 'decision' && followup === 'offer' && (
           <div className="flex flex-col gap-1">
