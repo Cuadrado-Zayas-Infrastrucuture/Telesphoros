@@ -44,7 +44,7 @@ export function HelpQuote({ hit, headingId, onLeave }: { hit: HelpHit; headingId
             aria-expanded={showSource}
             aria-controls={detailsId}
             onClick={() => setShowSource((value) => !value)}
-            className="inline-flex items-center gap-1 rounded-full border border-divider bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="inline-flex min-h-control items-center gap-1 rounded-full border border-divider bg-muted px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
             {showSource ? <ChevronDown aria-hidden="true" className="size-3.5" /> : <ChevronRight aria-hidden="true" className="size-3.5" />}
             Source details ({statusLabel})

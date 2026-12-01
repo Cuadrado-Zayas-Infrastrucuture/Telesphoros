@@ -38,6 +38,8 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
   const conflict = conflictLine(check, genes);
   // K2c's label (B2-D5), once per row: some result here was made with the signed, real knowledge.
   const signed = check.results.some((result) => usesSignedKnowledge({ scope: result.scope ?? null }));
+  const compact = check.word === 'no-recommendation' || check.word === 'no-guideline-loaded';
+  const accent = check.word === 'review' ? 'border-l-4 border-l-primary' : check.word === 'held' ? 'border-l-4 border-l-warning' : '';
 
   useEffect(
     () => () => {
