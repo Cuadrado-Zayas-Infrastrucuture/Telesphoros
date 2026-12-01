@@ -32,7 +32,6 @@
     "test:durable:pg": "node ../../scripts/workspace-build/workspace.cjs prepare jobs shared-types && vitest run --config vitest.durable.config.mts"
   },
   "dependencies": {
-    "@telesphoros/help-content": "workspace:*",
     "@telesphoros/jobs": "workspace:*",
     "@telesphoros/shared-types": "workspace:*",
     "zod": "^4.6.7"
@@ -48,7 +47,8 @@
     "@eslint/js": "^10.0.1",
     "typescript-eslint": "^8.72.0",
     "globals": "^17.13.0",
-    "@telesphoros/cpic-schema": "workspace:*"
+    "@telesphoros/cpic-schema": "workspace:*",
+    "@telesphoros/help-content": "workspace:*"
   },
-  "description": "Synthetic control-flow library only; no models, service, effects or deployment. Holds the explanation harness and the help lane (spec 003), both dormant"
+  "description": "Synthetic control-flow library only; no models, service, effects or deployment. Holds the explanation harness and the help lane (spec 003), both dormant. The help lane is exported for the backend, with Help's articles bundled into the build"
 }

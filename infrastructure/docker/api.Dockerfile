@@ -30,7 +30,13 @@ COPY scripts/workspace-build/workspace.cjs scripts/workspace-build/
 COPY packages/shared-types packages/shared-types
 COPY packages/cpic-schema packages/cpic-schema
 COPY packages/jobs packages/jobs
-RUN node scripts/workspace-build/workspace.cjs prepare shared-types cpic-schema jobs
+# The help lane (spec 053 C3a): the AI service builds as a library, and its build compiles Help's articles in, so their source is an input here and
+# never ships (the deployment carries only the AI service's dist).
+COPY packages/help-content/tsconfig.json packages/help-content/
+COPY packages/help-content/src packages/help-content/src
+COPY apps/ai-service/tsconfig.json apps/ai-service/tsup.config.ts apps/ai-service/
+COPY apps/ai-service/src apps/ai-service/src
+RUN node scripts/workspace-build/workspace.cjs prepare shared-types cpic-schema jobs ai-service
 ENV TELESPHOROS_WORKSPACE_PREPARED=1
 # The backend's build inputs and the files its deployment ships (migrations). Tests, scripts and lint/test configuration are not copied: the cleanup
 # below removed them from the deployment anyway.

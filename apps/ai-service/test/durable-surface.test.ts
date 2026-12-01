@@ -54,7 +54,8 @@ describe('durable surface: reachability, imports and inherited queue methods', (
 
   test('P2-01 the root entry reaches only P1 source and zod: never durable, jobs, pg or test fixtures', () => {
     const reach = graph(resolve(root, 'src/index.ts'));
-    expect(reach.packages).toEqual(['node:crypto', 'zod']);
+    // Spec 053 slice C3a: the help lane is exported, so the entry also reaches Help's articles and the bundled drug list (HC4). Nothing else.
+    expect(reach.packages).toEqual(['@telesphoros/help-content', '@telesphoros/shared-types/drug-list-data', 'node:crypto', 'zod']);
     expect(reach.files.every((f) => f.startsWith('src/'))).toBe(true);
     // Positive control: the walker does find a durable edge when one exists.
     expect(graph(resolve(root, 'durable/job.ts')).files).toContain('durable/kernel.ts');
