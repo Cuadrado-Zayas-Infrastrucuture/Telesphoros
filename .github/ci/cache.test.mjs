@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 
@@ -10,7 +10,7 @@ const dockerfile = readFileSync(new URL('../../infrastructure/docker/api.Dockerf
 const gitleaksPin = readFileSync(new URL('./gitleaks.version', import.meta.url), 'utf8');
 const job = (text, name) => text.split(new RegExp(`^  ${name}:\\s*$`, 'm'))[1]?.split(/^  [a-z][a-z0-9-]*:\s*$/m)[0] ?? '';
 
-function cacheProblems(text, image, pin = gitleaksPin) {
+function cacheProblems(text, image, pin = gitleaksPin, manifests = manifestsNow) {
   const problems = [];
   const scan = job(text, 'secret-scan');
   if (!/cache: true\n\s+cache-dependency-path: \.github\/ci\/gitleaks\.version\n/.test(scan)) problems.push('Go cache tracks the pinned install configuration');
@@ -30,10 +30,37 @@ function cacheProblems(text, image, pin = gitleaksPin) {
   if (fhirCache < 0 || fhirRun < fhirCache) problems.push('the IG validation reads its artifacts from the cache restored before it');
   const build = job(text, 'image');
   if (!build.includes('cache-from: type=gha,scope=api-amd64-v1,timeout=2m') || !build.includes('cache-to: type=gha,scope=api-amd64-v1,mode=max,ignore-error=true,timeout=2m')) problems.push('bounded scoped image cache');
-  const positions = ['COPY pnpm-lock.yaml pnpm-workspace.yaml ./', 'RUN pnpm fetch --frozen-lockfile', 'COPY . .', 'RUN pnpm install --frozen-lockfile --offline'].map(s => image.indexOf(s));
-  if (positions.some(n => n < 0) || positions.some((n, i) => i > 0 && n <= positions[i - 1])) problems.push('source changes must not invalidate dependency fetch');
+  // The image's build stage: the fetch reads only the lockfile and the workspace file, the install only the manifests, and no step copies the whole context
+  // or a whole top-level directory. So a source edit reruns neither, and an edit outside the image's named inputs reruns nothing (api.Dockerfile).
+  const stage = image.split(/^FROM .* AS runtime_files$/m)[0].split('\n').filter(l => !l.trim().startsWith('#'));
+  const [lock, fetch, installAt] = ['COPY pnpm-lock.yaml pnpm-workspace.yaml ./', 'RUN pnpm fetch --frozen-lockfile', 'RUN pnpm install --frozen-lockfile --offline'].map(s => stage.indexOf(s));
+  if (lock < 0 || !(lock < fetch && fetch < installAt)) problems.push('source changes must not invalidate dependency fetch');
+  const copied = [];
+  for (const line of stage.slice(fetch + 1, installAt).filter(l => /^(?:COPY|ADD) /.test(l))) {
+    const sources = line.trim().split(/\s+/).slice(1);
+    const dest = sources.pop();
+    for (const source of sources) {
+      copied.push(source);
+      if (dest !== (dirname(source) === '.' ? './' : dirname(source) + '/')) problems.push(`the install input ${source} must keep its place in the workspace`);
+    }
+  }
+  if (JSON.stringify(copied.sort()) !== JSON.stringify(['.npmrc', 'package.json', ...manifests].sort())) problems.push('the install must read exactly the root manifest, .npmrc and every workspace manifest');
+  if (stage.some(l => /^ADD /.test(l) || /^COPY (?:--\S+ )*(?:\.|\.\/|[a-z-]+\/?) /.test(l))) problems.push('the build stage must not copy the whole context or a whole top-level directory');
   return problems;
 }
+
+/** Every workspace package's package.json, from pnpm-workspace.yaml's `dir/*` globs: what pnpm checks against the lockfile at install. */
+function workspaceManifests() {
+  const root = new URL('../../', import.meta.url);
+  const workspace = readFileSync(new URL('pnpm-workspace.yaml', root), 'utf8').split(/^\S.*:\s*$/m)[1] ?? '';
+  const entries = [...workspace.matchAll(/^\s+- (.*)$/gm)].map(m => m[1].trim());
+  assert.ok(entries.length > 0 && entries.every(e => /^"[a-z/-]+\/\*"$/.test(e)), 'pnpm-workspace.yaml packages must be "dir/*" globs this test can expand');
+  return entries.flatMap(e => {
+    const dir = e.slice(1, -3);
+    return readdirSync(new URL(dir + '/', root)).map(name => `${dir}/${name}/package.json`).filter(file => existsSync(new URL(file, root)));
+  });
+}
+const manifestsNow = workspaceManifests();
 
 test('dependency caches preserve fresh installation/scanning and isolate Docker dependency inputs', () => {
   assert.deepEqual(cacheProblems(workflow, dockerfile), []);
@@ -81,8 +108,31 @@ test('cache controls reject stale browser keys, optional scanning and invalid la
     [workflow.replace('- name: Scan the full history\n', '- name: Scan the full history\n        if: false\n'), dockerfile],
     [workflow.replace('- name: Install gitleaks v8.30.1\n', '- name: Install gitleaks v8.30.1\n        if: false\n'), dockerfile],
     [workflow.replace('timeout=2m', 'timeout=20m'), dockerfile],
-    [workflow, dockerfile.replace('COPY . .\n', '').replace('RUN pnpm fetch --frozen-lockfile', 'COPY . .\nRUN pnpm fetch --frozen-lockfile')],
   ]) assert.ok(cacheProblems(text, image).length > 0);
+});
+
+test('the image build stage: fetch, then a manifest-only install, then named sources; never the whole context', () => {
+  const install = 'RUN pnpm install --frozen-lockfile --offline';
+  for (const [label, image, expected] of [
+    ['the whole context before the fetch', dockerfile.replace('RUN pnpm fetch --frozen-lockfile', 'COPY . .\nRUN pnpm fetch --frozen-lockfile'), 'the build stage must not copy the whole context or a whole top-level directory'],
+    ['the whole context before the install', dockerfile.replace(install, `COPY . .\n${install}`), 'the install must read exactly the root manifest, .npmrc and every workspace manifest'],
+    ['the whole context after the install', dockerfile.replace('COPY apps/backend/src apps/backend/src', 'COPY ./ ./'), 'the build stage must not copy the whole context or a whole top-level directory'],
+    ['a whole top-level directory', dockerfile.replace('COPY apps/backend/src apps/backend/src', 'COPY apps apps'), 'the build stage must not copy the whole context or a whole top-level directory'],
+    ['an ADD', dockerfile.replace('COPY apps/backend/src apps/backend/src', 'ADD apps/backend/src apps/backend/src'), 'the build stage must not copy the whole context or a whole top-level directory'],
+    ['a source before the install', dockerfile.replace(install, `COPY apps/backend/src apps/backend/src\n${install}`), 'the install must read exactly the root manifest, .npmrc and every workspace manifest'],
+    ['a workspace manifest left out', dockerfile.replace('COPY packages/jobs/package.json packages/jobs/\n', ''), 'the install must read exactly the root manifest, .npmrc and every workspace manifest'],
+    ['.npmrc left out', dockerfile.replace('COPY package.json .npmrc ./', 'COPY package.json ./'), 'the install must read exactly the root manifest, .npmrc and every workspace manifest'],
+    ['a manifest copied to the wrong place', dockerfile.replace('COPY apps/worker/package.json apps/worker/', 'COPY apps/worker/package.json ./'), 'the install input apps/worker/package.json must keep its place in the workspace'],
+    ['the fetch after the install', dockerfile.replace('RUN pnpm fetch --frozen-lockfile\n', '').replace(install, `${install}\nRUN pnpm fetch --frozen-lockfile`), 'source changes must not invalidate dependency fetch'],
+  ]) {
+    assert.notEqual(image, dockerfile, label);
+    assert.ok(cacheProblems(workflow, image).includes(expected), `${label} must be reported`);
+  }
+  assert.ok(manifestsNow.includes('apps/backend/package.json') && manifestsNow.includes('infrastructure/lambda/staging-freshness/package.json'), 'the manifest list reads the real workspace');
+  assert.ok(
+    cacheProblems(workflow, dockerfile, gitleaksPin, [...manifestsNow, 'packages/fhir-utils/package.json']).includes('the install must read exactly the root manifest, .npmrc and every workspace manifest'),
+    'a new workspace package the image does not copy must be reported',
+  );
 });
 
 test('the actual browser cache version command tracks package updates and refuses malformed metadata', () => {
