@@ -120,6 +120,34 @@ describe('every failure shows exactly the curated answer (FR-H4, HL-D1)', () => 
   test('every reason is one of the declared reasons', () => expect(new Set(HELP_REASONS).size).toBe(HELP_REASONS.length));
 });
 
+describe('the caps (FR-H10, spec 053 C3b)', () => {
+  test('over a cap, or with the caps unreadable, the curated answer shows and the model is never called', async () => {
+    for (const [admit, reason] of [
+      [() => Promise.resolve(false), 'OVER_CAP'],
+      [() => Promise.reject(new Error('database down')), 'CAP_ERROR'],
+    ] as const) {
+      const port = counting(GOOD);
+      const { outcome, receipt } = await runHelpAnswer(HELD, port, { ...fixtures, admit });
+      expect(port.calls()).toBe(0);
+      expect(outcome).toEqual({ kind: 'curated', answer: curatedOf(HELD), reason });
+      expect(receipt.modelCalls).toBe(0);
+    }
+  });
+
+  test('asked once, only when the model is about to be called: a refused question, no good match or no signed article costs nothing', async () => {
+    const admit = vi.fn(() => Promise.resolve(true));
+    await runHelpAnswer({ question: 'can my patient take clopidogrel', pathname: PATIENT, roles: ['clinician'] }, counting(GOOD), { ...fixtures, admit });
+    await runHelpAnswer({ ...HELD, question: 'zebra' }, counting(GOOD), { ...fixtures, admit });
+    await runHelpAnswer(HELD, counting(GOOD), { admit });
+    expect(admit).not.toHaveBeenCalled();
+    const port = counting({ outOfScope: false, sentences: [FOLLOW_UP] });
+    const { outcome } = await runHelpAnswer({ question: 'overdue follow-up reminder', pathname: '/workspace', roles: ['clinician'] }, port, { ...fixtures, admit });
+    expect(admit).toHaveBeenCalledTimes(1);
+    expect(port.calls()).toBe(1);
+    expect(outcome.kind).toBe('model');
+  });
+});
+
 describe("the model's own refusal check (HL-D3)", () => {
   test('out of scope becomes the refusal, with the link on a patient page; it never releases anything', async () => {
     const out = scripted(() => ({ outOfScope: true, sentences: [] }));

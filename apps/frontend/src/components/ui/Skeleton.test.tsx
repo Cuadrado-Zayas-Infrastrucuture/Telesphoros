@@ -3,8 +3,6 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { Skeleton } from './Skeleton';
-import { SkeletonCard } from './SkeletonCard';
-import { SkeletonText } from './SkeletonText';
 import { ReportListSkeleton } from '@/components/ReportListSkeleton';
 
 describe('Skeleton', () => {
@@ -45,17 +43,5 @@ describe('Skeleton', () => {
       expect(body.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(5 * perRow);
       unmount();
     }
-  });
-
-  it('draws text lines with a short last line, and a card of label/value rows, all hidden from assistive technology', () => {
-    const text = render(<SkeletonText lines={3} />).container.firstElementChild as HTMLElement;
-    expect(text.getAttribute('aria-hidden')).toBe('true');
-    const lines = text.querySelectorAll('[data-slot="skeleton"]');
-    expect(lines).toHaveLength(3);
-    expect(lines[2]!.classList).toContain('w-2/3');
-    const card = render(<SkeletonCard rows={2} description />).container.firstElementChild as HTMLElement;
-    expect(card.getAttribute('aria-hidden')).toBe('true');
-    // Title, one description line, and a label and value per row.
-    expect(card.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(1 + 1 + 2 * 2);
   });
 });

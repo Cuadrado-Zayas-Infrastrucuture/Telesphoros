@@ -1,11 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Role } from '@telesphoros/shared-types';
+import { answerFor, answerForHit, articlesFor, helpScreenOf, type HelpAnswer as Answer, type HelpHit } from '@telesphoros/help-content';
 import { Button } from '@/components/ui/Button';
 import { ContextDrawer } from '@/components/ui/ContextDrawer';
 import { useAppLanguage } from '@/lib/appLanguage';
-import { answerFor, answerForHit, type HelpAnswer as Answer } from '@/lib/helpConversation';
 import { helpCorpusFor, helpPromptsFor } from '@/lib/helpCorpus';
-import { articlesFor, helpScreenOf, type HelpHit } from '@/lib/helpSearch';
 import { HELP_WORDS } from '@/lib/helpWords';
 import { HelpAnswer } from './HelpAnswer';
 import { HelpHitList } from './HelpHitList';

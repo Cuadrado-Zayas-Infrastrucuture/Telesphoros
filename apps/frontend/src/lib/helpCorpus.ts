@@ -1,7 +1,6 @@
-import { GLOSSARY_EN, HELP_EN, HELP_ES, type GlossaryEntry, type HelpArticle, type HelpScreen } from '@telesphoros/help-content';
+import { GLOSSARY_EN, HELP_EN, HELP_ES, type GlossaryEntry, type HelpArticle, type HelpCorpus, type HelpScreen } from '@telesphoros/help-content';
 import type { Role } from '@telesphoros/shared-types';
 import type { AppLanguage } from '@/lib/appLanguage';
-import type { HelpCorpus } from '@/lib/helpConversation';
 import { HELP_WORDS } from '@/lib/helpWords';
 
 export interface ResolvedHelpCorpus {

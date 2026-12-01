@@ -136,6 +136,15 @@ describe('loadEnv', () => {
       expect(loadEnv(production).NODE_ENV).toBe('production');
     });
 
+    describe("Help's model switch (spec 053 C3b)", () => {
+      it('is off by default with caps of 0, and cannot be turned on anywhere until a model adapter exists (C4)', () => {
+        expect(loadEnv(production)).toMatchObject({ HELP_MODEL: 'disabled', HELP_MODEL_TENANT_DAILY_CAP: 0, HELP_MODEL_FLEET_MONTHLY_CAP: 0 });
+        expect(() => loadEnv({ ...production, HELP_MODEL: 'enabled' })).toThrow(/HELP_MODEL.*no model adapter/);
+        expect(loadEnv({ ...production, HELP_MODEL_TENANT_DAILY_CAP: '25', HELP_MODEL_FLEET_MONTHLY_CAP: '5000' })).toMatchObject({ HELP_MODEL_TENANT_DAILY_CAP: 25 });
+        expect(() => loadEnv({ ...production, HELP_MODEL_TENANT_DAILY_CAP: '-1' })).toThrow(/HELP_MODEL_TENANT_DAILY_CAP/);
+      });
+    });
+
     describe('the synthetic structured assessment switch (spec 032 S3)', () => {
       const switched = { ...production, SYNTHETIC_ASSESSMENT: 'enabled', SYNTHETIC_KNOWLEDGE_DIR: '/synthetic', BUILD_VERSION: 'sha256-abcdef012345' };
 

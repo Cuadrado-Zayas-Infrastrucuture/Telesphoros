@@ -1,8 +1,6 @@
 import { Link } from 'react-router-dom';
-import { HELP_EN } from '@telesphoros/help-content';
+import { HELP_EN, type HelpAnswer as Answer, type HelpHit } from '@telesphoros/help-content';
 import type { AppLanguage } from '@/lib/appLanguage';
-import type { HelpAnswer as Answer } from '@/lib/helpConversation';
-import type { HelpHit } from '@/lib/helpSearch';
 import { HELP_WORDS } from '@/lib/helpWords';
 import { HelpHitList } from './HelpHitList';
 import { HelpQuote } from './HelpQuote';
