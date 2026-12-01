@@ -11,6 +11,8 @@ on:
   # draft's skipped, "successful" checks would be the only ones on the head (guard: scope.test.mjs). The other three are GitHub's defaults.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Merge Queue batches run the complete workflow (scope.mjs returns everything on merge_group); post-merge push to main reuses the proof.
+  merge_group:
   # The complete run, with the standalone PostgreSQL profile that pull requests leave out (docs/ops/ci-cd.md "Nightly"). 07:41 UTC is 03:41 in Puerto Rico,
   # when no merge is likely: it shares the concurrency group of pushes to main, and a queued run is replaced by a newer queued one. Skipped when an
   # earlier nightly already passed everything at the same commit. workflow_dispatch is the same complete run, on demand, on any branch.
@@ -54,6 +56,7 @@ jobs:
       terraform: ${{ steps.scope.outputs.terraform }}
       postgres: ${{ steps.scope.outputs.postgres }}
       archive: ${{ steps.scope.outputs.archive }}
+      services: ${{ steps.scope.outputs.services }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -163,7 +166,7 @@ jobs:
   # Every job shares the run-attempt start + 30 minutes; no new job grants a fresh budget.
   service-memory:
     name: service-memory
-    if: ${{ !cancelled() && (needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure') }}
+    if: ${{ !cancelled() && ((needs.changes.outputs.heavy == 'true' && needs.changes.outputs.services != 'false') || needs.changes.result == 'failure') }}
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -721,7 +724,7 @@ jobs:
 
   service-postgres-s3:
     name: service-postgres-s3
-    if: ${{ !cancelled() && (needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure') }}
+    if: ${{ !cancelled() && ((needs.changes.outputs.heavy == 'true' && needs.changes.outputs.services != 'false') || needs.changes.result == 'failure') }}
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -837,11 +840,10 @@ jobs:
       - name: Require completion within the shared deadline
         run: node .github/ci/service-budget.mjs check
 
-  # Keep the existing required check name. Skipped/cancelled/failed producers never satisfy it.
-  database-and-storage:
-    name: database-and-storage
-    if: always() && !(needs.service-memory.result == 'skipped' && needs.service-postgres.result == 'skipped' && needs.service-postgres-s3.result == 'skipped')
-    needs: [service-memory, service-postgres, service-postgres-s3, changes]
+  service-worker:
+    name: service-worker
+    if: ${{ !cancelled() && ((needs.changes.outputs.heavy == 'true' && needs.changes.outputs.services != 'false') || needs.changes.result == 'failure') }}
+    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -862,7 +864,6 @@ jobs:
           --health-retries 20
     env:
       SERVICE_WATCHDOG_REQUIRED: "1"
-      SERVICE_NEEDS: ${{ toJSON(needs) }}
       SERVICE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
       TEST_S3_ENDPOINT: http://127.0.0.1:5555
@@ -877,8 +878,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
-      - name: Require all isolated jobs to succeed
-        run: node .github/ci/service-evidence.mjs dependencies
       - name: Establish the shared run-attempt deadline
         id: budget
         run: node .github/ci/service-budget.mjs init
@@ -910,15 +909,6 @@ jobs:
           done
           echo "the S3 emulator did not start"; cat moto.log; exit 1
           BUDGET
-      - name: Download evidence from this run and attempt
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: service-profile-*-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/service-profiles
-          merge-multiple: false
-          digest-mismatch: error
-      - name: Require complete current-profile evidence
-        run: node .github/ci/service-evidence.mjs collect
       # The job log ends with the database container's own log, and the log reader keeps only the last few thousand lines, so a worker failure
       # could not be read. From here on the server logs only fatal errors (the earlier tiers keep theirs).
       - name: "Worker: quiet the database server's log so the test report stays readable"
@@ -939,6 +929,68 @@ jobs:
       - name: "Worker: show the failing tests"
         if: failure() && hashFiles('tier-worker.log') != ''
         run: grep -n -B2 -A30 -E "FAIL|AssertionError|Error:|NOT RUNNING" tier-worker.log | head -400
+      - name: Retain worker completion evidence
+        if: always() && steps.deadline.outputs.armed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: service-worker-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/service-worker
+          retention-days: 7
+          if-no-files-found: error
+      - if: (failure() || cancelled()) && steps.deadline.outputs.armed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: service-worker-logs-${{ github.run_attempt }}
+          path: |
+            tier-worker.log
+            moto.log
+          retention-days: 7
+      - name: Require completion within the shared deadline
+        run: node .github/ci/service-budget.mjs check
+
+  # Keep the existing required check name. Skipped/cancelled/failed producers never satisfy it.
+  database-and-storage:
+    name: database-and-storage
+    if: always() && !(needs.service-memory.result == 'skipped' && needs.service-postgres.result == 'skipped' && needs.service-postgres-s3.result == 'skipped' && needs.service-worker.result == 'skipped')
+    needs: [service-memory, service-postgres, service-postgres-s3, service-worker, changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SERVICE_WATCHDOG_REQUIRED: "1"
+      SERVICE_NEEDS: ${{ toJSON(needs) }}
+      SERVICE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - *service_deadline
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Require all isolated jobs to succeed
+        run: node .github/ci/service-evidence.mjs dependencies
+      - name: Establish the shared run-attempt deadline
+        id: budget
+        run: node .github/ci/service-budget.mjs init
+      - name: Download profile evidence from this run and attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: service-profile-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/service-profiles
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Download worker evidence from this run and attempt
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: service-worker-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/service-worker
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Require complete current-profile evidence
+        run: node .github/ci/service-evidence.mjs collect
       - name: Validate the expected independent-recovery measurement profiles
         run: node .github/ci/verify-recovery-metrics.mjs
       - name: Validate the expected application-recovery measurement profiles
@@ -971,22 +1023,6 @@ jobs:
           path: apps/backend/test-results/application-recovery-*.json
           retention-days: 7
           if-no-files-found: error
-      - name: Retain worker completion evidence
-        if: always() && steps.deadline.outputs.armed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: service-worker-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/service-worker
-          retention-days: 7
-          if-no-files-found: error
-      - if: (failure() || cancelled()) && steps.deadline.outputs.armed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: database-and-storage-logs-${{ github.run_attempt }}
-          path: |
-            tier*.log
-            moto.log
-          retention-days: 7
       - name: Require completion within the shared deadline
         run: node .github/ci/service-budget.mjs check
 
