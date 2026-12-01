@@ -223,6 +223,18 @@ it('has no WCAG A/AA violation, before anything is asked and with three exchange
   expect(await axe(container)).toHaveNoViolations();
 });
 
+it('expands source citation details from a citation pill while keeping the draft/signer foot visible (UI slice 4)', async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  const quoted = within(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` }));
+  expect(quoted.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  const pill = quoted.getByRole('button', { name: /Source details/ });
+  expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(pill);
+  expect(pill).toHaveAttribute('aria-expanded', 'true');
+  expect(quoted.getByText(/Article ID: held-results/)).toBeVisible();
+});
+
 it('falls back cleanly to English with lang="en" when the app language is Spanish and no Spanish article is published yet (UI slice 3)', async () => {
   setAppLanguage('es');
   try {
