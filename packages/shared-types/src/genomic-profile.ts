@@ -127,6 +127,29 @@ export const genomicCheckSchema = z.strictObject({
 });
 export type GenomicCheck = z.infer<typeof genomicCheckSchema>;
 
+export const genomicClassPeerSchema = z.strictObject({
+  rxcui: z.string(),
+  name: z.string(),
+  displayName: z.string(),
+  isActiveMedication: z.boolean(),
+  /** True when at least one confirmed usable evaluation holds a stored result matching this peer's RxCUI; false when not evaluated. */
+  evaluatedInStoredReports: z.boolean(),
+  check: genomicCheckSchema.nullable(),
+  genes: z.array(z.string()),
+  candidateNotices: z.array(candidateNoticeSchema).optional(),
+});
+export type GenomicClassPeer = z.infer<typeof genomicClassPeerSchema>;
+
+export const genomicClassComparisonSchema = z.strictObject({
+  id: z.string(),
+  label: z.string(),
+  atcPrefix: z.string().optional(),
+  sourceCitation: z.string(),
+  activeMedicationRxcuis: z.array(z.string()),
+  peers: z.array(genomicClassPeerSchema).min(1),
+});
+export type GenomicClassComparison = z.infer<typeof genomicClassComparisonSchema>;
+
 export const genomicProfileDtoSchema = z.strictObject({
   patientId: z.uuid(),
   clinicalUse: z.literal(CLINICAL_USE),
@@ -141,5 +164,7 @@ export const genomicProfileDtoSchema = z.strictObject({
   check: genomicCheckSchema.nullable(),
   /** Spec 045 N2 (D8, PN-6): whether any gene modifier list is loaded, so the screen can say that interactions are not checked yet. */
   modifierLists: z.strictObject({ loaded: z.boolean() }).optional(),
+  /** Spec 056 Slice 1: read-only peer comparisons grouped by therapeutic class, built solely from stored usable evaluations. */
+  classComparisons: z.array(genomicClassComparisonSchema).optional(),
 });
 export type GenomicProfileDto = z.infer<typeof genomicProfileDtoSchema>;
