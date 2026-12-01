@@ -13,3 +13,7 @@ come with it. The package's boundary test allows that import in the adapter's fi
 
 The founder's live run (`help:live`, never in CI) and its thresholds, decided 2026-12-01 (`docs/verification/help-lane-thresholds.md`), are ready.
 The pinned model id waits for the founder's read-only Bedrock check; it is a setting, added in C4b. Nothing calls AWS, and nothing is applied.
+
+The founder decided on 2026-12-01 that the clinical hold (`PGX_CLINICAL_HOLD_LIFTED`) governs Help's model too: `clinical-hold.test.mjs` lists the
+adapter as a dormant client and refuses any code outside `apps/ai-service` that builds it until the hold's reader exists, which arrives in C4b. The AI
+safety document and the C4 plan are amended to match.

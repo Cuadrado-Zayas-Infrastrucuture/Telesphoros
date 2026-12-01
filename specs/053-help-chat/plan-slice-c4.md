@@ -100,6 +100,12 @@ Each is its own branch off `main`, never stacked, and they merge in order. Nothi
 
 ## 5. C4b: the backend, registering the model
 
+*Amended 2026-12-01 (founder decision, made while C4a's CI ran):* the clinical hold (`PGX_CLINICAL_HOLD_LIFTED`, the AI safety document and
+`.github/ci/clinical-hold.test.mjs`) governs Help's model too. C4b adds the switch's one reader, an adapter in the backend that turns exactly `true`
+into the founder flag and anything else into "held", lists it in the guard's `READERS`, and builds the Bedrock port only when `HELP_MODEL=enabled`
+**and** the hold is lifted. With the hold in place the route answers as it does while off (503 `HELP_MODEL_OFF`). C4d's `HELP-ON` therefore also
+needs the founder to lift the hold for synthetic staging, which C4d's plan section states before any apply.
+
 - **Settings:** `HELP_MODEL_ID`, `HELP_MODEL_REGION` (only `us-east-2`) and `HELP_MODEL_PROFILE_ALLOWLIST` (JSON, optional, the founder's
   FR-016 entry). None is a secret. With `HELP_MODEL=enabled`, configuration requires the model id and both caps above 0, and refuses
   anything the region rule refuses. With it `disabled`, it refuses any of the three being set, as the assessment's settings do.
