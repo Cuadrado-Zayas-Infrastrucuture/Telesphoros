@@ -155,6 +155,19 @@ export const FIELD_KEY_TABLES = ['patient_field_keys'] as const;
  */
 export const HELP_MODEL_TABLES = ['help_model_usage'] as const;
 
+/**
+ * Global read-only PostgreSQL Zone K knowledge projection (migration 0079, spec 054). Owned by the migrator;
+ * `telesphoros_app` and `telesphoros_worker` hold `SELECT` only (no tenant_id, no clinical patient data, not a ledger record).
+ */
+export const KNOWLEDGE_PROJECTION_TABLES = [
+  'knowledge_sets',
+  'knowledge_genes',
+  'knowledge_alleles',
+  'knowledge_guidelines',
+  'knowledge_recommendation_cells',
+  'knowledge_gene_modifiers',
+] as const;
+
 export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...Object.values(APPEND_ONLY_CLASSES).flat(),
   ...LEGACY_TABLES,
@@ -174,4 +187,5 @@ export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...RENDER_EVENT_TABLES,
   ...FIELD_KEY_TABLES,
   ...HELP_MODEL_TABLES,
+  ...KNOWLEDGE_PROJECTION_TABLES,
 ];
