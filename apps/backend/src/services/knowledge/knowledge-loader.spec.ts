@@ -634,3 +634,112 @@ describe('loadKnowledge: one identifier names one drug or one gene (spec 039 IK-
     expect(await ids()).toEqual(first);
   });
 });
+
+describe('loadKnowledge: schema 1.4 context-scoped guidelines and production signatures (spec 054)', () => {
+  const [a, b] = TEST_SIGNERS as [(typeof TEST_SIGNERS)[number], (typeof TEST_SIGNERS)[number]];
+  const provenance = {
+    source: 'CPIC Synthetic Test',
+    sourceUrl: 'https://example.invalid/cpic',
+    retrievedAt: '2026-11-30',
+    sourceVersion: 'v1.61.0-test',
+    license: 'cc0-1.0' as const,
+    redistribution: 'allowed' as const,
+  };
+
+  async function buildSchema14Dir(options: { includeContextFreeMix?: boolean } = {}): Promise<string> {
+    const dir = await tempDir();
+    await mkdir(join(dir, 'phenotypes'));
+    await mkdir(join(dir, 'guidelines'));
+    await mkdir(join(dir, 'gene-drug-pairs'));
+
+    const sign = <T extends Record<string, unknown>>(file: T) => {
+      const unsigned = { ...file, review: { status: 'unreviewed' as const } };
+      const hash = contentSha256(unsigned as unknown as GuidelineFile);
+      return {
+        ...file,
+        review: {
+          status: 'reviewed' as const,
+          reviewedBy: 'Test Pharmacist',
+          reviewedAt: '2026-11-30',
+          contentSha256: hash,
+          signatures: [signatureBy(a, String(file.id), hash), signatureBy(b, String(file.id), hash)],
+        },
+      };
+    };
+
+    await writeJson(
+      join(dir, 'phenotypes/genex.json'),
+      sign({
+        schemaVersion: '1.4',
+        id: 'genex',
+        kind: 'gene-phenotype-map',
+        synthetic: false,
+        provenance,
+        gene: 'GENEX',
+        hgncId: 'HGNC:900001',
+        origin: 'cpic',
+        pharmvarVersion: '999.0.0',
+        copyNumberSupport: { maxCopies: 4, multiplierMethod: 'linear', copyableAlleles: ['*1'] },
+        alleles: [
+          { name: '*1', function: 'Normal function', activityValue: 1 },
+          { name: '*4', function: 'No function', activityValue: 0 },
+        ],
+        phenotypes: ['Poor', 'Normal', 'Ultrarapid'],
+        method: {
+          type: 'activity-score',
+          ranges: [
+            { min: 0, minInclusive: true, max: 0.5, maxInclusive: true, phenotype: 'Poor' },
+            { min: 0.5, minInclusive: false, max: 2, maxInclusive: true, phenotype: 'Normal' },
+            { min: 2, minInclusive: false, max: 10, maxInclusive: true, phenotype: 'Ultrarapid' },
+          ],
+        },
+      }),
+    );
+
+    const makeGuideline = (id: string, code: string, label: string, recText: string, includeContext = true) =>
+      sign({
+        schemaVersion: '1.4',
+        id,
+        kind: 'guideline',
+        synthetic: false,
+        provenance,
+        guidelineVersion: '2026.1',
+        title: `DrugP (${label})`,
+        drug: 'drugp',
+        rxcui: '9900000001',
+        cpicLevel: 'A',
+        ...(includeContext ? { context: { indication: { system: 'snomed', code, label }, population: 'adult' } } : {}),
+        genes: ['GENEX'],
+        supersedes: [],
+        recommendations: ['Poor', 'Normal', 'Ultrarapid'].map((p) => ({
+          when: { GENEX: p },
+          locator: { table: 'Table 1', row: p },
+          verification: { state: 'verified', verifiedBy: 'Test Pharmacist', verifiedAt: '2026-11-30' },
+          strength: 'Strong',
+          recommendationText: `${recText} (${p})`,
+          origin: 'cpic',
+        })),
+      });
+
+    await writeJson(join(dir, 'guidelines/drugp-pci.json'), makeGuideline('drugp-pci', '415070008', 'PCI', 'Use alternative antiplatelet'));
+    await writeJson(join(dir, 'guidelines/drugp-stroke.json'), makeGuideline('drugp-stroke', '230690007', 'Stroke', 'Use stroke protocol'));
+    if (options.includeContextFreeMix) {
+      await writeJson(join(dir, 'guidelines/drugp-any.json'), makeGuideline('drugp-any', '0', 'Any', 'Generic', false));
+    }
+    return dir;
+  }
+
+  it('loads multiple signed schema 1.4 guidelines for one (drug, genes) under production rules when contexts differ', async () => {
+    const dir = await buildSchema14Dir();
+    const set = await loadKnowledge({ directory: dir, mode: 'production', signerKeys: TEST_SIGNER_KEYS });
+    expect(set.guidelinesForDrug('drugp').map((g) => g.id)).toEqual(['drugp-pci', 'drugp-stroke']);
+    expect(set.drugForRxcui('9900000001')).toBe('drugp');
+    expect(set.geneForHgnc('HGNC:900001')).toBe('GENEX');
+  });
+
+  it('refuses mixing a context-free guideline with context-scoped guidelines for the same drug and genes', async () => {
+    const dir = await buildSchema14Dir({ includeContextFreeMix: true });
+    const problems = await problemsOf(dir, 'production');
+    expect(problems.join('\n')).toContain('cannot mix context-free and context-scoped guidelines');
+  });
+});

@@ -1,4 +1,4 @@
-import { mapPhenotype } from './phenotype-engine';
+import { mapCarrierPhenotype, mapPhenotype, mapQuantitativeActivity } from './phenotype-engine';
 import { loadKnowledge } from '../knowledge/knowledge-loader';
 import type { KnowledgeSet } from '../knowledge/knowledge-set';
 import { SYNTHETIC_DIR } from '../../../test/helpers/knowledge';
@@ -148,5 +148,105 @@ describe('mapPhenotype: privacy and purity', () => {
     deepFreeze(frozen);
     const first = mapPhenotype(frozen, '*2/*4');
     for (let i = 0; i < 5; i += 1) expect(mapPhenotype(frozen, '*2/*4')).toEqual(first);
+  });
+});
+
+describe('schema 1.4 phenotype mappings (spec 054)', () => {
+  const s14Provenance = {
+    source: 'SYNTHETIC TEST',
+    sourceUrl: 'https://example.invalid/syn',
+    retrievedAt: '2026-11-30',
+    sourceVersion: '1',
+    license: 'proprietary' as const,
+    redistribution: 'restricted' as const,
+  };
+  const base14 = { schemaVersion: '1.4' as const, synthetic: true, provenance: s14Provenance, review: { status: 'unreviewed' as const }, origin: 'cpic' as const };
+
+  it('computes linear copy-number activity scores when copyNumberSupport is configured, and fails closed otherwise', () => {
+    const cnvMap = {
+      ...base14,
+      id: 'genex-cnv',
+      kind: 'gene-phenotype-map' as const,
+      gene: 'GENEX',
+      hgncId: 'syn-hgnc-genex',
+      pharmvarVersion: 'syn-pharmvar-1',
+      copyNumberSupport: { maxCopies: 4, multiplierMethod: 'linear' as const, copyableAlleles: ['*1'] },
+      alleles: [
+        { name: '*1', function: 'Normal function', activityValue: 1 },
+        { name: '*4', function: 'No function', activityValue: 0 },
+      ],
+      phenotypes: ['Poor', 'Normal', 'Ultrarapid'],
+      method: {
+        type: 'activity-score' as const,
+        ranges: [
+          { min: 0, minInclusive: true, max: 0.5, maxInclusive: true, phenotype: 'Poor' },
+          { min: 0.5, minInclusive: false, max: 2.25, maxInclusive: true, phenotype: 'Normal' },
+          { min: 2.25, minInclusive: false, max: 10, maxInclusive: true, phenotype: 'Ultrarapid' },
+        ],
+      },
+    };
+    expect(mapPhenotype(cnvMap, '*4/*1x3')).toEqual({ status: 'determined', gene: 'GENEX', diplotype: '*1x3/*4', phenotype: 'Ultrarapid', activityScore: 3 });
+    expect(mapPhenotype(cnvMap, '*1x5/*4')).toEqual({ status: 'unresolved', gene: 'GENEX', reasonCode: 'allele-not-in-definitions' });
+    expect(mapPhenotype(cnvMap, '*4x2/*1')).toEqual({ status: 'unresolved', gene: 'GENEX', reasonCode: 'allele-not-in-definitions' });
+    expect(mapPhenotype({ ...cnvMap, copyNumberSupport: undefined }, '*1x2/*4')).toEqual({
+      status: 'unresolved',
+      gene: 'GENEX',
+      reasonCode: 'allele-not-in-definitions',
+    });
+  });
+
+  it('maps allele-carrier calls and refuses unknown alleles', () => {
+    const carrierMap = {
+      ...base14,
+      id: 'geneh-hla',
+      kind: 'gene-phenotype-map' as const,
+      gene: 'GENEH',
+      hgncId: 'syn-hgnc-geneh',
+      pharmvarVersion: 'syn-pharmvar-1',
+      alleles: [{ name: '*57:01', function: 'Risk allele' }],
+      phenotypes: ['Positive', 'Negative'],
+      method: {
+        type: 'allele-carrier' as const,
+        rows: [
+          { allele: '*57:01', carrierState: 'positive' as const, phenotype: 'Positive' },
+          { allele: '*57:01', carrierState: 'negative' as const, phenotype: 'Negative' },
+        ],
+      },
+    };
+    expect(mapCarrierPhenotype(carrierMap, '*57:01', 'positive')).toEqual({
+      status: 'determined',
+      gene: 'GENEH',
+      diplotype: null,
+      phenotype: 'Positive',
+      activityScore: null,
+    });
+    expect(mapCarrierPhenotype(carrierMap, '*15:02', 'positive')).toEqual({ status: 'unresolved', gene: 'GENEH', reasonCode: 'allele-not-in-definitions' });
+  });
+
+  it('maps quantitative enzyme activity only when units match exactly', () => {
+    const activityMap = {
+      ...base14,
+      id: 'geneg-g6pd',
+      kind: 'gene-phenotype-map' as const,
+      gene: 'GENEG',
+      hgncId: 'syn-hgnc-geneg',
+      phenotypes: ['Deficient', 'Normal'],
+      method: {
+        type: 'quantitative-activity' as const,
+        unit: 'U/g Hb',
+        ranges: [
+          { min: 0, minInclusive: true, max: 4.5, maxInclusive: false, phenotype: 'Deficient' },
+          { min: 4.5, minInclusive: true, max: 100, maxInclusive: true, phenotype: 'Normal' },
+        ],
+      },
+    };
+    expect(mapQuantitativeActivity(activityMap, 3.25, 'U/g Hb')).toEqual({
+      status: 'determined',
+      gene: 'GENEG',
+      diplotype: null,
+      phenotype: 'Deficient',
+      activityScore: 3.25,
+    });
+    expect(mapQuantitativeActivity(activityMap, 3.25, 'IU/L')).toEqual({ status: 'unresolved', gene: 'GENEG', reasonCode: 'no-phenotype-mapping' });
   });
 });

@@ -110,8 +110,19 @@ const relationships: [string, string, string, string][] = [
   ['agentic_synthetic_invocations_tenant_id_run_id_fkey', 'agentic_synthetic_invocations', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
   ['agentic_synthetic_outcomes_tenant_id_run_id_fkey', 'agentic_synthetic_outcomes', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
   ['agentic_synthetic_audit_tenant_id_run_id_fkey', 'agentic_synthetic_audit', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
+  // Spec 054 (0078): Zone K read-only relational projection.
+  ['knowledge_genes_set_fk', 'knowledge_genes', 'knowledge_set_id', 'knowledge_sets:id'],
+  ['knowledge_alleles_gene_fk', 'knowledge_alleles', 'knowledge_set_id,gene', 'knowledge_genes:knowledge_set_id,gene'],
+  ['knowledge_guidelines_set_fk', 'knowledge_guidelines', 'knowledge_set_id', 'knowledge_sets:id'],
+  ['knowledge_recommendation_cells_guideline_fk', 'knowledge_recommendation_cells', 'knowledge_set_id,guideline_id', 'knowledge_guidelines:knowledge_set_id,guideline_id'],
 ];
 const primaryKeys: Record<string, string> = {
+  knowledge_sets: 'id',
+  knowledge_genes: 'knowledge_set_id, gene',
+  knowledge_alleles: 'knowledge_set_id, gene, allele',
+  knowledge_guidelines: 'knowledge_set_id, guideline_id',
+  knowledge_recommendation_cells: 'knowledge_set_id, guideline_id, cell_ordinal',
+  knowledge_gene_modifiers: 'modifier_set_id, list_id, rxcui, gene',
   structured_report_revisions: 'id',
   structured_finding_reviews: 'id',
   structured_source_resolutions: 'id',
@@ -354,6 +365,12 @@ const checkNames: Record<string, string> = {
   agentic_synthetic_runs:
     'check evidence_digest_check evidence_tuple_preimage_check fence_check grant_generation_check idempotency_key_check membership_version_check profile_digest_check request_digest_check request_json_check request_tuple_preimage_check requester_ref_check sequence_check source_snapshot_check state_check task_key_check',
   agentic_synthetic_sources: 'body_check digest_check source_id_check source_version_check',
+  knowledge_sets: 'id_format schema_version mode counts',
+  knowledge_genes: 'gene_format schema_version origin method_type phenotypes_array copy_number_obj provenance_obj',
+  knowledge_alleles: 'activity_nonneg',
+  knowledge_guidelines: 'schema_version genes_nonempty cpic_level context_obj refs_arr provenance_obj',
+  knowledge_recommendation_cells: 'ordinal when_obj strength verification origin locator_obj verified_text',
+  knowledge_gene_modifiers: 'set_id_format effect strength origin locator_obj provenance_obj',
 };
 for (const table of [
   'report_captures',
@@ -451,6 +468,10 @@ const queryIndexes: Record<string, string> = {
   tenant_capabilities_expiry_idx: 'INDEX tenant_capabilities_expiry_idx ON public.tenant_capabilities USING btree (expires_at)',
   capability_issuance_rate_idx: "INDEX capability_issuance_rate_idx ON public.capability_issuance_log USING btree (sub, purpose, occurred_at) WHERE (outcome = 'issued'::text)",
   issuer_request_nonces_seen_idx: 'INDEX issuer_request_nonces_seen_idx ON public.issuer_request_nonces USING btree (seen_at)',
+  knowledge_genes_hgnc_idx: 'INDEX knowledge_genes_hgnc_idx ON public.knowledge_genes USING btree (knowledge_set_id, hgnc_id) WHERE (hgnc_id IS NOT NULL)',
+  knowledge_guidelines_rxcui_idx: 'INDEX knowledge_guidelines_rxcui_idx ON public.knowledge_guidelines USING btree (knowledge_set_id, rxcui) WHERE (rxcui IS NOT NULL)',
+  knowledge_guidelines_drug_idx: 'INDEX knowledge_guidelines_drug_idx ON public.knowledge_guidelines USING btree (knowledge_set_id, drug)',
+  knowledge_gene_modifiers_rxcui_idx: 'INDEX knowledge_gene_modifiers_rxcui_idx ON public.knowledge_gene_modifiers USING btree (modifier_set_id, rxcui)',
 };
 
 /** Reusable acceptance gate for a migrated or restored database; counts/names alone are insufficient. */
