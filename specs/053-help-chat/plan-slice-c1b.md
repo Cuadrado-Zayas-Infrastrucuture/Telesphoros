@@ -1,7 +1,8 @@
 # Plan: spec 053, slice C1b, Help becomes "AI assistance", a page with a chat
 
 **Status**: **Decided by the founder on 2026-12-01: AI-D1 to AI-D3 as recommended (section 7). Plan not yet approved.** Plan only: no code
-or test change. Read against `main` at `97033fd4`.
+or test change. Read against `main` at `d1116fe2`, after #519 (UI slice 3: Help's session history, starter questions, "Learn why" links and
+language).
 
 **Input**: The founder, 2026-12-01, on staging's Reports page: "instead of help, it should be 'AI assistance' with a chat like we had at home."
 
@@ -20,12 +21,18 @@ still holds: no signed-in page shows a box for typed questions except this one.
 
 Read on `main`:
 - **The drawer:** `components/help/HelpButton.tsx` (the sidebar entry, which opens the drawer) and `HelpPanel.tsx` (the conversation:
-  `answerFor`, up to 20 exchanges, cleared when the drawer closes, nothing typed sent, stored or put in the address). `HelpAnswer`,
-  `HelpHitList` and `HelpQuote` draw an answer. The panel loads the first time Help opens.
+  `answerFor`, up to 20 exchanges). Since #519 the conversation is kept in memory for the sign-in session across closing and reopening,
+  a "Clear conversation" button empties it, and signing out unmounts it; nothing is written to storage, the address or the network.
+  `HelpAnswer`, `HelpHitList` and `HelpQuote` draw an answer. The panel loads the first time Help opens.
+- **Starter questions** (#519, `lib/helpCorpus.ts`): two or three "Common questions" per screen and role, sent through `answerFor`.
+- **Language** (#519): `useAppLanguage()` and `helpCorpusFor(language)` prefer founder-written Spanish articles and fall back to English,
+  marked `lang="en"`, with a note.
 - **The screen an answer is for:** `helpScreenOf(pathname)` in `packages/help-content` maps the page the person is on to one of ten screens,
   which chooses the articles "For this page" and how an answer links.
-- **Opening Help at an article:** the command bar calls `requestOpenHelp(articleId)` (`lib/helpEvents.ts`); it is the only caller.
-- **The fixed words:** `lib/helpWords.ts` (`HELP_WORDS`: "Help", "Close help", "Ask Help" and the rest).
+- **Opening Help at an article:** `requestOpenHelp(articleId)` (`lib/helpEvents.ts`) has 11 callers since #519: the command bar, the
+  "Learn why" links on held medication rows, the phenoconversion notice and the decision notice, and the glossary's "Ask Help about this".
+- **The fixed words:** `lib/helpWords.ts` (`HELP_WORDS`: "Help", "Close help", "Ask Help", "Read more in Help", "Ask Help about this", the
+  refusal fallback and the rest).
 - **The old chat's pieces** are in git, removed by spec 052 RC1b and #525: `components/prompt-kit/` (`Message`, `MessageContent`,
   `PromptInput`, `PromptInputTextarea`, `PromptSuggestion`, `ScrollButton`, `Loader`, under prompt-kit's MIT licence).
 - **The guards:** `app/retiredChat.test.tsx` holds RC-1, RC-5 and RC-6 (`/chat` goes to the home); `WorkspaceSidebar.test.tsx` lists the
@@ -49,14 +56,17 @@ It merges before C4c, which then connects this page to the route instead of the 
 - **Which screen it answers for (AI-D1):** the sidebar link and the command bar pass the page the person came from in the router's state,
   never in the address. The page reads its screen from that with `helpScreenOf`. After a reload there is none, and it answers for no screen,
   as the drawer does on an unknown page. A "Back to *that page*" link replaces "Back to home" when a page is known.
-- **Before anything is asked:** the intro line, then up to six suggestions: the articles for that screen and the person's roles, shown as
-  question chips (the article's title). Choosing one answers with that article, as choosing from the drawer's list does now.
+- **Before anything is asked:** the intro line, then the suggestions above the message box: #519's "Common questions" for that screen and
+  role as chips, and the screen's articles below them, as the drawer shows them now. Choosing one answers as it does in the drawer.
 - **The conversation:** the person's message on the right, the answer on the left, newest at the bottom, a "scroll to latest" button when
   scrolled up. Enter sends; Shift+Enter starts a new line. At most 500 characters, as the server will take (`HELP_LIMITS`). Up to 20
   exchanges, the oldest removed first, with the same notice.
-- **Lifetime:** the conversation lives in the page. Leaving the page or reloading clears it. Nothing typed is sent, stored or put in the
-  address (C4c later sends the question to the route, as spec 053 already allows).
-- **The command bar** opens `/assistant` with the chosen article answered, in place of opening the drawer.
+- **Lifetime, as #519 made it:** the conversation is kept in memory for the sign-in session, so leaving the page and coming back keeps
+  it; "Clear conversation" empties it; signing out or reloading clears it. Its state moves from the drawer to a provider above the pages.
+  Nothing typed is sent, stored or put in the address (C4c later sends the question to the route, as spec 053 already allows).
+- **Every "open Help at an article" caller** (the command bar, the three "Learn why" links, the glossary's handoff) opens `/assistant`
+  with that article answered and the page it came from, in place of opening the drawer. `requestOpenHelp` keeps its name and signature,
+  so those 11 call sites do not change; only what it does changes.
 
 ## 4. What an answer shows (AI-D2)
 
@@ -71,7 +81,9 @@ It merges before C4c, which then connects this page to the route instead of the 
 ## 5. Words, code and content
 
 - `lib/helpWords.ts` becomes `lib/assistantWords.ts` (`ASSISTANT_WORDS`): "AI assistance" for the entry and the page title, "Ask AI
-  assistance" for the box, and the source line. Nothing else in the words changes.
+  assistance" for the box, "Read more in AI assistance", "Ask AI assistance about this", "AI assistance does not answer questions about a
+  patient." for the refusal fallback, and the source line. "Close help" goes with the drawer. Nothing else in the words changes. These are
+  English interface words; the language wiring from #519 is unchanged.
 - From git, only the prompt-kit pieces the page uses, with their licence file, each with a unit test. No new dependency.
 - `HelpPanel`'s logic (exchanges, limit, focus) moves into the page; `HelpAnswer`, `HelpHitList` and `HelpQuote` stay. `ContextDrawer`
   stays for its other users.
@@ -82,7 +94,9 @@ It merges before C4c, which then connects this page to the route instead of the 
 ## 6. Tests
 
 - **Unit:** the page (suggestions for a known and an unknown screen, sending, Enter and Shift+Enter, the 500 limit, the 20 limit, the
-  refusal, choosing a suggestion, the source line on every answer, nothing in the address); the sidebar entry; the command bar's article.
+  refusal, choosing a suggestion, the source line on every answer, nothing in the address, kept when leaving and returning, Clear, gone
+  after sign-out, the Spanish fallback note); the sidebar entry; the command bar and each "Learn why" caller opening the page at its article.
+  #519's `HelpPanel.test.tsx` cases move to the page's test, each named in the PR.
 - **RC-1 and RC-6, by hand** (`retiredChat.test.tsx`): `/assistant` is the only page with a typed-question box, for every role; `/chat` still
   goes to the home.
 - **Browser:** `e2e/help-panel.spec.ts` becomes `e2e/ai-assistance.spec.ts`: from the Reports page, open AI assistance, see the Reports
@@ -110,15 +124,16 @@ It merges before C4c, which then connects this page to the route instead of the 
 
 ## 9. Risks
 
-- **Leaving the page to ask.** The drawer answered without leaving the screen; the page does not. The "Back to" link and the screen passed
-  in the router's state keep the person's place, and the suggestions stay for their screen.
+- **Leaving the page to ask.** The drawer answered without leaving the screen; the page does not. That matters most for #519's "Learn
+  why" links on a patient's page: following one now leaves the patient. The "Back to" link returns to that patient's page, and the
+  suggestions stay for their screen.
 - **The name says AI before any model answers.** The source line on every answer says what it is (AI-D2), and its test fails if any answer
   lacks it.
 - **Code returning from git.** Only the pieces used come back, each tested, under their recorded licence.
 
 ## 10. How this plan was checked
 
-Read from `main` at `97033fd4`: spec 053, spec 052 (RC-1, RC-D2), `components/help/` (`HelpButton.tsx`, `HelpPanel.tsx`),
-`lib/helpEvents.ts`, `lib/helpWords.ts`, `components/layout/WorkspaceSidebar.tsx` and `CommandBar.tsx`, `app/retiredChat.test.tsx`,
+Read from `main` at `d1116fe2`: spec 053, spec 052 (RC-1, RC-D2), #519's status note, `components/help/` (`HelpButton.tsx`,
+`HelpPanel.tsx`), `lib/helpEvents.ts`, `lib/helpWords.ts`, `lib/helpCorpus.ts`, `components/layout/WorkspaceSidebar.tsx` and `CommandBar.tsx`, `app/retiredChat.test.tsx`,
 `packages/help-content/src/engine/search.ts` (`helpScreenOf`) and `help.en.json`, and the removed `components/prompt-kit/` in git (#525).
 No code ran.
