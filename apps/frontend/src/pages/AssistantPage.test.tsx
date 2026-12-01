@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { Role } from '@telesphoros/shared-types';
 import { HELP_EN } from '@telesphoros/help-content';
-import { AssistantProvider, HELP_EXCHANGE_LIMIT, type AssistantState } from '@/components/help/AssistantConversation';
+import { AssistantProvider, HELP_EXCHANGE_LIMIT, type AssistantState } from '@/components/help/AssistantProvider';
 import { setAppLanguage } from '@/lib/appLanguage';
 import { requestOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';

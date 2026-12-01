@@ -4,7 +4,7 @@ import { Outlet, useMatches, useNavigation, useLocation } from 'react-router-dom
 import type { UIMatch } from 'react-router-dom';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { useAuth } from '@/auth/AuthProvider';
-import { AssistantProvider } from '@/components/help/AssistantConversation';
+import { AssistantProvider } from '@/components/help/AssistantProvider';
 import { WorkspaceSidebar } from '@/components/layout/WorkspaceSidebar';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SkipLink } from '@/components/layout/SkipLink';

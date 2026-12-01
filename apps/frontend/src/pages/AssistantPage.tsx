@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { answerFor, answerForHit, articlesFor, helpScreenOf, type HelpAnswer as Answer, type HelpHit, type HelpScreen } from '@telesphoros/help-content';
 import { useAuth } from '@/auth/AuthProvider';
-import { ASSISTANT_PATH, HELP_EXCHANGE_LIMIT, useAssistantConversation, type AssistantState } from '@/components/help/AssistantConversation';
+import { ASSISTANT_PATH, HELP_EXCHANGE_LIMIT, useAssistantConversation, type AssistantState } from '@/components/help/AssistantProvider';
 import { HelpAnswer } from '@/components/help/HelpAnswer';
 import { HelpHitList } from '@/components/help/HelpHitList';
 import { BackToHomeLink } from '@/components/layout/BackToHomeLink';

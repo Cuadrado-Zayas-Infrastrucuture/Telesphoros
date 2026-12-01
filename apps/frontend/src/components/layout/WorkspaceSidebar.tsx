@@ -8,7 +8,7 @@ import { ADMIN_ROLES, CLINICAL_READ_ROLES, primaryRole } from '@/auth/roles';
 import { LazyTooltip } from '@/components/arc/LazyTooltip';
 import { SidebarLink } from '@/components/layout/SidebarLink';
 import { CommandBarButton } from '@/components/layout/CommandBarButton';
-import { ASSISTANT_PATH, assistantFrom, type AssistantState } from '@/components/help/AssistantConversation';
+import { ASSISTANT_PATH, assistantFrom, type AssistantState } from '@/components/help/AssistantProvider';
 import { FollowupsNavLink } from '@/components/workspace/FollowupsNavLink';
 import { SidebarReports } from '@/components/workspace/SidebarReports';
 import { WORKSPACE_PATH } from '@/lib/localWorkspace';
