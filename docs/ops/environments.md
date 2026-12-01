@@ -69,9 +69,13 @@ knowledge signers), went out with that release's plans and changed no resource. 
 2026-11-25 because `main` was 347 files past `5fe8fdbd` (its compare stopped at 300); once #495 named `78bc3f94` here, the check completed and the
 frontend was published on 2026-11-26. Later on 2026-11-26 an `INFRA` apply of `main` `aa06f9a0` (#500: the freshness check diffs both commits' file
 trees instead of reading GitHub's compare) changed one resource, the freshness Lambda; a run by hand right after it completed with no refused read.
+Earlier on 2026-11-23 an `INFRA` apply of `main` `13297882` had created the `jan` and `kevin` knowledge-signer IAM users and MFA-gated signing roles
+(`knowledge-signer-people.tf`). On 2026-11-30 an `INFRA` apply of `main` `741d23ef` (bringing in Dependabot #512, AWS provider 6.74.0, lock file
+only) added the two asymmetric `ECC_NIST_P256` KMS knowledge-signing keys and aliases for `jan` and `kevin` (`knowledge-signing.tf`,
+`knowledge_signer_keys_on_api` still off, so the API and worker task definitions and services did not change).
 No CI job holds cloud credentials or applies anything.
 
-The last apply read the backend clone at, and so applied from `main` `aa06f9a0` (the 2026-11-26 `INFRA` apply): anything merged after it that an apply reads (`infrastructure/terraform/` and `infrastructure/lambda/`, less tests,
+The last apply read the backend clone at, and so applied from `main` `741d23ef` (the 2026-11-30 `INFRA` apply): anything merged after it that an apply reads (`infrastructure/terraform/` and `infrastructure/lambda/`, less tests,
 docs and examples: [terraform-inputs.json](../../scripts/staging/terraform-inputs.json)) is not applied until a release says so here. The values in the table below are kept as data in
 [staging-expected.json](staging-expected.json) (spec 027); a guard in `pnpm test:ci-config` fails when this page and that file disagree, so change
 both in the same pull request.
