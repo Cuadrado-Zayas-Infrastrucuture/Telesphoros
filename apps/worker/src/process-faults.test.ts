@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
-import { jsonLogger } from './log';
+import { jsonLogger } from '@telesphoros/jobs';
 import { installProcessFaultHandlers } from './process-faults';
 
 function setup() {

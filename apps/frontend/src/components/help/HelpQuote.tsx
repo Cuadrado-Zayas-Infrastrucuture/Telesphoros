@@ -1,12 +1,11 @@
 import { Link } from 'react-router-dom';
-import { HELP_SCREENS } from '@telesphoros/help-content';
-import type { HelpHit } from '@/lib/helpSearch';
+import { HELP_SCREENS, type HelpHit } from '@telesphoros/help-content';
 import { HELP_WORDS, helpFoot } from '@/lib/helpWords';
 
 /** How a hit is named on a button: an article by its title, a glossary word as "Word: term". */
 export const hitTitle = (hit: HelpHit) => (hit.kind === 'article' ? hit.article.title : `${HELP_WORDS.word}: ${hit.entry.term}`);
 /** How a quoted hit is headed: "From: title" for an article, "Word: term" for a glossary word. */
-export const quoteHeading = (hit: HelpHit) => (hit.kind === 'article' ? `${HELP_WORDS.from}: ${hit.article.title}` : hitTitle(hit));
+const quoteHeading = (hit: HelpHit) => (hit.kind === 'article' ? `${HELP_WORDS.from}: ${hit.article.title}` : hitTitle(hit));
 
 /**
  * Spec 053 slice C1: one article or glossary word, quoted whole in Help's answer: its paragraphs, its links to the app's screens, and its

@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { startHealthServer } from './health';
-import type { Runner } from './runner';
+import type { Runner } from '@telesphoros/jobs';
 
 const fake = (state: { lastLoopAt: number; activeCount: number; isStopping: boolean }) => state as unknown as Runner;
 

@@ -68,7 +68,7 @@ describe('log line shape (the alarm contract)', () => {
 
 /**
  * Audit finding INF-10: the API's log lines are projected through an ALLOWLIST of field names (logger-options.ts), as the worker's are
- * (apps/worker/src/log.ts). A field nobody listed is dropped, and only its NAME is kept (`droppedFields`) so the omission is visible. An error
+ * (packages/jobs/src/log.ts). A field nobody listed is dropped, and only its NAME is kept (`droppedFields`) so the omission is visible. An error
  * keeps its class, code and stack frames, never its message: driver and SDK messages can carry values, host names or user names.
  */
 describe('log line projection (no field nobody listed, no error message)', () => {
