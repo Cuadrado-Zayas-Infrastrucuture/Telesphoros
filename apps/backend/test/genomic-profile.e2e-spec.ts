@@ -186,6 +186,13 @@ describe('the genomic profile with both evaluation switches off (the default)', 
     const checked = await lab.api().get(`/api/v1/patients/${s.patientId}/genomic-profile?rxcui=5470`).set(bearer(reader.token)).expect(200);
     expect(genomicProfileDtoSchema.parse(checked.body).check!.candidateNotices).toEqual([]);
 
+    // Spec 057: simulating stopping the active modifier removes its notice in simulation.geneDiffs while leaving baseline genes unchanged.
+    const simulated = await lab.api().get(`/api/v1/patients/${s.patientId}/genomic-profile?stopRxcui=5470&addRxcui=42355`).set(bearer(reader.token)).expect(200);
+    const simBody = genomicProfileDtoSchema.parse(simulated.body);
+    expect(simBody.genes.find((gene) => gene.gene === 'GENEA')!.contextNotices).toHaveLength(1);
+    expect(simBody.simulation!.geneDiffs.find((diff) => diff.gene === 'GENEA')!.removedNotices.map((n) => n.medication.rxcui)).toEqual(['5470']);
+    await lab.api().get(`/api/v1/patients/${s.patientId}/genomic-profile?addRxcui=1,2,3,4,5,6`).set(bearer(reader.token)).expect(400);
+
     // PN-8: reading stored nothing.
     expect(await lab.count('evaluations', 'patient_id = $1', [s.patientId])).toBe(evaluationsBefore);
     expect(await lab.count('patient_medications', 'patient_id = $1', [s.patientId])).toBe(medicationsBefore);
