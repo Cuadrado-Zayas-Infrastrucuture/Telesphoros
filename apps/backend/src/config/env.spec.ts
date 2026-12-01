@@ -136,12 +136,51 @@ describe('loadEnv', () => {
       expect(loadEnv(production).NODE_ENV).toBe('production');
     });
 
-    describe("Help's model switch (spec 053 C3b)", () => {
-      it('is off by default with caps of 0, and cannot be turned on anywhere until a model adapter exists (C4)', () => {
+    describe("Help's model switch (spec 053 C3b, C4b)", () => {
+      const on = {
+        ...production,
+        HELP_MODEL: 'enabled',
+        HELP_MODEL_ID: 'anthropic.claude-haiku-4-5-20251001-v1:0',
+        HELP_MODEL_REGION: 'us-east-2',
+        HELP_MODEL_TENANT_DAILY_CAP: '50',
+        HELP_MODEL_FLEET_MONTHLY_CAP: '1000',
+      };
+      const profile = 'us.anthropic.claude-haiku-4-5-20251001-v1:0';
+      const entry = {
+        profileId: profile,
+        destinationRegions: ['us-east-1', 'us-east-2'],
+        organizationPolicy: { 'us-east-1': 'allowed', 'us-east-2': 'allowed' },
+        baaAndResidencyCover: true,
+        recordedOn: '2026-12-01',
+      };
+
+      it('is off by default with caps of 0, and accepts caps alone', () => {
         expect(loadEnv(production)).toMatchObject({ HELP_MODEL: 'disabled', HELP_MODEL_TENANT_DAILY_CAP: 0, HELP_MODEL_FLEET_MONTHLY_CAP: 0 });
-        expect(() => loadEnv({ ...production, HELP_MODEL: 'enabled' })).toThrow(/HELP_MODEL.*no model adapter/);
         expect(loadEnv({ ...production, HELP_MODEL_TENANT_DAILY_CAP: '25', HELP_MODEL_FLEET_MONTHLY_CAP: '5000' })).toMatchObject({ HELP_MODEL_TENANT_DAILY_CAP: 25 });
         expect(() => loadEnv({ ...production, HELP_MODEL_TENANT_DAILY_CAP: '-1' })).toThrow(/HELP_MODEL_TENANT_DAILY_CAP/);
+      });
+
+      it('turns on with a pinned model in us-east-2 and caps above 0, or an allow-listed profile (control for each refusal below)', () => {
+        expect(loadEnv(on)).toMatchObject({ HELP_MODEL: 'enabled', HELP_MODEL_ID: on.HELP_MODEL_ID, HELP_MODEL_REGION: 'us-east-2' });
+        expect(loadEnv({ ...on, HELP_MODEL_ID: profile, HELP_MODEL_PROFILE_ALLOWLIST: JSON.stringify(entry) })).toMatchObject({ HELP_MODEL_ID: profile });
+      });
+
+      it.each([
+        ['no model id', { HELP_MODEL_ID: undefined }, /HELP_MODEL_ID.*required/],
+        ['no region', { HELP_MODEL_REGION: undefined }, /HELP_MODEL_REGION.*required/],
+        ['another region', { HELP_MODEL_REGION: 'us-east-1' }, /HELP_MODEL_ID.*REGION/],
+        ['a model id that is not pinned', { HELP_MODEL_ID: 'claude-haiku' }, /HELP_MODEL_ID.*MODEL_ID/],
+        ['a global profile', { HELP_MODEL_ID: 'global.anthropic.claude-haiku-4-5-20251001-v1:0' }, /HELP_MODEL_ID.*GLOBAL_PROFILE/],
+        ['a geographic profile without the founder’s entry', { HELP_MODEL_ID: profile }, /HELP_MODEL_ID.*PROFILE_NOT_ALLOWED/],
+        ['an entry that is not JSON', { HELP_MODEL_ID: profile, HELP_MODEL_PROFILE_ALLOWLIST: '{not json' }, /HELP_MODEL_PROFILE_ALLOWLIST/],
+        ['a tenant cap of 0', { HELP_MODEL_TENANT_DAILY_CAP: '0' }, /HELP_MODEL.*above 0/],
+        ['a fleet cap of 0', { HELP_MODEL_FLEET_MONTHLY_CAP: '0' }, /HELP_MODEL.*above 0/],
+      ])('refuses being on with %s', (_name, over, message) => {
+        expect(() => loadEnv({ ...on, ...over })).toThrow(message);
+      });
+
+      it.each(['HELP_MODEL_ID', 'HELP_MODEL_REGION', 'HELP_MODEL_PROFILE_ALLOWLIST'])('refuses %s while the switch is off', (name) => {
+        expect(() => loadEnv({ ...production, [name]: 'x' })).toThrow(new RegExp(`${name}.*only be set when HELP_MODEL=enabled`));
       });
     });
 
