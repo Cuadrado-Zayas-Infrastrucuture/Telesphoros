@@ -634,3 +634,110 @@ it('dispatches contextual Help articles from Learn why triggers and Glossary han
     off();
   }
 });
+
+it('switches between Medications & checks and By gene & panel coverage with keyboard/click, cross-references drugs, and passes safety wording and axe checks (Spec 056 Slice 2)', async () => {
+  const { axe } = await import('vitest-axe');
+  const withClassProfile: GenomicProfileDto = {
+    ...withNotices(),
+    classComparisons: [
+      {
+        id: 'statins',
+        label: 'Statins (HMG-CoA reductase inhibitors)',
+        atcPrefix: 'C10AA',
+        sourceCitation: 'WHO ATC C10AA',
+        activeMedicationRxcuis: [SIMVASTATIN],
+        peers: [
+          {
+            rxcui: SIMVASTATIN,
+            name: 'simvastatin',
+            displayName: 'simvastatin',
+            isActiveMedication: true,
+            evaluatedInStoredReports: true,
+            check: reviewCheck,
+            genes: ['GENEA'],
+          },
+          {
+            rxcui: '83367',
+            name: 'atorvastatin',
+            displayName: 'atorvastatin',
+            isActiveMedication: false,
+            evaluatedInStoredReports: true,
+            check: {
+              rxcui: '83367',
+              name: null,
+              word: 'no-recommendation',
+              knowledgeChanged: false,
+              conflict: false,
+              results: [result('55555555-5555-4555-8555-555555555559', 'abstained', ['GENEA'])],
+            },
+            genes: ['GENEA'],
+          },
+        ],
+      },
+    ],
+  };
+  serve(withClassProfile);
+  const { container } = render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  await screen.findByText('1 of 4 current medications has guidance to review');
+
+  const tablist = screen.getByRole('tablist', { name: 'Genomic profile views' });
+  const medsTab = within(tablist).getByRole('tab', { name: 'Medications & checks' });
+  const genesTab = within(tablist).getByRole('tab', { name: 'By gene & panel coverage' });
+  expect(medsTab).toHaveAttribute('aria-selected', 'true');
+  expect(genesTab).toHaveAttribute('aria-selected', 'false');
+
+  // Keyboard ArrowRight moves focus and selects By gene & panel coverage.
+  medsTab.focus();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(genesTab).toHaveAttribute('aria-selected', 'true');
+
+  const panel = screen.getByRole('tabpanel', { name: 'By gene & panel coverage' });
+  const coverage = within(panel);
+  expect(coverage.getByText('Panel coverage summary')).toBeInTheDocument();
+  expect(coverage.getByText(/Resolved in reports:\s*1/)).toBeInTheDocument();
+  expect(coverage.getByText(/Report disagreements:\s*1/)).toBeInTheDocument();
+  expect(coverage.getByText(/Not tested:\s*1/)).toBeInTheDocument();
+
+  // GENEA shows active medication simvastatin and evaluated class peer atorvastatin.
+  const geneA = within(coverage.getByRole('region', { name: 'GENEA' }));
+  expect(geneA.getByText('simvastatin — Guidance to review')).toBeInTheDocument();
+  expect(geneA.getByText('atorvastatin — No recommendation')).toBeInTheDocument();
+
+  // GENEC is Not tested and shows sertraline relying on it.
+  const geneC = within(coverage.getByRole('region', { name: 'GENEC' }));
+  expect(geneC.getByRole('button', { name: 'Not tested' })).toBeInTheDocument();
+  expect(geneC.getByText('sertraline — Held')).toBeInTheDocument();
+
+  const text = document.body.textContent!.split(NOT_SAFE_SENTENCE).join(' ');
+  expect(text).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best)\b/i);
+  expect(await axe(container)).toHaveNoViolations();
+});
+
+it('handles a realistic 20-medication profile cleanly in By gene & panel coverage', async () => {
+  const twentyMeds: GenomicProfileDto = {
+    ...profile,
+    medications: Array.from({ length: 20 }, (_, i) => ({
+      rxcui: String(30000 + i),
+      name: `syn-drug-${String(i + 1).padStart(2, '0')}`,
+      word: i % 3 === 0 ? ('review' as const) : i % 3 === 1 ? ('held' as const) : ('no-recommendation' as const),
+      knowledgeChanged: false,
+      conflict: false,
+      results: [result(`55555555-5555-4555-8555-5555555556${String(i).padStart(2, '0')}`, i % 3 === 0 ? 'shown' : 'held', ['GENEA'])],
+    })),
+  };
+  serve(twentyMeds);
+  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  await screen.findByText('7 of 20 current medications have guidance to review');
+  await userEvent.click(screen.getByRole('tab', { name: 'By gene & panel coverage' }));
+  const geneA = within(screen.getByRole('region', { name: 'GENEA' }));
+  expect(geneA.getByText('syn-drug-01 — Guidance to review')).toBeInTheDocument();
+  expect(geneA.getByText('syn-drug-20 — Held')).toBeInTheDocument();
+});
+
+it('renders the empty-gene state cleanly in By gene & panel coverage', async () => {
+  serve({ ...profile, genes: [], medications: [] });
+  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  await screen.findAllByText('No current medications are recorded for this patient.');
+  await userEvent.click(screen.getByRole('tab', { name: 'By gene & panel coverage' }));
+  expect(screen.getByText('No confirmed report includes a gene result for this patient.')).toBeInTheDocument();
+});

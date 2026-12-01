@@ -4,6 +4,7 @@ import { answerFor, answerForHit, articlesFor, helpScreenOf, type HelpAnswer as 
 import { useAuth } from '@/auth/AuthProvider';
 import { ASSISTANT_PATH, HELP_EXCHANGE_LIMIT, useAssistantConversation, type AssistantState } from '@/components/help/AssistantProvider';
 import { HelpAnswer } from '@/components/help/HelpAnswer';
+import { HelpModelAnswer } from '@/components/help/HelpModelAnswer';
 import { HelpHitList } from '@/components/help/HelpHitList';
 import { BackToHomeLink } from '@/components/layout/BackToHomeLink';
 import { PromptInput } from '@/components/prompt-kit/PromptInput';
@@ -13,6 +14,7 @@ import { MessageContent } from '@/components/prompt-kit/MessageContent';
 import { Button } from '@/components/ui/Button';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAppLanguage } from '@/lib/appLanguage';
+import { askHelpRoute, MODEL_LABEL, modelMayAnswer } from '@/lib/assistantModel';
 import { helpCorpusFor, helpPromptsFor } from '@/lib/helpCorpus';
 import { HELP_WORDS } from '@/lib/helpWords';
 
@@ -43,7 +45,7 @@ const focusQuestion = () => document.getElementById(QUESTION_ID)?.focus();
  */
 export default function AssistantPage() {
   usePageTitle(HELP_WORDS.title);
-  const { roles } = useAuth();
+  const { roles, apiFetch } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const opened = (location.state ?? null) as AssistantState | null;
@@ -51,7 +53,7 @@ export default function AssistantPage() {
   const screen = from ? helpScreenOf(from) : null;
   const { language } = useAppLanguage();
   const resolved = useMemo(() => helpCorpusFor(language), [language]);
-  const { exchanges, add, clear } = useAssistantConversation();
+  const { exchanges, add, settle, clear } = useAssistantConversation();
   const [draft, setDraft] = useState('');
   // The answer to focus once it is drawn: a chosen or requested article, so it is read next. A ref, because it only moves the focus.
   const focusNext = useRef<number | null>(null);
@@ -82,8 +84,15 @@ export default function AssistantPage() {
 
   const ask = (question: string) => {
     focusNext.current = null;
-    add(question, answerFor(question, resolved.corpus, answeringFor, roles));
     setDraft('');
+    const curated = answerFor(question, resolved.corpus, answeringFor, roles);
+    if (!modelMayAnswer(curated, language)) {
+      add(question, curated);
+      return;
+    }
+    // Spec 053 C4c (C4-D3): the server's help lane may answer. One answer shows when it settles: the released model answer, or this curated one.
+    const id = add(question, curated, true);
+    void askHelpRoute(apiFetch, question, answeringFor).then((model) => settle(id, model));
   };
   const send = () => {
     const question = draft.trim();
@@ -186,15 +195,22 @@ export default function AssistantPage() {
                       <span aria-hidden="true" className="font-medium">
                         {HELP_WORDS.helpSays}
                       </span>
-                      <span>{HELP_WORDS.source}</span>
+                      {/* Every answer says where it came from (AI-D2, R4): the label only on a model answer the lane released. */}
+                      {!exchange.pending && <span>{exchange.model ? MODEL_LABEL : HELP_WORDS.source}</span>}
                     </p>
-                    <HelpAnswer
-                      answer={exchange.answer}
-                      id={`help-answer-${exchange.id}`}
-                      onOpen={openHit}
-                      refusalText={resolved.refusal}
-                      contentLang={contentLangFor(exchange.answer)}
-                    />
+                    {exchange.pending ? (
+                      <p role="status">{HELP_WORDS.writing}</p>
+                    ) : exchange.model ? (
+                      <HelpModelAnswer answer={exchange.model} articles={resolved.corpus.articles} id={`help-answer-${exchange.id}`} />
+                    ) : (
+                      <HelpAnswer
+                        answer={exchange.answer}
+                        id={`help-answer-${exchange.id}`}
+                        onOpen={openHit}
+                        refusalText={resolved.refusal}
+                        contentLang={contentLangFor(exchange.answer)}
+                      />
+                    )}
                   </li>
                 </Fragment>
               ))}
