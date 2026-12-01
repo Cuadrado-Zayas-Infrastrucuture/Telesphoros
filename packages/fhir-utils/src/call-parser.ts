@@ -14,12 +14,12 @@ export function deterministicUrnUuid(seed: string): string {
   return `urn:uuid:${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-const UNRESOLVED_MARKERS = /^(no\s*call|indeterminate|not\s*tested|unable\s*to\s*determine|unresolved|ambiguous|pending|n\/a|\?)$/i;
-const STAR_DIPLOTYPE_RE = /^\*[A-Za-z0-9.+_-]+(?:x[0-9]+)?\/\*[A-Za-z0-9.+_-]+(?:x[0-9]+)?$/;
+const UNRESOLVED_MARKERS = /^(no call|nocall|indeterminate|not tested|nottested|unable to determine|unresolved|ambiguous|pending|n\/a|\?)$/i;
+const STAR_DIPLOTYPE_RE = /^\*[A-Za-z0-9.+_-]+\/\*[A-Za-z0-9.+_-]+$/;
 const HLA_DIPLOTYPE_RE = /^(?:Positive|Negative|Carrier|Non-carrier|HLA-[AB]\*\d{2}:\d{2}(?:\/HLA-[AB]\*\d{2}:\d{2})?)$/i;
-const VKORC1_RS_RE = /^(?:[ACGT]\/[ACGT]|-1639\s*[ACGT]\/[ACGT])$/i;
+const VKORC1_RS_RE = /^(?:[ACGT]\/[ACGT]|-1639 [ACGT]\/[ACGT])$/i;
 const SINGLE_STAR_ALLELE_RE = /^\*[A-Za-z0-9.+_-]+$/;
-const COPY_MULTIPLIER_RE = /x(\d+)/g;
+const ALLELE_COPY_SUFFIX_RE = /x(\d+)$/;
 
 export interface ParsedCallOutcome {
   analyticalState: 'resolved' | 'no-call' | 'ambiguous' | 'not-tested';
@@ -34,15 +34,17 @@ export interface ParsedCallOutcome {
  */
 export function parseDiscreteGenotypeCall(rawText: string, explicitCopyNumber: number | null = null): ParsedCallOutcome {
   const originalText = rawText.trim();
-  if (!originalText) {
+  if (!originalText || originalText.length > 200) {
     return { analyticalState: 'no-call', call: null, inferredCopyNumber: null, invalidFormat: true };
   }
 
-  if (/^not\s*tested$/i.test(originalText)) {
+  const collapsed = originalText.replace(/\s+/g, ' ');
+
+  if (/^not ?tested$/i.test(collapsed)) {
     return { analyticalState: 'not-tested', call: null, inferredCopyNumber: null, invalidFormat: false };
   }
 
-  if (UNRESOLVED_MARKERS.test(originalText)) {
+  if (UNRESOLVED_MARKERS.test(collapsed)) {
     return {
       analyticalState: 'no-call',
       call: { kind: 'unresolved', originalText, candidates: [] },
@@ -52,9 +54,9 @@ export function parseDiscreteGenotypeCall(rawText: string, explicitCopyNumber: n
   }
 
   // Explicit ambiguity such as "*1/*4 or *2/*4" or "*1/*10 | *1/*36"
-  if (/\bor\b|\||;|\?/i.test(originalText)) {
-    const candidates = originalText
-      .split(/\s+or\s+|\s*\|\s*|\s*;\s*/i)
+  if (/\bor\b|[|;?]/i.test(collapsed)) {
+    const candidates = collapsed
+      .split(/\bor\b|[|;]/i)
       .map((s) => s.trim())
       .filter((s) => s.length > 0 && s !== '?');
     return {
@@ -66,20 +68,19 @@ export function parseDiscreteGenotypeCall(rawText: string, explicitCopyNumber: n
   }
 
   // Strip leading gene prefix if a lab included it (e.g., "CYP2C19 *1/*2"), while keeping originalText untouched.
-  const normalizedToken = originalText.replace(/^[A-Z0-9-]{2,12}\s+(?=\*|-1639|[ACGT]\/[ACGT]|HLA-)/i, '').trim();
+  const normalizedToken = collapsed.replace(/^[A-Z0-9-]{2,12} (?=\*|-1639|[ACGT]\/[ACGT]|HLA-)/i, '').trim();
 
   if (STAR_DIPLOTYPE_RE.test(normalizedToken)) {
     let copyNumber = explicitCopyNumber;
     if (copyNumber === null) {
-      const multipliers = [...normalizedToken.matchAll(COPY_MULTIPLIER_RE)].map((m) => Number.parseInt(m[1], 10));
-      if (multipliers.length > 0) {
+      const [a, b] = normalizedToken.split('/');
+      const matchA = a.match(ALLELE_COPY_SUFFIX_RE);
+      const matchB = b.match(ALLELE_COPY_SUFFIX_RE);
+      if (matchA || matchB) {
         // Two-allele diplotype where one or both alleles carry an explicit xN copy multiplier (e.g., *1/*2x2 => 1 + 2 = 3).
-        const [a, b] = normalizedToken.split('/');
-        const countCopies = (allele: string) => {
-          const match = allele.match(/x(\d+)$/);
-          return match ? Number.parseInt(match[1], 10) : 1;
-        };
-        const total = countCopies(a) + countCopies(b);
+        const copiesA = matchA ? Number.parseInt(matchA[1], 10) : 1;
+        const copiesB = matchB ? Number.parseInt(matchB[1], 10) : 1;
+        const total = copiesA + copiesB;
         if (Number.isInteger(total) && total >= 0 && total <= 20) {
           copyNumber = total;
         }
