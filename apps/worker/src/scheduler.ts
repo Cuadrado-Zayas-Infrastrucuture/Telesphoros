@@ -1,4 +1,4 @@
-import type { Logger } from './log';
+import type { Logger } from '@telesphoros/jobs';
 
 /**
  * A task the worker repeats on a timer, one run at a time (a slow run is not overlapped by the next tick). Two use it:

@@ -721,10 +721,6 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
     return { record, context, current: currentId === record.id, patientLink, activeDisputes: await this.activeDisputeCountIn(client, tenantId) };
   }
 
-  activeDisputeCount(tenantId: string): Promise<number> {
-    return this.read(tenantId, (client) => this.activeDisputeCountIn(client, tenantId));
-  }
-
   /** A dispute is active unless its one final decision dismisses it (an open dispute has no decision), as `disputeStatuses` derives it. */
   private async activeDisputeCountIn(client: PoolClient, tenantId: string): Promise<number> {
     const { rows } = await client.query<{ n: number }>(

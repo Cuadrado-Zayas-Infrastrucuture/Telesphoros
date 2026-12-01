@@ -1,6 +1,5 @@
-import { fatal, filesVerifyStale, filesVerifyStored, retryable } from '@telesphoros/jobs';
+import { fatal, filesVerifyStale, filesVerifyStored, retryable, type RegisteredJob } from '@telesphoros/jobs';
 import type { HandlerDeps, VerifyOutcome, VerifyTarget } from '../deps';
-import type { RegisteredJob } from '../runner';
 
 /** How many of an organization's reports one scheduled run re-checks, and how long a check stays fresh. */
 export const STALE_BATCH = 25;

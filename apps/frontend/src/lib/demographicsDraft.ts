@@ -40,7 +40,7 @@ export function draftFrom(value: PatientDemographicsDto): DemographicsDraft {
   return { givenName: value.givenName, familyName: value.familyName, dateOfBirth: value.dateOfBirth, sex: value.sex ?? '', ethnicity: [...(value.ethnicity ?? [])] };
 }
 
-export function isBlank(draft: DemographicsDraft): boolean {
+function isBlank(draft: DemographicsDraft): boolean {
   return !draft.givenName.trim() && !draft.familyName.trim() && !draft.dateOfBirth && !draft.sex && draft.ethnicity.length === 0;
 }
 
