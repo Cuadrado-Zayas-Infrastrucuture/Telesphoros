@@ -13,6 +13,7 @@ import {
   EVALUATION_REQUEST_TABLES,
   RENDER_EVENT_TABLES,
   FIELD_KEY_TABLES,
+  KNOWLEDGE_PROJECTION_TABLES,
 } from '../../src/db/append-only-tables';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { expectRecordTablePolicies, type CatalogPolicy } from '../helpers/catalog-policy-assertions';
@@ -489,5 +490,22 @@ describe('catalog guard: the audit tables are classified and protected as their 
     expect(fks.filter((f) => f.confdeltype !== 'r').map((f) => f.conname)).toEqual([]);
     const members = await q<{ r: string }>(`SELECT pg_get_userbyid(roleid) AS r FROM pg_auth_members WHERE member = 'telesphoros_ledger_verifier'::regrole`);
     expect(members).toEqual([]);
+  });
+
+  it('Zone K projection tables are global (no tenant_id) and SELECT-only for application and worker roles (spec 054)', async () => {
+    const tenantCols = await q<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ANY($1) AND column_name = 'tenant_id'`,
+      [[...KNOWLEDGE_PROJECTION_TABLES]],
+    );
+    expect(tenantCols).toEqual([]);
+    for (const table of KNOWLEDGE_PROJECTION_TABLES) {
+      const grants = await q<{ grantee: string; privilege_type: string }>(
+        `SELECT grantee, privilege_type FROM information_schema.role_table_grants
+          WHERE table_schema = 'public' AND table_name = $1 AND grantee IN ('PUBLIC', 'telesphoros_app', 'telesphoros_worker')
+          ORDER BY 1, 2`,
+        [table],
+      );
+      expect(grants.map((g) => `${g.grantee}:${g.privilege_type}`)).toEqual(['telesphoros_app:SELECT', 'telesphoros_worker:SELECT']);
+    }
   });
 });

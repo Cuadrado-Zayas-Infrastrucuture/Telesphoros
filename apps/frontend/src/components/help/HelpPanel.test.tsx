@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { Role } from '@telesphoros/shared-types';
 import { HELP_EN } from '@telesphoros/help-content';
+import { setAppLanguage } from '@/lib/appLanguage';
+import { requestOpenHelp } from '@/lib/helpEvents';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
 import { HELP_WORDS } from '@/lib/helpWords';
 import { HELP_EXCHANGE_LIMIT, HelpPanel } from './HelpPanel';
@@ -119,7 +121,7 @@ it('refuses on any other page too, without a link to a patient', async () => {
   expect(lastAnswer().queryByRole('link', { name: HELP_WORDS.patientResults })).not.toBeInTheDocument();
 });
 
-it('keeps the exchanges in order while open, and clears them when Help closes', async () => {
+it('keeps exchanges in order across drawer close and reopen, clears draft on close, and clears exchanges on Clear (Slice 3)', async () => {
   const { onClose, reopen } = show('/workspace', ['reader']);
   await userEvent.type(box(), 'what is a held result{Enter}');
   await userEvent.type(box(), 'zebra{Enter}');
@@ -128,9 +130,27 @@ it('keeps the exchanges in order while open, and clears them when Help closes', 
   await userEvent.click(panel().getByRole('button', { name: HELP_WORDS.close }));
   expect(onClose).toHaveBeenCalled();
   reopen();
-  expect(panel().queryByRole('log')).not.toBeInTheDocument();
+  expect(asked().map((item) => item.textContent)).toEqual([`${HELP_WORDS.you}what is a held result`, `${HELP_WORDS.you}zebra`]);
   expect(box()).toHaveValue('');
+
+  await userEvent.click(panel().getByRole('button', { name: 'Clear conversation' }));
+  expect(panel().queryByRole('log')).not.toBeInTheDocument();
   expect(panel().getByRole('region', { name: HELP_WORDS.forThisPage })).toBeVisible();
+});
+
+it('shows screen- and role-aware prompt chips that submit directly into the conversation (Slice 3)', async () => {
+  const view = show(PATIENT, ['clinician']);
+  const chip = panel().getByRole('button', { name: 'What does a held result mean?' });
+  expect(chip).toBeVisible();
+  await userEvent.click(chip);
+  expect(asked()).toHaveLength(1);
+  expect(asked()[0]).toHaveTextContent('What does a held result mean?');
+  expect(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();
+  view.unmount();
+
+  show('/usage', ['admin']);
+  expect(panel().getByRole('button', { name: 'What does the usage page count?' })).toBeVisible();
+  expect(panel().queryByRole('button', { name: 'What does a held result mean?' })).not.toBeInTheDocument();
 });
 
 it(`keeps the last ${HELP_EXCHANGE_LIMIT} exchanges, and says so (C1-D2)`, async () => {
@@ -197,4 +217,38 @@ it('sends nothing and stores nothing while the person asks, refused questions in
   expect(fetchImpl.mock.calls.length).toBe(before);
   expect({ local: JSON.stringify({ ...window.localStorage }), session: JSON.stringify({ ...window.sessionStorage }) }).toEqual(stored);
   expect(window.location.href).toBe(address);
+});
+
+it('falls back cleanly to English with lang="en" when app language is Spanish and no Spanish Help article is published yet (Slice 3)', async () => {
+  setAppLanguage('es');
+  try {
+    show('/workspace', ['reader']);
+    expect(panel().getByText(HELP_WORDS.englishFallbackNote)).toBeVisible();
+    await userEvent.type(box(), 'what is a held result{Enter}');
+    const article = lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` });
+    expect(article).toBeVisible();
+    expect(article).toHaveAttribute('lang', 'en');
+  } finally {
+    setAppLanguage('en');
+  }
+});
+
+it('opens directly to a contextual article when requested via requestOpenHelp (Slice 3)', async () => {
+  openApp(['clinician']);
+  await sidebarNav();
+  requestOpenHelp('held-results');
+  const dialog = await screen.findByRole('dialog', { name: HELP_WORDS.title });
+  expect(await within(dialog).findByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();
+});
+
+it('expands source citation details from a citation pill while keeping the draft/signer foot visible (Slice 4)', async () => {
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  const quoted = within(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` }));
+  expect(quoted.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  const pill = quoted.getByRole('button', { name: /Source details/ });
+  expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(pill);
+  expect(pill).toHaveAttribute('aria-expanded', 'true');
+  expect(quoted.getByText(/Article ID: held-results/)).toBeVisible();
 });

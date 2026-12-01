@@ -9,6 +9,7 @@ Start with [the local demo](start-here.md), then use the sections below for the 
 - [Product capabilities](product-capabilities.md): normal builds, local modes and gated features.
 - [Status and working agreements](STATUS.md): project history and the development rules. Run `pnpm status:index` for the newer dated entries under `docs/status/`.
 - [Repository layout decision](adr/0001-repository-layout.md): accepted folder rules and the remaining moves.
+- [Structured PGx report ingestion decision](adr/0002-structured-pgx-report-ingestion.md): proposed canonical structured ingestion strategy over PDF parsing.
 
 ## Make and verify a change
 

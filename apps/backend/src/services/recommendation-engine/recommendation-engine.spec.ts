@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { CPIC_STRENGTHS, type DrugResult, type EvaluationResult, evaluationResultSchema, type GeneInput, REASON_OUTCOME } from '@telesphoros/cpic-schema';
 import { RECOMMENDATION_STRENGTHS } from '@telesphoros/shared-types';
 import { loadKnowledge } from '../knowledge/knowledge-loader';
-import type { KnowledgeSet } from '../knowledge/knowledge-set';
+import { KnowledgeSet } from '../knowledge/knowledge-set';
 import { cleanupTempDirs, copyOf, readJson, reviewedCopyOf, SYNTHETIC_DIR, tempDir, TEST_SIGNER_KEYS, writeJson } from '../../../test/helpers/knowledge';
 import { EngineInputError, evaluate } from './recommendation-engine';
 
@@ -338,5 +338,197 @@ describe('evaluate: a combination with no cell is held, never "no published reco
     expect(drugv.notCovered).toEqual([{ when: { GENEA: 'Synthetic Poor', GENEE: 'Synthetic Slow' }, note: expect.any(String) }]);
     expect(only(signed, [canonical('GENEA', 'Synthetic Poor'), canonical('GENEE', 'Synthetic Slow')], 'drugv')).toMatchObject(gap);
     expect(only(signed, [canonical('GENEB', 'Synthetic High')], 'drugy')).toMatchObject(gap);
+  });
+});
+
+describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme activity (spec 054)', () => {
+  it('routes context-scoped guidelines by indication/population and holds when context is missing or unmatched', async () => {
+    const provenance = {
+      source: 'SYNTHETIC TEST',
+      sourceUrl: 'https://example.invalid/syn',
+      retrievedAt: '2026-11-30',
+      sourceVersion: '1',
+      license: 'proprietary' as const,
+      redistribution: 'restricted' as const,
+    };
+    const base14 = { schemaVersion: '1.4' as const, synthetic: true, provenance, review: { status: 'unreviewed' as const } };
+    const set = new KnowledgeSet(
+      'a'.repeat(64),
+      'non-production',
+      [
+        {
+          ...base14,
+          id: 'genex',
+          kind: 'gene-phenotype-map',
+          gene: 'GENEX',
+          hgncId: 'syn-hgnc-genex',
+          origin: 'cpic',
+          pharmvarVersion: 'syn-pharmvar-1',
+          copyNumberSupport: { maxCopies: 4, multiplierMethod: 'linear', copyableAlleles: ['*1'] },
+          alleles: [
+            { name: '*1', function: 'Normal function', activityValue: 1 },
+            { name: '*4', function: 'No function', activityValue: 0 },
+          ],
+          phenotypes: ['Poor', 'Ultrarapid'],
+          method: {
+            type: 'activity-score',
+            ranges: [
+              { min: 0, minInclusive: true, max: 1, maxInclusive: true, phenotype: 'Poor' },
+              { min: 2, minInclusive: true, max: 10, maxInclusive: true, phenotype: 'Ultrarapid' },
+            ],
+          },
+        },
+        {
+          ...base14,
+          id: 'geneh',
+          kind: 'gene-phenotype-map',
+          gene: 'GENEH',
+          hgncId: 'syn-hgnc-geneh',
+          origin: 'cpic',
+          pharmvarVersion: 'syn-pharmvar-1',
+          alleles: [{ name: '*57:01', function: 'Risk allele' }],
+          phenotypes: ['Positive', 'Negative'],
+          method: {
+            type: 'allele-carrier',
+            rows: [
+              { allele: '*57:01', carrierState: 'positive', phenotype: 'Positive' },
+              { allele: '*57:01', carrierState: 'negative', phenotype: 'Negative' },
+            ],
+          },
+        },
+        {
+          ...base14,
+          id: 'geneg',
+          kind: 'gene-phenotype-map',
+          gene: 'GENEG',
+          hgncId: 'syn-hgnc-geneg',
+          origin: 'cpic',
+          phenotypes: ['Deficient', 'Normal'],
+          method: {
+            type: 'quantitative-activity',
+            unit: 'U/g Hb',
+            ranges: [
+              { min: 0, minInclusive: true, max: 4.5, maxInclusive: false, phenotype: 'Deficient' },
+              { min: 4.5, minInclusive: true, max: 100, maxInclusive: true, phenotype: 'Normal' },
+            ],
+          },
+        },
+      ],
+      [
+        {
+          ...base14,
+          id: 'drugp-pci',
+          kind: 'guideline',
+          guidelineVersion: '2026.1',
+          title: 'DrugP PCI',
+          drug: 'drugp',
+          rxcui: 'syn-rxcui-drugp',
+          cpicLevel: 'A',
+          context: { indication: { system: 'snomed', code: '415070008', label: 'PCI' }, population: 'adult' },
+          genes: ['GENEX'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEX: 'Ultrarapid' },
+              locator: { table: 'T1', row: 'Ultrarapid' },
+              verification: { state: 'verified', verifiedBy: 'SYN', verifiedAt: '2026-11-30' },
+              strength: 'Strong',
+              recommendationText: 'PCI ultrarapid text.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        {
+          ...base14,
+          id: 'drugp-stroke',
+          kind: 'guideline',
+          guidelineVersion: '2026.1',
+          title: 'DrugP Stroke',
+          drug: 'drugp',
+          rxcui: 'syn-rxcui-drugp',
+          cpicLevel: 'A',
+          context: { indication: { system: 'snomed', code: '230690007', label: 'Stroke' }, population: 'adult' },
+          genes: ['GENEX'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEX: 'Ultrarapid' },
+              locator: { table: 'T2', row: 'Ultrarapid' },
+              verification: { state: 'verified', verifiedBy: 'SYN', verifiedAt: '2026-11-30' },
+              strength: 'Moderate',
+              recommendationText: 'Stroke ultrarapid text.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        {
+          ...base14,
+          id: 'drugh-hla',
+          kind: 'guideline',
+          guidelineVersion: '2026.1',
+          title: 'DrugH HLA',
+          drug: 'drugh',
+          rxcui: 'syn-rxcui-drugh',
+          genes: ['GENEH'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEH: 'Positive' },
+              locator: { table: 'T1', row: 'Positive' },
+              verification: { state: 'verified', verifiedBy: 'SYN', verifiedAt: '2026-11-30' },
+              strength: 'Strong',
+              recommendationText: 'Avoid DrugH.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        {
+          ...base14,
+          id: 'drugg-g6pd',
+          kind: 'guideline',
+          guidelineVersion: '2026.1',
+          title: 'DrugG G6PD',
+          drug: 'drugg',
+          rxcui: 'syn-rxcui-drugg',
+          genes: ['GENEG'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEG: 'Deficient' },
+              locator: { table: 'T1', row: 'Deficient' },
+              verification: { state: 'verified', verifiedBy: 'SYN', verifiedAt: '2026-11-30' },
+              strength: 'Strong',
+              recommendationText: 'Avoid DrugG.',
+              origin: 'cpic',
+            },
+          ],
+        },
+      ],
+      [],
+    );
+
+    const inputs: GeneInput[] = [
+      { gene: 'GENEX', state: 'diplotype', diplotype: '*1x2/*4', callSource: 'lab-report' },
+      { gene: 'GENEH', state: 'carrier', allele: '*57:01', carrierState: 'positive', callSource: 'lab-report' },
+      { gene: 'GENEG', state: 'activity', value: 3.0, unit: 'U/g Hb', callSource: 'lab-report' },
+    ];
+
+    // Without context: drugp fails closed as held/knowledge-gap; context-free drugh and drugg still evaluate
+    const noCtx = evaluate(set, inputs);
+    expect(noCtx.results.find((r) => r.drug === 'drugp')).toMatchObject({ outcome: 'held', reasonCode: 'knowledge-gap', citation: null });
+    expect(noCtx.results.find((r) => r.drug === 'drugh')).toMatchObject({ outcome: 'shown', recommendationText: 'Avoid DrugH.' });
+    expect(noCtx.results.find((r) => r.drug === 'drugg')).toMatchObject({ outcome: 'shown', recommendationText: 'Avoid DrugG.' });
+
+    // With matching PCI context: drugp resolves PCI text with schema 1.4 identifiers
+    const pciCtx = evaluate(set, inputs, { context: { indicationCode: '415070008', population: 'adult' } });
+    expect(pciCtx.results.find((r) => r.drug === 'drugp')).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'PCI ultrarapid text.',
+      identifiers: { rxcui: 'syn-rxcui-drugp', genes: [{ gene: 'GENEX', hgncId: 'syn-hgnc-genex', pharmvarVersion: 'syn-pharmvar-1' }], origin: 'cpic' },
+    });
+
+    // With mismatched context: drugp fails closed
+    const badCtx = evaluate(set, inputs, { context: { indicationCode: '999999', population: 'adult' } });
+    expect(badCtx.results.find((r) => r.drug === 'drugp')).toMatchObject({ outcome: 'held', reasonCode: 'knowledge-gap', citation: null });
   });
 });

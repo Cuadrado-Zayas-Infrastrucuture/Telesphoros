@@ -3,14 +3,19 @@ import { canonicalDiplotype, hasAtMostTwoDecimals, toHundredths } from './diplot
 import { cpicStrengthSchema } from './vocabulary';
 
 /** Bump when a file's shape changes. Files declare the version they were written for. */
-export const KNOWLEDGE_SCHEMA_VERSION = '1.3';
+export const KNOWLEDGE_SCHEMA_VERSION = '1.4';
 /**
- * Versions the loader still reads. A 1.2 file parses exactly as before, so its content hash and every knowledge set id built
- * from it are unchanged. 1.3 adds standard identifiers and an origin (spec 033 K2).
+ * Versions the loader still reads. A 1.2 or 1.3 file parses and hashes identically to before;
+ * 1.4 adds clinical context predicates, copy-number activity support, allele-carrier/quantitative-activity
+ * maps, CPIC pair levels, and external regulatory/guideline references (spec 054).
  */
-export const KNOWLEDGE_SCHEMA_VERSIONS = ['1.2', '1.3'] as const;
+export const KNOWLEDGE_SCHEMA_VERSIONS = ['1.2', '1.3', '1.4'] as const;
 /** Which source a cell or gene map came from. "unknown" is a draft state: a reviewed, non-synthetic file may not use it. */
 export const KNOWLEDGE_ORIGINS = ['cpic', 'pharmgkb', 'pharmvar', 'unknown'] as const;
+/** CPIC pair evidence levels (schema 1.4). */
+export const CPIC_LEVELS = ['A', 'A/B', 'B', 'C', 'D'] as const;
+/** External guideline/label cross-references (schema 1.4). */
+export const EXTERNAL_REF_ORIGINS = ['fda', 'dpwg', 'cpic', 'pharmgkb'] as const;
 
 /**
  * The license a source states for its content. "unknown" is a draft state: a reviewed, non-synthetic file may not use it.
@@ -44,7 +49,7 @@ const prose = (max: number) =>
 export const geneSymbolSchema = z.string().regex(/^[A-Z][A-Za-z0-9-]{0,19}$/, 'A gene symbol such as CYP2C19.');
 /** Drug names are stored lower case so matching never depends on how someone capitalised them. */
 export const drugNameSchema = z.string().regex(/^[a-z]([a-z0-9 -]{0,58}[a-z0-9])?$/, 'A lower-case drug name.');
-export const alleleNameSchema = z.string().regex(/^[A-Za-z0-9*._>+-]{1,40}$/, 'An allele name such as *1 (no "/", "|" or spaces).');
+export const alleleNameSchema = z.string().regex(/^[A-Za-z0-9*._>:+-]{1,40}$/, 'An allele name such as *1 or *57:01 (no "/", "|" or spaces).');
 const fileIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,80}$/, 'Lower-case letters, digits and dashes.');
 const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/, 'A lowercase hex SHA-256.');
 
@@ -139,9 +144,9 @@ function addIssue(ctx: z.RefinementCtx, path: (string | number)[], message: stri
  * Real content that carries a reviewer's signature must say what its license allows. Drafts and synthetic
  * files may leave either "unknown", because nothing downstream redistributes them.
  */
-/** Signatures are a schema 1.3 field; a 1.2 file keeps exactly the review block it had. */
+/** Signatures are a schema 1.3+ field; a 1.2 file keeps exactly the review block it had. */
 function refuseSignaturesBefore13(file: { schemaVersion: string; review: { status: string; signatures?: unknown } }, ctx: z.RefinementCtx): void {
-  if (file.schemaVersion !== '1.3' && file.review.status === 'reviewed' && file.review.signatures !== undefined) {
+  if (file.schemaVersion === '1.2' && file.review.status === 'reviewed' && file.review.signatures !== undefined) {
     addIssue(ctx, ['review', 'signatures'], 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
   }
 }
@@ -155,14 +160,22 @@ function requireStatedLicense(file: { synthetic: boolean; provenance: { license:
 }
 
 /**
- * Schema 1.3 fields are required on a 1.3 file and refused on a 1.2 file, so a 1.2 file keeps the exact content (and hash) it
- * had. `present` lists each 1.3 field with its path and whether the file gives it.
+ * Schema 1.3+ identifier fields are required from 1.3 onward and refused on 1.2, so a 1.2 file keeps the exact content (and hash) it
+ * had. `present` lists each 1.3+ field with its path and whether the file gives it.
  */
 function requireVersionedFields(file: { schemaVersion: string }, present: readonly { path: (string | number)[]; given: boolean }[], ctx: z.RefinementCtx): void {
-  const is13 = file.schemaVersion === '1.3';
+  const hasIdentifiers = file.schemaVersion === '1.3' || file.schemaVersion === '1.4';
   for (const { path, given } of present) {
-    if (is13 && !given) addIssue(ctx, path, 'Required from schema 1.3.');
-    if (!is13 && given) addIssue(ctx, path, 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
+    if (hasIdentifiers && !given) addIssue(ctx, path, 'Required from schema 1.3.');
+    if (!hasIdentifiers && given) addIssue(ctx, path, 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
+  }
+}
+
+/** Fields and mapping methods introduced in schema 1.4 are refused on 1.2 and 1.3 so earlier versions stay unchanged. */
+function refuse14FieldsBefore14(file: { schemaVersion: string }, present: readonly { path: (string | number)[]; given: boolean }[], ctx: z.RefinementCtx): void {
+  if (file.schemaVersion === '1.4') return;
+  for (const { path, given } of present) {
+    if (given) addIssue(ctx, path, 'Not part of schema 1.2 or 1.3: declare schemaVersion "1.4" to use it.');
   }
 }
 
@@ -186,8 +199,8 @@ function requireStatedOrigin(
   }
 }
 
-/** Ranges of an activity score. Bounds are explicit about being inclusive so no edge is ambiguous. */
-const activityValueSchema = z.number().min(0).max(100).refine(hasAtMostTwoDecimals, 'At most two decimal places.');
+/** Ranges of an activity score or quantitative enzyme activity. Bounds are explicit about being inclusive so no edge is ambiguous. */
+const activityValueSchema = z.number().min(0).max(1_000_000).refine(hasAtMostTwoDecimals, 'At most two decimal places.');
 
 const activityRangeSchema = z.strictObject({
   min: activityValueSchema,
@@ -197,13 +210,47 @@ const activityRangeSchema = z.strictObject({
   phenotype: label(100),
 });
 
+function validateNonOverlappingRanges(
+  ranges: readonly z.infer<typeof activityRangeSchema>[],
+  requirePhenotype: (value: string, path: (string | number)[]) => void,
+  ctx: z.RefinementCtx,
+): void {
+  const bounds = ranges.map((range, index) => {
+    requirePhenotype(range.phenotype, ['method', 'ranges', index, 'phenotype']);
+    const low = toHundredths(range.min);
+    const high = toHundredths(range.max);
+    if (low > high || (low === high && !(range.minInclusive && range.maxInclusive))) {
+      addIssue(ctx, ['method', 'ranges', index], 'This range is empty.');
+    }
+    return { index, low, high, lowInclusive: range.minInclusive, highInclusive: range.maxInclusive };
+  });
+  // Ranges must not overlap, or one score/measurement would map to two phenotypes.
+  const sorted = [...bounds].sort((a, b) => a.low - b.low || a.high - b.high);
+  let widest: (typeof bounds)[number] | undefined;
+  for (const range of sorted) {
+    if (widest) {
+      const touches = range.low < widest.high || (range.low === widest.high && range.lowInclusive && widest.highInclusive);
+      if (touches) addIssue(ctx, ['method', 'ranges', range.index], 'This range overlaps another range.');
+    }
+    if (!widest || range.high > widest.high || (range.high === widest.high && range.highInclusive)) widest = range;
+  }
+}
+
 const alleleSchema = z.strictObject({
   name: alleleNameSchema,
   /** CPIC's allele functional status, e.g. "Normal function". Free text; the tables refer to it by name. */
   function: label(100),
   /** Required when the gene is mapped by activity score. */
-  activityValue: activityValueSchema.optional(),
+  activityValue: z.number().min(0).max(100).refine(hasAtMostTwoDecimals, 'At most two decimal places.').optional(),
 });
+
+/** Schema 1.4: opt-in linear copy-number activity multiplier support (e.g. CYP2D6 *1x2/*4). */
+const copyNumberSupportSchema = z.strictObject({
+  maxCopies: z.int().min(2).max(20),
+  multiplierMethod: z.literal('linear'),
+  copyableAlleles: z.array(alleleNameSchema).min(1).max(500).optional(),
+});
+export type CopyNumberSupportConfig = z.infer<typeof copyNumberSupportSchema>;
 
 const methodSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -224,6 +271,24 @@ const methodSchema = z.discriminatedUnion('type', [
     type: z.literal('activity-score'),
     ranges: z.array(activityRangeSchema).min(1).max(50),
   }),
+  z.strictObject({
+    type: z.literal('allele-carrier'),
+    rows: z
+      .array(
+        z.strictObject({
+          allele: alleleNameSchema,
+          carrierState: z.enum(['positive', 'negative']),
+          phenotype: label(100),
+        }),
+      )
+      .min(1)
+      .max(500),
+  }),
+  z.strictObject({
+    type: z.literal('quantitative-activity'),
+    unit: label(40),
+    ranges: z.array(activityRangeSchema).min(1).max(50),
+  }),
 ]);
 
 export const geneMapFileSchema = z
@@ -231,13 +296,15 @@ export const geneMapFileSchema = z
     ...envelope,
     kind: z.literal('gene-phenotype-map'),
     gene: geneSymbolSchema,
-    /** Schema 1.3: the gene's HGNC id. */
+    /** Schema 1.3+: the gene's HGNC id. */
     hgncId: identifierSchema('hgncId').optional(),
-    /** Schema 1.3: where this map came from. */
+    /** Schema 1.3+: where this map came from. */
     origin: originSchema.optional(),
-    /** Schema 1.3: the PharmVar release the alleles were defined in. Given exactly when `alleles` is. */
+    /** Schema 1.3+: the PharmVar release the alleles were defined in. Given exactly when `alleles` is. */
     pharmvarVersion: identifierSchema('pharmvarVersion').optional(),
-    /** Needed only to turn a diplotype into a phenotype. A gene a lab reports as a phenotype needs neither. */
+    /** Schema 1.4: linear copy-number activity multiplier settings for activity-score maps. */
+    copyNumberSupport: copyNumberSupportSchema.optional(),
+    /** Needed to turn a diplotype or carrier call into a phenotype; omitted for phenotype-only or quantitative-activity-only maps. */
     alleles: z.array(alleleSchema).min(1).max(2000).optional(),
     /** Every phenotype term this gene can have. Reported phenotypes and guideline cells may only use these. */
     phenotypes: z.array(label(100)).min(1).max(50),
@@ -254,30 +321,53 @@ export const geneMapFileSchema = z
       ],
       ctx,
     );
-    if (file.schemaVersion === '1.3' && (file.pharmvarVersion === undefined) !== (file.alleles === undefined)) {
+    const is14Method = file.method !== undefined && (file.method.type === 'allele-carrier' || file.method.type === 'quantitative-activity');
+    refuse14FieldsBefore14(
+      file,
+      [
+        { path: ['copyNumberSupport'], given: file.copyNumberSupport !== undefined },
+        { path: ['method', 'type'], given: is14Method },
+      ],
+      ctx,
+    );
+    const hasIdentifiers = file.schemaVersion === '1.3' || file.schemaVersion === '1.4';
+    if (hasIdentifiers && (file.pharmvarVersion === undefined) !== (file.alleles === undefined)) {
       addIssue(ctx, ['pharmvarVersion'], 'Give pharmvarVersion exactly when the map lists alleles.');
     }
-    if (file.schemaVersion !== '1.3' && file.pharmvarVersion !== undefined) addIssue(ctx, ['pharmvarVersion'], 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
+    if (!hasIdentifiers && file.pharmvarVersion !== undefined) {
+      addIssue(ctx, ['pharmvarVersion'], 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
+    }
     requireIdentifierForm(file, 'hgncId', file.hgncId, ['hgncId'], ctx);
     requireIdentifierForm(file, 'pharmvarVersion', file.pharmvarVersion, ['pharmvarVersion'], ctx);
     requireStatedOrigin(file, [{ path: ['origin'], origin: file.origin }], ctx);
-    if ((file.alleles === undefined) !== (file.method === undefined)) {
-      addIssue(ctx, ['method'], 'Give both alleles and method (to map diplotypes) or neither (phenotype-only gene).');
-      return;
-    }
-    if (file.alleles === undefined || file.method === undefined) {
-      const phenotypes = new Set(file.phenotypes);
-      if (phenotypes.size !== file.phenotypes.length) addIssue(ctx, ['phenotypes'], 'Phenotypes must be unique.');
-      return;
-    }
-    const { alleles, method } = file;
-    const alleleNames = alleles.map((allele) => allele.name);
     const phenotypes = new Set(file.phenotypes);
     if (phenotypes.size !== file.phenotypes.length) addIssue(ctx, ['phenotypes'], 'Phenotypes must be unique.');
-    if (new Set(alleleNames).size !== alleleNames.length) addIssue(ctx, ['alleles'], 'Allele names must be unique.');
     const requirePhenotype = (value: string, path: (string | number)[]) => {
       if (!phenotypes.has(value)) addIssue(ctx, path, 'This phenotype is not in the phenotypes list.');
     };
+
+    if (file.copyNumberSupport !== undefined && file.method?.type !== 'activity-score') {
+      addIssue(ctx, ['copyNumberSupport'], 'copyNumberSupport is allowed only on activity-score maps.');
+    }
+
+    if (file.method?.type === 'quantitative-activity') {
+      if (file.alleles !== undefined) {
+        const alleleNames = file.alleles.map((allele) => allele.name);
+        if (new Set(alleleNames).size !== alleleNames.length) addIssue(ctx, ['alleles'], 'Allele names must be unique.');
+      }
+      validateNonOverlappingRanges(file.method.ranges, requirePhenotype, ctx);
+      return;
+    }
+
+    if ((file.alleles === undefined) !== (file.method === undefined)) {
+      addIssue(ctx, ['method'], 'Give both alleles and method (to map diplotypes or carrier calls) or neither (phenotype-only gene).');
+      return;
+    }
+    if (file.alleles === undefined || file.method === undefined) return;
+
+    const { alleles, method } = file;
+    const alleleNames = alleles.map((allele) => allele.name);
+    if (new Set(alleleNames).size !== alleleNames.length) addIssue(ctx, ['alleles'], 'Allele names must be unique.');
 
     if (method.type === 'diplotype-table') {
       const seen = new Set<string>();
@@ -302,29 +392,29 @@ export const geneMapFileSchema = z
         seen.add(key);
         requirePhenotype(row.phenotype, ['method', 'rows', index, 'phenotype']);
       });
+    } else if (method.type === 'allele-carrier') {
+      const known = new Set(alleleNames);
+      const seen = new Set<string>();
+      method.rows.forEach((row, index) => {
+        if (!known.has(row.allele)) addIssue(ctx, ['method', 'rows', index, 'allele'], 'Allele is not listed in alleles.');
+        const key = `${row.allele}\0${row.carrierState}`;
+        if (seen.has(key)) addIssue(ctx, ['method', 'rows', index], 'Duplicate allele and carrierState.');
+        seen.add(key);
+        requirePhenotype(row.phenotype, ['method', 'rows', index, 'phenotype']);
+      });
     } else {
       alleles.forEach((allele, index) => {
         if (allele.activityValue === undefined) addIssue(ctx, ['alleles', index, 'activityValue'], 'Every allele needs an activityValue for this method.');
       });
-      const bounds = method.ranges.map((range, index) => {
-        requirePhenotype(range.phenotype, ['method', 'ranges', index, 'phenotype']);
-        const low = toHundredths(range.min);
-        const high = toHundredths(range.max);
-        if (low > high || (low === high && !(range.minInclusive && range.maxInclusive))) {
-          addIssue(ctx, ['method', 'ranges', index], 'This range is empty.');
-        }
-        return { index, low, high, lowInclusive: range.minInclusive, highInclusive: range.maxInclusive };
-      });
-      // Ranges must not overlap, or one score would map to two phenotypes.
-      const sorted = [...bounds].sort((a, b) => a.low - b.low || a.high - b.high);
-      let widest: (typeof bounds)[number] | undefined;
-      for (const range of sorted) {
-        if (widest) {
-          const touches = range.low < widest.high || (range.low === widest.high && range.lowInclusive && widest.highInclusive);
-          if (touches) addIssue(ctx, ['method', 'ranges', range.index], 'This range overlaps another range.');
-        }
-        if (!widest || range.high > widest.high || (range.high === widest.high && range.highInclusive)) widest = range;
+      if (file.copyNumberSupport?.copyableAlleles) {
+        const known = new Set(alleleNames);
+        const copyable = file.copyNumberSupport.copyableAlleles;
+        if (new Set(copyable).size !== copyable.length) addIssue(ctx, ['copyNumberSupport', 'copyableAlleles'], 'Copyable alleles must be unique.');
+        copyable.forEach((allele, index) => {
+          if (!known.has(allele)) addIssue(ctx, ['copyNumberSupport', 'copyableAlleles', index], 'Allele is not listed in alleles.');
+        });
       }
+      validateNonOverlappingRanges(method.ranges, requirePhenotype, ctx);
     }
   });
 export type GeneMapFile = z.infer<typeof geneMapFileSchema>;
@@ -377,6 +467,29 @@ const notCoveredSchema = z.strictObject({
 });
 export type NotCovered = z.infer<typeof notCoveredSchema>;
 
+/** Schema 1.4: clinical context predicates so drugs with indication/population/route-specific tables stay unambiguous. */
+export const guidelineContextSchema = z
+  .strictObject({
+    indication: z
+      .strictObject({
+        system: z.enum(['snomed', 'icd10']),
+        code: z.string().regex(/^[A-Za-z0-9.-]{1,32}$/, 'A SNOMED or ICD-10 code.'),
+        label: label(120),
+      })
+      .optional(),
+    population: z.enum(['adult', 'pediatric', 'all']).optional(),
+    route: z.array(label(40)).min(1).max(10).optional(),
+  })
+  .refine((context) => context.indication !== undefined || context.population !== undefined || context.route !== undefined, 'Context must specify at least one predicate.');
+export type GuidelineContext = z.infer<typeof guidelineContextSchema>;
+
+const externalRefSchema = z.strictObject({
+  origin: z.enum(EXTERNAL_REF_ORIGINS),
+  label: label(120),
+  url: z.url().refine((value) => value.startsWith('https://'), 'Use an https URL.'),
+});
+export type ExternalRef = z.infer<typeof externalRefSchema>;
+
 export const guidelineFileSchema = z
   .strictObject({
     ...envelope,
@@ -385,8 +498,14 @@ export const guidelineFileSchema = z
     guidelineVersion: label(50),
     title: label(200),
     drug: drugNameSchema,
-    /** Schema 1.3: the drug's RxNorm ingredient id. One per file, because a file covers one drug. */
+    /** Schema 1.3+: the drug's RxNorm ingredient id. One per file, because a file covers one drug. */
     rxcui: identifierSchema('rxcui').optional(),
+    /** Schema 1.4: CPIC gene-drug pair evidence level. */
+    cpicLevel: z.enum(CPIC_LEVELS).optional(),
+    /** Schema 1.4: clinical context predicates (indication, population, route). */
+    context: guidelineContextSchema.optional(),
+    /** Schema 1.4: cross-references to FDA PGx tables, DPWG guidelines, or source publications. */
+    externalRefs: z.array(externalRefSchema).min(1).max(20).optional(),
     /** The genes this guideline's table is read by: one for a single-gene table, several for a combined table. */
     genes: z.array(geneSymbolSchema).min(1).max(4),
     /**
@@ -409,14 +528,25 @@ export const guidelineFileSchema = z
       ],
       ctx,
     );
+    refuse14FieldsBefore14(
+      file,
+      [
+        { path: ['cpicLevel'], given: file.cpicLevel !== undefined },
+        { path: ['context'], given: file.context !== undefined },
+        { path: ['externalRefs'], given: file.externalRefs !== undefined },
+      ],
+      ctx,
+    );
     requireIdentifierForm(file, 'rxcui', file.rxcui, ['rxcui'], ctx);
     requireStatedOrigin(
       file,
       file.recommendations.map((row, index) => ({ path: ['recommendations', index, 'origin'], origin: row.origin })),
       ctx,
     );
-    // Optional in 1.3, so not a requireVersionedFields field: absent means every combination has a cell.
-    if (file.schemaVersion !== '1.3' && file.notCovered !== undefined) addIssue(ctx, ['notCovered'], 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
+    // Optional in 1.3+, so not a requireVersionedFields field: absent means every combination has a cell.
+    if (file.schemaVersion === '1.2' && file.notCovered !== undefined) {
+      addIssue(ctx, ['notCovered'], 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
+    }
     if (new Set(file.genes).size !== file.genes.length) addIssue(ctx, ['genes'], 'Genes must be unique.');
     if (new Set(file.supersedes).size !== file.supersedes.length) addIssue(ctx, ['supersedes'], 'Ids must be unique.');
     if (file.supersedes.includes(file.id)) addIssue(ctx, ['supersedes'], 'A guideline cannot supersede itself.');
