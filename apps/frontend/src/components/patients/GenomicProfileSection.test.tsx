@@ -682,12 +682,16 @@ it('switches between Medications & checks and By gene & panel coverage with keyb
 
   const tablist = screen.getByRole('tablist', { name: 'Genomic profile views' });
   const medsTab = within(tablist).getByRole('tab', { name: 'Medications & checks' });
+  const classesTab = within(tablist).getByRole('tab', { name: 'By clinical class' });
   const genesTab = within(tablist).getByRole('tab', { name: 'By gene & panel coverage' });
   expect(medsTab).toHaveAttribute('aria-selected', 'true');
+  expect(classesTab).toHaveAttribute('aria-selected', 'false');
   expect(genesTab).toHaveAttribute('aria-selected', 'false');
 
-  // Keyboard ArrowRight moves focus and selects By gene & panel coverage.
+  // Keyboard ArrowRight steps Medications & checks -> By clinical class -> By gene & panel coverage.
   medsTab.focus();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(classesTab).toHaveAttribute('aria-selected', 'true');
   await userEvent.keyboard('{ArrowRight}');
   expect(genesTab).toHaveAttribute('aria-selected', 'true');
 
@@ -740,4 +744,98 @@ it('renders the empty-gene state cleanly in By gene & panel coverage', async () 
   await screen.findAllByText('No current medications are recorded for this patient.');
   await userEvent.click(screen.getByRole('tab', { name: 'By gene & panel coverage' }));
   expect(screen.getByText('No confirmed report includes a gene result for this patient.')).toBeInTheDocument();
+});
+
+it('renders By clinical class comparison matrix with active meds, unevaluated peers, untested gaps, candidate notices, copy basis, and zero axe/wording violations (Spec 056 Slice 3)', async () => {
+  const { axe } = await import('vitest-axe');
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+  const matrixProfile: GenomicProfileDto = {
+    ...withNotices(),
+    classComparisons: [
+      {
+        id: 'statins',
+        label: 'Statins (HMG-CoA reductase inhibitors)',
+        atcPrefix: 'C10AA',
+        sourceCitation: 'WHO ATC C10AA; CPIC Statins Guideline (2022)',
+        activeMedicationRxcuis: [SIMVASTATIN],
+        peers: [
+          {
+            rxcui: SIMVASTATIN,
+            name: 'simvastatin',
+            displayName: 'simvastatin',
+            isActiveMedication: true,
+            evaluatedInStoredReports: true,
+            check: reviewCheck,
+            genes: ['GENEA'],
+          },
+          {
+            rxcui: '301542',
+            name: 'rosuvastatin',
+            displayName: 'rosuvastatin',
+            isActiveMedication: false,
+            evaluatedInStoredReports: false,
+            check: null,
+            genes: ['GENEA', 'ABCG2'],
+            candidateNotices: [candidate([sertralineAffected])],
+          },
+        ],
+      },
+      {
+        id: 'opioids',
+        label: 'Opioid analgesics',
+        atcPrefix: 'N02A',
+        sourceCitation: 'WHO ATC N02A; CPIC Opioids Guideline (2021)',
+        activeMedicationRxcuis: [],
+        peers: [
+          {
+            rxcui: '2670',
+            name: 'codeine',
+            displayName: 'codeine',
+            isActiveMedication: false,
+            evaluatedInStoredReports: false,
+            check: null,
+            genes: ['CYP2D6'],
+          },
+        ],
+      },
+    ],
+  };
+
+  serve(matrixProfile);
+  const { container } = render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  await screen.findByText('1 of 4 current medications has guidance to review');
+
+  await userEvent.click(screen.getByRole('tab', { name: 'By clinical class' }));
+  const panel = screen.getByRole('tabpanel', { name: 'By clinical class' });
+  const matrix = within(panel);
+
+  expect(matrix.getByText('Compare medications by clinical class')).toBeInTheDocument();
+  expect(matrix.getByText(/WHO ATC C10AA/)).toBeInTheDocument();
+
+  // Active peer row: simvastatin with Current medication badge, Guidance to review, and Copy verified PGx basis.
+  const simvastatinPeer = within(matrix.getByRole('article', { name: 'simvastatin' }));
+  expect(simvastatinPeer.getByText('Current medication')).toBeInTheDocument();
+  expect(simvastatinPeer.getByText('Guidance to review')).toBeInTheDocument();
+  await userEvent.click(simvastatinPeer.getByRole('button', { name: 'Copy verified PGx basis' }));
+  expect(writeText).toHaveBeenCalledTimes(1);
+  expect(writeText.mock.calls[0][0]).toContain('simvastatin');
+
+  // Unevaluated peer row: rosuvastatin with Not evaluated, ABCG2 Not tested gap, and Spec 045 candidate notice.
+  const rosuvastatinPeer = within(matrix.getByRole('article', { name: 'rosuvastatin' }));
+  expect(rosuvastatinPeer.getByText('Class peer')).toBeInTheDocument();
+  expect(rosuvastatinPeer.getByText('Not evaluated in stored reports')).toBeInTheDocument();
+  expect(rosuvastatinPeer.getByText(/ABCG2/)).toBeInTheDocument();
+  expect(rosuvastatinPeer.getByRole('button', { name: 'Not tested' })).toBeInTheDocument();
+  expect(rosuvastatinPeer.getByText(CANDIDATE_WORDS.lead)).toBeInTheDocument();
+
+  // Expandable "Explore other clinical classes" lets clinician inspect Opioid analgesics.
+  await userEvent.click(matrix.getByRole('button', { name: /Explore other clinical classes/ }));
+  await userEvent.click(matrix.getByRole('button', { name: /Opioid analgesics/ }));
+  expect(matrix.getByRole('article', { name: 'codeine' })).toBeInTheDocument();
+
+  const text = document.body.textContent!.split(NOT_SAFE_SENTENCE).join(' ');
+  expect(text).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best|none)\b/i);
+  expect(await axe(container)).toHaveNoViolations();
 });
