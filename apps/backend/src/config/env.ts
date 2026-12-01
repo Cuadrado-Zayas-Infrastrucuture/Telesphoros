@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { bedrockRoute, type ProfileAllowlistEntry } from '@telesphoros/ai-service';
 import { evaluationExecutionProfileSchema } from '@telesphoros/shared-types';
 
 export const ENV = Symbol('ENV');
@@ -130,10 +131,17 @@ export const envSchema = z
      */
     SYNTHETIC_ASSESSMENT: z.enum(['disabled', 'enabled']).default('disabled'),
     /**
-     * Help's model answers (spec 053 C3b, help-lane.md FR-H11): the switch of POST /help/answer. Off by default, and refused when enabled (below) until spec 053 C4
-     * adds a model adapter: while off the route answers 503 HELP_MODEL_OFF, and the Help drawer answers from its curated articles as it always has.
+     * Help's model answers (spec 053 C3b, help-lane.md FR-H11): the switch of POST /help/answer. Off by default; while off the route answers 503 HELP_MODEL_OFF,
+     * and the AI assistance page answers from its curated articles. Spec 053 C4b: enabled, it needs the model's settings below and caps above 0, and the
+     * backend builds the Bedrock port only when the founder's clinical hold is also lifted (src/help/clinical-hold.ts). Production is refused by Terraform.
      */
     HELP_MODEL: z.enum(['disabled', 'enabled']).default('disabled'),
+    /** The pinned Bedrock model id, or an allow-listed geographic profile's id (spec 003 FR-016). Required when HELP_MODEL is enabled, refused otherwise. */
+    HELP_MODEL_ID: z.string().min(1).optional(),
+    /** The only region Help's model may be called in: `us-east-2` (FR-016). Required when HELP_MODEL is enabled, refused otherwise. */
+    HELP_MODEL_REGION: z.string().min(1).optional(),
+    /** The founder's FR-016 entry for a geographic profile, as JSON; only with a profile id. Refused when HELP_MODEL is disabled. */
+    HELP_MODEL_PROFILE_ALLOWLIST: z.string().min(1).optional(),
     /** The help lane's own caps (FR-H10): model calls per organization per UTC day, and for the whole fleet per UTC month. 0 admits none; C4 sets them. */
     HELP_MODEL_TENANT_DAILY_CAP: z.coerce.number().int().min(0).max(100000).default(0),
     HELP_MODEL_FLEET_MONTHLY_CAP: z.coerce.number().int().min(0).max(10000000).default(0),
@@ -324,9 +332,24 @@ export const envSchema = z
       if (env.SIGNED_KNOWLEDGE_DIR) problem('SIGNED_KNOWLEDGE_DIR', 'can only be set when SYNTHETIC_ASSESSMENT=enabled');
     }
 
-    // Spec 053 C3b: no model adapter exists yet, so there is nothing the switch could turn on. C4 replaces this with the adapter's own settings; production waits
-    // for the BAA (FR-H8) either way.
-    if (env.HELP_MODEL === 'enabled') problem('HELP_MODEL', 'cannot be enabled yet: no model adapter exists (spec 053 C4)');
+    // Spec 053 C4b: Help's model needs its settings, a route the region rule accepts (FR-016), and caps above 0; none of its settings is accepted while it is off.
+    // Production waits for the BAA (FR-H8): Terraform accepts the switch only in the synthetic profile.
+    if (env.HELP_MODEL === 'enabled') {
+      if (!env.HELP_MODEL_ID) problem('HELP_MODEL_ID', 'is required when HELP_MODEL=enabled');
+      if (!env.HELP_MODEL_REGION) problem('HELP_MODEL_REGION', 'is required when HELP_MODEL=enabled');
+      if (env.HELP_MODEL_TENANT_DAILY_CAP === 0 || env.HELP_MODEL_FLEET_MONTHLY_CAP === 0)
+        problem('HELP_MODEL', 'needs HELP_MODEL_TENANT_DAILY_CAP and HELP_MODEL_FLEET_MONTHLY_CAP above 0 (a cap of 0 admits no call)');
+      const allowlist = helpModelAllowlist(env.HELP_MODEL_PROFILE_ALLOWLIST);
+      if (allowlist === 'INVALID') problem('HELP_MODEL_PROFILE_ALLOWLIST', 'must be the founder’s FR-016 entry as JSON');
+      else if (env.HELP_MODEL_ID && env.HELP_MODEL_REGION) {
+        const route = bedrockRoute({ modelId: env.HELP_MODEL_ID, region: env.HELP_MODEL_REGION, allowlist });
+        if (!route.ok) problem('HELP_MODEL_ID', `is refused by the region and egress rule (FR-016): ${route.reason}`);
+      }
+    } else {
+      for (const name of ['HELP_MODEL_ID', 'HELP_MODEL_REGION', 'HELP_MODEL_PROFILE_ALLOWLIST'] as const) {
+        if (env[name]) problem(name, 'can only be set when HELP_MODEL=enabled');
+      }
+    }
 
     if (env.GENE_MODIFIERS_DIR) {
       // Spec 045 PN-1: the lists load under the production rules only, which check two signatures against these keys.
@@ -390,6 +413,16 @@ export const envSchema = z
   });
 
 export type Env = z.infer<typeof envSchema>;
+
+/** The FR-016 allowlist entry from its setting: null when unset, 'INVALID' when it is not JSON. The region rule checks its content. */
+export function helpModelAllowlist(value: string | undefined): ProfileAllowlistEntry | null | 'INVALID' {
+  if (value === undefined) return null;
+  try {
+    return JSON.parse(value) as ProfileAllowlistEntry;
+  } catch {
+    return 'INVALID';
+  }
+}
 
 /**
  * Validates configuration at startup so a bad deployment fails immediately and loudly.
