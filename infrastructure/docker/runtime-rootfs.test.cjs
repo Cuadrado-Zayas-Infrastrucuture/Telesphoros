@@ -3,7 +3,7 @@ const {mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, statSync} = r
 const {tmpdir} = require('node:os');
 const {join} = require('node:path');
 const {test} = require('node:test');
-const {libraryPaths, rejectNativeAddons, scratchDir} = require('./runtime-rootfs.cjs');
+const {libraryPaths, rejectNativeAddons, scratchDir, main} = require('./runtime-rootfs.cjs');
 const fixture = ['libdl.so.2', 'libstdc++.so.6', 'libm.so.6', 'libgcc_s.so.1', 'libpthread.so.0', 'libc.so.6']
   .map(name => `  ${name} => /lib/x86_64-linux-gnu/${name} (0x00000001)`)
   .concat('  /lib64/ld-linux-x86-64.so.2 (0x00000002)', '  linux-vdso.so.1 (0x00000003)').join('\n');
@@ -45,6 +45,25 @@ test('the runtime root has a sticky, world-writable /tmp whatever the umask', ()
   try {
     assert.equal(statSync(scratchDir(dir)).mode & 0o7777, 0o1777);
   } finally { process.umask(umask); rmSync(dir, {recursive: true, force: true}); }
+});
+
+// The image's build stage runs `runtime-rootfs.cjs check /output`: the command must run the same check and refuse to check nothing.
+test('the check command refuses native code in the application it is given', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'runtime-check-'));
+  try {
+    writeFileSync(join(dir, 'index.js'), 'module.exports = {};');
+    assert.doesNotThrow(() => main(['check', dir]));
+    writeFileSync(join(dir, 'addon.node'), 'synthetic');
+    assert.throws(() => main(['check', dir]), /native addon/);
+  } finally { rmSync(dir, {recursive: true, force: true}); }
+});
+test('the check command needs exactly one absolute directory', () => {
+  assert.throws(() => main(['check']), /usage/);
+  assert.throws(() => main(['check', 'output']), /usage/);
+  assert.throws(() => main(['check', '/output', '/other']), /usage/);
+});
+test('the check command fails on a directory that does not exist', () => {
+  assert.throws(() => main(['check', join(tmpdir(), 'runtime-check-missing-' + process.pid)]), /ENOENT/);
 });
 
 test('a dangling internal deployment-index alias carries no native payload', () => {

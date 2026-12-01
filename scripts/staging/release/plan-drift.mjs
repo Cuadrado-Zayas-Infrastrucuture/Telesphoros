@@ -7,8 +7,12 @@ export const canonical = (v) => JSON.stringify(v, (_, x) => (x && typeof x === '
 // aws_iam_role_policy resources Terraform already holds for it (same name and document; any other inline policy is still drift), and a
 // gateway endpoint's address ranges, which it reads from an AWS-managed prefix list that AWS changes on its own.
 const SELF_MOVING = { aws_db_instance: ['latest_restorable_time'], aws_cognito_user_pool: ['estimated_number_of_users'] };
-// hashicorp/aws 6.70.0 -> 6.72.0 (#295): neither attribute is in the 6.70.0 provider.
-const NEW_IN_PROVIDER = { aws_cloudtrail: ['recursive_logging'], aws_db_instance: ['multi_tenant'] };
+// hashicorp/aws 6.70.0 -> 6.72.0 (#295) and 6.73.0 -> 6.74.0 (#512): none of these attributes existed in the prior provider.
+const NEW_IN_PROVIDER = {
+  aws_cloudtrail: ['recursive_logging'],
+  aws_db_instance: ['multi_tenant'],
+  aws_subnet: ['network_firewall_connectivity_type'],
+};
 const nullToEmpty = (b, a) => b === null && (canonical(a) === '[]' || canonical(a) === '{}');
 const firstRead = (type, k, b, a) => (NEW_IN_PROVIDER[type] ?? []).includes(k) && (b === null || b === undefined) && ['boolean', 'number', 'string'].includes(typeof a);
 const policyDoc = (s) => { try { return canonical(JSON.parse(s)); } catch { return undefined; } };

@@ -79,7 +79,7 @@ genotype one, from a signed adjustment rule) is a later spec.
 
 | Slice | What | Depends on |
 | --- | --- | --- |
-| **N0, the first list (founders)** | Strong and moderate inhibitors and inducers of **SLCO1B1 (OATP1B1)** and **CYP2C19**, from the FDA tables, reviewed and signed by both pharmacists. SLCO1B1 first because simvastatin is the first signed guideline; CYP2C19 for the next pairs. CYP2D6 follows its guideline's activity-score format decision. | D1, P-D2, the signing keys |
+| **N0, the first list (founders)** | Strong and moderate inhibitors and inducers of **CYP2D6** first (codeine with CYP2D6 is the first signed module, confirmed by founder decision 2026-11-25), followed by **CYP2C19** and **SLCO1B1 (OATP1B1)** for the next pairs, from the FDA tables, reviewed and signed by both pharmacists. | D1, P-D2, the signing keys |
 | **N1, the format and loader** | The gene modifier list kind in `packages/cpic-schema`, the loader, a `GENE_MODIFIERS_DIR` setting loaded under the production rules, synthetic test lists | D2 |
 | **N2, the notice in the profile** | `contextNotices` on each check and gene of the genomic profile response, from the builder (spec 044 slice A) | N1; PR #427 merged |
 | **N3, the screen** | The notice, the About text and the glossary entry, in slice B's layout | N2; spec 044 slice B |

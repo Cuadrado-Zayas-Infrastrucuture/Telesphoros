@@ -58,21 +58,39 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
   };
 
   return (
-    <article aria-labelledby={`${id}-name`} className="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4">
-      <h4 id={`${id}-name`} className="text-base font-semibold wrap-anywhere">
-        {name}
-      </h4>
-      {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
-      <p className={`font-semibold ${WORD_TONE[check.word]}`}>
-        <GlossaryTerm text={WORD_LABELS[check.word]} />
-      </p>
+    <article
+      aria-labelledby={`${id}-name`}
+      data-density={compact ? 'compact' : 'standard'}
+      className={compact ? 'flex flex-col gap-1 rounded-lg border border-divider bg-panel px-3 py-2' : `flex flex-col gap-2 rounded-lg border border-border bg-panel p-4 ${accent}`}
+    >
+      {compact ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <h4 id={`${id}-name`} className="text-sm font-semibold wrap-anywhere">
+            {name}
+          </h4>
+          <p className="text-sm font-medium text-muted-foreground">
+            <GlossaryTerm text={WORD_LABELS[check.word]} />
+          </p>
+        </div>
+      ) : (
+        <>
+          <h4 id={`${id}-name`} className="text-base font-semibold wrap-anywhere">
+            {name}
+          </h4>
+          {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
+          <p className={`font-semibold ${WORD_TONE[check.word]}`}>
+            <GlossaryTerm text={WORD_LABELS[check.word]} />
+          </p>
+        </>
+      )}
+      {compact && signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
       {sentence && (
-        <p className="text-sm text-muted-foreground">
+        <p className={compact ? 'text-xs text-muted-foreground' : 'text-sm text-muted-foreground'}>
           {sentence.message}
           {sentence.nextStep && ` ${sentence.nextStep}`}
         </p>
       )}
-      {combination && <p className="text-sm">{PROFILE_WORDS.combination}</p>}
+      {combination && <p className={compact ? 'text-xs' : 'text-sm'}>{PROFILE_WORDS.combination}</p>}
       {check.knowledgeChanged && <p className="text-sm font-medium text-warning">{PROFILE_WORDS.knowledgeChanged}</p>}
       {conflict && <p className="text-sm font-medium text-warning">{conflict}</p>}
       {check.results.filter(showsWording).map((result) => (

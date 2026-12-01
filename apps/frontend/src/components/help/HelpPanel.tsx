@@ -26,7 +26,21 @@ interface Exchange {
  * refusing a question about a patient before any search (`answerFor`). The conversation lives in this component only: it is cleared when the
  * drawer closes, and nothing typed is sent, stored or put in the address. It reads no patient data.
  */
-export function HelpPanel({ open, onClose, pathname, roles }: { open: boolean; onClose: () => void; pathname: string; roles: readonly Role[] }) {
+export function HelpPanel({
+  open,
+  onClose,
+  pathname,
+  roles,
+  initialArticleId,
+  onInitialArticleHandled,
+}: {
+  open: boolean;
+  onClose: () => void;
+  pathname: string;
+  roles: readonly Role[];
+  initialArticleId?: string | null;
+  onInitialArticleHandled?: () => void;
+}) {
   const [draft, setDraft] = useState('');
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [focusOn, setFocusOn] = useState<number | null>(null);
@@ -42,6 +56,16 @@ export function HelpPanel({ open, onClose, pathname, roles }: { open: boolean; o
     newest.current?.scrollIntoView?.({ block: 'start' });
     if (focusOn !== null) document.getElementById(`help-answer-${focusOn}-heading`)?.focus();
   }, [newestId, focusOn]);
+
+  useEffect(() => {
+    if (!open || !initialArticleId) return;
+    const article = HELP_EN.articles.find((item) => item.id === initialArticleId);
+    onInitialArticleHandled?.();
+    if (!article) return;
+    const id = nextId.current++;
+    setExchanges((before) => [...before, { id, asked: null, answer: answerForHit({ kind: 'article', article }) }].slice(-HELP_EXCHANGE_LIMIT));
+    setFocusOn(id);
+  }, [open, initialArticleId, onInitialArticleHandled]);
 
   const add = (asked: string | null, answer: Answer) => {
     const id = nextId.current++;
@@ -66,7 +90,7 @@ export function HelpPanel({ open, onClose, pathname, roles }: { open: boolean; o
   };
 
   return (
-    <ContextDrawer open={open} onClose={close} title={HELP_WORDS.title} id="help-panel" closeLabel={HELP_WORDS.close} headingRef={heading}>
+    <ContextDrawer open={open} onClose={close} title={HELP_WORDS.title} id="help-panel" closeLabel={HELP_WORDS.close} headingRef={heading} dismissOnBackdrop>
       <div className="flex min-h-full flex-col gap-4">
         {exchanges.length === 0 ? (
           <div className="flex flex-col gap-4">

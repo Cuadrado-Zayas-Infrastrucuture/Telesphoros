@@ -118,3 +118,15 @@ test('--except is refused for builds, for libraries and when malformed, and then
     assert.equal(run(args, {}, () => { throw new Error('must not run'); }), 1, args.join(' '));
   }
 });
+
+test('ai-service is a library, and a prepare naming it builds it in the same batch as its dependencies (spec 053 C3a)', () => {
+  assert.ok(libraries.includes('ai-service'));
+  const calls = [];
+  assert.equal(run(['prepare', 'shared-types', 'jobs', 'ai-service'], {}, (_bin, argv, options) => {
+    calls.push(argv);
+    assert.equal(options.env[prepared], undefined);
+    return { status: 0 };
+  }), 0);
+  // One pnpm call: pnpm orders the batch by dependency, so ai-service builds after jobs and shared-types.
+  assert.deepEqual(calls, [['--filter', '@telesphoros/shared-types', '--filter', '@telesphoros/jobs', '--filter', '@telesphoros/ai-service', 'build']]);
+});

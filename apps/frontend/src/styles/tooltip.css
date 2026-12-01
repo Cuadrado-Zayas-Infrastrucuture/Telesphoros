@@ -11,12 +11,17 @@
   box-shadow: var(--elevation-panel);
   font-size: .8125rem;
   line-height: 1.4;
-  transition: opacity 120ms ease-out;
+  transform-origin: center;
+  transition: opacity var(--duration-tooltip) var(--ease-ui-out), transform var(--duration-tooltip) var(--ease-ui-out);
 }
-/* It fades in once. It leaves at once, so a control is never covered by a label that is on its way out. */
+.tooltip[data-side='top'] { transform-origin: bottom center; }
+.tooltip[data-side='bottom'] { transform-origin: top center; }
+.tooltip[data-side='left'] { transform-origin: right center; }
+.tooltip[data-side='right'] { transform-origin: left center; }
+/* It enters crisply from its trigger and leaves at once, so a control is never covered by a label on its way out. */
 @starting-style {
-  .tooltip { opacity: 0; }
+  .tooltip { opacity: 0; transform: scale(0.96); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tooltip { transition: none; }
+  .tooltip { transform: none !important; transition: opacity var(--duration-press) ease-out !important; }
 }
