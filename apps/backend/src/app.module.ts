@@ -27,6 +27,7 @@ import { ReportsModule } from './reports/reports.module';
 import { StorageModule } from './storage/storage.module';
 import { UsageModule } from './usage/usage.module';
 import { AccessReviewModule } from './access-review/access-review.module';
+import { HelpModule } from './help/help.module';
 
 @Module({})
 export class AppModule {
@@ -60,6 +61,7 @@ export class AppModule {
         MembersModule,
         UsageModule,
         AccessReviewModule,
+        HelpModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
