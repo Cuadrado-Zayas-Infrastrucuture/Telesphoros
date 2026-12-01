@@ -21,9 +21,6 @@ importers:
 
   apps/ai-service:
     dependencies:
-      '@telesphoros/help-content':
-        specifier: workspace:*
-        version: link:../../packages/help-content
       '@telesphoros/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
@@ -40,6 +37,9 @@ importers:
       '@telesphoros/cpic-schema':
         specifier: workspace:*
         version: link:../../packages/cpic-schema
+      '@telesphoros/help-content':
+        specifier: workspace:*
+        version: link:../../packages/help-content
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.5
@@ -91,6 +91,9 @@ importers:
       '@nestjs/platform-express':
         specifier: ^12.2.0
         version: 12.2.0(@nestjs/common@12.2.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.2.0)
+      '@telesphoros/ai-service':
+        specifier: workspace:*
+        version: link:../ai-service
       '@telesphoros/cpic-schema':
         specifier: workspace:*
         version: link:../../packages/cpic-schema
