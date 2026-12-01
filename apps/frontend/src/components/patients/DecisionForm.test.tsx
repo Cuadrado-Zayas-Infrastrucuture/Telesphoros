@@ -59,3 +59,15 @@ it('control: away from a patient page the form names only what it was given, and
   expect(screen.getByText('For drugz')).toBeVisible();
   expect(screen.queryByText(/patient/i)).not.toBeInTheDocument();
 });
+
+it('inserts verified PGx basis into the decision note without clobbering existing text (Slice 4)', () => {
+  const basis = 'PGx basis: drugz — Shown. GENEA: Synthetic Poor. Knowledge: ks-1. Not approved for clinical use.';
+  render(<DecisionForm history={history} kind="decision" subject="drugz" basisText={basis} onCancel={() => undefined} onSaved={() => undefined} onStale={() => undefined} />);
+  const textarea = screen.getByLabelText('Decision note') as HTMLTextAreaElement;
+  fireEvent.click(screen.getByRole('button', { name: 'Insert verified PGx basis' }));
+  expect(textarea.value).toBe(basis);
+
+  fireEvent.change(textarea, { target: { value: 'Discussed with prescriber.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Insert verified PGx basis' }));
+  expect(textarea.value).toBe(`Discussed with prescriber.\n\n${basis}`);
+});
