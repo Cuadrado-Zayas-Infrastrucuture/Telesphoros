@@ -87,18 +87,20 @@ describe('with the switch on and a scripted model (tests only)', () => {
     ['a link instead of an address', { question: 'what is a held result', pathname: 'https://example.invalid/workspace' }],
     ['roles in the body (they come from the session only)', { question: 'what is a held result', pathname: '/workspace', roles: ['admin'] }],
   ])('refuses %s with 400', async (_name, body) => {
-    await (await ask(body)).expect(400);
+    expect((await ask(body)).status).toBe(400);
     expect(calls).toEqual([]);
   });
 
   it('refuses a question about a patient with the refusal and the link to the results, and never calls the model', async () => {
-    const response = await (await ask({ question: 'can my patient take clopidogrel', pathname: PATIENT })).expect(200);
+    const response = await ask({ question: 'can my patient take clopidogrel', pathname: PATIENT });
+    expect(response.status).toBe(200);
     expect(response.body).toEqual({ kind: 'curated', answer: { kind: 'refusal', patientLink: `${PATIENT}#patient-results` } });
     expect(calls).toEqual([]);
   });
 
   it("answers a good match with the curated article while no article is signed, and never says why the model's answer was not used", async () => {
-    const response = await (await ask({ question: 'what is a held result', pathname: '/workspace' }, ['reader'])).expect(200);
+    const response = await ask({ question: 'what is a held result', pathname: '/workspace' }, ['reader']);
+    expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ kind: 'curated', answer: { kind: 'quote' } });
     expect(response.body).not.toHaveProperty('reason');
     expect(JSON.stringify(response.body)).not.toContain('NO_SIGNED_ARTICLE');
@@ -109,7 +111,7 @@ describe('with the switch on and a scripted model (tests only)', () => {
     const logged = [jest.spyOn(Logger.prototype, 'log'), jest.spyOn(Logger.prototype, 'warn'), jest.spyOn(Logger.prototype, 'error')];
     try {
       const questions = ['what is a held result', 'can my patient take clopidogrel', 'overdue follow-up reminder', 'zebra'];
-      for (const question of questions) await (await ask({ question, pathname: '/workspace' })).expect(200);
+      for (const question of questions) expect((await ask({ question, pathname: '/workspace' })).status).toBe(200);
       const lines = logged.flatMap((spy) => spy.mock.calls.map((call) => JSON.stringify(call)));
       for (const question of questions) expect(lines.filter((line) => line.includes(question))).toEqual([]);
       const receipts = logged[0].mock.calls.map((call) => call[0] as { event?: string; reason?: string }).filter((fields) => fields?.event === 'help-answer');
