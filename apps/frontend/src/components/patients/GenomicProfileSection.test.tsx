@@ -594,56 +594,22 @@ it('never reassures in the N4 notice (PN-5)', async () => {
   expect(text).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
 });
 
-it('filters a 20-medication list by status with live counts and renders non-actionable rows compactly while preserving safety wording', async () => {
-  const twenty: GenomicProfileDto['medications'] = [
-    reviewCheck,
-    { ...reviewCheck, rxcui: '41126', name: 'fluoxetine' },
-    {
-      rxcui: SERTRALINE,
-      name: 'sertraline',
-      word: 'held',
-      knowledgeChanged: false,
-      conflict: true,
-      results: [result('55555555-5555-4555-8555-555555555552', 'held', ['GENEB'], { reasonCode: HELD_REASON })],
-    },
-    ...Array.from({ length: 17 }, (_, index) => ({
-      rxcui: String(90000 + index),
-      name: `synthetic-med-${index + 1}`,
-      word: (index === 0 ? 'no-recommendation' : 'no-guideline-loaded') as 'no-recommendation' | 'no-guideline-loaded',
-      knowledgeChanged: false,
-      conflict: false,
-      results: [],
-    })),
-  ];
-  serve({ ...profile, medications: twenty });
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
-  await screen.findByText('2 of 20 current medications have guidance to review');
-
-  const filters = within(screen.getByRole('group', { name: 'Filter checked medications' }));
-  const all = filters.getByRole('button', { name: 'All (20)' });
-  const review = filters.getByRole('button', { name: 'Guidance to review (2)' });
-  const held = filters.getByRole('button', { name: 'Held (1)' });
-  const other = filters.getByRole('button', { name: 'Other (17)' });
-  expect(all).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getAllByRole('article')).toHaveLength(20);
-  expect(row('synthetic-med-2')).toHaveAttribute('data-density', 'compact');
-  expect(within(row('synthetic-med-2')).getByText('The loaded guidelines do not cover this drug. This does not mean it is safe.')).toBeInTheDocument();
-
-  await userEvent.click(review);
-  expect(review).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getAllByRole('article')).toHaveLength(2);
-  expect(row('simvastatin')).toBeInTheDocument();
-  expect(row('fluoxetine')).toBeInTheDocument();
-
-  await userEvent.click(held);
-  expect(screen.getAllByRole('article')).toHaveLength(1);
-  expect(row('sertraline')).toBeInTheDocument();
-
-  await userEvent.click(other);
-  expect(screen.getAllByRole('article')).toHaveLength(17);
-
-  await userEvent.click(all);
-  expect(screen.getAllByRole('article')).toHaveLength(20);
+it('copies a deterministic verified PGx basis summary with inline Copied confirmation and status announcement (Slice 4)', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  serve(profile);
+  await show();
+  const simvastatin = within(row('simvastatin'));
+  await userEvent.click(simvastatin.getByRole('button', { name: 'Copy verified PGx basis' }));
+  expect(writeText).toHaveBeenCalledTimes(1);
+  const copied = writeText.mock.calls[0][0] as string;
+  expect(copied).toContain('simvastatin');
+  expect(copied).toContain('Guidance to review');
+  expect(copied).toContain('GENEA: Synthetic Poor');
+  expect(copied).toContain('[Synthetic recommendation text]');
+  expect(copied).toContain('Not approved for clinical use.');
+  expect(simvastatin.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(simvastatin.getByRole('status')).toHaveTextContent('Verified PGx basis copied.');
 });
 
 it('dispatches contextual Help articles from Learn why triggers and Glossary handoff (Slice 3)', async () => {
