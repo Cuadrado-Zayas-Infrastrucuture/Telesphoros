@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useId, useRef, useState } from 'react';
 import type { GenomicCheck, GenomicProfileDto } from '@telesphoros/shared-types';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
+import { GenomicClassMatrix } from '@/components/patients/GenomicClassMatrix';
 import { GenomicDrugCheck } from '@/components/patients/GenomicDrugCheck';
 import { GenomicGeneCards } from '@/components/patients/GenomicGeneCards';
 import { GenomicGeneCoverageView } from '@/components/patients/GenomicGeneCoverageView';
@@ -10,7 +11,7 @@ import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
 
 type MedicationFilter = 'all' | 'review' | 'held' | 'other';
-type ProfileView = 'medications' | 'genes';
+type ProfileView = 'medications' | 'classes' | 'genes';
 
 function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
   if (filter === 'all') return true;
@@ -20,9 +21,9 @@ function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
 }
 
 /**
- * The loaded profile, in the order of decision B-D1, paired with Spec 056 Slice 2's accessible view switcher (`Medications & checks` |
- * `By gene & panel coverage`). Under the medications heading, one line always says what the medication check covers, or that it is not
- * running yet (spec 045 N3-D2), so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
+ * The loaded profile, in the order of decision B-D1, paired with Spec 056's accessible 3-mode view switcher (`Medications & checks` |
+ * `By clinical class` | `By gene & panel coverage`). Under the medications heading, one line always says what the medication check covers,
+ * or that it is not running yet (spec 045 N3-D2), so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
  */
 export function GenomicProfileBody({ profile, patientId }: { profile: GenomicProfileDto; patientId: string }) {
   const awaiting = awaitingLine(profile.awaitingLinkReview.length);
@@ -31,6 +32,7 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
   const [view, setView] = useState<ProfileView>('medications');
   const baseId = useId();
   const medsTabRef = useRef<HTMLButtonElement>(null);
+  const classesTabRef = useRef<HTMLButtonElement>(null);
   const genesTabRef = useRef<HTMLButtonElement>(null);
 
   const total = profile.medications.length;
@@ -47,6 +49,7 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
 
   const views: ReadonlyArray<{ key: ProfileView; label: string; ref: React.RefObject<HTMLButtonElement | null> }> = [
     { key: 'medications', label: VIEW_WORDS.medicationsTab, ref: medsTabRef },
+    { key: 'classes', label: VIEW_WORDS.classesTab, ref: classesTabRef },
     { key: 'genes', label: VIEW_WORDS.genesTab, ref: genesTabRef },
   ];
 
@@ -153,6 +156,8 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
             <GenomicDrugCheck patientId={patientId} />
             <GenomicGeneCards genes={profile.genes} untested={untestedGenes(profile)} />
           </>
+        ) : view === 'classes' ? (
+          <GenomicClassMatrix profile={profile} />
         ) : (
           <GenomicGeneCoverageView profile={profile} />
         )}
