@@ -72,8 +72,11 @@ test('by keyboard: open Help, ask, read the quoted article, and Escape returns t
   await page.keyboard.press('Escape');
   await expect(panel(page)).not.toBeVisible();
   await expect(helpButton(page)).toBeFocused();
-  // Opened again, the conversation is gone (spec 053 section 1).
+  // Opened again in the same session, the in-memory conversation persists until explicitly cleared (UI Slice 3).
   await page.keyboard.press('Enter');
+  await expect(panel(page).getByRole('log')).toHaveCount(1);
+  await expect(answers(page).last().getByRole('article', { name: 'From: What a held result means' })).toBeVisible();
+  await panel(page).getByRole('button', { name: 'Clear conversation', exact: true }).click();
   await expect(panel(page).getByRole('log')).toHaveCount(0);
 });
 

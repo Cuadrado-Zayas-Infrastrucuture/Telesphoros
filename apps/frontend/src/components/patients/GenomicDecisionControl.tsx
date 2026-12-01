@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { DECISION_WORDS } from '@/lib/genomicProfileWords';
+import { requestOpenHelp } from '@/lib/helpEvents';
+import { HELP_WORDS } from '@/lib/helpWords';
 import { useRecordingHeld } from '@/lib/patientIdentity';
 import { syntheticStagingMode } from '@/lib/storageMode';
 
@@ -21,6 +23,14 @@ export function GenomicDecisionControl({ resultId }: { resultId: string }) {
           {DECISION_WORDS.record}
         </Button>
         <p className="text-sm text-muted-foreground">{DECISION_WORDS.off}</p>
+        <button
+          type="button"
+          onClick={() => requestOpenHelp('recording-a-decision')}
+          aria-label="Learn why recording a decision is unavailable"
+          className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        >
+          {HELP_WORDS.learnWhy}
+        </button>
       </div>
     );
   }

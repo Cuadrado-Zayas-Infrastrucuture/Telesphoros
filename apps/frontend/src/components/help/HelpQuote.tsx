@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { HELP_SCREENS, type HelpHit } from '@telesphoros/help-content';
+import type { AppLanguage } from '@/lib/appLanguage';
 import { HELP_WORDS, helpFoot } from '@/lib/helpWords';
 
 /** How a hit is named on a button: an article by its title, a glossary word as "Word: term". */
@@ -14,13 +15,13 @@ const quoteHeading = (hit: HelpHit) => (hit.kind === 'article' ? `${HELP_WORDS.f
  * screens, its always-visible review foot (draft or signers), and an expandable citation pill showing structured source provenance. The
  * words are the reviewed content's own; nothing is reworded.
  */
-export function HelpQuote({ hit, headingId, onLeave }: { hit: HelpHit; headingId: string; onLeave: () => void }) {
+export function HelpQuote({ hit, headingId, onLeave, contentLang }: { hit: HelpHit; headingId: string; onLeave: () => void; contentLang?: AppLanguage }) {
   const [showSource, setShowSource] = useState(false);
   const detailsId = useId();
   const item = hit.kind === 'article' ? hit.article : hit.entry;
   const statusLabel = item.status === 'signed' ? 'Reviewed' : 'Draft';
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-3">
+    <article aria-labelledby={headingId} lang={contentLang} className="flex flex-col gap-3">
       <h3 id={headingId} tabIndex={-1} className="font-medium">
         {quoteHeading(hit)}
       </h3>
