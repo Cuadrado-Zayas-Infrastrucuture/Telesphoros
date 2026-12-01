@@ -49,9 +49,9 @@ export interface BedrockConfig {
   timeoutMs?: number;
 }
 
-export type BedrockRoute =
-  | { ok: true; invocationPath: 'on-demand' | 'inference-profile' }
-  | { ok: false; reason: 'REGION' | 'MODEL_ID' | 'GLOBAL_PROFILE' | 'PROFILE_NOT_ALLOWED' };
+/** Why a route is refused. */
+export type BedrockRefusal = 'REGION' | 'MODEL_ID' | 'GLOBAL_PROFILE' | 'PROFILE_NOT_ALLOWED';
+export type BedrockRoute = { ok: true; invocationPath: 'on-demand' | 'inference-profile' } | { ok: false; reason: BedrockRefusal };
 
 /**
  * The region and egress rule (FR-016), as a pure function: `us-east-2` only; a model id invoked on demand by default; a `global.*` profile always
@@ -76,19 +76,24 @@ export interface ConverseSender {
 /** The reply, read strictly: the text of a finished answer, parsed as JSON when it is JSON, and the usage when Bedrock reports it. */
 export function replyFromConverse(output: ConverseCommandOutput): ModelReply {
   if (output.stopReason !== 'end_turn') throw new Error('BEDROCK_STOP');
-  const text = (output.output?.message?.content ?? []).flatMap((block) => (typeof block.text === 'string' ? [block.text] : [])).join('');
+  const blocks = output.output?.message?.content ?? [];
+  const text = blocks.map((block) => block.text ?? '').join('');
   if (text.length === 0) throw new Error('BEDROCK_EMPTY');
-  let artifact: unknown = text;
-  try {
-    artifact = JSON.parse(text);
-  } catch {
-    // Not JSON: the lane's schema refuses it and the curated answer shows (INVALID_STRUCTURE).
-  }
+  const artifact = parsedOrText(text);
   const inputUnits = output.usage?.inputTokens;
   const generatedUnits = output.usage?.outputTokens;
   // No usage, no answer: the lane withholds a reply whose cost it cannot count (USAGE_HELD).
   if (!Number.isInteger(inputUnits) || !Number.isInteger(generatedUnits)) return { artifact, observation: null };
   return { artifact, observation: { inputUnits: inputUnits as number, generatedUnits: generatedUnits as number } };
+}
+
+/** JSON when the text is JSON; otherwise the text itself, which the lane's schema refuses, so the curated answer shows (INVALID_STRUCTURE). */
+function parsedOrText(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
 /** The real client: the region fixed, and one attempt, so the SDK never retries behind the lane's back (FR-H10). */
