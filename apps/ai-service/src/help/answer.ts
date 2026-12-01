@@ -29,6 +29,11 @@ export interface HelpLaneOptions {
   allowTestSigners?: boolean;
   /** The deadline for the one call; HELP_LIMITS.deadlineMs by default. */
   deadlineMs?: number;
+  /**
+   * The lane's caps (FR-H10, spec 053 C3b): asked once, only when the model is about to be called, so a refused question or a curated answer
+   * costs nothing. False is over a cap (OVER_CAP); a throw is fail-closed (CAP_ERROR). Either way the curated answer shows.
+   */
+  admit?: () => Promise<boolean>;
 }
 
 const PRODUCT_CORPUS: HelpCorpus = { articles: HELP_EN.articles, glossary: GLOSSARY_EN };
@@ -56,11 +61,11 @@ function deadline(ms: number): { promise: Promise<'DEADLINE'>; clear: () => void
  * Spec 003's help lane (help-lane.md section 2): answers one question, with a model if it may, or with exactly the curated answer if not.
  * 1. The curated engine runs first (`answerFor`). A refusal, a closest-three answer, or a match with no signed article returns it, and the
  *    model is never called.
- * 2. Otherwise one call, with no repair. Any failure (a refused input, a port error, the deadline, unknown usage, a reply that breaks the
- *    contract, the model's own out-of-scope flag, or any check on any sentence) returns the curated answer, or the refusal when the model
- *    said out of scope. Its reason is in the receipt, never on screen.
- * Nothing typed or answered is kept: the receipt holds ids, codes, counters and identity only (FR-H9). Nothing in the product calls this
- * until slice C3, and then only behind a switch that is off.
+ * 2. Otherwise the caps are asked (`admit`), then one call, with no repair. Any failure (a refused input, a cap, a port error, the deadline,
+ *    unknown usage, a reply that breaks the contract, the model's own out-of-scope flag, or any check on any sentence) returns the curated
+ *    answer, or the refusal when the model said out of scope. Its reason is in the receipt, never on screen.
+ * Nothing typed or answered is kept: the receipt holds ids, codes, counters and identity only (FR-H9). The backend's route (spec 053 C3b) is
+ * the only caller, behind a switch that is off.
  */
 export async function runHelpAnswer(input: HelpQuestion, port: ModelPort, options: HelpLaneOptions = {}): Promise<{ outcome: HelpLaneOutcome; receipt: HelpReceipt }> {
   const corpus = options.corpus ?? PRODUCT_CORPUS;
@@ -104,6 +109,15 @@ export async function runHelpAnswer(input: HelpQuestion, port: ModelPort, option
   } catch (error) {
     if (error instanceof HelpInputRefused) return fallback('INPUT_REFUSED');
     throw error;
+  }
+  if (options.admit) {
+    let admitted: boolean;
+    try {
+      admitted = await options.admit();
+    } catch {
+      return fallback('CAP_ERROR');
+    }
+    if (!admitted) return fallback('OVER_CAP');
   }
   receipt.templateDigest = built.templateDigest;
   receipt.modelId = port.identity.modelId;
