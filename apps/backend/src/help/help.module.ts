@@ -1,32 +1,42 @@
 import { Body, type CanActivate, Controller, HttpCode, Inject, Injectable, Logger, Module, Post, UseGuards } from '@nestjs/common';
-import { HELP_LIMITS, runHelpAnswer, type HelpLaneOutcome, type ModelPort } from '@telesphoros/ai-service';
+import { createBedrockPort, HELP_LIMITS, runHelpAnswer, type HelpLaneOutcome, type ModelPort } from '@telesphoros/ai-service';
 import { ROLES } from '@telesphoros/shared-types';
 import { z } from 'zod';
 import { CurrentPrincipal, Roles } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
 import { AppException } from '../common/app-exception';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { ENV, type Env } from '../config/env';
+import { ENV, helpModelAllowlist, type Env } from '../config/env';
 import { Database } from '../db/database';
 import { RateLimitClass } from '../rate-limit/rate-limit.decorators';
+import { clinicalHoldLifted } from './clinical-hold';
 import { HelpCaps, InMemoryHelpCaps, PostgresHelpCaps } from './help-caps';
 
 /**
  * Spec 053 slice C3b: POST /help/answer, Help's model path on the server (specs/053-help-chat/plan-slice-c3.md section 4). It sends the question, the screen read
  * from the address, and the person's roles from their session to the help lane (apps/ai-service), and answers with the released model answer or exactly the
- * curated answer. Off everywhere: configuration refuses HELP_MODEL=enabled until C4 adds a model adapter, and no adapter is registered (HELP_MODEL_PORT is null).
+ * curated answer. Off everywhere by default: the Bedrock port is built only when HELP_MODEL=enabled and the founder's clinical hold is lifted (spec 053 C4b).
  */
 
-/** The model the lane calls. Null until spec 053 C4 adds an adapter; the route's tests supply a scripted one. */
+/** The model the lane calls: the Bedrock port when the switch is on and the clinical hold lifted (spec 053 C4b), otherwise null. The route's tests supply a scripted one. */
 export const HELP_MODEL_PORT = Symbol('HELP_MODEL_PORT');
+/** Whether the founder's clinical hold is lifted (src/help/clinical-hold.ts, the switch's one reader), read once at start. */
+export const CLINICAL_HOLD_LIFTED = Symbol('CLINICAL_HOLD_LIFTED');
 
-/** HELP_MODEL, read in one place. The route is open only when this is on and a model is registered. */
+/** HELP_MODEL and the clinical hold, read in one place. The route is open only when both allow it and a model is registered. */
 @Injectable()
 export class HelpModelSwitch {
   readonly enabled: boolean;
-  constructor(@Inject(ENV) env: Env) {
-    this.enabled = env.HELP_MODEL === 'enabled';
+  constructor(@Inject(ENV) env: Env, @Inject(CLINICAL_HOLD_LIFTED) holdLifted: boolean) {
+    this.enabled = env.HELP_MODEL === 'enabled' && holdLifted;
   }
+}
+
+/** Builds Help's model port when, and only when, HELP_MODEL is enabled and the clinical hold is lifted. Configuration has already checked the settings. */
+export function helpModelPort(env: Env, holdLifted: boolean): ModelPort | null {
+  if (env.HELP_MODEL !== 'enabled' || !holdLifted || !env.HELP_MODEL_ID || !env.HELP_MODEL_REGION) return null;
+  const allowlist = helpModelAllowlist(env.HELP_MODEL_PROFILE_ALLOWLIST);
+  return createBedrockPort({ modelId: env.HELP_MODEL_ID, region: env.HELP_MODEL_REGION, allowlist: allowlist === 'INVALID' ? null : allowlist });
 }
 
 const OFF_MESSAGE = "Help's model answers are switched off.";
@@ -105,7 +115,8 @@ export class HelpController {
     HelpModelSwitch,
     HelpModelGate,
     HelpAnswerService,
-    { provide: HELP_MODEL_PORT, useValue: null },
+    { provide: CLINICAL_HOLD_LIFTED, useFactory: () => clinicalHoldLifted(process.env) },
+    { provide: HELP_MODEL_PORT, inject: [ENV, CLINICAL_HOLD_LIFTED], useFactory: helpModelPort },
     {
       provide: HelpCaps,
       inject: [ENV, { token: Database, optional: true }],
