@@ -567,3 +567,110 @@ describe('spec 056 slice 1: classComparisons from stored evaluations only (no en
     expect(ssrisNoMods.peers.find((p) => p.rxcui === FLUVOXAMINE)!).not.toHaveProperty('candidateNotices');
   });
 });
+
+describe('spec 057 slice 1: phenoconversion what-if simulation (read-only, baseline immutable, no phenotype shifting)', () => {
+  const TARGET = '32968';
+  const MOD_A = '32937';
+  const MOD_B = '4493';
+  const ADD_MOD = '42355';
+  const modifier = (gene: string, over: Partial<ProfileModifier> = {}): ProfileModifier => ({
+    gene,
+    effect: 'inhibitor',
+    strength: 'strong',
+    locator: { table: 'FDA Table 1', row: 'Synthetic' },
+    listId: 'syn-list',
+    source: 'SYNTHETIC',
+    sourceVersion: '1',
+    sourceUrl: 'https://example.invalid/fda',
+    ...over,
+  });
+
+  it('computes added, removed, and remaining notices when stopping one inhibitor and adding another, without mutating baseline fields', () => {
+    const stored = evaluation({
+      genes: [
+        { gene: 'GENEA', phenotype: 'Normal' },
+        { gene: 'GENEB', phenotype: 'Normal' },
+      ],
+      results: [
+        { outcome: 'shown', rxcui: TARGET, drug: 'drug-target', genes: ['GENEA', 'GENEB'] },
+        { outcome: 'held', rxcui: ADD_MOD, drug: 'drug-add', genes: ['GENEB'] },
+      ],
+    });
+    const medications = [
+      medication(TARGET, 'drug-target', { startMonth: '2026-01' }),
+      medication(MOD_A, 'inhibitor-a', { startMonth: '2026-01' }),
+      medication(MOD_B, 'inhibitor-b', { startMonth: '2026-01' }),
+    ];
+    const modifiersOf: ModifierLookup = (rxcui) => {
+      if (rxcui === MOD_A) return [modifier('GENEA')];
+      if (rxcui === MOD_B) return [modifier('GENEA')];
+      if (rxcui === ADD_MOD) return [modifier('GENEB')];
+      return [];
+    };
+
+    const baseline = buildGenomicProfile({ patientId: PATIENT, evaluations: [stored], medications, capped: false, modifiersOf });
+    const simulated = buildGenomicProfile({
+      patientId: PATIENT,
+      evaluations: [stored],
+      medications,
+      capped: false,
+      modifiersOf,
+      simulateAddRxcuis: [ADD_MOD],
+      simulateStopRxcuis: [MOD_A],
+    });
+
+    // Baseline fields remain 100% immutable.
+    expect(simulated.genes).toEqual(baseline.genes);
+    expect(simulated.medications).toEqual(baseline.medications);
+    expect(simulated.classComparisons).toEqual(baseline.classComparisons);
+
+    const parsed = genomicProfileDtoSchema.parse(simulated);
+    expect(parsed.simulation).toBeDefined();
+    expect(parsed.simulation!.addedRxcuis).toEqual([ADD_MOD]);
+    expect(parsed.simulation!.stoppedRxcuis).toEqual([MOD_A]);
+
+    // GENEA lost MOD_A but retains MOD_B in remainingNotices.
+    const geneA = parsed.simulation!.geneDiffs.find((g) => g.gene === 'GENEA')!;
+    expect(geneA.removedNotices.map((n) => n.medication.rxcui)).toEqual([MOD_A]);
+    expect(geneA.remainingNotices.map((n) => n.medication.rxcui)).toEqual([MOD_B]);
+    expect(geneA.addedNotices).toEqual([]);
+
+    // GENEB gained ADD_MOD.
+    const geneB = parsed.simulation!.geneDiffs.find((g) => g.gene === 'GENEB')!;
+    expect(geneB.addedNotices.map((n) => n.medication.rxcui)).toEqual([ADD_MOD]);
+    expect(geneB.removedNotices).toEqual([]);
+
+    // TARGET medication diff reflects both GENEA removal (MOD_A), GENEA remaining (MOD_B), and GENEB addition (ADD_MOD).
+    const targetDiff = parsed.simulation!.medicationDiffs.find((m) => m.rxcui === TARGET)!;
+    expect(targetDiff.scenarioState).toBe('active');
+    expect(targetDiff.removedNotices.map((n) => n.medication.rxcui)).toEqual([MOD_A]);
+    expect(targetDiff.remainingNotices.map((n) => n.medication.rxcui)).toEqual([MOD_B]);
+    expect(targetDiff.addedNotices.map((n) => n.medication.rxcui)).toEqual([ADD_MOD]);
+
+    // Simulated addition exposes its stored word ('held') and its own self-modifier notice on GENEB.
+    const addedDiff = parsed.simulation!.medicationDiffs.find((m) => m.rxcui === ADD_MOD)!;
+    expect(addedDiff.scenarioState).toBe('simulated-add');
+    expect(addedDiff.word).toBe('held');
+    expect(addedDiff.addedNotices.map((n) => [n.gene, n.medication.rxcui])).toEqual([['GENEB', ADD_MOD]]);
+
+    expect(JSON.stringify(parsed)).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|improved)\b/i);
+  });
+
+  it('omits simulation when neither add nor stop is requested, and reports empty notice arrays when modifier lists are unloaded', () => {
+    const stored = evaluation({ genes: [{ gene: 'GENEA', phenotype: 'Poor' }], results: [{ outcome: 'shown', rxcui: TARGET, genes: ['GENEA'] }] });
+    const plain = build([stored], [medication(TARGET, 'drug-target')]);
+    expect(plain.simulation).toBeUndefined();
+
+    const unloaded = buildGenomicProfile({
+      patientId: PATIENT,
+      evaluations: [stored],
+      medications: [medication(TARGET, 'drug-target')],
+      capped: false,
+      simulateAddRxcuis: [ADD_MOD],
+    });
+    expect(unloaded.modifierLists).toEqual({ loaded: false });
+    expect(unloaded.simulation!.addedRxcuis).toEqual([ADD_MOD]);
+    expect(unloaded.simulation!.geneDiffs[0]!.addedNotices).toEqual([]);
+    expect(unloaded.simulation!.medicationDiffs.find((m) => m.rxcui === ADD_MOD)!.word).toBe('no-guideline-loaded');
+  });
+});

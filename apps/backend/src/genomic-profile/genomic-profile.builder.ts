@@ -10,8 +10,11 @@ import {
   type GenomicClassComparison,
   type GenomicClassPeer,
   type GenomicGene,
+  type GenomicGeneSimulationDiff,
   type GenomicGeneSource,
+  type GenomicMedicationSimulationDiff,
   type GenomicProfileDto,
+  type GenomicSimulation,
   type TherapeuticClass,
 } from '@telesphoros/shared-types';
 
@@ -62,6 +65,11 @@ export interface ProfileInput {
   modifiersOf?: ModifierLookup;
   /** Spec 056 Slice 1: therapeutic class groupings; defaults to `BUNDLED_THERAPEUTIC_CLASSES`. */
   therapeuticClasses?: readonly TherapeuticClass[];
+  /** Spec 057 Slice 1: optional hypothetical RxCUIs to add or stop in a read-only what-if scenario. */
+  simulateAddRxcuis?: readonly string[];
+  simulateStopRxcuis?: readonly string[];
+  /** Optional display name lookup for simulated RxCUIs (pure; defaults to returning null). */
+  drugNameOf?: (rxcui: string) => string | null;
 }
 
 /** Rule 1: current, active and verified. Only these feed the profile and the checks. */
@@ -277,6 +285,96 @@ function classComparisonsOf(
   });
 }
 
+function noticeKey(notice: ContextNotice): string {
+  return `${notice.gene}\0${notice.medication.rxcui}`;
+}
+
+function diffNotices(
+  baseline: readonly ContextNotice[],
+  simulated: readonly ContextNotice[],
+): { addedNotices: ContextNotice[]; removedNotices: ContextNotice[]; remainingNotices: ContextNotice[] } {
+  const baseKeys = new Set(baseline.map(noticeKey));
+  const simKeys = new Set(simulated.map(noticeKey));
+  const addedNotices = simulated.filter((n) => !baseKeys.has(noticeKey(n)));
+  const removedNotices = baseline.filter((n) => !simKeys.has(noticeKey(n)));
+  const remainingNotices = simulated.filter((n) => baseKeys.has(noticeKey(n)));
+  return { addedNotices, removedNotices, remainingNotices };
+}
+
+function simulationOf(
+  addedInput: readonly string[] | undefined,
+  stoppedInput: readonly string[] | undefined,
+  evaluations: readonly ProfileEvaluation[],
+  genes: readonly GenomicGene[],
+  active: readonly ProfileMedication[],
+  baselineMeds: readonly GenomicCheck[],
+  modifiersOf: ModifierLookup | undefined,
+  drugNameOf: ((rxcui: string) => string | null) | undefined,
+): GenomicSimulation | undefined {
+  const addedRxcuis = addedInput ? [...new Set(addedInput)] : [];
+  const stoppedRxcuis = stoppedInput ? [...new Set(stoppedInput)] : [];
+  if (addedRxcuis.length === 0 && stoppedRxcuis.length === 0) return undefined;
+
+  const stoppedSet = new Set(stoppedRxcuis);
+  const keptActive = active.filter((m) => !stoppedSet.has(m.rxcui));
+  const keptRxcuis = new Set(keptActive.map((m) => m.rxcui));
+  const addedMeds: ProfileMedication[] = addedRxcuis
+    .filter((rxcui) => !keptRxcuis.has(rxcui))
+    .map((rxcui) => ({
+      rxcui,
+      name: drugNameOf?.(rxcui) ?? rxcui,
+      status: 'active',
+      current: true,
+      startMonth: null,
+    }));
+  const simulatedActive = [...keptActive, ...addedMeds];
+
+  const geneDiffs: GenomicGeneSimulationDiff[] = genes.map((gene) => {
+    const baselineNotices = modifiersOf ? noticesFor([gene.gene], active, modifiersOf) : [];
+    const simulatedNotices = modifiersOf ? noticesFor([gene.gene], simulatedActive, modifiersOf) : [];
+    return { gene: gene.gene, ...diffNotices(baselineNotices, simulatedNotices) };
+  });
+
+  const existingMedDiffs: GenomicMedicationSimulationDiff[] = baselineMeds.map((med) => {
+    const scenarioState = stoppedSet.has(med.rxcui) ? ('simulated-stop' as const) : ('active' as const);
+    const usedGenes = med.results.flatMap((r) => r.genes);
+    const baselineNotices = modifiersOf ? noticesFor(usedGenes, active, modifiersOf) : [];
+    const simulatedNotices = scenarioState === 'simulated-stop' || !modifiersOf ? [] : noticesFor(usedGenes, simulatedActive, modifiersOf);
+    return {
+      rxcui: med.rxcui,
+      name: med.name,
+      scenarioState,
+      word: med.word,
+      ...diffNotices(baselineNotices, simulatedNotices),
+    };
+  });
+
+  const existingRxcuis = new Set(baselineMeds.map((m) => m.rxcui));
+  const addedMedDiffs: GenomicMedicationSimulationDiff[] = addedRxcuis
+    .filter((rxcui) => !existingRxcuis.has(rxcui))
+    .map((rxcui) => {
+      const check = checkOf(rxcui, drugNameOf?.(rxcui) ?? null, evaluations, genes);
+      const usedGenes = check.results.flatMap((r) => r.genes);
+      const simulatedNotices = modifiersOf ? noticesFor(usedGenes, simulatedActive, modifiersOf) : [];
+      return {
+        rxcui,
+        name: check.name,
+        scenarioState: 'simulated-add',
+        word: check.word,
+        addedNotices: simulatedNotices,
+        removedNotices: [],
+        remainingNotices: [],
+      };
+    });
+
+  return {
+    addedRxcuis,
+    stoppedRxcuis,
+    geneDiffs,
+    medicationDiffs: [...existingMedDiffs, ...addedMedDiffs],
+  };
+}
+
 export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
   const used = input.evaluations.filter((e) => usable(e.evaluation));
   const genes = genesOf(used);
@@ -295,12 +393,14 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
     check,
   };
   const { modifiersOf } = input;
+  const simulation = simulationOf(input.simulateAddRxcuis, input.simulateStopRxcuis, used, genes, active, medications, modifiersOf, input.drugNameOf);
   // Rule 7 (PN-6): with no list loaded, nothing is added but the flag that says so.
   if (!modifiersOf) {
     return {
       ...profile,
       modifierLists: { loaded: false },
       classComparisons: classComparisonsOf(classes, used, genes, medications),
+      ...(simulation ? { simulation } : {}),
     };
   }
   // Rules 2 and 3: a check's notices come from the genes its matching results used, so a check with no result has none. Rule 4: a card's from its gene.
@@ -320,5 +420,6 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
     check: check === null ? null : { ...withNotices(check), candidateNotices: candidateNoticesFor(check, medications, modifiersOf) },
     modifierLists: { loaded: true },
     classComparisons: classComparisonsOf(classes, used, genes, medicationChecks, withNotices, modifiersOf),
+    ...(simulation ? { simulation } : {}),
   };
 }

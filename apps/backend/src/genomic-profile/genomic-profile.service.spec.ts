@@ -62,4 +62,21 @@ describe('GenomicProfileService', () => {
     const without = stubs([], false, undefined, items).service;
     expect(await without.read(principal, PATIENT, {})).toMatchObject({ modifierLists: { loaded: false } });
   });
+
+  it('forwards addRxcui and stopRxcui to buildGenomicProfile with no extra store reads or writes (spec 057)', async () => {
+    const items = [{ rxcui: '32937', name: 'paroxetine', status: 'active', current: true, startMonth: '2026-01' }];
+    const { service, medications, evaluations } = stubs([], false, undefined, items);
+    const result = await service.read(principal, PATIENT, { addRxcui: ['42355'], stopRxcui: ['32937'] });
+    expect(medications.read).toHaveBeenCalledTimes(1);
+    expect(evaluations.currentForPatient).toHaveBeenCalledTimes(1);
+    expect(result.simulation).toMatchObject({
+      addedRxcuis: ['42355'],
+      stoppedRxcuis: ['32937'],
+    });
+    expect(result.simulation!.medicationDiffs.find((m) => m.rxcui === '42355')).toMatchObject({
+      name: 'fluvoxamine',
+      scenarioState: 'simulated-add',
+      word: 'no-guideline-loaded',
+    });
+  });
 });
