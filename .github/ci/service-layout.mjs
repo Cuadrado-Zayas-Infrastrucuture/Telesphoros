@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 const supervisorSource = readFileSync(new URL('./service-deadline.mjs', import.meta.url), 'utf8');
 // Structural tripwire; native execution and evidence controls live in service-isolation.test.mjs.
 export const internalJobs = ['service-memory', 'service-postgres', 'service-postgres-s3', 'service-worker'];
+export const internalBrowserJobs = ['browser-mobile', 'browser-desktop', 'browser-demo'];
 // The one condition by which a job may be skipped. `!cancelled()` is the status function that stops GitHub adding an implicit success(), which would skip
 // the job whenever `changes` fails; the failure arm makes a broken `changes` run everything. Event, branch and draft logic stays inside scope.mjs, so no required job's `if`
 // reads the event or the branch (a merge-queue batch has neither a pull request nor a branch of its own).
@@ -15,6 +16,7 @@ export const postgresCondition = "${{ !cancelled() && (needs.changes.outputs.pos
 export const archiveCondition = "${{ !cancelled() && (needs.changes.outputs.archive == 'true' || needs.changes.result == 'failure') }}";
 // The joining gate is skipped only when ALL four producers were skipped; one skipped beside a producer that ran still reaches its dependency check.
 export const gateCondition = "always() && !(needs.service-memory.result == 'skipped' && needs.service-postgres.result == 'skipped' && needs.service-postgres-s3.result == 'skipped' && needs.service-worker.result == 'skipped')";
+export const browserGateCondition = "always() && !(needs.browser-mobile.result == 'skipped' && needs.browser-desktop.result == 'skipped' && needs.browser-demo.result == 'skipped')";
 /** A job with its scope condition and `needs: changes` removed, so the rest of its shape can be checked as before. */
 export const withoutScopeGate = job => [heavyCondition, servicesCondition, guardsCondition, terraformCondition, postgresCondition, archiveCondition].reduce((text, c) => text.replace(`    if: ${c}\n`, ''), job).replace('    needs: changes\n', '');
 export function jobOf(text, key) {
@@ -83,13 +85,15 @@ export function serviceLayoutProblems(text) {
         require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the unchanged whole worker profile');
         require(job.includes('name: service-worker-${{ github.run_attempt }}') && job.includes('path: ${{ runner.temp }}/service-worker\n'), key + ' retains attempt-specific worker completion');
       } else {
-        const command = { memory: 'pnpm --filter @telesphoros/backend test', postgres: 'TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test',
-          'postgres-s3': 'TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test' }[profile];
+        require(/    strategy:\n      fail-fast: false\n      matrix:\n        shard: \[1, 2, 3\]\n/.test(job), key + ' runs all three shards without fail-fast');
+        const command = { memory: 'pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3', postgres: 'TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3',
+          'postgres-s3': 'TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3' }[profile];
         const log = { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log' }[profile];
-        const script = `node .github/ci/service-evidence.mjs run ${profile} <<'PROFILE'\n          set -o pipefail\n          ${command} 2>&1 | tee ${log}\n          ! grep -F "[jest] NOT RUNNING" ${log}\n          PROFILE\n`;
+        const script = `node .github/ci/service-evidence.mjs run ${profile} --shard \${{ matrix.shard }}/3 <<'PROFILE'\n          set -o pipefail\n          ${command} 2>&1 | tee ${log}\n          ! grep -F "[jest] NOT RUNNING" ${log}\n          PROFILE\n`;
         const matches = steps.filter(s => s.includes(script));
-        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the exact whole profile');
-        require(job.includes(`name: service-profile-${profile}-` + '${{ github.run_attempt }}') && job.includes(`path: ` + '${{ runner.temp }}' + `/service-profile-${profile}\n`), key + ' retains attempt-specific completion');
+        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the exact sharded profile');
+        require(job.includes(`name: service-profile-${profile}-shard-\${{ matrix.shard }}-of-3-\${{ github.run_attempt }}`)
+          && job.includes(`path: \${{ runner.temp }}/service-profile-${profile}-shard-\${{ matrix.shard }}-of-3\n`), key + ' retains attempt-specific sharded completion');
       }
     }
   }

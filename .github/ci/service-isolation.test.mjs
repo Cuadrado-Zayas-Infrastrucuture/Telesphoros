@@ -35,24 +35,30 @@ function fixture(t, serviceNeeds = needs(), profileList = Object.keys(profiles))
   const timing = { format: 1, phase: 'shared-library-build', libraries: ['shared-types', 'cpic-schema', 'fake-idp', 'jobs', 'ai-service'], durationMs: 42, exitCode: 0, nodeVersion: '22.23.5' };
   json(join(directory, 'service-test-prerequisites.json'), timing);
   const options = { env, cwd };
-  const producer = async (profile, mutation = () => {}) => runProducer(profile, 'synthetic producer', { ...options, execute: async () => {
-    writeFileSync(join(cwd, profile === 'worker' ? 'tier-worker.log' : { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log' }[profile]), profile === 'worker' ? workerLog : backendLog);
+  const producer = async (profile, mutation = () => {}, shard = null) => runProducer(profile, 'synthetic producer', { ...options, shard, execute: async () => {
+    const suiteFile = shard ? `test/control-shard-${shard.index}.spec.ts` : 'test/control.spec.ts';
+    const logContent = profile === 'worker' ? workerLog : `PASS ${suiteFile} (1 s)\nTest Suites: 1 skipped, 1 passed, 2 total\nTests: 2 skipped, 3 passed, 5 total\n`;
+    writeFileSync(join(cwd, profile === 'worker' ? 'tier-worker.log' : { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log' }[profile]), logContent);
     if (profile !== 'worker') {
       const target = join(cwd, 'apps/backend/test-results'); mkdirSync(target, { recursive: true });
       for (const [i, name] of metricFiles(profile).entries()) {
+        // When sharded, each of the 3 recovery metrics is produced by a distinct shard (shard 1, 2, 3).
+        if (shard && shard.index !== i + 1) continue;
         const value = [catalogueMetricControl, recoveryMetricControl, applicationMetricControl][i](); value.runtime.gitHead = identity.checkout;
         json(join(target, name), value);
       }
     }
-    return mutation(profile) ?? 0;
+    return mutation(profile, shard) ?? 0;
   } });
   const download = async () => {
     const directory = join(env.RUNNER_TEMP, 'service-profiles'); mkdirSync(directory);
     for (const profile of profileList) {
-      assert.equal(await producer(profile), 0);
-      cpSync(join(env.RUNNER_TEMP, 'service-profile-' + profile), join(directory, `service-profile-${profile}-1`), { recursive: true });
+      for (let i = 1; i <= 3; i++) {
+        assert.equal(await producer(profile, () => {}, { index: i, total: 3 }), 0);
+        cpSync(join(env.RUNNER_TEMP, `service-profile-${profile}-shard-${i}-of-3`), join(directory, `service-profile-${profile}-shard-${i}-of-3-1`), { recursive: true });
+        rmSync(join(cwd, 'apps/backend/test-results'), { recursive: true, force: true });
+      }
     }
-    rmSync(join(cwd, 'apps/backend/test-results'), { recursive: true });
     return directory;
   };
   const downloadWorker = async () => {
@@ -83,13 +89,14 @@ test('layout controls reject orphaned, optional, swallowed, incomplete or cross-
       workflow.replace(gate, gate.replace('run: node .github/ci/' + command, 'run: node .github/ci/' + command + ' || true #'))]),
     ...internalJobs.flatMap(key => {
       const job = jobOf(workflow, key);
-      const testCmd = key === 'service-worker' ? '--filter @telesphoros/worker test' : '--filter @telesphoros/backend test';
+      const testCmd = key === 'service-worker' ? '--filter @telesphoros/worker test' : '--filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3';
       return [workflow.replace(job, job.replace('    runs-on:', '    if: false\n    runs-on:')),
         workflow.replace(job, job.replace('    runs-on:', '    needs: verify\n    runs-on:')),
         workflow.replace(job, job.replace('timeout-minutes: 30', 'timeout-minutes: 31')),
         workflow.replace(job, job.replace('image: postgres:16', 'image: postgres:17')),
         workflow.replace(job, job.replace('        run: |', '        continue-on-error: true\n        run: |')),
         workflow.replace(job, job.replace(testCmd, testCmd + ' --testPathPattern=one')),
+        ...(key !== 'service-worker' ? [workflow.replace(job, job.replace('shard: [1, 2, 3]', 'shard: [1, 2]'))] : []),
         workflow.replace(job, job.replace('service-budget.mjs check', 'service-budget.mjs check || true'))];
     }),
   ];
@@ -254,20 +261,29 @@ test('artifacts alone cannot satisfy the join after a failed, cancelled or skipp
     assert.equal(existsSync(join(f.cwd, 'apps/backend/test-results')), false);
   }
 });
-test('collection refuses missing, extra, altered, unbound, incomplete and previous-attempt evidence before copying', async t => {
+test('collection refuses missing, extra, altered, unbound, incomplete, overlapping and previous-attempt evidence before copying', async t => {
   const cases = [
-    (f, d) => rmSync(join(d, 'service-profile-memory-1'), { recursive: true }),
-    (f, d) => mkdirSync(join(d, 'service-profile-memory-2')),
-    (f, d) => writeFileSync(join(d, 'service-profile-memory-1/unexpected'), ''),
-    (f, d) => writeFileSync(join(d, 'service-profile-memory-1/evidence-catalogue-memory.json'), '{}'),
-    (f, d) => rmSync(join(d, 'service-profile-postgres-s3-1/completion.json')),
+    (f, d) => rmSync(join(d, 'service-profile-memory-shard-1-of-3-1'), { recursive: true }),
+    (f, d) => mkdirSync(join(d, 'service-profile-memory-shard-1-of-3-2')),
+    (f, d) => writeFileSync(join(d, 'service-profile-memory-shard-1-of-3-1/unexpected'), ''),
+    (f, d) => writeFileSync(join(d, 'service-profile-memory-shard-1-of-3-1/evidence-catalogue-memory.json'), '{}'),
+    (f, d) => rmSync(join(d, 'service-profile-postgres-s3-shard-1-of-3-1/completion.json')),
     ...['runId', 'attempt', 'checkout', 'headSha', 'repository', 'startedMs', 'deadlineMs'].map(key => (f, d) => {
-      const file = join(d, 'service-profile-memory-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.budget[key] = 'foreign'; json(file, value);
+      const file = join(d, 'service-profile-memory-shard-1-of-3-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.budget[key] = 'foreign'; json(file, value);
     }),
-    (f, d) => { const file = join(d, 'service-profile-memory-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.summary.suites.passed++; json(file, value); },
-    (f, d) => { const file = join(d, 'service-profile-memory-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.finishedMs = f.budget.deadlineMs; json(file, value); },
-    (f, d) => { const file = join(d, 'service-profile-memory-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.hashes = {}; json(file, value); },
-    (f, d) => { rmSync(join(d, 'service-profile-memory-1'), { recursive: true }); symlinkSync(f.cwd, join(d, 'service-profile-memory-1')); },
+    (f, d) => { const file = join(d, 'service-profile-memory-shard-1-of-3-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.summary.suites.passed++; json(file, value); },
+    (f, d) => { const file = join(d, 'service-profile-memory-shard-1-of-3-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.finishedMs = f.budget.deadlineMs; json(file, value); },
+    (f, d) => { const file = join(d, 'service-profile-memory-shard-1-of-3-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.hashes = {}; json(file, value); },
+    (f, d) => { const file = join(d, 'service-profile-memory-shard-1-of-3-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.shard.index = 2; json(file, value); },
+    // Overlapping suite filename across two shards must be refused (proves disjoint sharding).
+    (f, d) => { const file = join(d, 'service-profile-memory-shard-2-of-3-1/completion.json'); const value = JSON.parse(readFileSync(file)); value.summary.files = ['test/control-shard-1.spec.ts']; json(file, value); },
+    // Missing one of the 3 required recovery metrics across shards must be refused.
+    (f, d) => {
+      const dir = join(d, 'service-profile-memory-shard-1-of-3-1');
+      rmSync(join(dir, 'evidence-catalogue-memory.json'));
+      const file = join(dir, 'completion.json'); const value = JSON.parse(readFileSync(file)); delete value.hashes['evidence-catalogue-memory.json']; json(file, value);
+    },
+    (f, d) => { rmSync(join(d, 'service-profile-memory-shard-1-of-3-1'), { recursive: true }); symlinkSync(f.cwd, join(d, 'service-profile-memory-shard-1-of-3-1')); },
   ];
   for (const mutate of cases) {
     const f = fixture(t); const directory = await f.download(); mutate(f, directory);
