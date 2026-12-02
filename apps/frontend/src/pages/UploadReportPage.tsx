@@ -80,6 +80,9 @@ export default function UploadReportPage() {
   const matches = patientSearch.status === 'found' ? patientSearch.patients : null;
   const choices = matches ?? patients?.data ?? null;
   const searchOffered = (patients?.meta.totalPages ?? 0) > 1 || patientSearch.status !== 'idle';
+  // Whether the search is offered depends on how many pages the list has, which is not known until the first load answers. Its place is held
+  // until then (the field shows switched off), so the patient choice and everything under it stay where they are when the list arrives.
+  const searchPending = patients === null && !patientError;
 
   const [serverError, setServerError] = useState<string | null>(null);
   const [reference, setReference] = useState<string | null>(null);
@@ -309,7 +312,9 @@ export default function UploadReportPage() {
                     <legend className="sr-only">Report details</legend>
 
                     <div hidden={guided && step !== 0} className={guided && step !== 0 ? 'hidden' : 'flex flex-col gap-2'}>
-                      {searchOffered && <PatientSearchField state={patientSearch} onSearch={searchPatients} onMore={moreMatches} onReset={resetSearch} />}
+                      {(searchOffered || searchPending) && (
+                        <PatientSearchField state={patientSearch} onSearch={searchPatients} onMore={moreMatches} onReset={resetSearch} disabled={!searchOffered} />
+                      )}
                       <FormField
                         control={form.control}
                         name="patientId"
