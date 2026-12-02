@@ -9,6 +9,9 @@ import { migrationsThrough } from '../helpers/migrations-through';
 // prove, on a real database, that (1) the database itself refuses a VCF report or upload attempt at head, with a positive control for the types that
 // stay, and (2) the migration refuses, and rewrites nothing, when a VCF row already exists. Synthetic rows only.
 const usingPostgres = process.env.TEST_STORAGE === 'postgres';
+// Each test builds fresh databases and runs the migration chain on them, twice over in the second test; the 5-second default is too short on a busy
+// runner (a merge-queue run timed out at 5 s on 2026-12-02), as for the other migration specs here.
+jest.setTimeout(60_000);
 const code = async (work: () => Promise<unknown>) =>
   work().then(
     () => undefined,

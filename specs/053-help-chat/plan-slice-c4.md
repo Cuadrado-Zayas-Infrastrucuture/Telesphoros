@@ -51,6 +51,8 @@ Read on `main`:
    through a `us.*` profile, the founder records the FR-016 allowlist entry (the profile id, its destination regions, the organization
    policy's answer for each, and that the residency claim covers them). A `global.*` profile is never used. Prices are read from the same
    console page and written into the runbook.
+   **Done 2026-12-02:** every Anthropic model in `us-east-2` is offered only through an inference profile; the model, the profile and the
+   founder's FR-016 entry are in `plan-slice-c4a2.md`, which adapts C4a's adapter to them before C4d.
 2. **`scripts/staging/staging-status.sh`** (needed by C4d only, as CLAUDE.md requires). C4d's PR quotes its table and does not start until
    it is clean.
 
@@ -63,6 +65,7 @@ An agent session runs neither.
 | **C4a** | The Bedrock adapter in `apps/ai-service`, dormant; the founder's live-run script; the thresholds | `apps/ai-service`, `pnpm-lock.yaml`, `docs/verification` | Check 1 |
 | **C4b** | The backend registers the adapter when the switch is on; the configuration rules for the model and the caps | `apps/backend`, `docs/ops/help-model-switch.md` | C4a |
 | **C4c** | The Help drawer asks the route and shows one answer | `apps/frontend` | C4b |
+| **C4a2** | Added 2026-12-02 (`plan-slice-c4a2.md`): the adapter takes the chosen model, its profile and the founder's allowlist entry | `apps/ai-service`, `docs/ops` | Check 1 |
 | **C4d** | Terraform: the switch variable, the one IAM permission, the settings, the monitor; the `HELP-ON` and `HELP-OFF` release modes | `infrastructure/terraform`, `scripts/staging/release`, `docs/ops` | C4c, check 2 |
 
 Each is its own branch off `main`, never stacked, and they merge in order. Nothing is applied until the founder runs C4d's modes.
@@ -137,6 +140,8 @@ below applies to that page instead of the drawer.
 - **The variable `help_model_enabled`,** false by default, accepted only by the synthetic profile (a precondition, like
   `synthetic_assessment_enabled`). With it on, the API task gets `HELP_MODEL=enabled`, the model id, the region, the allowlist entry if one
   is recorded, and the two caps, and nothing else.
+- **Amended by `plan-slice-c4a2.md` section 3:** the model is called through a geographic profile, so the permission covers the profile and
+  the model in each destination region, conditioned on the profile rather than on the region.
 - **One IAM permission** on the API task role: `bedrock:InvokeModel` on the exact model ARN (or the exact profile ARN and its destination
   models), conditioned on the region. Present only while the variable is on, so `HELP-OFF` also removes the permission.
 - **No new network.** The tasks already reach AWS over HTTPS. An interface endpoint for Bedrock costs money every hour, so synthetic
@@ -156,6 +161,7 @@ below applies to that page instead of the drawer.
 ## 8. Decisions for the founder
 
 - **C4-D1. The first model.** **Decided 2026-12-01: as recommended (Bedrock, Haiku-class).**
+  The exact model, offered only through a `us.*` profile, was chosen on 2026-12-02 after check 1 (`plan-slice-c4a2.md`, C4a2-D1 to D3).
   - **Recommended:** the newest Haiku-class Claude model on Amazon Bedrock in `us-east-2`, on demand if offered there, otherwise through a
     `us.*` profile under an FR-016 allowlist entry. Help's answers are short rephrasings of signed articles that code checks, so a small,
     fast model fits, and the typed text stays inside the account, as `phi` needs (HC-D1).

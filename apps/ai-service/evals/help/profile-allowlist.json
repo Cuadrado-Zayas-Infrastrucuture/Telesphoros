@@ -1,0 +1,7 @@
+{
+  "profileId": "us.anthropic.claude-haiku-5-5",
+  "destinationRegions": ["us-east-1", "us-east-2", "us-west-2"],
+  "organizationPolicy": { "us-east-1": "allowed", "us-east-2": "allowed", "us-west-2": "allowed" },
+  "baaAndResidencyCover": true,
+  "recordedOn": "2026-12-02"
+}

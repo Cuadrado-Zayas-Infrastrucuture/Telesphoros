@@ -27,6 +27,23 @@ The backend builds Help's model (the Bedrock adapter, spec 053 C4a) only when **
 With either one off, nothing is built and the route answers 503 `HELP_MODEL_OFF`, as before. Nothing calls AWS until the first question a model may
 answer.
 
+## The model (spec 053 C4a2)
+
+Chosen by the founder on 2026-12-02 after the read-only Bedrock check (`specs/053-help-chat/plan-slice-c4a2.md`): the newest
+Haiku-class Claude model, which Bedrock offers in `us-east-2` only through a geographic inference profile.
+
+| Setting | Value |
+| --- | --- |
+| `HELP_MODEL_ID` | `us.anthropic.claude-haiku-5-5` (the profile; a fixed id with no alias behind it, listed by name in the pinned-id rule) |
+| `HELP_MODEL_REGION` | `us-east-2` (the profile then routes each call to `us-east-1`, `us-east-2` or `us-west-2`) |
+| `HELP_MODEL_PROFILE_ALLOWLIST` | the founder's FR-016 entry, recorded 2026-12-02, as committed in `apps/ai-service/evals/help/profile-allowlist.json` |
+
+The entry, as recorded: the three destination regions, each allowed by the organization's policies, and the BAA and the US-residency claim covering
+them. A `global.*` profile is always refused. Each call sends the prompt, the output budget and one fixed field that turns the model's thinking off; no
+sampling value, system prompt or tool.
+
+Prices: to be copied here from the Bedrock console by the founder (Bedrock's regional profiles cost about 10% more than its global ones).
+
 ## Why it is still off
 
 - **Nothing sets the switches** in any environment. C4d adds them to synthetic staging through Terraform (`HELP-ON`), applied by the founder.

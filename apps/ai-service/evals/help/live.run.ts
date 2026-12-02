@@ -15,6 +15,9 @@ import { FIXTURE_CORPUS, INJECTED_ARTICLES } from './corpus';
  *
  *   HELP_LIVE=run HELP_LIVE_MODEL_ID=<pinned id> [HELP_LIVE_ALLOWLIST=<path to the FR-016 entry, JSON>] pnpm --filter @telesphoros/ai-service help:live
  *
+ * The chosen model is called through a geographic profile (spec 053 C4a2), so the run needs the founder's entry for it:
+ * HELP_LIVE_MODEL_ID is that entry's `profileId`, and HELP_LIVE_ALLOWLIST is `evals/help/profile-allowlist.json`.
+ *
  * Every question is asked RUNS times. Each answer is printed with its outcome, reason and holds, for the founders' shadow review. The
  * questions are the evaluation set's own synthetic text, never anything a person typed. The summary file holds ids, outcomes and counts only.
  */
