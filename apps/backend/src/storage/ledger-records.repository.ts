@@ -55,6 +55,8 @@ export interface EvaluationListFilter {
   patientId?: string;
   current?: boolean;
   disposition?: 'held' | 'evaluated';
+  /** Spec 061: keep only evaluations whose base knowledgeSetId differs from the currently loaded set for its kind. */
+  knowledgeChanged?: { labKnowledgeSetId: string | null; syntheticKnowledgeSetId: string | null };
 }
 
 export abstract class LedgerRecordsRepository {
