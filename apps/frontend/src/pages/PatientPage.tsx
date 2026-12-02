@@ -20,6 +20,7 @@ import { failsThePage, IDENTITY_TABLE, RecordingHeldContext } from '@/lib/patien
 import { PATIENT_PAGE_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 import { PatientBanner } from '@/components/patients/PatientBanner';
+import { PatientLabOrdersSection } from '@/components/patients/PatientLabOrdersSection';
 import { PatientStickyBar } from '@/components/patients/PatientStickyBar';
 import { PatientLabelContext } from '@/lib/patientLabel';
 
@@ -155,6 +156,7 @@ export default function PatientPage() {
             {canReadClinical && <GenomicProfileSection key={`genomic-${id}`} patientId={id} />}
             <DemographicsSection patientId={id} read={read} version={version} canWrite={canWrite} onViewVersion={view} onSaved={reload} />
             <MedicationsSection key={id} patientId={id} canWrite={roles.includes('clinician') && !held} />
+            {roles.includes('clinician') && <PatientLabOrdersSection key={`lab-orders-${id}`} patientId={id} canWrite={!held} />}
           </div>
           {/* Wider than the record above it, so a result's evidence can sit beside the result (specs/038 D7). */}
           {(roles.includes('clinician') || roles.includes('reviewer')) && clinical}
