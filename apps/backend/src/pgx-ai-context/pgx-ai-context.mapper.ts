@@ -16,9 +16,7 @@ const RXCUI_DIGITS_RE = /^[0-9]{1,10}$/;
 const HGNC_ID_RE = /^HGNC:[0-9]{1,7}$/;
 const GENE_SYMBOL_RE = /^[A-Z][A-Za-z0-9-]{1,19}$/;
 
-export type MapAiPgxContextResult =
-  | { ok: true; input: AiPgxContextInput; holdReasons: [] }
-  | { ok: false; input: null; holdReasons: string[] };
+export type MapAiPgxContextResult = { ok: true; input: AiPgxContextInput; holdReasons: [] } | { ok: false; input: null; holdReasons: string[] };
 
 function truncateText(value: string, maxLength: number): string {
   const trimmed = value.trim();
@@ -80,9 +78,7 @@ function parseFiniteActivityScore(raw: string | null): number | null {
 }
 
 function buildAssayLimitations(profile: GenomicProfileDto): string[] {
-  const limitations: string[] = [
-    'Stored evaluation summary only; raw assay allele-coverage manifest is not attached to the genomic profile.',
-  ];
+  const limitations: string[] = ['Stored evaluation summary only; raw assay allele-coverage manifest is not attached to the genomic profile.'];
   if (profile.capped) {
     limitations.push('Stored evaluation history reached the profile page cap; older evaluations may not be represented.');
   }
@@ -105,8 +101,7 @@ function mapResolvedGene(gene: GenomicGene, knowledge: KnowledgeSet, limitations
   const diplotype = primary.diplotype?.trim() || phenotype;
 
   const phenoconversionNotices = mapPhenoconversionNotices(gene.contextNotices);
-  const effectivePhenotype =
-    phenoconversionNotices.length > 0 ? `${phenotype} (phenoconversion review)` : phenotype;
+  const effectivePhenotype = phenoconversionNotices.length > 0 ? `${phenotype} (phenoconversion review)` : phenotype;
 
   return {
     gene: gene.gene,
@@ -230,11 +225,7 @@ function mapActiveMedications(profile: GenomicProfileDto): ActiveMedicationConte
   return meds;
 }
 
-export function mapGenomicProfileToAiPgxInput(
-  profile: GenomicProfileDto,
-  knowledge: KnowledgeSet | undefined,
-  options: { now?: string } = {},
-): MapAiPgxContextResult {
+export function mapGenomicProfileToAiPgxInput(profile: GenomicProfileDto, knowledge: KnowledgeSet | undefined, options: { now?: string } = {}): MapAiPgxContextResult {
   if (!knowledge) {
     return { ok: false, input: null, holdReasons: ['no-knowledge-set-loaded'] };
   }
@@ -290,10 +281,7 @@ export function mapGenomicProfileToAiPgxInput(
  * `ZoneKGroundingChunk`s for deterministic retrieval. Unverified and disputed guideline
  * cells are strictly excluded.
  */
-export function buildZoneKGroundingChunks(
-  knowledge: KnowledgeSet | undefined,
-  modifiers?: GeneModifierSet,
-): ZoneKGroundingChunk[] {
+export function buildZoneKGroundingChunks(knowledge: KnowledgeSet | undefined, modifiers?: GeneModifierSet): ZoneKGroundingChunk[] {
   if (!knowledge) return [];
 
   const chunks: ZoneKGroundingChunk[] = [];

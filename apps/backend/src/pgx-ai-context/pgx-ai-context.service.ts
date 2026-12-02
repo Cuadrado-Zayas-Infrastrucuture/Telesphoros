@@ -1,11 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import {
-  PGX_CONTEXT_SENSORS,
-  projectAiPgxContext,
-  queryZoneKGrounding,
-  verifyAgainstPgxContext,
-  type ZoneKGroundingChunk,
-} from '@telesphoros/ai-service';
+import { PGX_CONTEXT_SENSORS, projectAiPgxContext, queryZoneKGrounding, verifyAgainstPgxContext, type ZoneKGroundingChunk } from '@telesphoros/ai-service';
 import { CLINICAL_USE } from '@telesphoros/shared-types';
 import type { Principal } from '../auth/principal';
 import { GENE_MODIFIERS, type GeneModifierSet } from '../gene-modifiers/gene-modifier-set';

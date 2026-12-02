@@ -53,9 +53,7 @@ export class PgxAiContextController {
 
   @Get('pgx-ai-context/grounding')
   @Roles(...CLINICAL_READ_ROLES)
-  getGrounding(
-    @Query(new ZodValidationPipe(zoneKGroundingQuerySchema)) query: ZoneKGroundingQueryParams,
-  ): ZoneKGroundingResponse {
+  getGrounding(@Query(new ZodValidationPipe(zoneKGroundingQuerySchema)) query: ZoneKGroundingQueryParams): ZoneKGroundingResponse {
     return zoneKGroundingResponseSchema.parse(this.service.searchZoneKGrounding(query));
   }
 }

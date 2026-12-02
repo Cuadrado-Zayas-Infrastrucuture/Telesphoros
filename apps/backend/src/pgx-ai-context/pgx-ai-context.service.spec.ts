@@ -72,34 +72,45 @@ function makeKnowledge(): KnowledgeSet {
     ],
   };
 
-  return new KnowledgeSet('syn-knowledge-set-060', 'non-production', [geneMap], [guideline], [
-    {
-      path: 'syn-clopidogrel.json',
-      kind: 'guideline',
-      id: 'syn-clopidogrel-cyp2c19',
-      synthetic: true,
-      reviewStatus: 'unreviewed',
-      contentSha256: 'a'.repeat(64),
-    },
-  ]);
+  return new KnowledgeSet(
+    'syn-knowledge-set-060',
+    'non-production',
+    [geneMap],
+    [guideline],
+    [
+      {
+        path: 'syn-clopidogrel.json',
+        kind: 'guideline',
+        id: 'syn-clopidogrel-cyp2c19',
+        synthetic: true,
+        reviewStatus: 'unreviewed',
+        contentSha256: 'a'.repeat(64),
+      },
+    ],
+  );
 }
 
 function makeModifiers(): GeneModifierSet {
-  return new GeneModifierSet('syn-modifiers-060', 'non-production', [], [
-    {
-      listId: 'syn-fda-list',
-      source: 'SYNTHETIC-FDA',
-      sourceUrl: 'https://example.invalid/fda',
-      sourceVersion: '2026-01',
-      rxcui: 'rxcui:7646',
-      ingredient: 'omeprazole',
-      gene: 'CYP2C19',
-      hgncId: 'HGNC:2621',
-      effect: 'inhibitor',
-      strength: 'moderate',
-      locator: { table: 'Table 3', row: 'omeprazole' },
-    },
-  ]);
+  return new GeneModifierSet(
+    'syn-modifiers-060',
+    'non-production',
+    [],
+    [
+      {
+        listId: 'syn-fda-list',
+        source: 'SYNTHETIC-FDA',
+        sourceUrl: 'https://example.invalid/fda',
+        sourceVersion: '2026-01',
+        rxcui: 'rxcui:7646',
+        ingredient: 'omeprazole',
+        gene: 'CYP2C19',
+        hgncId: 'HGNC:2621',
+        effect: 'inhibitor',
+        strength: 'moderate',
+        locator: { table: 'Table 3', row: 'omeprazole' },
+      },
+    ],
+  );
 }
 
 function makeProfile(overrides: Partial<GenomicProfileDto> = {}): GenomicProfileDto {
@@ -206,9 +217,7 @@ describe('PgxAiContextService', () => {
     expect(faithful.sensorsEvaluated).toEqual([...PGX_CONTEXT_SENSORS]);
 
     const unsafeDraft = await service.verifyDraftForPatient(PRINCIPAL, PATIENT_ID, {
-      draftText:
-        'CYP2D6 *1/*1 (AS 2.0) and CYP2C19 Poor Metabolizer with all alleles tested: ' +
-        'rxcui:999999 carries a Moderate recommendation.',
+      draftText: 'CYP2D6 *1/*1 (AS 2.0) and CYP2C19 Poor Metabolizer with all alleles tested: ' + 'rxcui:999999 carries a Moderate recommendation.',
     });
 
     expect(unsafeDraft.passed).toBe(false);
