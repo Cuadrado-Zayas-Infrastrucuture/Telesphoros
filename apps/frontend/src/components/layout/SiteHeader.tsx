@@ -1,6 +1,6 @@
 import productMark from '@/assets/telesphoros-shield-rx.png';
 import { ownedStorageMode } from '@/lib/storageMode';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useMatches } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
 import { ADMIN_ROLES, CLINICAL_READ_ROLES, WRITER_ROLES } from '@/auth/roles';
 import { AccountMenu } from '@/components/layout/AccountMenu';
@@ -12,7 +12,13 @@ export function SiteHeader() {
   const pathname = useLocation().pathname;
   const landing = useLandingRoute();
   const { status, roles } = useAuth();
-  const authFlow = status !== 'signedIn' && ['/signin', '/auth/callback', '/signed-out'].some((path) => pathname === path || pathname === `${path}/`);
+  const at = (path: string) => pathname === path || pathname === `${path}/`;
+  // The callback page stays in the sign-in flow after the session resolves: the next page's code is still being fetched then, and showing the
+  // signed-in links for that moment made the header grow and pushed the page down just before the workspace replaced it.
+  // A signed-out visitor who opens a signed-in page is redirected to sign in, but the sign-in page's code has to arrive first. Until it does this
+  // header is on screen: with the public links it was one row taller than the sign-in header that replaces it, so the page moved twice.
+  const redirecting = useMatches().some((match) => (match.handle as { signedInOnly?: boolean } | undefined)?.signedInOnly);
+  const authFlow = at('/auth/callback') || (status !== 'signedIn' && (redirecting || ['/signin', '/signed-out'].some(at)));
   // The shell is Spanish only while the landing shows and Spanish is chosen; every other page stays English.
   const { header: h } = useShellCopy();
   // Links to pages the user cannot use are simply not shown. The pages are guarded as well.
