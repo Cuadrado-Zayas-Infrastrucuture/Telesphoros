@@ -5,9 +5,21 @@ const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/;
 const MRN_LABEL_RE = /\bMRN\s{0,2}[:#]\s{0,2}[A-Za-z0-9-]{1,32}/i;
 const PHONE_RE = /\b\d{3}[-.]\d{3}[-.]\d{4}\b/;
 
+function isAlphaNumCode(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+function trimNonAlphaNum(rawToken: string): string {
+  let start = 0;
+  let end = rawToken.length;
+  while (start < end && !isAlphaNumCode(rawToken.charCodeAt(start))) start += 1;
+  while (end > start && !isAlphaNumCode(rawToken.charCodeAt(end - 1))) end -= 1;
+  return rawToken.slice(start, end);
+}
+
 function looksLikeEmail(value: string): boolean {
   for (const rawToken of value.split(/\s+/)) {
-    const token = rawToken.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+    const token = trimNonAlphaNum(rawToken);
     const at = token.indexOf('@');
     if (at <= 0 || at !== token.lastIndexOf('@')) continue;
     const domain = token.slice(at + 1);
