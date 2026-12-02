@@ -613,14 +613,30 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
 
   private async listIn(client: PoolClient, tenantId: string, filter: EvaluationListFilter, page: PageRequest): Promise<Page<Projected>> {
     // Count and page use ONE statement snapshot, including when the requested page is empty.
+    const filterKnowledge = filter.knowledgeChanged !== undefined;
     const { rows } = await client.query<{ id: string | null; total: number }>(
       `WITH matching AS MATERIALIZED (SELECT e.id, e.seq FROM evaluations e
           WHERE e.tenant_id = $1 AND ($2::uuid IS NULL OR e.report_id = $2::uuid) AND ($3::uuid IS NULL OR e.patient_id IN (SELECT patient_group_ids($1, $3::uuid)))
-            AND (NOT $4::boolean OR e.id IN (${CURRENT_EVALUATIONS_SQL})) AND ($7::text IS NULL OR e.disposition = $7::text)),
+            AND (NOT $4::boolean OR e.id IN (${CURRENT_EVALUATIONS_SQL})) AND ($7::text IS NULL OR e.disposition = $7::text)
+            AND (NOT $8::boolean OR (
+              (e.structured_revision_id IS NULL AND $9::text IS NOT NULL AND COALESCE(e.binding->'overlay'->>'baseKnowledgeSetId', e.knowledge_set_id) <> $9::text)
+              OR (e.structured_revision_id IS NOT NULL AND $10::text IS NOT NULL AND COALESCE(e.binding->'overlay'->>'baseKnowledgeSetId', e.knowledge_set_id) <> $10::text)
+            ))),
           page AS (SELECT id, seq FROM matching ORDER BY seq LIMIT $5 OFFSET $6)
           SELECT page.id::text AS id, totals.total FROM (SELECT count(*)::int AS total FROM matching) totals
             LEFT JOIN page ON true ORDER BY page.seq`,
-      [tenantId, filter.reportId ?? null, filter.patientId ?? null, filter.current === true, page.limit, page.offset, filter.disposition ?? null],
+      [
+        tenantId,
+        filter.reportId ?? null,
+        filter.patientId ?? null,
+        filter.current === true,
+        page.limit,
+        page.offset,
+        filter.disposition ?? null,
+        filterKnowledge,
+        filter.knowledgeChanged?.labKnowledgeSetId ?? null,
+        filter.knowledgeChanged?.syntheticKnowledgeSetId ?? null,
+      ],
     );
     return {
       items: await this.many(
