@@ -27,7 +27,7 @@ test('a treatment follow-up saves its reminder, opens from the Follow-ups page a
   const followups = page.getByRole('region', { name: 'Follow-up', exact: true });
   await followups.getByRole('button', { name: 'Schedule follow-up', exact: true }).click();
   let form = followups.getByRole('form', { name: 'Schedule follow-up' });
-  await form.getByRole('combobox', { name: 'Recorded medication' }).selectOption({ label: 'hydralazine · active' });
+  await form.getByRole('combobox', { name: 'Recorded medication' }).selectOption({ label: 'hydrALAZINE · active' });
   await form.getByLabel('Reason or treatment goal').fill('Synthetic treatment response check');
   await form.getByLabel('Next follow-up date').fill('2026-01-01');
   await form.getByLabel('Reminder timezone').fill('America/Puerto_Rico');

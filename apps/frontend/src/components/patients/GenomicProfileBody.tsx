@@ -2,6 +2,7 @@ import { type KeyboardEvent, useId, useRef, useState } from 'react';
 import type { GenomicCheck, GenomicProfileDto } from '@telesphoros/shared-types';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
 import { GenomicClassMatrix } from '@/components/patients/GenomicClassMatrix';
+import { GenomicConsultExportPanel } from '@/components/patients/GenomicConsultExportPanel';
 import { GenomicDrugCheck } from '@/components/patients/GenomicDrugCheck';
 import { GenomicGeneCards } from '@/components/patients/GenomicGeneCards';
 import { GenomicGeneCoverageView } from '@/components/patients/GenomicGeneCoverageView';
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { InfoButton } from '@/components/ui/InfoButton';
 import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
 
 type MedicationFilter = 'all' | 'review' | 'held' | 'other';
 type ProfileView = 'medications' | 'classes' | 'genes' | 'what-if';
@@ -23,14 +25,16 @@ function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
 
 /**
  * The loaded profile, in the order of decision B-D1, paired with the accessible view switcher (`Medications & checks` |
- * `By clinical class` | `By gene & panel coverage` | `What-if sandbox`). Under the medications heading, one line always says what the
- * medication check covers, or that it is not running yet (spec 045 N3-D2), so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
+ * `By clinical class` | `By gene & panel coverage` | `What-if sandbox`) and read-only SBAR / Patient PGx Wallet Card export (Spec 060).
+ * Under the medications heading, one line always says what the medication check covers, or that it is not running yet (spec 045 N3-D2),
+ * so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
  */
 export function GenomicProfileBody({ profile, patientId }: { profile: GenomicProfileDto; patientId: string }) {
   const awaiting = awaitingLine(profile.awaitingLinkReview.length);
   const [about, setAbout] = useState(false);
   const [filter, setFilter] = useState<MedicationFilter>('all');
   const [view, setView] = useState<ProfileView>('medications');
+  const [exportOpen, setExportOpen] = useState(false);
   const baseId = useId();
   const medsTabRef = useRef<HTMLButtonElement>(null);
   const classesTabRef = useRef<HTMLButtonElement>(null);
@@ -74,7 +78,15 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="rounded-lg bg-muted px-3 py-2 font-medium">{summaryLine(profile)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2">
+        <p className="font-medium">{summaryLine(profile)}</p>
+        {!exportOpen && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setExportOpen(true)}>
+            {PGX_EXPORT_WORDS.openButton}
+          </Button>
+        )}
+      </div>
+      {exportOpen && <GenomicConsultExportPanel profile={profile} onClose={() => setExportOpen(false)} />}
       {awaiting && (
         <p role="status" className="rounded-lg bg-warning-surface px-3 py-2 text-sm">
           {awaiting}

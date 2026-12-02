@@ -68,6 +68,12 @@ describe('one way to move around (specs/041 slice C)', () => {
     expect(within(row).getByText('SYN-0010')).toHaveClass('slashed-zero');
   });
 
+  it('shows a listed drug in Tall Man lettering and keeps the plain name as the link name (specs/029 D10)', async () => {
+    open('/follow-ups', ['clinician'], [{ ...followup, medicationName: 'hydralazine' }]);
+    const row = await screen.findByRole('link', { name: 'SYN-0010 · hydralazine' });
+    expect(row).toHaveTextContent('SYN-0010 · hydrALAZINE');
+  });
+
   it('keeps Follow-ups for the roles that read them: a reader has no link and is refused the page', async () => {
     open('/follow-ups', ['reader']);
     expect(await screen.findByRole('heading', { level: 1, name: 'You do not have access to this page' })).toBeInTheDocument();
