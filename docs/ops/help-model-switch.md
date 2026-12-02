@@ -29,7 +29,7 @@ answer.
 
 ## The model (spec 053 C4a2)
 
-Chosen by the founder on 2026-12-02 after the read-only Bedrock check ([plan-slice-c4a2.md](../../specs/053-help-chat/plan-slice-c4a2.md)): the newest
+Chosen by the founder on 2026-12-02 after the read-only Bedrock check (`specs/053-help-chat/plan-slice-c4a2.md`): the newest
 Haiku-class Claude model, which Bedrock offers in `us-east-2` only through a geographic inference profile.
 
 | Setting | Value |
