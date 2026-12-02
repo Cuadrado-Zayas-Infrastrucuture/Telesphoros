@@ -99,6 +99,12 @@ test('rejects alternate font sources and additional faces', () => {
   rejects(input => { input.textFiles[tokenPath] = input.textFiles[tokenPath].replace("url('../assets/fonts/InterVariable.woff2')", "url('../wrong/InterVariable.woff2')"); }, /missing shared Inter/);
   rejects(input => { input.textFiles[tokenPath] += "@font-face { font-family: Georgia; src: url(wrong.woff2); }"; }, /three approved/);
 });
+test('a fallback face may only resize a local font: it cannot load a file, and no other family may use the allowance', () => {
+  rejects(input => { input.textFiles[tokenPath] += "@font-face { font-family: 'Inter Fallback'; src: url(other.woff2); size-adjust: 107%; }"; }, /may only name a local font/);
+  rejects(input => { input.textFiles[tokenPath] += "@font-face { font-family: 'Inter Fallback'; src: local('Arial'); }"; }, /must set size-adjust/);
+  rejects(input => { input.textFiles[tokenPath] += "@font-face { font-family: 'Georgia Fallback'; src: local('Georgia'); size-adjust: 100%; }"; }, /three approved/);
+  rejects(input => { input.textFiles[tokenPath] = input.textFiles[tokenPath].replace(/@font-face \{\s*font-family: 'Poppins';[^}]*font-weight: 400;[^}]*\}/, ''); }, /missing shared Poppins 400|three approved/);
+});
 
 test('rejects replacing an artwork import while leaving the approved file intact', () => {
   for (const [path, asset] of Object.entries(approved.policy.references)) rejects(input => {
