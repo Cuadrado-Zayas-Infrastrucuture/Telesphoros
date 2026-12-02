@@ -121,10 +121,15 @@ test('the dormant harness is not exported from the package entry', () => {
 // Spec 053 slice C3a: the entry adds the help lane and nothing else from the harness. A new export, from the lane or anywhere, fails here until
 // it is added to this list on purpose. Types leave no trace at run time, so the help lane's types are named in src/help/index.ts only.
 const ENTRY_EXPORTS = [
+  'AI_PGX_CONTEXT_VERSION',
+  'AI_PGX_JSONLD_CONTEXT',
   'HELP_LABEL',
   'HELP_LIMITS',
   'HELP_REASONS',
   'HELP_TASK',
+  'PGX_CONTEXT_SENSORS',
+  'aiPgxContextInputSchema',
+  'aiPgxContextSchema',
   'bedrockRoute',
   'candidateSchema',
   'contextSchema',
@@ -133,11 +138,15 @@ const ENTRY_EXPORTS = [
   'outcomeSchema',
   'parseRequest',
   'profileSchema',
+  'projectAiPgxContext',
+  'queryZoneKGrounding',
   'requestSchema',
   'runHelpAnswer',
   'runSynthetic',
   'syntheticProfile',
   'verdictSchema',
+  'verifyAgainstPgxContext',
+  'zoneKGroundingChunkSchema',
 ];
 test('the package entry exports exactly the synthetic kernel, the help lane and the Bedrock adapter', async () => {
   const entry = await import('../src/index');
