@@ -12,7 +12,7 @@ import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { recoveryMetricControl, applicationMetricControl } from './fixtures/recovery.mjs';
-import { serviceLayoutProblems, internalJobs, withoutScopeGate } from './service-layout.mjs';
+import { serviceLayoutProblems, internalJobs, internalBrowserJobs, withoutScopeGate } from './service-layout.mjs';
 import { verifyAllProfiles, verifyRecoveryMetrics } from './verify-recovery-metrics.mjs';
 import { verifyApplicationRecovery, verifyApplicationProfiles } from './verify-application-recovery.mjs';
 
@@ -147,7 +147,7 @@ test('each job is named like its key, so the check name is predictable', () => {
 });
 
 test('the ruleset requires exactly the non-advisory jobs of the workflow', () => {
-  const gates = jobsOf(workflow).filter((j) => !ADVISORY.has(j.key) && !AFTER_MERGE.has(j.key) && !SUPPORT.has(j.key) && !internalJobs.includes(j.key)).map((j) => j.name).sort();
+  const gates = jobsOf(workflow).filter((j) => !ADVISORY.has(j.key) && !AFTER_MERGE.has(j.key) && !SUPPORT.has(j.key) && !internalJobs.includes(j.key) && !internalBrowserJobs.includes(j.key)).map((j) => j.name).sort();
   const required = ruleset.rules
     .find((r) => r.type === 'required_status_checks')
     .parameters.required_status_checks.map((c) => c.context)
@@ -166,13 +166,13 @@ function runSteps(text, key) {
   return [...block.matchAll(/^ {6}- run:\s*(.+)$/gm)].map((m) => m[1].trim());
 }
 
-/** The native launcher check belongs to the required browser job, with its dependencies ready. */
+/** The native launcher check belongs to browser-demo (feeding the required browser gate), with its dependencies ready. */
 export function launcherCorsJobProblems(text) {
   const command = 'pnpm test:launcher-cors';
-  const job = text.split(/^jobs:\s*$/m)[1]?.split(/^ {2}(?=[a-z][a-z0-9-]*:\s*$)/m).find(b => b.startsWith('browser:')) ?? '';
+  const job = text.split(/^jobs:\s*$/m)[1]?.split(/^ {2}(?=[a-z][a-z0-9-]*:\s*$)/m).find(b => b.startsWith('browser-demo:')) ?? '';
   const problems = [];
-  if (/^ {4}if:/m.test(withoutScopeGate(job))) problems.push('the required browser job must not be conditional');
-  if (runSteps(text, 'browser').filter(s => s === command).length !== 1) problems.push('one native launcher test command is required');
+  if (/^ {4}if:/m.test(withoutScopeGate(job))) problems.push('the browser-demo job must not be conditional');
+  if (runSteps(text, 'browser-demo').filter(s => s === command).length !== 1) problems.push('one native launcher test command is required');
   const step = job.split(/^ {6}(?=- )/m).find(b => b.startsWith('- run: ' + command)) ?? '';
   if (step.trim() !== '- run: ' + command) problems.push('the launcher step must run unconditionally and propagate failure');
   const at = job.indexOf(command);
@@ -197,13 +197,13 @@ test('launcher CI guard rejects missing, swallowed, optional and premature nativ
     workflow.replace(step, step.trimEnd() + ' || true\n'),
     workflow.replace(step, step + '        continue-on-error: true\n'),
     workflow.replace(step, step + '        if: false\n'),
-    workflow.replace('  browser:\n', '  browser:\n    if: false\n'),
+    workflow.replace('  browser-demo:\n', '  browser-demo:\n    if: false\n'),
     workflow.replace(step, '').replace('      - name: Install the browser\n', step + '      - name: Install the browser\n'),
   ]) assert.ok(launcherCorsJobProblems(changed).length > 0);
 });
 
 test('the actual launcher CI command propagates a failed test producer', () => {
-  const command = runSteps(workflow, 'browser').find(s => s === 'pnpm test:launcher-cors');
+  const command = runSteps(workflow, 'browser-demo').find(s => s === 'pnpm test:launcher-cors');
   assert.ok(command);
   for (const status of [0, 17]) {
     const result = spawnSync('bash', ['-e', '-c', `pnpm() { return ${status}; };\n${command}`], { encoding: 'utf8' });
@@ -221,28 +221,28 @@ const PRODUCT_DEMO_STEP = [
   '        run: MOTO_SERVER="$(command -v moto_server)" pnpm test:product-demo:ci',
 ].join('\n');
 
-/** The investor demo suite runs in the required browser job, unconditionally, after its dependencies and after the suite that holds its ports. */
+/** The investor demo suite runs in browser-demo (feeding the required browser gate), unconditionally, after its dependencies and build. */
 export function productDemoJobProblems(text) {
   const jobs = text.split(/^jobs:\s*$/m)[1]?.split(/^ {2}(?=[a-z][a-z0-9-]*:\s*$)/m) ?? [];
-  const job = jobs.find(b => b.startsWith('browser:')) ?? '';
+  const job = jobs.find(b => b.startsWith('browser-demo:')) ?? '';
   const problems = [];
-  if (/^ {4}if:/m.test(withoutScopeGate(job))) problems.push('the required browser job must not be conditional');
+  if (/^ {4}if:/m.test(withoutScopeGate(job))) problems.push('the browser-demo job must not be conditional');
   const command = 'pnpm test:product-demo:ci';
-  if (jobs.filter(b => b.includes(command)).length !== 1 || job.split(command).length !== 2) problems.push('one investor demo command is required, in the browser job');
+  if (jobs.filter(b => b.includes(command)).length !== 1 || job.split(command).length !== 2) problems.push('one investor demo command is required, in the browser-demo job');
   const steps = job.split(/^ {6}(?=- )/m).map(step => step.trimEnd());
   const build = steps.indexOf(PRODUCT_DEMO_BUILD);
   const suite = steps.indexOf(PRODUCT_DEMO_STEP);
-  if (build < 0) problems.push('the investor demo build must run unconditionally in the browser job');
+  if (build < 0) problems.push('the investor demo build must run unconditionally in the browser-demo job');
   if (suite < 0) problems.push('the investor demo step must run unconditionally, on PostgreSQL 16 and the pinned Moto, and propagate failure');
   const before = (needle, index) => steps.findIndex(step => step.includes(needle)) >= 0 && steps.findIndex(step => step.includes(needle)) < index;
-  for (const dependency of ['pip install --require-hashes -r .github/ci/requirements.txt', 'pnpm exec playwright install --with-deps chromium', 'run: pnpm --filter @telesphoros/frontend e2e']) {
-    if (suite >= 0 && !before(dependency, suite)) problems.push('the investor demo must run after its dependencies and after the browser tests');
+  for (const dependency of ['pip install --require-hashes -r .github/ci/requirements.txt', 'pnpm exec playwright install --with-deps chromium']) {
+    if (suite >= 0 && !before(dependency, suite)) problems.push('the investor demo must run after its dependencies');
   }
   if (suite >= 0 && !(build >= 0 && build < suite)) problems.push('the investor demo must be built before its suite runs');
   return problems;
 }
 
-test('required browser CI runs the investor demo suite against an owned stack, after its dependencies and the browser tests', () => {
+test('required browser CI runs the investor demo suite against an owned stack, after its dependencies and build', () => {
   assert.deepEqual(productDemoJobProblems(workflow), []);
   const pkg = JSON.parse(read('../../package.json'));
   assert.equal(pkg.scripts['test:product-demo:ci'], 'node scripts/local-storage/product-demo-ci.cjs pnpm test:product-demo');
@@ -253,8 +253,7 @@ test('required browser CI runs the investor demo suite against an owned stack, a
 test('investor demo CI guard rejects missing, swallowed, optional, unpinned and premature runs', () => {
   const step = '      ' + PRODUCT_DEMO_STEP + '\n';
   const build = '      ' + PRODUCT_DEMO_BUILD + '\n';
-  const tests = '      - name: Browser tests\n        run: pnpm --filter @telesphoros/frontend e2e\n';
-  assert.ok(workflow.includes(step) && workflow.includes(build) && workflow.includes(tests));
+  assert.ok(workflow.includes(step) && workflow.includes(build));
   for (const changed of [
     workflow.replace(step, ''),
     workflow.replace(step, step + step),
@@ -266,8 +265,7 @@ test('investor demo CI guard rejects missing, swallowed, optional, unpinned and 
     workflow.replace(step, step.replace('MOTO_SERVER="$(command -v moto_server)" ', '')),
     workflow.replace(build, ''),
     workflow.replace(build, '').replace(step, step + build),
-    workflow.replace(tests, '').replace(step, step + tests),
-    workflow.replace('  browser:\n', '  browser:\n    if: false\n'),
+    workflow.replace('  browser-demo:\n', '  browser-demo:\n    if: false\n'),
     workflow.replace('  terraform:\n', '  terraform:\n    steps:\n      - run: pnpm test:product-demo:ci\n'),
   ]) assert.ok(productDemoJobProblems(changed).length > 0);
 });
@@ -667,8 +665,8 @@ for(const [token,rule] of [['infrastructure/docker/load-archive-image.sh','archi
 // Execute the three actual tier scripts with a stub test command. A failed producer must
 // survive tee; a skipped service must fail; successful tests must retain their log.
 test('database tier pipelines preserve test failures and missing-service refusal', () => {
-  const scripts = [...workflow.matchAll(/^          node \.github\/ci\/service-evidence\.mjs run [a-z0-9-]+ <<'PROFILE'\n([\s\S]*?)^          PROFILE$/gm)]
-    .map(m => m[1].replace(/^ {10}/gm, '')).filter(script => /\| tee tier[123]\.log/.test(script));
+  const scripts = [...workflow.matchAll(/^          node \.github\/ci\/service-evidence\.mjs run [a-z0-9-]+(?: --shard [^\n]+)? <<'PROFILE'\n([\s\S]*?)^          PROFILE$/gm)]
+    .map(m => m[1].replace(/^ {10}/gm, '').replaceAll('${{ matrix.shard }}', '1')).filter(script => /\| tee tier[123]\.log/.test(script));
   assert.equal(scripts.length, 3, 'all three database tier scripts must be exercised');
   const dir = mkdtempSync(join(tmpdir(), 'ci-tier-controls-'));
   try {

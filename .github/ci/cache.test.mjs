@@ -20,8 +20,10 @@ function cacheProblems(text, image, pin = gitleaksPin, manifests = manifestsNow)
     const step = scan.split(/^      - /m).find(s => s.startsWith('name: ' + name + '\n')) ?? '';
     if (!step || /^        (?:if|continue-on-error):/m.test(step)) problems.push('scan and install must run on a cache hit');
   }
-  const browser = job(text, 'browser');
-  if (!browser.includes('key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}')) problems.push('browser cache follows installed Playwright and architecture');
+  for (const key of ['browser-mobile', 'browser-desktop', 'browser-demo']) {
+    const browser = job(text, key);
+    if (!browser.includes('key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}')) problems.push(key + ' cache follows installed Playwright and architecture');
+  }
   const verify = job(text, 'verify');
   const fhirCache = verify.indexOf('- name: Cache the FHIR validator, the IG and its packages');
   const fhirRun = verify.indexOf('FHIR_ARTIFACT_DIR="$HOME/.cache/telesphoros-fhir-ig" pnpm --filter @telesphoros/smart-pilot test:ig');
@@ -136,7 +138,7 @@ test('the image build stage: fetch, then a manifest-only install, then named sou
 });
 
 test('the actual browser cache version command tracks package updates and refuses malformed metadata', () => {
-  const browser = job(workflow, 'browser');
+  const browser = job(workflow, 'browser-mobile');
   const script = browser.match(/node <<'NODE'\n([\s\S]*?)^          NODE$/m)?.[1].replace(/^          /gm, '');
   assert.ok(script, 'execute the actual workflow command');
   const dir = mkdtempSync(join(tmpdir(), 'ci-browser-cache-'));

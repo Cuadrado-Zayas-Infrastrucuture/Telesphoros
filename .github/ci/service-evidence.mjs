@@ -9,6 +9,7 @@ import { verifyApplicationProfiles, verifyApplicationRecovery } from './verify-a
 import { expectedProfiles } from './service-profiles.mjs';
 
 export const profiles = { memory: 'service-memory', postgres: 'service-postgres', 'postgres-s3': 'service-postgres-s3' };
+export const profileShards = 3;
 const logs = { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log', worker: 'tier-worker.log' };
 const families = ['evidence-catalogue', 'independent-recovery', 'application-recovery'];
 const refuse = () => { throw new Error('Service evidence validation failed.'); };
@@ -16,6 +17,14 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const writeJson = (file, value) => writeFileSync(file, JSON.stringify(value) + '\n', { mode: 0o600, flag: 'wx' });
 const safeFile = file => { if (!lstatSync(file).isFile()) refuse(); };
 export const metricFiles = profile => families.map(f => `${f}-${profile}.json`);
+
+export function parseShard(spec) {
+  const m = typeof spec === 'string' ? spec.match(/^([1-9]\d*)\/([1-9]\d*)$/) : null;
+  if (!m) refuse();
+  const index = Number(m[1]), total = Number(m[2]);
+  if (total !== profileShards || index < 1 || index > total) refuse();
+  return { index, total };
+}
 
 function metricFence(profile, cwd) {
   const directory = join(cwd, 'apps/backend/test-results'); mkdirSync(directory, { recursive: true });
@@ -119,20 +128,33 @@ function validateTiming(value) {
     || JSON.stringify(value.libraries) !== JSON.stringify(['shared-types', 'cpic-schema', 'fhir-utils', 'fake-idp', 'jobs', 'ai-service'])
     || !Number.isSafeInteger(value.durationMs) || value.durationMs < 0) refuse();
 }
-function validateCompletion(value, profile, budget) {
-  exactKeys(value, ['format', 'profile', 'budget', 'startedMs', 'finishedMs', 'summary', 'hashes']);
+function validateCompletion(value, profile, budget, expectedShard = null) {
+  const keys = ['format', 'profile', 'budget', 'startedMs', 'finishedMs', 'summary', 'hashes', ...(expectedShard ? ['shard'] : [])];
+  exactKeys(value, keys);
   exactKeys(value.budget, Object.keys(budget));
   if (value.format !== 1 || value.profile !== profile || Object.keys(budget).some(k => value.budget[k] !== budget[k])
     || ![value.startedMs, value.finishedMs].every(Number.isSafeInteger) || value.startedMs < budget.startedMs
     || value.finishedMs < value.startedMs || value.finishedMs >= budget.deadlineMs) refuse();
+  if (expectedShard) {
+    exactKeys(value.shard, ['index', 'total']);
+    if (value.shard.index !== expectedShard.index || value.shard.total !== expectedShard.total) refuse();
+  }
   validateSummary(value.summary);
 }
 
-export async function runProducer(profile, script, { env = process.env, cwd = root, now = Date.now, execute = runScript } = {}) {
+export async function runProducer(profile, script, { env = process.env, cwd = root, now = Date.now, execute = runScript, shard = null } = {}) {
   if (!Object.hasOwn(logs, profile)) refuse();
+  if (profile === 'worker' && shard) refuse();
+  const parsedShard = shard ? (typeof shard === 'string' ? parseShard(shard) : shard) : null;
+  if (parsedShard && (parsedShard.total !== profileShards || !Number.isSafeInteger(parsedShard.index) || parsedShard.index < 1 || parsedShard.index > parsedShard.total)) refuse();
   const budget = loadBudget(env, now());
   const startedMs = now();
-  const target = join(temporary(env), profile === 'worker' ? 'service-worker' : `service-profile-${profile}`);
+  const dirName = profile === 'worker'
+    ? 'service-worker'
+    : parsedShard
+      ? `service-profile-${profile}-shard-${parsedShard.index}-of-${parsedShard.total}`
+      : `service-profile-${profile}`;
+  const target = join(temporary(env), dirName);
   if (!existsSync(target)) mkdirSync(target);
   if (!lstatSync(target).isDirectory()) refuse();
   // A second producer cannot reuse files from an earlier invocation in this job.
@@ -150,6 +172,7 @@ export async function runProducer(profile, script, { env = process.env, cwd = ro
   if (profile !== 'worker') {
     for (const [index, name] of metricFiles(profile).entries()) {
       const file = join(cwd, 'apps/backend/test-results', name);
+      if (parsedShard && !existsSync(file)) continue;
       const info = lstatSync(file, { bigint: true });
       if (!info.isFile() || info.dev !== fence.dev || info.mtimeNs < fence.mtimeNs) refuse();
       const value = readJson(file); validateMetric(value, families[index], budget.checkout);
@@ -161,8 +184,8 @@ export async function runProducer(profile, script, { env = process.env, cwd = ro
     const bytes = readFileSync(file); writeFileSync(join(target, 'service-test-prerequisites.json'), bytes, { mode: 0o600 });
     hashes['service-test-prerequisites.json'] = sha(bytes);
   }
-  const value = { format: 1, profile, budget, startedMs, finishedMs: now(), summary, hashes };
-  validateCompletion(value, profile, budget);
+  const value = { format: 1, profile, ...(parsedShard ? { shard: parsedShard } : {}), budget, startedMs, finishedMs: now(), summary, hashes };
+  validateCompletion(value, profile, budget, parsedShard);
   remainingMs(budget, now());
   writeJson(completion, value);
   return 0;
@@ -174,26 +197,42 @@ function bundles({ env, directory, now }) {
   const wanted = expectedProfiles(needs);
   const budget = loadBudget(env, now());
   if (!lstatSync(directory).isDirectory()) refuse();
-  const expected = wanted.map(p => `service-profile-${p}-${budget.attempt}`);
+  const expected = wanted.flatMap(p => Array.from({ length: profileShards }, (_, i) => `service-profile-${p}-shard-${i + 1}-of-${profileShards}-${budget.attempt}`));
   if (JSON.stringify(readdirSync(directory).sort()) !== JSON.stringify(expected.sort())) refuse();
   const records = [];
   for (const profile of wanted) {
-    const bundle = join(directory, `service-profile-${profile}-${budget.attempt}`);
-    if (!lstatSync(bundle).isDirectory()) refuse();
-    const files = [...metricFiles(profile), 'service-test-prerequisites.json'];
-    if (JSON.stringify(readdirSync(bundle).sort()) !== JSON.stringify([...files, 'completion.json'].sort())) refuse();
-    const completion = readJson(join(bundle, 'completion.json'));
-    validateCompletion(completion, profile, budget); exactKeys(completion.hashes, files);
-    if (completion.finishedMs > now()) refuse();
-    for (const name of files) {
-      const file = join(bundle, name); safeFile(file);
-      if (completion.hashes[name] !== sha(readFileSync(file))) refuse();
+    const allowedMetrics = new Set(metricFiles(profile));
+    const seenMetrics = new Set();
+    const seenSuites = new Set();
+    for (let shardIndex = 1; shardIndex <= profileShards; shardIndex++) {
+      const bundle = join(directory, `service-profile-${profile}-shard-${shardIndex}-of-${profileShards}-${budget.attempt}`);
+      if (!lstatSync(bundle).isDirectory()) refuse();
+      const entries = readdirSync(bundle).sort();
+      if (!entries.includes('completion.json') || !entries.includes('service-test-prerequisites.json')) refuse();
+      const files = entries.filter(e => e !== 'completion.json');
+      for (const f of files) if (f !== 'service-test-prerequisites.json' && !allowedMetrics.has(f)) refuse();
+      const completion = readJson(join(bundle, 'completion.json'));
+      validateCompletion(completion, profile, budget, { index: shardIndex, total: profileShards });
+      exactKeys(completion.hashes, files);
+      if (completion.finishedMs > now()) refuse();
+      for (const suite of completion.summary.files) {
+        if (seenSuites.has(suite)) refuse();
+        seenSuites.add(suite);
+      }
+      for (const name of files) {
+        const file = join(bundle, name); safeFile(file);
+        if (completion.hashes[name] !== sha(readFileSync(file))) refuse();
+      }
+      validateTiming(readJson(join(bundle, 'service-test-prerequisites.json')));
+      for (const [index, name] of metricFiles(profile).entries()) {
+        if (!files.includes(name)) continue;
+        if (seenMetrics.has(name)) refuse();
+        seenMetrics.add(name);
+        validateMetric(readJson(join(bundle, name)), families[index], budget.checkout);
+        records.push([name, readFileSync(join(bundle, name))]);
+      }
     }
-    validateTiming(readJson(join(bundle, 'service-test-prerequisites.json')));
-    for (const [index, name] of metricFiles(profile).entries()) {
-      validateMetric(readJson(join(bundle, name)), families[index], budget.checkout);
-      records.push([name, readFileSync(join(bundle, name))]);
-    }
+    if (seenMetrics.size !== families.length) refuse();
   }
   remainingMs(budget, now());
   return { budget, records, wanted };
@@ -232,7 +271,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     if (process.versions.node !== '22.23.5') refuse();
     const [mode, profile, ...extra] = process.argv.slice(2);
-    if (mode === 'run' && Object.hasOwn(logs, profile) && !extra.length) process.exitCode = await runProducer(profile, readFileSync(0, 'utf8'));
+    if (mode === 'run' && Object.hasOwn(logs, profile) && extra.length === 0) process.exitCode = await runProducer(profile, readFileSync(0, 'utf8'));
+    else if (mode === 'run' && Object.hasOwn(profiles, profile) && extra.length === 2 && extra[0] === '--shard') process.exitCode = await runProducer(profile, readFileSync(0, 'utf8'), { shard: extra[1] });
     else if (!profile && !extra.length && mode === 'dependencies') validateNeeds(JSON.parse(process.env.SERVICE_NEEDS ?? 'null'));
     else if (!profile && !extra.length && mode === 'collect') collect();
     else if (!profile && !extra.length && mode === 'finish') finish();
