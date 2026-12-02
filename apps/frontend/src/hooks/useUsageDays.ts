@@ -7,7 +7,7 @@ const IDLE: UsageDaysState = { state: 'idle' };
 const LOADING: UsageDaysState = { state: 'loading' };
 
 /**
- * One year of `GET /usage/days` (specs/028-usage-heatmap), held in the caller's state so it goes when the page unmounts (specs/060 D5: no
+ * One year of `GET /usage/days` (specs/028-usage-heatmap), held in the caller's state so it goes when the page unmounts (specs/062 D5: no
  * module-level cache, which would outlive a sign-out). `undefined` asks for this Puerto Rico year, `null` asks for nothing. A new year or a new
  * `attempt` starts again from loading.
  */

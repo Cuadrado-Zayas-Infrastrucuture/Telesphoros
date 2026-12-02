@@ -3,7 +3,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 
 /**
  * The calendar while it loads: the summary line, the grid's block, the month chart's block, then the closed "Monthly figures" disclosure. The
- * loader's status text announces it. The chart's block has the loaded chart's own box (specs/060 D7): its caption, the plot and axis
+ * loader's status text announces it. The chart's block has the loaded chart's own box (specs/062 D7): its caption, the plot and axis
  * (176 + 24 px), and the two-line readout. The disclosure row has the summary's 44 px height.
  */
 export function UsageCalendarSkeleton() {

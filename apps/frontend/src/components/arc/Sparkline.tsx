@@ -4,7 +4,7 @@ import { useElementWidth } from '@/hooks/useElementWidth';
 export interface SparklineProps {
   /** One value per point, oldest first. `null` is a point with no value: the line does not cross it. */
   values: ReadonlyArray<number | null>;
-  /** The top of the scale. The scale always starts at zero, so sparklines given the same top can be compared (specs/060 J4). */
+  /** The top of the scale. The scale always starts at zero, so sparklines given the same top can be compared (specs/062 J4). */
   top: number;
   /** The drawing's name for assistive technology. */
   label: string;
@@ -13,7 +13,7 @@ export interface SparklineProps {
 }
 
 type Point = [number, number];
-/** The plot's height in pixels, `h-12` at every width (specs/060 D7), in place of upstream's aspect ratio. */
+/** The plot's height in pixels, `h-12` at every width (specs/062 D7), in place of upstream's aspect ratio. */
 const HEIGHT = 48;
 /** Room above the highest point for the end dot, and half the line width below the lowest, so zero lies on the baseline. */
 const INSET = 5,
@@ -65,7 +65,7 @@ function runsOf(values: ReadonlyArray<number | null>): Array<[number, number]> {
 }
 
 /**
- * A small line over a run of values, drawn complete in its first frame (specs/060 D4): no draw-in, no landing dot, no rolling caption. It is a
+ * A small line over a run of values, drawn complete in its first frame (specs/062 D4): no draw-in, no landing dot, no rolling caption. It is a
  * picture, not a control (J2): no tab stop and no pointer handling. Give the reader the figures that matter as text beside it.
  */
 export function Sparkline({ values, top, label, describedBy }: SparklineProps) {

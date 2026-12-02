@@ -64,7 +64,7 @@ test('loading and loaded usage share card rows and storage position', async ({ p
   expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
 });
 
-test('the month chart keeps its box from placeholder to loaded (spec 060 D7)', async ({ page }) => {
+test('the month chart keeps its box from placeholder to loaded (spec 062 D7)', async ({ page }) => {
   let release!: () => void;
   const ready = new Promise<void>((resolve) => { release = resolve; });
   await page.route('**/api/v1/usage/days', async (route) => {

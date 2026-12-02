@@ -7,7 +7,7 @@ const ys = (points: string | null) => (points ?? '').split(/[ L]/).map((pair) =>
 const line = (container: HTMLElement) => container.querySelector('g[data-run] polyline');
 const end = (container: HTMLElement) => container.querySelector('polyline[data-part="end"]');
 
-describe('Sparkline (adapted from Arc UI, specs/060-usage-charts)', () => {
+describe('Sparkline (adapted from Arc UI, specs/062-usage-charts)', () => {
   // jsdom computes no layout; the line draws in the pixels it measures.
   beforeEach(() => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300);

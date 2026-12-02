@@ -18,7 +18,7 @@ const dto = (overrides: Partial<UsageDaysDto>): UsageDaysDto => ({
 });
 const ready = (days: UsageDaysDto): UsageDaysState => ({ state: 'ready', days });
 
-describe('month bars (specs/060-usage-charts D5)', () => {
+describe('month bars (specs/062-usage-charts D5)', () => {
   it('gives twelve slots with the month table totals, null where nothing can be counted, and "so far" on this month', () => {
     const bars = monthBars(dto({}));
     expect(bars.map((bar) => bar.key)).toEqual(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((m) => `2026-${m}`));
@@ -47,7 +47,7 @@ describe('month bars (specs/060-usage-charts D5)', () => {
   });
 });
 
-describe('month trend (specs/060-usage-charts D5)', () => {
+describe('month trend (specs/062-usage-charts D5)', () => {
   it("covers the month's own days, null before the organization and after today, and zero for a day not listed", () => {
     const march = monthTrend(dto({}), '2026-03');
     expect(march.values).toHaveLength(31);

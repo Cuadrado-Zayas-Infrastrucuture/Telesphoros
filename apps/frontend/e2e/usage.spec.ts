@@ -23,7 +23,7 @@ test('an administrator reads the calendar from the real API: this year, each day
   const grid = calendar.getByRole('grid');
   await expect(grid).toBeVisible();
   const year = new Date().getUTCFullYear();
-  // The month table is folded under the chart (spec 060 D9): hidden until "Monthly figures" opens it.
+  // The month table is folded under the chart (spec 062 D9): hidden until "Monthly figures" opens it.
   await expect(calendar.getByRole('table')).toBeHidden();
   const figures = calendar.getByText('Monthly figures', { exact: true });
   expect((await figures.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -35,7 +35,7 @@ test('an administrator reads the calendar from the real API: this year, each day
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('the charts are complete when the data arrives: nothing animates, and the bars are the same 500 ms later (spec 060 D4)', async ({ page }) => {
+test('the charts are complete when the data arrives: nothing animates, and the bars are the same 500 ms later (spec 062 D4)', async ({ page }) => {
   await signInAs(page, 'carol', '/usage');
   const chart = page.locator('[data-chart="usage-month-bars"]');
   await expect(chart.getByRole('slider')).toBeVisible();
@@ -53,7 +53,7 @@ test('the charts are complete when the data arrives: nothing animates, and the b
   expect(await state()).toEqual(first);
 });
 
-test('the month chart reads months from one tab stop (spec 060 D8)', async ({ page }) => {
+test('the month chart reads months from one tab stop (spec 062 D8)', async ({ page }) => {
   await signInAs(page, 'carol', '/usage');
   const slider = page.getByRole('slider', { name: 'Reports uploaded per month, explore by month' });
   await expect(slider).toHaveAttribute('aria-valuetext', /, so far: /);
@@ -65,7 +65,7 @@ test('the month chart reads months from one tab stop (spec 060 D8)', async ({ pa
   await expect(page.locator('[data-chart="usage-month-bars"] p').last()).toHaveText('Point at a month, or use the arrow keys, to see its count.');
 });
 
-test('the Usage page does not scroll sideways, and no two month labels touch (spec 060)', async ({ page }) => {
+test('the Usage page does not scroll sideways, and no two month labels touch (spec 062)', async ({ page }) => {
   await signInAs(page, 'carol', '/usage');
   await expect(page.locator('[data-chart="usage-month-bars"]').getByRole('slider')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -82,7 +82,7 @@ for (const dark of [false, true]) {
     await signInAs(page, 'carol', '/usage');
     await expect(page.getByRole('region', { name: 'Storage' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Reports uploaded per day' }).getByRole('grid')).toBeVisible();
-    // The charts (spec 060) are loaded too, so axe and the screenshot see them, not their placeholders.
+    // The charts (spec 062) are loaded too, so axe and the screenshot see them, not their placeholders.
     await expect(page.locator('[data-chart="usage-month-bars"]').getByRole('slider')).toBeVisible();
     await expect(page.locator('[data-slot="usage-trend"] [data-slot="skeleton"]')).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);

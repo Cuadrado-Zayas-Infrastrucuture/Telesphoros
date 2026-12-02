@@ -11,8 +11,8 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const describe = (cell: DayCell) => `${dayName(cell.date)}: ${cell.kind === 'counted' ? uploads(cell.count) : cell.kind === 'zero' ? 'no reports uploaded' : 'not counted'}`;
 
 /**
- * One loaded year (specs/028-usage-heatmap): the summary, the day grid (D7, D8), its readout and key, the month chart (specs/060), and the month
- * table (D9), folded away beneath the chart (specs/060 D9), which holds the chart's figures as the accessible record.
+ * One loaded year (specs/028-usage-heatmap): the summary, the day grid (D7, D8), its readout and key, the month chart (specs/062), and the month
+ * table (D9), folded away beneath the chart (specs/062 D9), which holds the chart's figures as the accessible record.
  */
 export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
   const calendar = useMemo(() => buildUsageCalendar(days), [days]);
@@ -107,7 +107,7 @@ export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
         <span>Not counted</span>
       </div>
       <UsageMonthBars days={days} />
-      {/* The chart is the view; its figures fold away beneath it, one click from any device (specs/060 D9). */}
+      {/* The chart is the view; its figures fold away beneath it, one click from any device (specs/062 D9). */}
       <details data-slot="usage-month-figures" className="border-t border-divider">
         <summary className="flex min-h-control cursor-pointer items-center text-sm">Monthly figures</summary>
         <table className="w-full text-left text-sm">

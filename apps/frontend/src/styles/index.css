@@ -97,7 +97,7 @@
   .button-raised:not(:disabled):not([aria-disabled='true']):active {
     box-shadow: var(--shadow-button-pressed);
   }
-  /* Chart marks (specs/060 D4): only a reader's choice recolours one, at the press speed. Nothing moves on load. */
+  /* Chart marks (specs/062 D4): only a reader's choice recolours one, at the press speed. Nothing moves on load. */
   .chart-mark {
     transition: fill var(--duration-press) var(--ease-ui-out);
   }

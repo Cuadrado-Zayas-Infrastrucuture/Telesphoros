@@ -4,7 +4,7 @@ import { buildUsageCalendar, dayName } from './usageCalendar';
 import type { UsageDaysState } from './usageDays';
 
 /**
- * Data for the two Usage charts (specs/060-usage-charts D5). Pure, so it is tested without a browser. Both charts read the `GET /usage/days`
+ * Data for the two Usage charts (specs/062-usage-charts D5). Pure, so it is tested without a browser. Both charts read the `GET /usage/days`
  * reply the calendar already uses; nothing here asks the API. Dates stay the API's Puerto Rico `YYYY-MM-DD` strings and compare as text.
  */
 

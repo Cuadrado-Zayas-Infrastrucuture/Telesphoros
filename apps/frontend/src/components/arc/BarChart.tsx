@@ -68,7 +68,7 @@ function barPath(x: number, w: number, h: number, base: number) {
 }
 
 /**
- * One measure across a run of periods, as columns (specs/060-usage-charts). Drawn in its final state in the first frame: no entrance, no
+ * One measure across a run of periods, as columns (specs/062-usage-charts). Drawn in its final state in the first frame: no entrance, no
  * average, no rolling number (D4, J3). Hover, drag or the arrow keys read one bar into the readout below; nothing else depends on it.
  */
 export function BarChart({ data, caption, label, category, summary, describe, hint, compactEvery = 3, formatValue = (value) => grouped.format(value) }: BarChartProps) {

@@ -8,7 +8,7 @@ type Loaded = UsageReport | { state: 'loading' } | { state: 'failed'; message: s
 
 /**
  * Loads and shows usage. Each attempt is a fresh mount (the page keys it), so loading starts in its initial state. The page's day reads
- * (specs/060) come in as they are, for the month cards' trends.
+ * (specs/062) come in as they are, for the month cards' trends.
  */
 export function UsageReportView({ apiFetch, onRetry, days }: { apiFetch: ApiFetch; onRetry: () => void; days: UsageDaysReads }) {
   const [report, setReport] = useState<Loaded>({ state: 'loading' });

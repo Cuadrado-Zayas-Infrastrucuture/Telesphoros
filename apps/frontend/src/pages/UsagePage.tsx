@@ -8,7 +8,7 @@ import { previousYearToLoad } from '@/lib/usageCharts';
 
 /**
  * The organization's own activity and storage, for its administrators (specs/011-usage-page). Counts only; nothing clinical. This year's days
- * are read once here and shared by the month cards' trends and the calendar (specs/060 D5); the calendar asks again only for another year.
+ * are read once here and shared by the month cards' trends and the calendar (specs/062 D5); the calendar asks again only for another year.
  */
 export default function UsagePage() {
   usePageTitle('Usage');

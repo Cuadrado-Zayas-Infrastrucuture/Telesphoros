@@ -10,7 +10,7 @@ import { UsageCalendarState } from './UsageCalendarState';
 
 /**
  * Reports uploaded per Puerto Rico day of one calendar year (specs/028-usage-heatmap), below the monthly figures. This year comes from the page
- * (`current`, specs/060 D5), which shares it with the month cards; another year is loaded here. A failure here leaves the rest of the Usage page
+ * (`current`, specs/062 D5), which shares it with the month cards; another year is loaded here. A failure here leaves the rest of the Usage page
  * as it is. The picker stays while another year loads.
  */
 export function UsageCalendar({ apiFetch, current, onRetryCurrent }: { apiFetch: ApiFetch; current: UsageDaysState; onRetryCurrent: () => void }) {

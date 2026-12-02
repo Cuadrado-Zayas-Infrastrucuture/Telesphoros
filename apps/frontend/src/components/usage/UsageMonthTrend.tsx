@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { type TrendState, trendLabel, trendSentence } from '@/lib/usageCharts';
 
 /**
- * The daily trend at the foot of a month card (specs/060-usage-charts D6). Every state has the same box: the label, a 48 px plot and two lines
+ * The daily trend at the foot of a month card (specs/062-usage-charts D6). Every state has the same box: the label, a 48 px plot and two lines
  * for the sentence (D7), so the cards and the storage section below never move. `null` is the card still loading.
  */
 export function UsageMonthTrend({ trend, top }: { trend: TrendState | null; top: number }) {

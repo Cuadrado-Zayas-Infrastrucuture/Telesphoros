@@ -59,7 +59,7 @@ describe('Usage calendar (specs/028-usage-heatmap)', () => {
     expect(within(grid).getByRole('gridcell', { name: 'Saturday, 31 October 2026: 1 report uploaded' })).toBeInTheDocument();
     expect(within(grid).getByRole('gridcell', { name: 'Sunday, 1 November 2026: not counted' })).toHaveAttribute('data-kind', 'not-counted');
     expect(within(grid).getByRole('gridcell', { name: 'Friday, 2 January 2026: no reports uploaded' })).toHaveAttribute('data-kind', 'zero');
-    // The month table is folded away under the chart (specs/060 D9) and opens with one click.
+    // The month table is folded away under the chart (specs/062 D9) and opens with one click.
     const figures = region.querySelector('details[data-slot="usage-month-figures"]')!;
     expect(figures).not.toHaveAttribute('open');
     await userEvent.click(within(region).getByText('Monthly figures'));
@@ -145,7 +145,7 @@ describe('Usage calendar (specs/028-usage-heatmap)', () => {
     let answer: ((response: Response) => void) | undefined;
     const { container } = open(api(() => new Promise<Response>((resolve) => (answer = resolve))));
     expect(await screen.findByText('Loading the calendar…')).toHaveAttribute('role', 'status');
-    // The placeholder: summary, grid block, the month chart (caption and plot, specs/060 D7), and the folded "Monthly figures" row (D9).
+    // The placeholder: summary, grid block, the month chart (caption and plot, specs/062 D7), and the folded "Monthly figures" row (D9).
     expect((await calendar()).querySelectorAll('[data-slot="skeleton"]')).toHaveLength(5);
     await waitFor(() => expect(answer).toBeDefined());
     answer!(json(DAYS_2026));
@@ -154,7 +154,7 @@ describe('Usage calendar (specs/028-usage-heatmap)', () => {
   });
 });
 
-describe('Usage charts (specs/060-usage-charts)', () => {
+describe('Usage charts (specs/062-usage-charts)', () => {
   const card = (name: string) => screen.findByRole('region', { name });
 
   it("reads this year once and gives it to the month cards' trends and the calendar (D5)", async () => {

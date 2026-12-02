@@ -7,14 +7,14 @@ import { sharedTop, type TrendState, trendFor } from '@/lib/usageCharts';
 import type { UsageDaysState } from '@/lib/usageDays';
 import { UsageMonthTrend } from './UsageMonthTrend';
 
-/** The page's reads of `/usage/days`: this year, and the year before when January needs it (specs/060 D5). */
+/** The page's reads of `/usage/days`: this year, and the year before when January needs it (specs/062 D5). */
 export interface UsageDaysReads {
   current: UsageDaysState;
   previous: UsageDaysState;
 }
 
 /**
- * Shared loading and loaded layout: two months, each with its daily trend (specs/060), then storage. Null renders decorative placeholders,
+ * Shared loading and loaded layout: two months, each with its daily trend (specs/062), then storage. Null renders decorative placeholders,
  * never invented counts.
  */
 export function UsageSummary({ usage, days }: { usage: UsageDto | null; days: UsageDaysReads }) {

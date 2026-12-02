@@ -2,7 +2,7 @@
 
 Front end only: no API, schema, migration or infrastructure change. The plan is the decisions in [spec.md](spec.md). All four founder decisions are answered (2026-12-02): J1 A (no `motion`), J2 picture, J3 off, J4 shared scale. The tasks are written for those answers.
 
-Build: branch `feat/060-usage-charts`, local only, started 2026-12-02 on the founder's "Start the build".
+Build: branch `feat/062-usage-charts`, local only, started 2026-12-02 on the founder's "Start the build".
 
 - [x] T001 Founder answers J1 to J4, recorded in spec.md's status line on 2026-12-02: J1 A (no `motion`), J2 picture, J3 off, J4 shared.
 - [x] T002 Not needed (J1 is A): no dependency, no lockfile change, no image rebuild. It would have been: the founder adds `motion` to `apps/frontend` (network; not an agent step), commits `package.json` and `pnpm-lock.yaml`, and rebuilds the sandbox image for the new lockfile (`docs/ops/agent-policy.md`). No job result counts until `job_upload_repo` stops reporting `lockfile: MISMATCH`. Read the licences of `motion-dom` and `motion-utils` first.

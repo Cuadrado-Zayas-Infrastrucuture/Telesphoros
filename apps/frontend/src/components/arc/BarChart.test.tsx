@@ -15,7 +15,7 @@ const describeDatum = (datum: BarChartDatum) => `${datum.label}: ${datum.value =
 const chart = (data = DATA) =>
   render(<BarChart data={data} caption="Per item" label="Things" category="item" summary="Things: 6 in total." describe={describeDatum} hint="Point at an item." />);
 
-describe('BarChart (adapted from Arc UI, specs/060-usage-charts)', () => {
+describe('BarChart (adapted from Arc UI, specs/062-usage-charts)', () => {
   // jsdom computes no layout; the chart draws in the pixels it measures.
   beforeEach(() => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(500);

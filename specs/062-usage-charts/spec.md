@@ -1,10 +1,10 @@
 # Feature Specification: Two charts on the Usage page (UCH)
 
-**Feature Branch**: `docs/060-usage-charts-spec` (this spec); the build gets its own branch, `feat/060-usage-charts`
+**Feature Branch**: `feat/062-usage-charts` (spec and build; the spec was first written on the local branch `docs/060-usage-charts-spec`)
 
-**Created**: 2026-12-02
+**Created**: 2026-12-02. Written as spec 060; renumbered to 062 the same day, before the push, because `main` had meanwhile taken 060 (#560) and 061 (#567). The first commit messages on this branch still say 060.
 
-**Status**: Decisions answered by the founder on 2026-12-02; nothing is built. J1: A, no `motion` ("Yes, no motion"). J2: picture. J3: off. J4: shared. The build has not been asked for.
+**Status**: Built 2026-12-02 (founder: "Start the build"). Decisions answered by the founder the same day: J1 A, no `motion` ("Yes, no motion"); J2 picture; J3 off; J4 shared; D9 the month table folds away (during the build). Results in [tasks.md](tasks.md).
 
 **Input**: The founder asked on 2026-12-02 to pick Arc UI (uiarc.dev) components for the usage and statistics screens. Chosen that day: Arc's `bar-chart` for reports uploaded per month, and Arc's `sparkline` for the daily trend inside each month card. Kept: the app's own calendar (`UsageCalendarYear`), because Arc's heatmap has no "not counted" day; `components/bklit/FunnelChart`; the month table as the accessible record. Skipped: `animated-counter` and `metric-card` (they roll up from zero and move their neighbours when the digit count changes), `usage-meter` and `gauge` (the product has no plan limit).
 
