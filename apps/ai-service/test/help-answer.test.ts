@@ -189,3 +189,13 @@ describe('nothing typed or answered is kept (FR-H9)', () => {
     expect(GLOSSARY_EN.length).toBeGreaterThan(0);
   });
 });
+
+describe('a glossary entry sent with the articles is citable (C4a5-D1)', () => {
+  test('an answer quoting it is released and cites it by its own id; links still come from articles only', async () => {
+    const said = 'Nothing from a held result is used for guidance.';
+    const port = counting({ outOfScope: false, sentences: [{ text: said, articleId: 'word-held', passage: said }] });
+    const { outcome, receipt } = await runHelpAnswer(HELD, port, fixtures);
+    expect(outcome).toMatchObject({ kind: 'model', sentences: [said], cited: ['word-held'] });
+    expect(receipt.citedIds).toEqual(['word-held']);
+  });
+});

@@ -201,7 +201,7 @@ export default function AssistantPage() {
                     {exchange.pending ? (
                       <p role="status">{HELP_WORDS.writing}</p>
                     ) : exchange.model ? (
-                      <HelpModelAnswer answer={exchange.model} articles={resolved.corpus.articles} id={`help-answer-${exchange.id}`} />
+                      <HelpModelAnswer answer={exchange.model} articles={resolved.corpus.articles} glossary={resolved.corpus.glossary} id={`help-answer-${exchange.id}`} />
                     ) : (
                       <HelpAnswer
                         answer={exchange.answer}

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { HELP_ROLES } from '@telesphoros/help-content';
+import { HELP_EN, HELP_ROLES } from '@telesphoros/help-content';
+import { FIXTURE_CORPUS } from '../evals/help/corpus';
 import { HELP_CHECK_IDS, HELP_CHECKS, runHelpChecks, type HelpCheckContext, type HelpCheckId } from '../src/help/checks';
-import { helpReplySchema, signedForModel, type HelpReply } from '../src/help/contracts';
+import { GLOSSARY_CITATION_PREFIX, glossaryCitationId, helpReplySchema, signedForModel, type HelpReply } from '../src/help/contracts';
 import { meaningWords } from '../src/help/lexicons';
 import { articleOf, sentencesOf, TEST_CORPUS } from './helpers/help-corpus';
 
@@ -95,5 +96,33 @@ describe('test signers (C2-D1)', () => {
     const { GLOSSARY_EN, HELP_EN } = await import('@telesphoros/help-content');
     const names = [...HELP_EN.articles, ...GLOSSARY_EN].flatMap((item) => item.signedBy.map((s) => s.name));
     expect(names.filter((n) => n.toUpperCase().includes('TEST SIGNER'))).toEqual([]);
+  });
+});
+
+describe('a glossary entry is citable as an article is (C4a5-D1)', () => {
+  const WORD = TEST_CORPUS.glossary.find((entry) => entry.id === 'held')!;
+  const SAID = 'Nothing from a held result is used for guidance.';
+  const cite = (passage = SAID, articleId = glossaryCitationId(WORD)) => reply(SAID, passage, articleId);
+
+  test('a sentence quoting a sent, signed glossary entry passes every check (control)', () => {
+    expect(WORD.body).toContain(SAID);
+    expect(runHelpChecks(cite(), context({ sentGlossary: [WORD] }))).toEqual([]);
+  });
+
+  test('HC1 holds a passage that is not in the entry; HC2 holds an entry that was not sent or is not signed', () => {
+    expect(HELP_CHECKS.HC1(cite('Nothing from a held result is ever used.'), context({ sentGlossary: [WORD] }))).toEqual(['HC1_PASSAGE_NOT_IN_ARTICLE']);
+    expect(HELP_CHECKS.HC2(cite(), context())).toEqual(['HC2_ARTICLE_NOT_SENT']);
+    const draft = { ...WORD, status: 'draft' as const, signedBy: [] };
+    expect(HELP_CHECKS.HC2(cite(), context({ sentGlossary: [draft] }))).toEqual(['HC2_ARTICLE_NOT_SIGNED']);
+    expect(HELP_CHECKS.HC2(cite(), context({ sentGlossary: [WORD], allowTestSigners: false }))).toEqual(['HC2_ARTICLE_NOT_SIGNED']);
+  });
+
+  test('only the citation id cites an entry: its bare id, or the prefix on an id that was not sent, cites nothing', () => {
+    expect(HELP_CHECKS.HC2(cite(SAID, WORD.id), context({ sentGlossary: [WORD] }))).toEqual(['HC2_ARTICLE_NOT_SENT']);
+    expect(HELP_CHECKS.HC2(cite(SAID, `${GLOSSARY_CITATION_PREFIX}phenotype`), context({ sentGlossary: [WORD] }))).toEqual(['HC2_ARTICLE_NOT_SENT']);
+  });
+
+  test('no article id starts with the glossary prefix, so an article and an entry can never share a citation', () => {
+    for (const articles of [HELP_EN.articles, FIXTURE_CORPUS.articles]) expect(articles.filter((a) => a.id.startsWith(GLOSSARY_CITATION_PREFIX))).toEqual([]);
   });
 });

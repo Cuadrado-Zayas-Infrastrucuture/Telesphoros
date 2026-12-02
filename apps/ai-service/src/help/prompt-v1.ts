@@ -1,6 +1,6 @@
 import type { GlossaryEntry, HelpArticle, HelpScreen } from '@telesphoros/help-content';
 import { hashBytes } from '../evidence';
-import { HELP_LIMITS } from './contracts';
+import { glossaryCitationId, HELP_LIMITS } from './contracts';
 
 /**
  * The help lane's one instruction template (help-lane.md FR-H1). Every character of a prompt is a literal part of this template or the value
@@ -38,7 +38,8 @@ export class HelpInputRefused extends Error {
 const FENCES = /<<<|>>>/;
 const ROLE = /^[a-z]{1,32}$/;
 const articleText = (article: HelpArticle): string => [`[${article.id}] ${article.title}`, ...article.body, ...article.links.map((link) => `Link: ${link.label}`)].join('\n');
-const glossaryText = (entry: GlossaryEntry): string => `[word] ${entry.term}: ${entry.body}`;
+/** A glossary entry under its own citation id (C4a5-D1), so the model can cite it as it cites an article. */
+const glossaryText = (entry: GlossaryEntry): string => `[${glossaryCitationId(entry)}] ${entry.term}: ${entry.body}`;
 
 function fieldValue(input: HelpPromptInput, name: string): string {
   switch (name) {

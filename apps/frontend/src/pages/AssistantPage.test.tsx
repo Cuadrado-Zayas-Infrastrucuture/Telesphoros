@@ -299,6 +299,18 @@ it('when the model may answer: "Writing an answer…", then exactly one answer, 
   expect(answers()).toHaveLength(1);
 });
 
+it('lists a cited glossary entry beside the cited articles, by its term and its signed line (spec 053 C4a5-D1)', async () => {
+  vi.mocked(modelMayAnswer).mockReturnValueOnce(true);
+  apiFetch.mockResolvedValueOnce(json({ ...released, cited: ['held-results', 'word-held'] }));
+  show('/workspace', ['reader']);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  expect(await lastAnswer().findByText(released.sentences[0])).toBeVisible();
+  const cited = within(lastAnswer().getByRole('region', { name: HELP_WORDS.citedArticles }));
+  expect(cited.getByText(titleOf('held-results'))).toBeVisible();
+  expect(cited.getByText('Held')).toBeVisible();
+  expect(cited.getAllByText('Draft: not yet reviewed by a pharmacist.')).toHaveLength(2);
+});
+
 it('when the server does not answer with a model answer (503 while off, an error), shows the curated answer at once, with no error (C4c)', async () => {
   // Forced for these two questions only, so no later test inherits it.
   vi.mocked(modelMayAnswer).mockReturnValueOnce(true).mockReturnValueOnce(true);
