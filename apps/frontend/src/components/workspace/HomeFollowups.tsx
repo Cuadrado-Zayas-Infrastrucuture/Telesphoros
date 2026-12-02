@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { drugPresentation, type FollowupInboxFilters } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
@@ -13,8 +14,13 @@ const DUE_WORDS = { overdue: 'Overdue', today: 'Due today', upcoming: 'Upcoming'
  * person signed in, from the same read the Follow-ups inbox uses. Each row names the patient and the medication, says when the reminder
  * is due and in which timezone, and opens that follow-up. "Overdue" is about the reminder's date, and the section says so.
  */
-export function HomeFollowups() {
+export function HomeFollowups({ onSettled }: { onSettled?: () => void }) {
   const { data, error, reload } = useFollowups(undefined, undefined, MINE);
+  // Tells the page once this section has its final height (rows, the empty sentence or the failure), so what sits below can be shown.
+  const settled = Boolean(data || error);
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [settled, onSettled]);
   const shown = data?.items.slice(0, SHOWN) ?? [];
   const more = (data?.items.length ?? 0) - shown.length;
   return (
@@ -43,7 +49,10 @@ export function HomeFollowups() {
                     to={`/patients/${entry.patientId}?followup=${entry.threadId}#followups`}
                     aria-label={`Open follow-up for ${entry.patientLabel}, ${drug.ariaLabel}`}
                   >
-                    <span className="slashed-zero">{entry.patientLabel}</span> · {drug.displayName}
+                    {/* One element: a flex container drops the space at the start of a bare text run, which printed "CODE· drug". */}
+                    <span className="min-w-0">
+                      <span className="slashed-zero">{entry.patientLabel}</span> · {drug.displayName}
+                    </span>
                   </Link>
                   <p className={entry.dueState === 'overdue' ? 'text-warning' : 'text-muted-foreground'}>
                     {DUE_WORDS[entry.dueState]} · {entry.next?.date} ({entry.next?.timezone})

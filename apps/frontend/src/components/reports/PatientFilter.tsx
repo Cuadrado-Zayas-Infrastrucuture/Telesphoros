@@ -4,7 +4,6 @@ import { PaginationControls } from '@/components/PaginationControls';
 import { Tooltip } from '@/components/arc/Tooltip';
 import { Button } from '@/components/ui/Button';
 import { NativeSelect } from '@/components/ui/NativeSelect';
-import { Skeleton } from '@/components/ui/Skeleton';
 
 /** Filter the reports by patient: the menu, its refresh and clear buttons, and the pager for patient options. */
 export function PatientFilter({
@@ -31,6 +30,9 @@ export function PatientFilter({
   onClear: () => void;
   onPage: (page: number) => void;
 }) {
+  // Until the first answer the pager is drawn, switched off, as a list with several pages has it. A bar and a line of text stood here instead,
+  // of a different height, so the stages and the table under the filter moved when the options arrived.
+  const first = patients === null && loading;
   return (
     <div className="flex flex-col gap-2 bg-background px-4 py-4 sm:px-5">
       <label htmlFor="patient-filter" className="flex items-center gap-2 text-sm font-medium">
@@ -48,6 +50,14 @@ export function PatientFilter({
           ))}
         </NativeSelect>
         {/* Icon buttons, each with its name in a tooltip on hover and on keyboard focus (specs/042 D6). */}
+        {/* Clear comes first: it appears once a patient is chosen, and Refresh, which is always there, then stays where it was instead of sliding left. */}
+        {value && (
+          <Tooltip label="Clear patient filter">
+            <Button variant="outline" size="sm" aria-label="Clear patient filter" className="shrink-0 px-0" onClick={onClear}>
+              <X aria-hidden="true" className="size-4 shrink-0" />
+            </Button>
+          </Tooltip>
+        )}
         <Tooltip label="Refresh patient options">
           <Button
             variant="outline"
@@ -62,16 +72,8 @@ export function PatientFilter({
             <RefreshCw aria-hidden="true" className="size-4 shrink-0" />
           </Button>
         </Tooltip>
-        {value && (
-          <Tooltip label="Clear patient filter">
-            <Button variant="outline" size="sm" aria-label="Clear patient filter" className="shrink-0 px-0" onClick={onClear}>
-              <X aria-hidden="true" className="size-4 shrink-0" />
-            </Button>
-          </Tooltip>
-        )}
       </div>
-      {loading && <Skeleton className="h-10 w-full" />}
-      {meta.totalPages <= 1 && (
+      {meta.totalPages <= 1 && !first && (
         <p role="status" className={loading || !patients || patients.meta.total === 0 ? 'text-xs text-muted-foreground' : 'sr-only'}>
           {loading
             ? 'Loading patient options…'
@@ -87,7 +89,7 @@ export function PatientFilter({
           {error}
         </p>
       )}
-      {meta.totalPages > 1 && (
+      {(meta.totalPages > 1 || first) && (
         <PaginationControls
           compact
           label="Patient"
