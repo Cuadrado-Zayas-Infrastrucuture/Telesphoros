@@ -11,7 +11,7 @@ UI Slice 3 wired `HelpPanel`, `HelpAnswer`, and `GenomicGlossary` to `useAppLang
 | Article ID | English Title | Target Screens | Roles | Status |
 | --- | --- | --- | --- | --- |
 | `what-help-answers` | What AI assistance can and cannot answer | all | all | Pending founder Spanish |
-| `how-answers-are-checked` | How AI assistance writes and checks its answers | all | all | Pending founder Spanish |
+| `how-answers-are-checked` | How AI assistance checks what it writes | all | all | Pending founder Spanish |
 | `the-worklist` | What the home page shows | `worklist` | reader, clinician, reviewer | Pending founder Spanish |
 | `held-results` | What a held result means | `worklist`, `patient` | reader, clinician, reviewer | Pending founder Spanish |
 | `follow-ups` | Follow-ups | `worklist`, `follow-ups`, `patient` | clinician, reviewer | Pending founder Spanish |

@@ -1,4 +1,4 @@
-# The help article "How AI assistance writes and checks its answers" (draft)
+# The help article "How AI assistance checks what it writes" (draft)
 Date: 2026-12-02
 
 A new English help article, `how-answers-are-checked`, a draft for the founders to review and sign. help-lane.md FR-H11 lists it as one of Help's

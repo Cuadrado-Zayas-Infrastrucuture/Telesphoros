@@ -22,7 +22,7 @@
     },
     {
       "id": "how-answers-are-checked",
-      "title": "How AI assistance writes and checks its answers",
+      "title": "How AI assistance checks what it writes",
       "body": [
         "Most answers here are the help articles themselves, quoted as written. Each of them says \"From the reviewed help articles\" above it.",
         "When an assistant model is switched on, it may write a shorter answer from the articles that two pharmacists have signed. It is given only your question, the screen you came from, your roles and those signed articles. It never sees a patient's record, a report or a result.",
