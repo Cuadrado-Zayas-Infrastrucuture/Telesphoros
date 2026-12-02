@@ -1,4 +1,3 @@
-import { Skeleton } from '@/components/ui/Skeleton';
 import { useId } from 'react';
 import type { PatientDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
@@ -59,7 +58,8 @@ export function PatientPicker({
         aria-describedby={[describedBy, message ? stateId : null, chosenSummary ? chosenId : null].filter(Boolean).join(' ') || undefined}
         onChange={(event) => onValueChange(event.target.value)}
       >
-        <option value="">Choose an existing patient…</option>
+        {/* While the list loads the select itself says so. Nothing is added under it that the loaded state does not have, so the fields below stay put. */}
+        <option value="">{busy ? 'Loading patients…' : 'Choose an existing patient…'}</option>
         {selectedPatient && !patients?.some((patient) => patient.id === selectedPatient.id) && <option value={selectedPatient.id}>{selectedPatient.label}</option>}
         {patients?.map((patient) => (
           <option key={patient.id} value={patient.id}>
@@ -73,14 +73,8 @@ export function PatientPicker({
           {chosen.label} · {chosenSummary}
         </p>
       )}
-      {busy && (
-        <div aria-hidden="true">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="mt-2 h-4 w-1/2" />
-        </div>
-      )}
       {message && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={busy ? 'sr-only' : 'flex flex-wrap items-center gap-2'}>
           <p id={stateId} role={!busy && error ? 'alert' : 'status'} className={!busy && error ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
             {message}
           </p>

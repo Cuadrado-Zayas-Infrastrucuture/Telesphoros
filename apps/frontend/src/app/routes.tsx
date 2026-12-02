@@ -35,6 +35,8 @@ export const routes: RouteObject[] = [
       { path: 'signed-out', handle: { screen: 'sign-in' }, lazy: async () => ({ Component: (await import('@/pages/SignedOutPage')).default }) },
       {
         element: <ProtectedRoute />,
+        // Read by the site header: a signed-out visitor on one of these is about to be sent to sign in, and is shown the sign-in header already.
+        handle: { signedInOnly: true },
         children: [
           // The signed-in pages, in every build, for any signed-in member. Spec 049: the home at /workspace is the worklist. Spec 052 RC1b: the chat
           // is gone; AI assistance (spec 051 Help, spec 053 C1b) answers how-to questions and Attach a report (/reports/upload) attaches reports.

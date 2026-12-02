@@ -10,7 +10,20 @@ import type { PatientSearch } from '@/hooks/usePatientSearch';
  *
  * It is not a form: it sits inside the upload form, so Enter here searches and never submits the upload.
  */
-export function PatientSearchField({ state, onSearch, onMore, onReset }: { state: PatientSearch; onSearch: (text: string) => void; onMore: () => void; onReset: () => void }) {
+export function PatientSearchField({
+  state,
+  onSearch,
+  onMore,
+  onReset,
+  disabled = false,
+}: {
+  state: PatientSearch;
+  onSearch: (text: string) => void;
+  onMore: () => void;
+  onReset: () => void;
+  /** Shown but switched off: the caller is still loading the list, and holds this field's place so the form below does not move when it arrives. */
+  disabled?: boolean;
+}) {
   const id = useId();
   const [text, setText] = useState('');
   const found = state.status === 'found' ? state : null;
@@ -30,6 +43,7 @@ export function PatientSearchField({ state, onSearch, onMore, onReset }: { state
           className="min-w-0 flex-1 basis-48"
           aria-describedby={describedBy}
           aria-invalid={state.status === 'refused' || undefined}
+          disabled={disabled}
           value={text}
           onChange={(event) => {
             setText(event.target.value);
@@ -48,6 +62,7 @@ export function PatientSearchField({ state, onSearch, onMore, onReset }: { state
           type="button"
           variant="outline"
           className="min-h-control"
+          disabled={disabled}
           pending={state.status === 'searching'}
           pendingLabel="Searching all patients…"
           onClick={() => onSearch(text.trim())}

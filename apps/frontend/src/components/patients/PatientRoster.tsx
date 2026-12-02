@@ -1,4 +1,5 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { DemographicsCompleteness } from '@telesphoros/shared-types';
@@ -31,7 +32,8 @@ export function PatientRoster() {
   const { patients, loading, error, hasMore, loadMore } = useWorkspacePatients();
   const [filter, setFilter] = useState('');
   const { state: search, search: searchAll, more: moreMatches, reset: resetSearch } = usePatientSearch();
-  const [counts, setCounts] = useState<DemographicsCompleteness | null>(null);
+  // undefined: not answered yet. null: no counts to show.
+  const [counts, setCounts] = useState<DemographicsCompleteness | null | undefined>(undefined);
 
   // The line is an extra: when the counts cannot be read (the in-memory store has none), it is left out, with no alert.
   const loadCounts = useCallback(
@@ -64,8 +66,10 @@ export function PatientRoster() {
         <h2 id="patient-roster-heading" className="text-xl">
           Patient records
         </h2>
+        {/* On a phone this line wraps under the heading. Its place is held while it loads, so the list below does not drop a line when it arrives. */}
+        {counts === undefined && <Skeleton className="h-5 w-48 max-w-full" />}
         {counts && counts.patients > 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground tabular-nums">
             Demographics:{' '}
             <span className={counts.complete < counts.patients ? 'text-warning' : 'text-success'}>
               {counts.complete} of {counts.patients} complete
@@ -143,19 +147,19 @@ export function PatientRoster() {
             {visible?.map((patient) => (
               <li
                 key={patient.id}
-                className="flex min-w-0 items-center justify-between gap-3 rounded-sm border-b border-divider px-2 text-sm transition-colors duration-150 last:border-0 hover:bg-muted motion-reduce:transition-none"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 rounded-sm border-b border-divider px-2 text-sm transition-colors last:border-0 hover:bg-muted motion-reduce:transition-none"
               >
                 {/* The whole row is the link's target, not just the code: easier to hit, and the hover shows which row will open. */}
+                {/* The code is the identifier, so it is never cut: on a narrow screen the summary and the status move to a second line instead. */}
                 <Link
                   to={`/patients/${patient.id}`}
-                  title={patient.label}
-                  className="flex min-h-control min-w-0 flex-1 items-center truncate font-medium text-foreground slashed-zero underline-offset-2 hover:underline"
+                  className="flex min-h-control min-w-0 flex-auto items-center font-medium text-foreground slashed-zero underline-offset-2 wrap-anywhere hover:underline"
                 >
                   {patient.label}
                 </Link>
                 {/* Beside the link, not inside it: the link's name stays the code that tests and tools find a patient by. */}
-                {patientSummary(patient) && <span className="shrink-0 text-muted-foreground">{patientSummary(patient)}</span>}
-                <IncompleteWord patient={patient} className="shrink-0" />
+                {patientSummary(patient) && <span className="shrink-0 py-1 text-muted-foreground">{patientSummary(patient)}</span>}
+                <IncompleteWord patient={patient} className="shrink-0 py-1" />
               </li>
             ))}
           </ul>

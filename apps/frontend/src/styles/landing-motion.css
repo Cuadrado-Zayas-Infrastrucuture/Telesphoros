@@ -172,10 +172,10 @@
 .product-landing.is-motion .landing-fragment-typing { display: flex; }
 .product-landing.is-motion .landing-fragment-answer { opacity: 0; transform: scale(0.95) translateY(.25rem); }
 .product-landing.is-motion .is-revealed .landing-fragment-typing {
-  animation: landing-typing-out .2s linear calc(var(--landing-typing-cycle) * 3 + var(--landing-scene-duration)) both;
+  animation: landing-typing-out .2s var(--ease-ui-out) calc(var(--landing-typing-cycle) * 3 + var(--landing-scene-duration)) both;
 }
 .product-landing.is-motion .is-revealed .landing-fragment-typing > span {
-  animation: landing-typing-dot var(--landing-typing-cycle) ease-in-out var(--landing-scene-duration) 3;
+  animation: landing-typing-dot var(--landing-typing-cycle) var(--ease-ui-in-out) var(--landing-scene-duration) 3;
 }
 .product-landing.is-motion .is-revealed .landing-fragment-typing > span:nth-child(2) { animation-delay: calc(var(--landing-scene-duration) + var(--landing-fragment-step)); }
 .product-landing.is-motion .is-revealed .landing-fragment-typing > span:nth-child(3) { animation-delay: calc(var(--landing-scene-duration) + var(--landing-fragment-step) * 2); }
