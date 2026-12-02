@@ -52,7 +52,7 @@ admin, a squash merge without a `merge_group` run, an API error, a missing run) 
 
 **Documentation and ops-facts only (pull requests and pushes).** When every changed file is `docs/**/*.md`, a `*.md` in the repository root, or `docs/ops/staging-expected.json`, `heavy`,
 `terraform`, `archive` and `services` are false and `guards` is true: `verify` still runs and reports, but only its `test:infra`, `test:ci-config` and `check:workflows`
-steps (after the install, which `test:infra` needs: it loads the backend's configuration loader), and the other required checks report as skipped. The rule is that narrow on purpose, from what the repository's
+steps (after the install and the builds of `@telesphoros/shared-types` and `@telesphoros/ai-service`, which `test:infra` needs: it loads the backend's configuration loader, and the loader imports both from their built output), and the other required checks report as skipped. The rule is that narrow on purpose, from what the repository's
 own tests read: `knowledge/lab-report-reader/v2-handoff/ORIGIN.md` is read by a backend test, and `docs/` also holds JSON results and PNG
 previews that are not documentation. The only code that reads documentation is `test:infra` (`docs/ops/break-glass.md`,
 `docs/ops/staging-plan-review.md`, `docs/ops/staging-expected.json`) `test:ci-config` (`docs/status/`, `CLAUDE.md`, and `docs/ops/environments.md` against `docs/ops/staging-expected.json`) and `check:workflows` (`docs/engineering/workflows.md`), which is why those three stay. `scope.test.mjs`
