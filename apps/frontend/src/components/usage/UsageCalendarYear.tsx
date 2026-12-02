@@ -12,7 +12,7 @@ const describe = (cell: DayCell) => `${dayName(cell.date)}: ${cell.kind === 'cou
 
 /**
  * One loaded year (specs/028-usage-heatmap): the summary, the day grid (D7, D8), its readout and key, the month chart (specs/060), and the month
- * table (D9), which holds the chart's figures as the accessible record.
+ * table (D9), folded away beneath the chart (specs/060 D9), which holds the chart's figures as the accessible record.
  */
 export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
   const calendar = useMemo(() => buildUsageCalendar(days), [days]);
@@ -107,31 +107,35 @@ export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
         <span>Not counted</span>
       </div>
       <UsageMonthBars days={days} />
-      <table className="w-full text-left text-sm">
-        <caption className="pb-2 text-left text-muted-foreground">Reports uploaded per month, {days.year}</caption>
-        <thead className="text-xs text-muted-foreground">
-          <tr className="border-b border-divider">
-            <th scope="col" className="px-2 py-2 font-medium">
-              Month
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
-              Reports uploaded
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {calendar.months.map(({ month, reportsUploaded }) => (
-            <tr key={month} className="border-b border-divider last:border-b-0">
-              <th scope="row" className="px-2 py-2 font-normal">
-                {month}
+      {/* The chart is the view; its figures fold away beneath it, one click from any device (specs/060 D9). */}
+      <details data-slot="usage-month-figures" className="border-t border-divider">
+        <summary className="flex min-h-control cursor-pointer items-center text-sm">Monthly figures</summary>
+        <table className="w-full text-left text-sm">
+          <caption className="pb-2 text-left text-muted-foreground">Reports uploaded per month, {days.year}</caption>
+          <thead className="text-xs text-muted-foreground">
+            <tr className="border-b border-divider">
+              <th scope="col" className="px-2 py-2 font-medium">
+                Month
               </th>
-              <td className={cn('px-2 py-2 text-right', reportsUploaded === null && 'text-muted-foreground')}>
-                {reportsUploaded === null ? 'Not counted' : formatCount(reportsUploaded)}
-              </td>
+              <th scope="col" className="px-2 py-2 text-right font-medium">
+                Reports uploaded
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {calendar.months.map(({ month, reportsUploaded }) => (
+              <tr key={month} className="border-b border-divider last:border-b-0">
+                <th scope="row" className="px-2 py-2 font-normal">
+                  {month}
+                </th>
+                <td className={cn('px-2 py-2 text-right', reportsUploaded === null && 'text-muted-foreground')}>
+                  {reportsUploaded === null ? 'Not counted' : formatCount(reportsUploaded)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </div>
   );
 }

@@ -23,6 +23,11 @@ test('an administrator reads the calendar from the real API: this year, each day
   const grid = calendar.getByRole('grid');
   await expect(grid).toBeVisible();
   const year = new Date().getUTCFullYear();
+  // The month table is folded under the chart (spec 060 D9): hidden until "Monthly figures" opens it.
+  await expect(calendar.getByRole('table')).toBeHidden();
+  const figures = calendar.getByText('Monthly figures', { exact: true });
+  expect((await figures.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await figures.click();
   await expect(calendar.getByRole('table', { name: new RegExp(`^Reports uploaded per month, (${year}|${year - 1})$`) })).toBeVisible();
   await expect(calendar.getByRole('table').getByRole('row')).toHaveCount(13);
   await expect(calendar.getByRole('table').locator('td').first()).toHaveCSS('font-variant-numeric', /tabular-nums/);

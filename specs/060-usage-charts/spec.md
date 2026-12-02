@@ -118,6 +118,8 @@ Neither component has a prop that turns the entrance off. Only the operating sys
   | Touch, both | `touch-action: pan-y` on the slider: a sideways drag scrubs, a vertical swipe scrolls the page. The value shows only while the finger is down | Kept. Nothing depends on scrubbing: every month is in the table and every day in the calendar |
   | Contrast | n/a | Bars and line at 3:1 or better against the card in both themes, measured (T009) |
 
+- **D9, the month table folds away under the chart (founder, 2026-12-02, during the build: "replace the reports upload per month table with a graph so it looks less boring"; chose "Fold it away" over "Chart only").** The chart is the view. The month table stays whole, as the accessible record that D8 relies on, inside a native `<details>` directly under the chart, closed by default, with the summary "Monthly figures" at the 44 px control height (the app's disclosure pattern, `ResultDetails`). Not chosen: removing the table and restoring Arc's visually hidden one, which would leave sighted touch and keyboard users reading a month only by scrubbing. The calendar's placeholder shows the folded row instead of table rows.
+
 ## Out of scope
 
 `animated-counter`, `metric-card`, `usage-meter`, `gauge` and Arc's heatmap; any change to `UsageCalendarYear`'s grid, key or table, or to `FunnelChart`; evaluations or storage as charts; any API, schema, migration or infrastructure change; a range switch on the bar chart (the year picker stays the only one); the marketing site.
