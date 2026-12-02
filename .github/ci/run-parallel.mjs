@@ -21,9 +21,27 @@ export function parseTasks(text) {
   return tasks;
 }
 
-export async function runParallel(tasks, { env = process.env, cwd = process.cwd() } = {}) {
-  if (!Array.isArray(tasks) || tasks.length === 0) throw new Error('No parallel tasks provided.');
-  const results = await Promise.all(tasks.map(({ label, command }) => new Promise((resolveTask) => {
+export function parseConcurrency(argv, fallback) {
+  let concurrency = fallback;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--concurrency') {
+      const raw = argv[++i];
+      if (!/^[1-9]\d*$/.test(raw ?? '')) throw new Error(`Invalid --concurrency value: ${raw ?? '(missing)'}`);
+      concurrency = Number(raw);
+    } else if (arg.startsWith('--concurrency=')) {
+      const raw = arg.slice('--concurrency='.length);
+      if (!/^[1-9]\d*$/.test(raw)) throw new Error(`Invalid --concurrency value: ${raw}`);
+      concurrency = Number(raw);
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+  return concurrency;
+}
+
+function runOne({ label, command }, { cwd, env }) {
+  return new Promise((resolveTask) => {
     const started = Date.now();
     const child = spawn('bash', ['-e', '-o', 'pipefail', '-c', command], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const chunks = [];
@@ -35,7 +53,21 @@ export async function runParallel(tasks, { env = process.env, cwd = process.cwd(
     child.on('close', (code, signal) => {
       resolveTask({ label, code: code ?? 1, signal, durationMs: Date.now() - started, output: Buffer.concat(chunks).toString('utf8') });
     });
-  })));
+  });
+}
+
+export async function runParallel(tasks, { env = process.env, cwd = process.cwd(), concurrency = tasks.length } = {}) {
+  if (!Array.isArray(tasks) || tasks.length === 0) throw new Error('No parallel tasks provided.');
+  if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error(`Invalid concurrency: ${concurrency}`);
+  const results = new Array(tasks.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+    while (next < tasks.length) {
+      const index = next++;
+      results[index] = await runOne(tasks[index], { cwd, env });
+    }
+  });
+  await Promise.all(workers);
   let failed = 0;
   for (const r of results) {
     const ok = r.code === 0 && !r.signal;
@@ -50,7 +82,8 @@ export async function runParallel(tasks, { env = process.env, cwd = process.cwd(
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const tasks = parseTasks(readFileSync(0, 'utf8'));
-  const { failed } = await runParallel(tasks);
+  const concurrency = parseConcurrency(process.argv.slice(2), tasks.length);
+  const { failed } = await runParallel(tasks, { concurrency });
   if (failed > 0) {
     process.stderr.write(`${failed} parallel task(s) failed.\n`);
     process.exitCode = 1;
