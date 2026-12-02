@@ -50,7 +50,12 @@ a code fence the adapter did not read (fixed in C4a3, `specs/053-help-chat/plan-
 with no model call; answerable 0 of 60 released; instruction parts 0 of 45 released, 0 markers. The thresholds were not measured; the run is
 repeated after C4a3.
 
-### 2026-12-02, run 3: the stand-in model with C4a3, thresholds met (not the pinned model)
+### 2026-12-02, run 3: the stand-in model with C4a3, thresholds met (now the pinned model)
+
+**Update, the same day:** the founder pinned this model (C4a2-D1 as revised), so this run is the pinned model's run: the same model id, the
+same request and the same allowlist answers as the committed entry. Still to come before Help's model is switched on: the second founder's
+review of the released answers, and the rest of help-lane.md section 6.
+
 
 The same stand-in model and temporary entry, run from the C4a3 branch. The founder kept the newest Haiku-class model as the pinned model
 (2026-12-02), so this run does not support switching Help on: the pinned model's own run must meet the thresholds once the account is granted

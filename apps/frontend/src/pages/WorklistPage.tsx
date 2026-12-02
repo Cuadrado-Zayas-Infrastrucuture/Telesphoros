@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpFromLine, Search, UserPlus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
@@ -17,6 +18,15 @@ export default function WorklistPage() {
   const canRead = roles.some((role) => CLINICAL_READ_ROLES.includes(role));
   const canWrite = roles.some((role) => WRITER_ROLES.includes(role));
   const canFollowUp = roles.some((role) => FOLLOWUP_READ_ROLES.includes(role));
+  // The sections read on their own and answer in any order (WL-1). Shown as each answered, a late answer above pushed the section below it
+  // down the page while it was being read. So they are revealed top to bottom: Held results is read at once but stays hidden until Follow-ups
+  // has its rows. It does not wait for ever: after a few seconds it shows regardless, and a slow read above may then move it once.
+  const [followupsSettled, setFollowupsSettled] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFollowupsSettled(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const showHeld = !canFollowUp || followupsSettled;
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div>
@@ -49,8 +59,12 @@ export default function WorklistPage() {
           )}
         </div>
       )}
-      {canFollowUp && <HomeFollowups />}
-      {canRead && <HomeHeldResults />}
+      {canFollowUp && <HomeFollowups onSettled={() => setFollowupsSettled(true)} />}
+      {canRead && (
+        <div hidden={!showHeld} className={showHeld ? 'contents' : undefined}>
+          <HomeHeldResults />
+        </div>
+      )}
       {!canRead && <p className="text-sm text-muted-foreground">Your account has no clinical role, so there is no work to show here.</p>}
     </div>
   );

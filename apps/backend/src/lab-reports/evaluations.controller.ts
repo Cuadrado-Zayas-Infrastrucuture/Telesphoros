@@ -6,6 +6,7 @@ import {
   type EvaluationListQuery,
   evaluationListQuerySchema,
   type EvaluationSummaryDto,
+  type KnowledgeDiffDto,
   type Paginated,
   type IdParam,
   idParamSchema,
@@ -53,6 +54,12 @@ export class EvaluationsController {
   @Roles(...CLINICAL_READ_ROLES)
   list(@CurrentPrincipal() principal: Principal, @Query(new ZodValidationPipe(evaluationListQuerySchema)) query: EvaluationListQuery): Promise<Paginated<EvaluationSummaryDto>> {
     return this.evaluations.list(principal, query);
+  }
+
+  @Get(':id/knowledge-diff')
+  @Roles(...CLINICAL_READ_ROLES)
+  knowledgeDiff(@CurrentPrincipal() principal: Principal, @Param(new ZodValidationPipe(idParamSchema)) { id }: IdParam): Promise<KnowledgeDiffDto> {
+    return this.evaluations.knowledgeDiff(principal, id);
   }
 
   @Get(':id')

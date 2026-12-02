@@ -25,7 +25,8 @@ export function OrganizationValue({ apiFetch, onRetry }: { apiFetch: ApiFetch; o
   if (organization.state === 'loading')
     return (
       <>
-        <Skeleton className="h-5 w-48" />
+        {/* The value is one line of body text (24px): a shorter placeholder made the rows below move down when the name arrived. */}
+        <Skeleton className="h-6 w-48 max-w-full" />
         <span role="status" className="sr-only">
           Loading the organization…
         </span>

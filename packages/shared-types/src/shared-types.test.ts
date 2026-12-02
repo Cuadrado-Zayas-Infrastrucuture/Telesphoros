@@ -243,6 +243,17 @@ describe('the evaluation list query', () => {
     for (const disposition of ['HELD', '', 'retracted', 'shown', ['held', 'evaluated'], true])
       expect(evaluationListQuerySchema.safeParse({ disposition }).success, String(disposition)).toBe(false);
   });
+
+  it('accepts knowledgeStatus=changed only, composing with current (Spec 061)', () => {
+    expect(evaluationListQuerySchema.parse({ knowledgeStatus: 'changed', current: 'true' })).toEqual({
+      page: 1,
+      pageSize: 20,
+      knowledgeStatus: 'changed',
+      current: 'true',
+    });
+    for (const knowledgeStatus of ['same', 'unknown', 'CHANGED', '', true])
+      expect(evaluationListQuerySchema.safeParse({ knowledgeStatus }).success, String(knowledgeStatus)).toBe(false);
+  });
 });
 
 describe('patient identifiers and the patient link', () => {

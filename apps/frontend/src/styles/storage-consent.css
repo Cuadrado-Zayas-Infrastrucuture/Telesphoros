@@ -28,6 +28,8 @@ html[data-storage-consent-pending] .one-screen-column.sticky { position: static;
   box-shadow: var(--elevation-panel);
 }
 .storage-consent-bar > :not(:first-child) { margin-top: .75rem; }
+/* A choice wraps to three lines on a 320 px phone. The button's size class fixes its height, and it comes later in the sheet than `h-auto`, so the text spilled out of the border: here the button grows with its text. */
+.storage-consent-bar .button-tactile { height: auto; min-height: var(--size-control); }
 .context-drawer.storage-consent-panel {
   inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) auto;
   width: min(calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), var(--size-context-drawer));

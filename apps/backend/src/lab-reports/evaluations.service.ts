@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { geneInputsSchema } from '@telesphoros/cpic-schema';
 import {
   buildMeta,
   MAX_PAGE_SIZE,
@@ -7,6 +8,7 @@ import {
   type EvaluationDto,
   type EvaluationListQuery,
   type EvaluationSummaryDto,
+  type KnowledgeDiffDto,
   PIPELINE_SCOPE,
 } from '@telesphoros/shared-types';
 import type { Principal } from '../auth/principal';
@@ -28,6 +30,7 @@ import { ReportsRepository } from '../storage/reports.repository';
 import type { ReportRecord } from '../storage/records';
 import { StructuredRevisionsRepository } from '../storage/structured-revisions.repository';
 import { DatabaseCaptureAcceptanceStore } from './acceptance-store';
+import { buildKnowledgeDiff, engineResultsToDiffInputs, storedResultsToDiffInputs } from './knowledge-diff';
 import { planStructuredAssessment, type StructuredAssessmentPlan } from './structured-assessment';
 import { type EvaluationContext, toEvaluationDto, toEvaluationSummaryDto } from './lab-report.mapper';
 import { LedgerStatus } from '../ledger/ledger-status';
@@ -235,7 +238,9 @@ export class EvaluationsService {
 
   async list(principal: Principal, query: EvaluationListQuery): Promise<Paginated<EvaluationSummaryDto>> {
     const ledger = this.need(this.ledger);
-    const { current, page, pageSize, ...filter } = query;
+    const { current, knowledgeStatus, page, pageSize, ...filter } = query;
+    const knowledgeChanged =
+      knowledgeStatus === 'changed' ? { labKnowledgeSetId: this.knowledge?.id ?? null, syntheticKnowledgeSetId: this.syntheticKnowledge?.id ?? null } : undefined;
     // One transaction for the page and everything shown beside it (it used to be five).
     const {
       items: records,
@@ -244,7 +249,7 @@ export class EvaluationsService {
       currentIds,
       links,
       activeDisputes: disputes,
-    } = await ledger.evaluationPage(principal.tenantId, { ...filter, current: current === 'true' }, { offset: (page - 1) * pageSize, limit: pageSize });
+    } = await ledger.evaluationPage(principal.tenantId, { ...filter, current: current === 'true', knowledgeChanged }, { offset: (page - 1) * pageSize, limit: pageSize });
     const out: EvaluationSummaryDto[] = [];
     for (const record of records) {
       const context = contexts.get(record.id);
@@ -294,6 +299,58 @@ export class EvaluationsService {
     const view = await this.need(this.ledger).evaluationView(principal.tenantId, id);
     if (!view) throw AppException.notFound('Evaluation not found.');
     return toEvaluationDto(view.record, contextOf(view, this.loadedKnowledgeSetId(view.record)));
+  }
+
+  /**
+   * Spec 061 Slice 1: read-only deterministic preview comparing a stored evaluation against the currently loaded signed knowledge
+   * for its evaluation kind (PDF vs. structured). Re-runs `evaluate()` in-memory over stored `geneInputs` and active disputes;
+   * writes nothing to the ledger and never lifts holds.
+   */
+  async knowledgeDiff(principal: Principal, id: string): Promise<KnowledgeDiffDto> {
+    const ledger = this.need(this.ledger);
+    const view = await ledger.evaluationView(principal.tenantId, id);
+    if (!view) throw AppException.notFound('Evaluation not found.');
+    const record = view.record;
+    const binding = (record.binding as Record<string, unknown> | undefined) ?? {};
+    const overlay = binding.overlay as { baseKnowledgeSetId?: unknown } | undefined;
+    const evaluatedWith = typeof overlay?.baseKnowledgeSetId === 'string' ? overlay.baseKnowledgeSetId : (record.knowledgeSetId as string);
+    const currentKnowledge = record.structuredRevisionId === undefined ? this.knowledge : this.syntheticKnowledge;
+    const before = storedResultsToDiffInputs((record.results as Array<Record<string, unknown>> | undefined) ?? []);
+
+    if (!currentKnowledge) {
+      return buildKnowledgeDiff({
+        evaluationId: record.id,
+        patientId: record.patientId as string,
+        evaluatedWith,
+        loadedNow: null,
+        before,
+        after: null,
+      });
+    }
+
+    const parsedInputs = geneInputsSchema.safeParse(record.geneInputs ?? []);
+    if (!parsedInputs.success || (record.disposition === 'held' && parsedInputs.data.length === 0)) {
+      return buildKnowledgeDiff({
+        evaluationId: record.id,
+        patientId: record.patientId as string,
+        evaluatedWith,
+        loadedNow: currentKnowledge.id,
+        before,
+        after: before,
+      });
+    }
+
+    const active = (await ledger.listDisputes(principal.tenantId)).filter((d) => d.status !== 'dismissed');
+    const overlayResult = this.overlayFor(currentKnowledge, active, {});
+    const engine = evaluate(overlayResult.knowledge, parsedInputs.data);
+    return buildKnowledgeDiff({
+      evaluationId: record.id,
+      patientId: record.patientId as string,
+      evaluatedWith,
+      loadedNow: currentKnowledge.id,
+      before,
+      after: engineResultsToDiffInputs(engine.results),
+    });
   }
 
   // ---- helpers ---------------------------------------------------------------------------------------------------------------

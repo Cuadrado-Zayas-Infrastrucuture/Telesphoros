@@ -227,9 +227,45 @@ export const evaluationListQuerySchema = paginationQuerySchema
     current: z.literal('true').optional(),
     /** `disposition=held` keeps only held evaluations, `evaluated` only evaluated ones (spec 049 W1, the worklist's held results). Composes with the others. */
     disposition: z.enum(['held', 'evaluated']).optional(),
+    /** `knowledgeStatus=changed` keeps only evaluations whose base knowledgeSetId differs from the currently loaded set for its evaluation kind (Spec 061). */
+    knowledgeStatus: z.literal('changed').optional(),
   })
   .refine((query) => Number.isSafeInteger((query.page - 1) * query.pageSize), { path: ['page'], message: 'Page offset is too large.' });
 export type EvaluationListQuery = z.infer<typeof evaluationListQuerySchema>;
+
+export const knowledgeDiffDrugSnapshotSchema = z.strictObject({
+  outcome: z.enum(['shown', 'no-published-recommendation', 'held', 'abstained', 'no-guideline']),
+  strength: z.string().nullable(),
+  recommendationText: z.string().nullable(),
+  reasonCode: z.string().nullable(),
+});
+export type KnowledgeDiffDrugSnapshot = z.infer<typeof knowledgeDiffDrugSnapshotSchema>;
+
+export const knowledgeDiffChangeSchema = z.enum(['outcome-changed', 'wording-changed', 'added', 'removed', 'unchanged']);
+export type KnowledgeDiffChange = z.infer<typeof knowledgeDiffChangeSchema>;
+
+export const knowledgeDiffDrugEntrySchema = z.strictObject({
+  drug: z.string(),
+  change: knowledgeDiffChangeSchema,
+  before: knowledgeDiffDrugSnapshotSchema.nullable(),
+  after: knowledgeDiffDrugSnapshotSchema.nullable(),
+});
+export type KnowledgeDiffDrugEntry = z.infer<typeof knowledgeDiffDrugEntrySchema>;
+
+/** Read-only deterministic preview comparing a stored evaluation against the currently loaded signed knowledge (Spec 061). */
+export const knowledgeDiffDtoSchema = z.strictObject({
+  evaluationId: z.uuid(),
+  patientId: z.uuid(),
+  evaluatedWith: z.string(),
+  loadedNow: z.string().nullable(),
+  status: z.enum(['same', 'changed', 'unavailable']),
+  materiallyChanged: z.boolean(),
+  drugDiffs: z.array(knowledgeDiffDrugEntrySchema),
+  previewOnly: z.literal(true),
+  clinicalUse: z.literal('not-approved'),
+  actionable: z.literal(false),
+});
+export type KnowledgeDiffDto = z.infer<typeof knowledgeDiffDtoSchema>;
 
 /** Read-only dispute impact listing. The cursor advances over historical candidates, including excluded file versions. */
 export const cellUsageQuerySchema = z.strictObject({
