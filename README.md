@@ -29,6 +29,11 @@ store as a record that can no longer be edited, and every stored file is pinned 
 build; dashed boxes are in the code but stay off until a switch turns them on.
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 220
+---
 flowchart TB
   idp["<b>Identity provider</b><br/>Cognito, or the<br/>fake one in tests"]:::edge
   browser(["<b>Browser</b><br/>apps/frontend"]):::edge
@@ -169,6 +174,11 @@ live deployment and operational acceptance are recorded separately in the [hosti
 create them, and both default to `false`. Everything outside them is declared in every profile, except the dashed boxes.
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 220
+---
 flowchart TB
   browser(["Browser"]):::edge
 
@@ -206,7 +216,7 @@ flowchart TB
   browser -->|"sign in"| signin
   browser -->|"web app"| web
   hosting -->|"records, ledger, jobs"| db
-  hosting -->|"report files, by exact version"| files
+  hosting -->|"report files, by version"| files
   db --> alarms
   fresh -.-> alarms
   files -->|"every read and delete"| trail
