@@ -40,8 +40,10 @@ function metricFence(profile, cwd) {
  */
 export function validateNeeds(needs) {
   const expected = expectedProfiles(needs);
-  exactKeys(needs, 'changes' in needs ? [...Object.values(profiles), 'changes'] : Object.values(profiles));
+  const expectedKeys = [...Object.values(profiles), 'service-worker', ...('changes' in needs ? ['changes'] : [])];
+  exactKeys(needs, expectedKeys);
   for (const [profile, job] of Object.entries(profiles)) if (needs[job]?.result !== (expected.includes(profile) ? 'success' : 'skipped')) refuse();
+  if (needs['service-worker']?.result !== 'success') refuse();
 }
 function counts(line, worker = false) {
   const value = { passed: Number(line.match(/(\d+) passed/)?.[1] ?? 0), skipped: Number(line.match(/(\d+) skipped/)?.[1] ?? 0),
@@ -212,7 +214,13 @@ export function finish({ env = process.env, cwd = root, now = Date.now } = {}) {
     const result = join(cwd, 'apps/backend/test-results', name); safeFile(result);
     if (sha(readFileSync(result)) !== sha(bytes)) refuse();
   }
-  const worker = readJson(join(temporary(env), 'service-worker/completion.json'));
+  // actions/download-artifact@v8 extracts a single matched artifact directly into `path` (no extra artifact-name subdir).
+  const workerDir = join(temporary(env), 'service-worker');
+  if (!lstatSync(workerDir).isDirectory()) refuse();
+  if (JSON.stringify(readdirSync(workerDir).sort()) !== JSON.stringify(['completion.json'])) refuse();
+  const workerFile = join(workerDir, 'completion.json');
+  safeFile(workerFile);
+  const worker = readJson(workerFile);
   validateCompletion(worker, 'worker', budget); exactKeys(worker.hashes, []);
   if (worker.finishedMs > now()) refuse();
   verifyAllProfiles(join(cwd, 'apps/backend/test-results'), budget.checkout, wanted);
