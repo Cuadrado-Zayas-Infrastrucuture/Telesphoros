@@ -152,6 +152,11 @@ jobs:
       # built dist. A documentation-only run skips Production builds above, so without this the tripwire cannot load (2026-10-28, #144).
       - name: Build the shared types the guards import
         run: pnpm --filter @telesphoros/shared-types build
+      # Unconditional for the same reason. Since #539 the configuration loader also imports @telesphoros/ai-service (the route check for Help's
+      # model), again from its built dist; its own prebuild builds jobs and shared-types first. Without this step a documentation-only run
+      # fails the tripwire on the import (2026-12-01, #545).
+      - name: Build the AI library the configuration loader imports
+        run: pnpm --filter @telesphoros/ai-service build
       # The three guards below run on every pull request, including documentation-only ones: they are the only code that reads docs/ and CLAUDE.md
       # (scope.test.mjs lists the readers). Everything above is skipped when only documentation changed.
       - name: Terraform security tripwire

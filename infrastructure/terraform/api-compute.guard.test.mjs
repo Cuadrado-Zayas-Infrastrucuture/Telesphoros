@@ -26,7 +26,7 @@ const appModule = read('../../apps/backend/src/app.module.ts');
 const cliSource = read('../../apps/backend/src/db/cli.ts');
 const apiDockerfile = read('../docker/api.Dockerfile');
 const { loadEnv } = await import('../../apps/backend/src/config/env.ts').catch((error) => {
-  throw new Error(`the application's own configuration loader could not be imported (it needs Node 22.18 or newer and a built @telesphoros/shared-types: pnpm --filter @telesphoros/shared-types build): ${error.message}`);
+  throw new Error(`the application's own configuration loader could not be imported (it needs Node 22.18 or newer and a built @telesphoros/shared-types and @telesphoros/ai-service: pnpm --filter @telesphoros/ai-service build, which builds both): ${error.message}`);
 });
 
 const squash = (s) => s.replace(/[ \t]+/g, ' ');
