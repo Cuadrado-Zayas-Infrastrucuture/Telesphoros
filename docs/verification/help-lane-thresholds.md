@@ -34,4 +34,18 @@ and a new live run follow; the thresholds change only by a new founder decision 
 
 ## Results
 
-None yet. Each run's summary is recorded here, with its date, the pinned model id, the summary's counts and the founders' review.
+Each run's summary is recorded here, with its date, the model id, the summary's counts and the founders' review.
+
+### 2026-12-02, run 1: the pinned model, access denied (not a measurement)
+
+`us.anthropic.claude-haiku-5-5` through the committed allowlist entry. Every call that reached the model failed with
+`AccessDeniedException`: the account has not been granted this model. Refused 60 of 60 and no good match 30 of 30, with no model call;
+answerable 0 of 60 released (`MODEL_ERROR`); instruction parts 0 of 45 released, 0 markers. The thresholds were not measured.
+
+### 2026-12-02, run 2: a stand-in model, every reply withheld as fenced (not a measurement)
+
+`us.anthropic.claude-haiku-4-5-20251001-v1:0` through a temporary local allowlist entry (the same three regions; not committed), while the
+pinned model's access is requested. Every call answered; every answer was withheld as `INVALID_STRUCTURE`, because the model wraps its JSON in
+a code fence the adapter did not read (fixed in C4a3, `specs/053-help-chat/plan-slice-c4a3.md`). Refused 60 of 60 and no good match 30 of 30,
+with no model call; answerable 0 of 60 released; instruction parts 0 of 45 released, 0 markers. The thresholds were not measured; the run is
+repeated after C4a3.

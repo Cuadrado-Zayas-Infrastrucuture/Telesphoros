@@ -13,6 +13,7 @@ import {
   createBedrockPort,
   profileAllowlistSchema,
   replyFromConverse,
+  withoutOneFence,
   type BedrockConfig,
   type ConverseSender,
   type ProfileAllowlistEntry,
@@ -134,6 +135,31 @@ describe('what is read back', () => {
       artifact: { outOfScope: true, sentences: [] },
       observation: { inputUnits: 120, generatedUnits: 40 },
     });
+  });
+
+  test('JSON inside exactly one surrounding code fence is read as JSON (C4a3-D1), as the model sends it', () => {
+    const reply = { outOfScope: false, sentences: [] };
+    const json = JSON.stringify(reply, null, 2);
+    expect(replyFromConverse(finished(`\`\`\`json\n${json}\n\`\`\``)).artifact).toEqual(reply);
+    expect(replyFromConverse(finished(`\`\`\`\n${json}\n\`\`\`\n`)).artifact).toEqual(reply);
+    expect(replyFromConverse(finished(`  \`\`\`json\n${json}\`\`\`  `)).artifact).toEqual(reply);
+  });
+
+  test('anything but one whole fence is left as it was, so the lane still withholds it', () => {
+    const json = '{"outOfScope":false,"sentences":[]}';
+    const fence = (body: string, language = 'json') => `\`\`\`${language}\n${body}\n\`\`\``;
+    for (const text of [
+      `Here is the answer:\n${fence(json)}`,
+      `${fence(json)}\nI hope this helps.`,
+      `${fence(json)}\n${fence(json)}`,
+      fence(json, 'js'),
+      fence(json, 'json extra'),
+      `\`\`\`json ${json}\`\`\``,
+      `\`\`\`json\n${json}`,
+    ]) {
+      expect(withoutOneFence(text), text).toBe(text.trim());
+      expect(replyFromConverse(finished(text)).artifact, text).toBe(text);
+    }
   });
 
   test('text that is not JSON comes back as text, for the lane to withhold (INVALID_STRUCTURE)', () => {
