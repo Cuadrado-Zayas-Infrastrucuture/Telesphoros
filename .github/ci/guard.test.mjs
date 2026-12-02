@@ -402,6 +402,20 @@ test('required checks come from GitHub Actions only (so another app cannot repor
   for (const c of checks) assert.equal(c.integration_id, 15368, `${c.context} must be bound to the GitHub Actions app`);
 });
 
+test('the ruleset pins the merge_queue rule with ALLGREEN grouping and explicit bounds', () => {
+  const mq = ruleset.rules.find((r) => r.type === 'merge_queue');
+  assert.ok(mq, 'the ruleset must include a merge_queue rule');
+  assert.deepEqual(mq.parameters, {
+    merge_method: 'MERGE',
+    max_entries_to_build: 5,
+    min_entries_to_merge: 1,
+    max_entries_to_merge: 5,
+    min_entries_to_merge_wait_minutes: 1,
+    grouping_strategy: 'ALLGREEN',
+    check_response_timeout_minutes: 45,
+  });
+});
+
 test('dependabot watches every ecosystem the repository uses', () => {
   for (const eco of ['npm', 'github-actions', 'terraform', 'pip', 'docker-compose']) assert.match(dependabot, new RegExp(`package-ecosystem: ${eco}\\b`));
 });
