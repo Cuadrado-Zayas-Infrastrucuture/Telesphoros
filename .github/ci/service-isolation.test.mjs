@@ -89,7 +89,7 @@ test('layout controls reject orphaned, optional, swallowed, incomplete or cross-
       workflow.replace(gate, gate.replace('run: node .github/ci/' + command, 'run: node .github/ci/' + command + ' || true #'))]),
     ...internalJobs.flatMap(key => {
       const job = jobOf(workflow, key);
-      const testCmd = key === 'service-worker' ? '--filter @telesphoros/worker test' : '--filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3';
+      const testCmd = key === 'service-worker' ? '--filter @telesphoros/worker test' : '--filter @telesphoros/backend test --shard=${{ matrix.shard }}/3';
       return [workflow.replace(job, job.replace('    runs-on:', '    if: false\n    runs-on:')),
         workflow.replace(job, job.replace('    runs-on:', '    needs: verify\n    runs-on:')),
         workflow.replace(job, job.replace('timeout-minutes: 30', 'timeout-minutes: 31')),

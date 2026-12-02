@@ -86,8 +86,8 @@ export function serviceLayoutProblems(text) {
         require(job.includes('name: service-worker-${{ github.run_attempt }}') && job.includes('path: ${{ runner.temp }}/service-worker\n'), key + ' retains attempt-specific worker completion');
       } else {
         require(/    strategy:\n      fail-fast: false\n      matrix:\n        shard: \[1, 2, 3\]\n/.test(job), key + ' runs all three shards without fail-fast');
-        const command = { memory: 'pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3', postgres: 'TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3',
-          'postgres-s3': 'TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3' }[profile];
+        const command = { memory: 'pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3', postgres: 'TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3',
+          'postgres-s3': 'TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3' }[profile];
         const log = { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log' }[profile];
         const script = `node .github/ci/service-evidence.mjs run ${profile} --shard \${{ matrix.shard }}/3 <<'PROFILE'\n          set -o pipefail\n          ${command} 2>&1 | tee ${log}\n          ! grep -F "[jest] NOT RUNNING" ${log}\n          PROFILE\n`;
         const matches = steps.filter(s => s.includes(script));

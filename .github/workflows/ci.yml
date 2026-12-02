@@ -569,7 +569,7 @@ jobs:
         run: |
           node .github/ci/service-evidence.mjs run memory --shard ${{ matrix.shard }}/3 <<'PROFILE'
           set -o pipefail
-          pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3 2>&1 | tee tier1.log
+          pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier1.log
           ! grep -F "[jest] NOT RUNNING" tier1.log
           PROFILE
       - name: Retain completed profile evidence
@@ -681,7 +681,7 @@ jobs:
         run: |
           node .github/ci/service-evidence.mjs run postgres --shard ${{ matrix.shard }}/3 <<'PROFILE'
           set -o pipefail
-          TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3 2>&1 | tee tier2.log
+          TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier2.log
           ! grep -F "[jest] NOT RUNNING" tier2.log
           PROFILE
       # The tier above runs every spec the list does not name, so one that needs the engine fails there. This step checks the other half: each
@@ -817,7 +817,7 @@ jobs:
         run: |
           node .github/ci/service-evidence.mjs run postgres-s3 --shard ${{ matrix.shard }}/3 <<'PROFILE'
           set -o pipefail
-          TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test -- --shard=${{ matrix.shard }}/3 2>&1 | tee tier3.log
+          TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier3.log
           ! grep -F "[jest] NOT RUNNING" tier3.log
           PROFILE
       - name: Retain completed profile evidence
