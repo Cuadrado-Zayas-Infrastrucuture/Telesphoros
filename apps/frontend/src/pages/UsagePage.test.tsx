@@ -113,7 +113,9 @@ describe('Usage', () => {
     const summary = document.getElementById('usage-storage')!.closest('section')!.parentElement!;
     expect(summary).toHaveAttribute('aria-hidden', 'true');
     expect(summary.querySelectorAll('dl > div')).toHaveLength(8);
-    expect(summary.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(8);
+    // Eight figures, and each month card's daily trend holds its plot and sentence (two each, specs/060 D7).
+    expect(summary.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(12);
+    expect(summary.querySelectorAll('[data-slot="usage-trend"] [data-slot="skeleton"]')).toHaveLength(4);
     expect(screen.queryByRole('region', { name: 'Storage' })).not.toBeInTheDocument();
   });
 });

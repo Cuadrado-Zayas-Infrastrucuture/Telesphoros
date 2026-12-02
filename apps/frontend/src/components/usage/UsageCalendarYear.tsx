@@ -1,16 +1,19 @@
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import type { UsageDaysDto } from '@telesphoros/shared-types';
-import { formatCount } from '@/lib/usage';
+import { formatCount, reportsUploadedText as uploads } from '@/lib/usage';
 import { buildUsageCalendar, type DayCell, dayName } from '@/lib/usageCalendar';
 import { cn } from '@/lib/utils';
+import { UsageMonthBars } from './UsageMonthBars';
 
 const SHADE = { 1: 'bg-usage-1', 2: 'bg-usage-2', 3: 'bg-usage-3', 4: 'bg-usage-4' } as const;
 const DAY_LABELS = ['', 'Mon', '', 'Wed', '', 'Fri', ''];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const uploads = (count: number) => `${formatCount(count)} ${count === 1 ? 'report' : 'reports'} uploaded`;
 const describe = (cell: DayCell) => `${dayName(cell.date)}: ${cell.kind === 'counted' ? uploads(cell.count) : cell.kind === 'zero' ? 'no reports uploaded' : 'not counted'}`;
 
-/** One loaded year (specs/028-usage-heatmap): the summary, the day grid (D7, D8), its readout and key, and the month table (D9). */
+/**
+ * One loaded year (specs/028-usage-heatmap): the summary, the day grid (D7, D8), its readout and key, the month chart (specs/060), and the month
+ * table (D9), which holds the chart's figures as the accessible record.
+ */
 export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
   const calendar = useMemo(() => buildUsageCalendar(days), [days]);
   const order = useMemo(() => calendar.weeks.flatMap((week) => week.days).filter((cell) => cell !== null), [calendar]);
@@ -103,6 +106,7 @@ export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
         <span className="ml-4 size-3 rounded-sm border border-divider" />
         <span>Not counted</span>
       </div>
+      <UsageMonthBars days={days} />
       <table className="w-full text-left text-sm">
         <caption className="pb-2 text-left text-muted-foreground">Reports uploaded per month, {days.year}</caption>
         <thead className="text-xs text-muted-foreground">

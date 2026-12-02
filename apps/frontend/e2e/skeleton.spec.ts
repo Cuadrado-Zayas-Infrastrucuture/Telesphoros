@@ -63,3 +63,23 @@ test('loading and loaded usage share card rows and storage position', async ({ p
   expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
 });
+
+test('the month chart keeps its box from placeholder to loaded (spec 060 D7)', async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/v1/usage/days', async (route) => {
+    const response = await route.fetch();
+    await ready;
+    await route.fulfill({ response });
+  });
+  await signInAs(page, 'carol', '/usage');
+  const placeholder = page.locator('[data-placeholder="usage-month-bars"]');
+  await expect(placeholder.locator('[data-slot="skeleton"]').first()).toHaveCSS('opacity', '1');
+  const before = await placeholder.boundingBox();
+  release();
+  const chart = page.locator('[data-chart="usage-month-bars"]');
+  await expect(chart.getByRole('slider')).toBeVisible();
+  const after = await chart.boundingBox();
+  expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after!.width - before!.width)).toBeLessThanOrEqual(1);
+});

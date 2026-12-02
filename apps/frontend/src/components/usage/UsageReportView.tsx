@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import type { ApiFetch } from '@/lib/api';
 import { loadUsage, UsageLoadError, type UsageReport } from '@/lib/usage';
 import { Button } from '@/components/ui/Button';
-import { UsageSummary } from './UsageSummary';
+import { type UsageDaysReads, UsageSummary } from './UsageSummary';
 
 type Loaded = UsageReport | { state: 'loading' } | { state: 'failed'; message: string };
 
-/** Loads and shows usage. Each attempt is a fresh mount (the page keys it), so loading starts in its initial state. */
-export function UsageReportView({ apiFetch, onRetry }: { apiFetch: ApiFetch; onRetry: () => void }) {
+/**
+ * Loads and shows usage. Each attempt is a fresh mount (the page keys it), so loading starts in its initial state. The page's day reads
+ * (specs/060) come in as they are, for the month cards' trends.
+ */
+export function UsageReportView({ apiFetch, onRetry, days }: { apiFetch: ApiFetch; onRetry: () => void; days: UsageDaysReads }) {
   const [report, setReport] = useState<Loaded>({ state: 'loading' });
 
   useEffect(() => {
@@ -28,10 +31,10 @@ export function UsageReportView({ apiFetch, onRetry }: { apiFetch: ApiFetch; onR
         <p role="status" className="sr-only">
           Loading usage…
         </p>
-        <UsageSummary usage={null} />
+        <UsageSummary usage={null} days={days} />
       </div>
     );
-  if (report.state === 'ready') return <UsageSummary usage={report.usage} />;
+  if (report.state === 'ready') return <UsageSummary usage={report.usage} days={days} />;
   if (report.state === 'unavailable') return <p className="text-muted-foreground">Usage is not available on this server yet.</p>;
   return (
     <div className="flex flex-wrap items-center gap-3">

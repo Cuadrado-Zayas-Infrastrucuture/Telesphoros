@@ -81,7 +81,7 @@ Neither component has a prop that turns the entrance off. Only the operating sys
 
   | Rule | Upstream | Here |
   | --- | --- | --- |
-  | App tokens only; literal colours only in `tokens.css` | Arc tokens through a CSS module; `color-mix` on `--accent` and `--surface` | No CSS module and no `foundation.css`. Bars `--primary`; while a bar is read, the others step back to `--usage-step-2`; gridlines and baseline `--divider`; labels `text-muted-foreground`; the line `--primary`, its fill `--usage-step-1`. Both themes come from the tokens, with no `[data-theme]` rule in the components. No new token unless the contrast check in T009 asks for one |
+  | App tokens only; literal colours only in `tokens.css` | Arc tokens through a CSS module; `color-mix` on `--accent` and `--surface` | No CSS module and no `foundation.css`. Bars `--primary`; while a bar is read, the others step back to `--usage-step-3` (changed from `--usage-step-2` by T009's measurement); gridlines and baseline `--divider`; labels `text-muted-foreground`; the line `--primary`, its fill `--usage-step-1`. Both themes come from the tokens, with no `[data-theme]` rule in the components. No new token unless the contrast check in T009 asks for one |
   | No arbitrary Tailwind values | Pixel sizes in CSS | Tailwind scale classes. Sizes with no scale step (the 52 px axis, the plot height) are SVG attributes and constants in the component, not classes |
   | Status as words | Sparkline `tone` (success, warning, danger) colours the line and the change figure | No `tone`, no `change`. One colour. Nothing on this page is a status |
   | 44 px targets, visible focus | Slider layers with `outline: none` | D8 |
@@ -105,7 +105,7 @@ Neither component has a prop that turns the entrance off. Only the operating sys
 - **D7, layout stability.** Every state of a chart has the same box.
   - Bar chart: the readout line, the plot and the label row have fixed heights. `UsageCalendarSkeleton` gains one block of their sum, between the grid's block and the table's rows.
   - Trend: a fixed plot height of 48 px (`h-12`) at every width, in place of upstream's aspect ratio (disagreement 1), plus the label and one sentence line. `UsageSummary` renders that slot when `usage` is null, while the days load, when they fail and when they are not available, so `e2e/skeleton.spec.ts` "loading and loaded usage share card rows and storage position" keeps passing unchanged. That test is the guard: the storage section sits below the cards, so a slot that changes height moves it.
-  - New check, same shape: the calendar section's box while `/api/v1/usage/days` is held, and after it answers, differ by at most 1 px in height.
+  - New check, same shape: the month chart's placeholder block while `/api/v1/usage/days` is held, and the loaded chart after it answers, differ by at most 1 px in height and width. (Amended while building: the spec first named the whole calendar section, but its placeholder has never matched the loaded calendar, 4 table rows against 12, so that check would fail before this change. Left as a follow-up.)
 - **D8, accessibility and touch.**
 
   | | Upstream gives | The app adds or changes |

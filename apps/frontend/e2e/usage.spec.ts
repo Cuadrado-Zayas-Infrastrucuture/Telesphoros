@@ -30,13 +30,58 @@ test('an administrator reads the calendar from the real API: this year, each day
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('the charts are complete when the data arrives: nothing animates, and the bars are the same 500 ms later (spec 060 D4)', async ({ page }) => {
+  await signInAs(page, 'carol', '/usage');
+  const chart = page.locator('[data-chart="usage-month-bars"]');
+  await expect(chart.getByRole('slider')).toBeVisible();
+  const trend = page.locator('[data-slot="usage-trend"]').first();
+  await expect(trend.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  const state = () =>
+    page.evaluate(() => ({
+      running: [...document.querySelectorAll('[data-chart="usage-month-bars"], [data-slot="usage-trend"]')].flatMap((element) => element.getAnimations({ subtree: true })).length,
+      bars: [...document.querySelectorAll('[data-chart="usage-month-bars"] path[data-key]')].map((bar) => bar.getAttribute('d')),
+      lines: [...document.querySelectorAll('[data-slot="usage-trend"] polyline')].map((line) => line.getAttribute('points')),
+    }));
+  const first = await state();
+  expect(first.running).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await state()).toEqual(first);
+});
+
+test('the month chart reads months from one tab stop (spec 060 D8)', async ({ page }) => {
+  await signInAs(page, 'carol', '/usage');
+  const slider = page.getByRole('slider', { name: 'Reports uploaded per month, explore by month' });
+  await expect(slider).toHaveAttribute('aria-valuetext', /, so far: /);
+  await slider.focus();
+  await page.keyboard.press('Home');
+  await expect(slider).toHaveAttribute('aria-valuetext', /^January \d{4}: /);
+  await expect(page.locator('[data-chart="usage-month-bars"] p').last()).toHaveText(/^January \d{4}: /);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-chart="usage-month-bars"] p').last()).toHaveText('Point at a month, or use the arrow keys, to see its count.');
+});
+
+test('the Usage page does not scroll sideways, and no two month labels touch (spec 060)', async ({ page }) => {
+  await signInAs(page, 'carol', '/usage');
+  await expect(page.locator('[data-chart="usage-month-bars"]').getByRole('slider')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  const boxes = await page.locator('[data-chart="usage-month-bars"] [data-part="axis"] span').evaluateAll((labels) =>
+    labels.filter((label) => getComputedStyle(label).display !== 'none').map((label) => label.getBoundingClientRect().toJSON() as DOMRect),
+  );
+  expect(boxes.length).toBeGreaterThanOrEqual(4);
+  for (let index = 1; index < boxes.length; index++) expect(boxes[index - 1]!.right).toBeLessThan(boxes[index]!.left);
+});
+
 for (const dark of [false, true]) {
-  test(`the Usage page has no WCAG A/AA violations in the ${dark ? 'dark' : 'light'} theme`, async ({ page }) => {
+  test(`the Usage page has no WCAG A/AA violations in the ${dark ? 'dark' : 'light'} theme`, async ({ page }, info) => {
     if (dark) await savedDark(page);
     await signInAs(page, 'carol', '/usage');
     await expect(page.getByRole('region', { name: 'Storage' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Reports uploaded per day' }).getByRole('grid')).toBeVisible();
+    // The charts (spec 060) are loaded too, so axe and the screenshot see them, not their placeholders.
+    await expect(page.locator('[data-chart="usage-month-bars"]').getByRole('slider')).toBeVisible();
+    await expect(page.locator('[data-slot="usage-trend"] [data-slot="skeleton"]')).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);
+    await page.screenshot({ path: `test-results/usage/usage-loaded-${dark ? 'dark' : 'light'}-${info.project.name}.png`, fullPage: true });
   });
 }
 

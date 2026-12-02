@@ -97,6 +97,15 @@
   .button-raised:not(:disabled):not([aria-disabled='true']):active {
     box-shadow: var(--shadow-button-pressed);
   }
+  /* Chart marks (specs/060 D4): only a reader's choice recolours one, at the press speed. Nothing moves on load. */
+  .chart-mark {
+    transition: fill var(--duration-press) var(--ease-ui-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chart-mark {
+      transition: none;
+    }
+  }
   .spinner-fast {
     animation: spin var(--duration-spinner) linear infinite;
   }
