@@ -147,19 +147,19 @@ export function PatientRoster() {
             {visible?.map((patient) => (
               <li
                 key={patient.id}
-                className="flex min-w-0 items-center justify-between gap-3 rounded-sm border-b border-divider px-2 text-sm transition-colors duration-150 last:border-0 hover:bg-muted motion-reduce:transition-none"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 rounded-sm border-b border-divider px-2 text-sm transition-colors last:border-0 hover:bg-muted motion-reduce:transition-none"
               >
                 {/* The whole row is the link's target, not just the code: easier to hit, and the hover shows which row will open. */}
+                {/* The code is the identifier, so it is never cut: on a narrow screen the summary and the status move to a second line instead. */}
                 <Link
                   to={`/patients/${patient.id}`}
-                  title={patient.label}
-                  className="flex min-h-control min-w-0 flex-1 items-center truncate font-medium text-foreground slashed-zero underline-offset-2 hover:underline"
+                  className="flex min-h-control min-w-0 flex-auto items-center font-medium text-foreground slashed-zero underline-offset-2 wrap-anywhere hover:underline"
                 >
                   {patient.label}
                 </Link>
                 {/* Beside the link, not inside it: the link's name stays the code that tests and tools find a patient by. */}
-                {patientSummary(patient) && <span className="shrink-0 text-muted-foreground">{patientSummary(patient)}</span>}
-                <IncompleteWord patient={patient} className="shrink-0" />
+                {patientSummary(patient) && <span className="shrink-0 py-1 text-muted-foreground">{patientSummary(patient)}</span>}
+                <IncompleteWord patient={patient} className="shrink-0 py-1" />
               </li>
             ))}
           </ul>
