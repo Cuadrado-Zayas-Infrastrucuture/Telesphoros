@@ -49,7 +49,10 @@ export function HomeFollowups({ onSettled }: { onSettled?: () => void }) {
                     to={`/patients/${entry.patientId}?followup=${entry.threadId}#followups`}
                     aria-label={`Open follow-up for ${entry.patientLabel}, ${drug.ariaLabel}`}
                   >
-                    <span className="slashed-zero">{entry.patientLabel}</span> · {drug.displayName}
+                    {/* One element: a flex container drops the space at the start of a bare text run, which printed "CODE· drug". */}
+                    <span className="min-w-0">
+                      <span className="slashed-zero">{entry.patientLabel}</span> · {drug.displayName}
+                    </span>
                   </Link>
                   <p className={entry.dueState === 'overdue' ? 'text-warning' : 'text-muted-foreground'}>
                     {DUE_WORDS[entry.dueState]} · {entry.next?.date} ({entry.next?.timezone})
