@@ -1,6 +1,6 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { FollowupDto, FollowupInput, PatientMedicationDto } from '@telesphoros/shared-types';
+import { drugPresentation, type FollowupDto, type FollowupInput, type PatientMedicationDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -140,11 +140,13 @@ export function FollowupForm({
               <select className={selectClass} value={medicationId} required disabled={!!entry} onChange={(event) => setMedicationId(event.target.value)}>
                 <option value="">Choose a medication</option>
                 {entry && !context.medications.some((item) => item.id === entry.medicationId) && (
-                  <option value={entry.medicationId}>{entry.medicationName} (recorded version)</option>
+                  <option value={entry.medicationId} aria-label={`${entry.medicationName} (recorded version)`}>
+                    {drugPresentation({ name: entry.medicationName }).displayName} (recorded version)
+                  </option>
                 )}
                 {context.medications.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · {item.status}
+                  <option key={item.id} value={item.id} aria-label={`${item.name} · ${item.status}`}>
+                    {drugPresentation(item).displayName} · {item.status}
                   </option>
                 ))}
               </select>

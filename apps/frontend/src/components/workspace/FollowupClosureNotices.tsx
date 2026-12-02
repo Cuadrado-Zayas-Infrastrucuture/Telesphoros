@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { FollowupClosureNotices as Notices } from '@telesphoros/shared-types';
+import { drugPresentation, type FollowupClosureNotices as Notices } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/auth/AuthProvider';
 import { clinicianLabel } from '@/lib/clinicianLabel';
@@ -58,8 +58,9 @@ export function FollowupClosureNotices() {
             <Link
               className="inline-flex min-h-control items-center font-medium text-primary underline-offset-2 hover:underline"
               to={`/patients/${item.patientId}?followup=${item.threadId}#followups`}
+              aria-label={`${item.patientLabel} · ${item.medicationName}`}
             >
-              <span className="slashed-zero">{item.patientLabel}</span> · {item.medicationName}
+              <span className="slashed-zero">{item.patientLabel}</span> · {drugPresentation({ name: item.medicationName }).displayName}
             </Link>
             <p className="text-sm">
               Closed by {clinicianLabel(item.closedBy)} on {day.format(new Date(item.closedAt))}: {item.noteRedacted ? 'note removed' : item.note}

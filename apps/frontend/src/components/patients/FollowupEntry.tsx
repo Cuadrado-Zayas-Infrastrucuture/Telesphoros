@@ -1,6 +1,6 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { useEffect, useRef, useState } from 'react';
-import { followupQuerySchema, type FollowupDto } from '@telesphoros/shared-types';
+import { drugPresentation, followupQuerySchema, type FollowupDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { readFollowups } from '@/lib/patientFollowups';
@@ -67,7 +67,7 @@ export function FollowupEntry({ patientId, threadId, onClose, onSaved }: { patie
           <>
             <div className="flex flex-col gap-1">
               <p className="font-medium wrap-anywhere">
-                <span className="slashed-zero">{entry.patientLabel}</span> · {entry.medicationName}
+                <span className="slashed-zero">{entry.patientLabel}</span> · {drugPresentation({ name: entry.medicationName }).displayName}
               </p>
               {entry.next ? (
                 <p className="text-sm">
