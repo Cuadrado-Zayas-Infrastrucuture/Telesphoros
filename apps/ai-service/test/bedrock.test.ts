@@ -87,7 +87,8 @@ describe('the region and egress rule (FR-016)', () => {
     expect(route({ modelId: recorded.profileId, allowlist: recorded })).toEqual({ ok: true, invocationPath: 'inference-profile' });
     expect(route({ modelId: recorded.profileId })).toEqual({ ok: false, reason: 'PROFILE_NOT_ALLOWED' });
     expect(route({ modelId: recorded.profileId.replace(/^us\./, 'global.') })).toEqual({ ok: false, reason: 'GLOBAL_PROFILE' });
-    expect(route({ modelId: PROFILE, allowlist: recorded })).toEqual({ ok: false, reason: 'PROFILE_NOT_ALLOWED' });
+    const otherProfile = 'us.anthropic.claude-sonnet-4-5-20250929-v1:0';
+    expect(route({ modelId: otherProfile, allowlist: recorded })).toEqual({ ok: false, reason: 'PROFILE_NOT_ALLOWED' });
   });
 
   test('the port is never built on a refused route, and names its model, path and SDK version (FR-010)', () => {

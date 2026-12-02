@@ -29,12 +29,14 @@ answer.
 
 ## The model (spec 053 C4a2)
 
-Chosen by the founder on 2026-12-02 after the read-only Bedrock check (`specs/053-help-chat/plan-slice-c4a2.md`): the newest
-Haiku-class Claude model, which Bedrock offers in `us-east-2` only through a geographic inference profile.
+Pinned by the founder on 2026-12-02 (`specs/053-help-chat/plan-slice-c4a2.md`, C4a2-D1 as revised): Claude Haiku 4.5, which Bedrock offers in
+`us-east-2` only through a geographic inference profile. It met the live run's thresholds, and the founder reviewed its answers
+(`docs/verification/help-lane-thresholds.md`, run 3). The newest Haiku-class model was chosen first, but the account has not been granted it; it
+can replace this one later with a re-pin and its own live run. Its undated id stays listed in the pinned-id rule for that.
 
 | Setting | Value |
 | --- | --- |
-| `HELP_MODEL_ID` | `us.anthropic.claude-haiku-5-5` (the profile; a fixed id with no alias behind it, listed by name in the pinned-id rule) |
+| `HELP_MODEL_ID` | `us.anthropic.claude-haiku-4-5-20251001-v1:0` (the profile; a dated, versioned id) |
 | `HELP_MODEL_REGION` | `us-east-2` (the profile then routes each call to `us-east-1`, `us-east-2` or `us-west-2`) |
 | `HELP_MODEL_PROFILE_ALLOWLIST` | the founder's FR-016 entry, recorded 2026-12-02, as committed in `apps/ai-service/evals/help/profile-allowlist.json` |
 
@@ -42,7 +44,9 @@ The entry, as recorded: the three destination regions, each allowed by the organ
 them. A `global.*` profile is always refused. Each call sends the prompt, the output budget and one fixed field that turns the model's thinking off; no
 sampling value, system prompt or tool.
 
-Prices: to be copied here from the Bedrock console by the founder (Bedrock's regional profiles cost about 10% more than its global ones).
+Prices: to be copied here from the Bedrock console by the founder (Bedrock's regional profiles cost about 10% more than its global ones). For the
+order of magnitude only, Anthropic's own list price for this model is $1 per million input tokens and $5 per million output tokens; at C4-D2's
+fleet cap of 1,000 answers a month, at a few thousand tokens each, that is a few dollars a month.
 
 ## Why it is still off
 

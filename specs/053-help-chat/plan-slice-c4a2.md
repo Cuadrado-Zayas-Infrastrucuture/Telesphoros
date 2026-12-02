@@ -56,7 +56,8 @@ C4-D1 chose the newest Haiku-class model. The adapter merged in C4a refuses it, 
 
 `plan-slice-c4.md` section 7's single permission becomes the profile's permission. A call through a geographic profile needs
 `bedrock:InvokeModel` on the profile in `us-east-2` **and** on the model in each destination region, so C4d's policy has:
-- the profile: `arn:aws:bedrock:us-east-2:<account>:inference-profile/us.anthropic.claude-haiku-5-5`;
+- the profile: `arn:aws:bedrock:us-east-2:<account>:inference-profile/<the pinned profile>` (since the re-pin under C4a2-D1,
+  `us.anthropic.claude-haiku-4-5-20251001-v1:0`);
 - the model in `us-east-1`, `us-east-2` and `us-west-2`, allowed only when the call comes through that profile (the
   `bedrock:InferenceProfileArn` condition), so the role cannot call the model directly in another region.
 
@@ -74,6 +75,10 @@ the spend stays well under the $5 a month the C4 plan estimated. The model's tok
 ## 5. Decisions for the founder
 
 - **C4a2-D1. The model.** **Decided 2026-12-02: the newest Haiku-class model, `us.anthropic.claude-haiku-5-5` (recommended).**
+  **Revised by the founder the same day: Claude Haiku 4.5, `us.anthropic.claude-haiku-4-5-20251001-v1:0`.** The account was not granted the
+  newest model (`AccessDeniedException`), and Haiku 4.5 met the live run's thresholds with the founder's review
+  (`docs/verification/help-lane-thresholds.md`, run 3). The committed entry names this profile, with the same three regions and answers; C4d's
+  permission (section 3) is for this profile. The newest model can replace it later with a re-pin and its own live run.
   Alternative: the previous Haiku, which the merged adapter takes as it is, older and about ten times dearer per token at list price.
 - **C4a2-D2. The allowlist entry.** **Decided 2026-12-02: all three destination regions are allowed by the organization's policies, and the
   BAA and the US-residency claim cover them.** Alternative: `us-east-2` only, which no Claude model on Bedrock fits today.
