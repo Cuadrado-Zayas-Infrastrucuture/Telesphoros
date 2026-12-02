@@ -49,13 +49,15 @@ export function ReportRecordsTable({
           <caption className="sr-only">Reports on the selected page</caption>
           <thead className="sticky top-0 bg-background text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="w-1/2 px-3 py-3 sm:w-5/12">
+              <th scope="col" className="w-11/24 px-3 py-3 sm:w-5/12">
                 {patientId ? 'Report' : 'Report / patient'}
               </th>
-              <th scope="col" className="w-1/4 px-2 py-3 sm:px-3">
+              {/* On a 320 px phone the three columns are 11, 7 and 6 twenty-fourths with tighter cell padding: "Processing" and "Verified" then fit on one
+                  line, and a file name such as "source.pdf" still does. At a quarter each, "Received" broke before its last letter. */}
+              <th scope="col" className="w-7/24 px-1 py-3 sm:w-1/4 sm:px-3">
                 Record status
               </th>
-              <th scope="col" className="w-1/4 px-2 py-3 sm:w-1/3 sm:px-3">
+              <th scope="col" className="w-1/4 px-1 py-3 sm:w-1/3 sm:px-3">
                 Upload
               </th>
             </tr>
@@ -89,10 +91,10 @@ export function ReportRecordsTable({
                       </p>
                     )}
                   </td>
-                  <td className="break-words px-2 py-2 sm:px-3">
+                  <td className="break-words px-1 py-2 sm:px-3">
                     <ReportStatusText status={report.status} fileUploaded={report.fileUploaded} />
                   </td>
-                  <td className={report.fileUploaded ? 'break-words px-2 py-2 text-success sm:px-3' : 'break-words px-2 py-2 text-primary sm:px-3'}>
+                  <td className={report.fileUploaded ? 'break-words px-1 py-2 text-success sm:px-3' : 'break-words px-1 py-2 text-primary sm:px-3'}>
                     <span className="inline-flex items-start gap-2">
                       {report.fileUploaded ? (
                         <Check aria-hidden="true" className="mt-0.5 hidden size-4 shrink-0 sm:block" />
