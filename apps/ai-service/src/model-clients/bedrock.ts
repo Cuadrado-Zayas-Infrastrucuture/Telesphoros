@@ -7,16 +7,20 @@ import { assertRequestShape, type ModelPort, type ModelReply } from './port';
 /**
  * Spec 053 slice C4a (plan-slice-c4.md section 4; spec 003 FR-016, D2, D4): the first real model adapter, Amazon Bedrock's Converse API, behind
  * the same port the scripted model uses. It is dormant: nothing in this package constructs it, and the backend does so only when its switch is
- * on (C4b). A request is exactly one user message holding the prompt, with no system prompt, no tools and no other field; one attempt, no SDK
- * retry, and an abort at the deadline. Anything but a finished text answer with its usage is an error or a reply the lane withholds.
+ * on (C4b). A request is exactly one user message holding the prompt and one fixed field that turns the model's thinking off, with no system
+ * prompt, no tools and no other field; one attempt, no SDK retry, and an abort at the deadline. Anything but a finished text answer with its
+ * usage is an error or a reply the lane withholds (spec 053 C4a2).
  */
 
 /** The SDK version in package.json, exact (D4). A test holds the two equal; it is written into every receipt (FR-010). */
 export const BEDROCK_SDK_VERSION = '3.1153.0';
 /** The only region a call may be made in (FR-016). */
 export const BEDROCK_REGION = 'us-east-2';
-/** The keys of a Converse request, and nothing else: no `system`, no `toolConfig`, no guardrail or extra model field can be sent (D2). */
-export const CONVERSE_REQUEST_KEYS = ['inferenceConfig', 'messages', 'modelId'] as const;
+/**
+ * The keys of a Converse request, and nothing else: no `system`, no `toolConfig`, no guardrail field can be sent (D2). The one model field is
+ * the constant that turns thinking off (C4a2-D3); no sampling value is sent, because the chosen model accepts only its defaults.
+ */
+export const CONVERSE_REQUEST_KEYS = ['additionalModelRequestFields', 'inferenceConfig', 'messages', 'modelId'] as const;
 
 const REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
 interface RecordedPolicy {
@@ -73,7 +77,10 @@ export interface ConverseSender {
   send(command: ConverseCommand, options: { abortSignal: AbortSignal }): Promise<ConverseCommandOutput>;
 }
 
-/** The reply, read strictly: the text of a finished answer, parsed as JSON when it is JSON, and the usage when Bedrock reports it. */
+/**
+ * The reply, read strictly: the text of a finished answer, parsed as JSON when it is JSON, and the usage when Bedrock reports it. Any block
+ * without text (a reasoning block, should one ever come) is ignored.
+ */
 export function replyFromConverse(output: ConverseCommandOutput): ModelReply {
   if (output.stopReason !== 'end_turn') throw new Error('BEDROCK_STOP');
   const blocks = output.output?.message?.content ?? [];
@@ -116,7 +123,8 @@ export function createBedrockPort(config: BedrockConfig, sender?: ConverseSender
       const input: ConverseCommandInput = {
         modelId: config.modelId,
         messages: [{ role: 'user', content: [{ text: request.prompt }] }],
-        inferenceConfig: { maxTokens: request.maxOutputUnits, temperature: 0 },
+        inferenceConfig: { maxTokens: request.maxOutputUnits },
+        additionalModelRequestFields: { thinking: { type: 'disabled' } },
       };
       if (Object.keys(input).sort().join() !== CONVERSE_REQUEST_KEYS.join()) throw new Error('CONVERSE_SHAPE');
       const abort = new AbortController();

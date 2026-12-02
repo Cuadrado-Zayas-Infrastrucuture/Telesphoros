@@ -7,8 +7,17 @@ const plainDigest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const keyedDigestSchema = z.string().regex(KEYED_DIGEST);
 const code = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{1,63}$/);
 const ref = z.string().regex(/^[A-Za-z0-9._:@-]{1,128}$/);
-/** An exact model version: a dated, versioned id, never an alias or `latest` (FR-010). `scripted-vN` is the offline stand-in. */
-export const PINNED_MODEL_ID = /^(scripted-v\d+|[a-z0-9.-]+\.[a-z0-9-]+-\d{8}-v\d+:\d+)$/;
+/**
+ * Undated model ids that their provider documents as fixed, with no alias behind them (spec 053 C4a2-D1). Each is added by name in a reviewed
+ * commit; no pattern admits an undated id that is not listed here.
+ */
+export const FIXED_UNDATED_MODEL_IDS = ['anthropic.claude-haiku-5-5'] as const;
+const fixedUndated = FIXED_UNDATED_MODEL_IDS.map((id) => id.replace(/\./g, '\\.')).join('|');
+/**
+ * An exact model version, never an alias or `latest` (FR-010): a dated, versioned id, or a listed fixed undated id, either one optionally behind
+ * a geography prefix. `scripted-vN` is the offline stand-in.
+ */
+export const PINNED_MODEL_ID = new RegExp(`^(scripted-v\\d+|[a-z0-9.-]+\\.[a-z0-9-]+-\\d{8}-v\\d+:\\d+|(?:[a-z]+\\.)?(?:${fixedUndated}))$`);
 
 export const modelIdentitySchema = z.strictObject({
   modelId: z.string().regex(PINNED_MODEL_ID),
