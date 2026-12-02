@@ -81,6 +81,7 @@ describe('GenomicConsultExportPanel (Spec 060)', () => {
 
     expect(screen.getByRole('heading', { level: 3, name: 'Consult summary & patient wallet card' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 4, name: 'Prescriber SBAR consult summary' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Prescriber SBAR consult summary' })).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('heading', { level: 4, name: 'Patient PGx wallet card' })).toBeInTheDocument();
 
     const walletCard = screen.getByRole('article', { name: 'Patient PGx wallet card' });
