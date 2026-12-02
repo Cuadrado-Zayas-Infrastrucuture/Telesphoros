@@ -125,7 +125,7 @@
   --duration-tooltip: 140ms;
   --duration-popover: 180ms;
   --duration-drawer: 220ms;
-  --duration-spinner: 650ms;
+  --duration-spinner: 500ms;
 
   /* Subtle depth on opaque surfaces. Blur only as the progressive scroll edge, never over resting content. */
   --elevation-panel: 0 2px 8px #22556008;
@@ -241,7 +241,8 @@
   /* Landing motion: transform and opacity only; reduced motion removes all of it. */
   --landing-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --landing-reveal-distance: 1.25rem;
-  --landing-reveal-duration: 0.7s;
+  /* A reveal is feedback that the page has arrived: each one finishes inside 300ms, like the operational UI. Loops (cue, typing dots, drift) keep their own period. */
+  --landing-reveal-duration: 0.28s;
   --landing-reveal-step: 80ms;
   --landing-feedback-duration: 0.18s;
 
@@ -249,16 +250,16 @@
   --landing-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --landing-ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
   --landing-ease-travel: cubic-bezier(0.76, 0, 0.24, 1);
-  --landing-line-duration: 0.9s;
-  --landing-line-step: 110ms;
-  --landing-settle-duration: 1.2s;
+  --landing-line-duration: 0.28s;
+  --landing-line-step: 70ms;
+  --landing-settle-duration: 0.28s;
   --landing-settle-distance: 0.875rem;
   --landing-drift-distance: 1.5rem;
   --landing-cue-duration: 1.2s;
   --landing-cue-delay: 1.6s;
   --landing-cue-distance: 0.3125rem;
-  --landing-scene-duration: 0.45s;
-  --landing-fragment-step: 120ms;
+  --landing-scene-duration: 0.28s;
+  --landing-fragment-step: 80ms;
   --landing-typing-cycle: 0.9s;
   --landing-particle-size-sm: 0.1875rem;
   --landing-particle-size-md: 0.25rem;
