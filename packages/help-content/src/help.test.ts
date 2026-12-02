@@ -23,6 +23,7 @@ describe('the English help', () => {
     const ids = HELP_EN.articles.map((item) => item.id);
     for (const id of [
       'what-help-answers',
+      'how-answers-are-checked',
       'the-worklist',
       'held-results',
       'follow-ups',

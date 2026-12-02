@@ -145,7 +145,7 @@ the clinical lane. The live run is a manual report, never a required check. **En
   - the founders have reviewed shadow answers;
   - a monitor is live, counting releases and withholdings by reason code;
   - a rollback has been rehearsed;
-  - the help article "How Help's answers are written and checked" is signed;
+  - the help article `how-answers-are-checked` ("How AI assistance checks what it writes") is signed;
   - counsel's view is recorded (HL-D2): one question to counsel covers both lanes.
 
 ## 7. Decisions for the founder

@@ -121,9 +121,117 @@ it('lists existing PGx lab orders, creates a new order with preset genes, copies
   expect(await axe(container)).toHaveNoViolations();
 });
 
-it('withholds order creation when identity is unknown (canWrite=false) while keeping orders readable', async () => {
+it('withholds order creation and ingestion when identity is unknown (canWrite=false) while keeping orders readable', async () => {
   auth.apiFetch.mockResolvedValue(json({ data: [existingOrder] }));
   render(<PatientLabOrdersSection patientId={PATIENT} canWrite={false} />);
   expect(await screen.findByText('ORD-SYN-1001')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'New PGx lab order' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ingest structured result' })).not.toBeInTheDocument();
+});
+
+it('ingests FHIR R4 (ready) and HL7 v2 (held) structured results fail-closed, inspects order receipts, and passes wording & axe checks (Spec 058 Slice 2)', async () => {
+  const readyReceipt = {
+    id: '55555555-5555-4555-8555-555555555551',
+    tenantId: 'syn-tenant',
+    orderId: ORDER_ID,
+    createdBy: 'syn-clinician',
+    channel: 'fhir-r4-genomics-3.0.0' as const,
+    status: 'ready' as const,
+    rawPayloadSha256: 'c'.repeat(64),
+    rawPayloadBytes: 256,
+    sourceReportId: 'DR-SYN-1',
+    placerOrderNumber: 'ORD-SYN-1001',
+    fillerOrderNumber: 'LAB-SYN-99',
+    holdReasons: [],
+    canonicalResult: {
+      schemaVersion: 'pgx-ingestion-1.0',
+      channel: 'fhir-r4-genomics-3.0.0',
+      status: 'ready',
+      holdReasons: [],
+      synthetic: true,
+      clinicalUse: 'not-approved',
+      actionable: false,
+      findings: [
+        {
+          findingId: 'F-1',
+          gene: 'CYP2C19',
+          hgncId: 'HGNC:2621',
+          loincCode: '81263-6',
+          status: 'final',
+          analyticalState: 'resolved',
+          reportedCall: { kind: 'diplotype', originalText: '*2/*2', value: '*2/*2', copyNumber: null },
+          labPhenotype: 'Poor Metabolizer',
+          labActivityScore: null,
+          copyNumber: null,
+          limitations: [],
+          sourceObservationRef: 'Observation/obs-1',
+        },
+      ],
+    },
+    auditAttachments: [],
+    receivedAt: '2026-12-02T01:00:00.000Z',
+  };
+
+  const heldReceipt = {
+    ...readyReceipt,
+    id: '55555555-5555-4555-8555-555555555552',
+    channel: 'hl7-v2-oru-r01' as const,
+    status: 'held' as const,
+    rawPayloadSha256: 'd'.repeat(64),
+    holdReasons: [{ code: 'UNKNOWN_GENE', message: 'Gene CYP99Z9 is not on the PGx allowlist.', path: 'OBX[1].3' }],
+    canonicalResult: {
+      ...readyReceipt.canonicalResult,
+      channel: 'hl7-v2-oru-r01',
+      status: 'held',
+      holdReasons: [{ code: 'UNKNOWN_GENE', message: 'Gene CYP99Z9 is not on the PGx allowlist.', path: 'OBX[1].3' }],
+      findings: [],
+    },
+  };
+
+  let currentOrders: Array<Omit<typeof existingOrder, 'status'> & { status: 'submitted' | 'resulted' }> = [existingOrder];
+  auth.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (init?.method === 'POST' && path === '/api/v1/lab-orders/ingest/fhir') {
+      currentOrders = [{ ...existingOrder, status: 'resulted' }];
+      return json(readyReceipt, 201);
+    }
+    if (init?.method === 'POST' && path === '/api/v1/lab-orders/ingest/hl7') {
+      return json(heldReceipt, 201);
+    }
+    if (path === `/api/v1/lab-orders/${ORDER_ID}`) {
+      return json({ order: currentOrders[0], receipts: [readyReceipt, heldReceipt] });
+    }
+    return json({ data: currentOrders });
+  });
+
+  const { container } = render(<PatientLabOrdersSection patientId={PATIENT} canWrite />);
+  const section = screen.getByRole('region', { name: 'PGx lab orders' });
+  expect(await within(section).findByText('ORD-SYN-1001')).toBeInTheDocument();
+
+  // Open ingestion workbench and submit FHIR R4 JSON -> Ready receipt + order advances to Resulted.
+  await userEvent.click(within(section).getByRole('button', { name: 'Ingest structured result' }));
+  await userEvent.type(within(section).getByLabelText('Structured laboratory payload'), '{{"resourceType":"DiagnosticReport"}}');
+  await userEvent.click(within(section).getByRole('button', { name: 'Ingest synthetic result' }));
+
+  expect(await within(section).findByText('Ready')).toBeInTheDocument();
+  expect(within(section).getByText('*2/*2')).toBeInTheDocument();
+  expect(within(section).getByText('Poor Metabolizer')).toBeInTheDocument();
+  expect(await within(section).findByText('Resulted')).toBeInTheDocument();
+
+  // Switch to HL7 v2 ORU^R01 and submit -> Held receipt shows verbatim holdReasons.
+  await userEvent.selectOptions(within(section).getByLabelText('Ingestion format'), 'hl7-v2');
+  const textarea = within(section).getByLabelText('Structured laboratory payload');
+  await userEvent.clear(textarea);
+  await userEvent.type(textarea, 'MSH|^~\\&|LAB|SYN|TELESPHOROS|SYN|20261202||ORU^R01|1|P|2.5.1');
+  await userEvent.click(within(section).getByRole('button', { name: 'Ingest synthetic result' }));
+
+  expect(await within(section).findByText('Held')).toBeInTheDocument();
+  expect(within(section).getByText(/UNKNOWN_GENE/)).toBeInTheDocument();
+  expect(within(section).getByText(/Gene CYP99Z9 is not on the PGx allowlist\./)).toBeInTheDocument();
+
+  // Expand receipts on order row via GET /api/v1/lab-orders/:id.
+  await userEvent.click(within(section).getByRole('button', { name: 'Inspect receipts' }));
+  expect(await within(section).findByText(/2 ingestion receipts recorded/)).toBeInTheDocument();
+
+  expect(document.body.textContent).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best)\b/i);
+  expect(await axe(container)).toHaveNoViolations();
 });

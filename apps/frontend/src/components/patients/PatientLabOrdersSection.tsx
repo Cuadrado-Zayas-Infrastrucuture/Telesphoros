@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react';
 import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { LabOrderComposer } from '@/components/patients/LabOrderComposer';
 import { LabOrderRow } from '@/components/patients/LabOrderRow';
+import { LabResultIngestionPanel } from '@/components/patients/LabResultIngestionPanel';
 import { Button } from '@/components/ui/Button';
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { listLabOrders, type CreateLabOrderResponse, type LabOrderDto, type LabOrdersRead } from '@/lib/labOrders';
-import { LAB_ORDERS_WORDS } from '@/lib/labOrdersWords';
+import { INGESTION_WORDS, LAB_ORDERS_WORDS } from '@/lib/labOrdersWords';
 
 /**
- * Spec 058 Slice 1: clinician-only PGx lab orders section on `PatientPage`. Reads tenant-scoped orders via `GET /api/v1/lab-orders`,
- * renders compact SLA/gene rows, and offers `LabOrderComposer` only when `canWrite` is true (withheld under `B-D3` identity-unknown hold).
+ * Spec 058 Slices 1–2: clinician-only PGx lab orders section on `PatientPage`. Reads tenant-scoped orders via `GET /api/v1/lab-orders`,
+ * renders compact SLA/gene rows with expandable receipts, and offers `LabOrderComposer` and `LabResultIngestionPanel` only when `canWrite`
+ * is true (withheld under `B-D3` identity-unknown hold).
  */
 export function PatientLabOrdersSection({ patientId, canWrite }: { patientId: string; canWrite: boolean }) {
   const { apiFetch } = useAuth();
@@ -17,6 +19,7 @@ export function PatientLabOrdersSection({ patientId, canWrite }: { patientId: st
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [ingestionOpen, setIngestionOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,14 +51,24 @@ export function PatientLabOrdersSection({ patientId, canWrite }: { patientId: st
           </h2>
           <p className="text-sm text-muted-foreground">{LAB_ORDERS_WORDS.syntheticBanner}</p>
         </div>
-        {canWrite && read?.kind === 'loaded' && !composerOpen && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setComposerOpen(true)}>
-            {LAB_ORDERS_WORDS.newOrder}
-          </Button>
+        {canWrite && read?.kind === 'loaded' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!composerOpen && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setComposerOpen(true)}>
+                {LAB_ORDERS_WORDS.newOrder}
+              </Button>
+            )}
+            {!ingestionOpen && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setIngestionOpen(true)}>
+                {INGESTION_WORDS.openWorkbench}
+              </Button>
+            )}
+          </div>
         )}
       </div>
 
       {canWrite && composerOpen && <LabOrderComposer patientId={patientId} onCreated={handleCreated} onClose={() => setComposerOpen(false)} />}
+      {canWrite && ingestionOpen && <LabResultIngestionPanel onIngested={() => setAttempt((n) => n + 1)} onClose={() => setIngestionOpen(false)} />}
 
       {failed ? (
         <div className="flex flex-col items-start gap-2">

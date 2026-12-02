@@ -1,7 +1,7 @@
 # Spec 058 — PGx Lab Orders & Fail-Closed Structured Ingestion UI
 
-Status: Approved slice plan (`Slice 1` Patient Lab Orders & Outbound Payload Composer in progress; `Slice 2` Structured Result Ingestion Workbench follow-up)
-Date: 2026-12-01
+Status: Slice 1 merged via PR #551; Slice 2 (Fail-Closed Structured Result Ingestion Workbench & Expandable Order Receipts UI) in review
+Date: 2026-12-02
 References: [Spec 057 Backend Lab Orders](../057-pgx-lab-orders-ingestion/spec.md), [ADR 0002](../../docs/adr/0002-structured-pgx-report-ingestion.md)
 
 ## 1. Purpose
