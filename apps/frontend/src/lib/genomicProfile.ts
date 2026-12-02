@@ -26,3 +26,30 @@ export async function readGenomicProfile(apiFetch: ApiFetch, patient: string, rx
     throw new SubmitError(FAILED);
   }
 }
+
+/**
+ * Spec 057 Slice 2: read-only phenoconversion what-if scenario via `GET /patients/:id/genomic-profile?addRxcui=...&stopRxcui=...`.
+ * Nothing is saved and baseline profile fields remain unchanged.
+ */
+export async function readGenomicProfileSimulation(
+  apiFetch: ApiFetch,
+  patient: string,
+  scenario: { addRxcui: readonly string[]; stopRxcui: readonly string[] },
+  signal?: AbortSignal,
+): Promise<GenomicProfileRead> {
+  try {
+    const params = new URLSearchParams();
+    if (scenario.addRxcui.length > 0) params.set('addRxcui', scenario.addRxcui.join(','));
+    if (scenario.stopRxcui.length > 0) params.set('stopRxcui', scenario.stopRxcui.join(','));
+    const query = params.toString();
+    const response = await apiFetch(`/api/v1/patients/${encodeURIComponent(patient)}/genomic-profile${query ? `?${query}` : ''}`, { signal });
+    if (response.status === 503) return { kind: 'unavailable' };
+    if (!response.ok) throw new SubmitError(FAILED, response.status);
+    const profile = genomicProfileDtoSchema.parse(await response.json());
+    if (profile.patientId.toLowerCase() !== patient.toLowerCase()) throw new SubmitError(FAILED);
+    return { kind: 'loaded', profile };
+  } catch (error) {
+    if (signal?.aborted || error instanceof SubmitError || error instanceof SessionEndedError || error instanceof NotSignedInError) throw error;
+    throw new SubmitError(FAILED);
+  }
+}
