@@ -1,6 +1,6 @@
 # Spec 057 — Interactive Phenoconversion What-If Simulator
 
-Status: Approved slice plan (`Slice 1` backend + schema in progress; `Slice 2` frontend What-if sandbox tab follow-up)
+Status: Approved slice plan (`Slice 1` merged via PR #544; `Slice 2` What-if sandbox tab UI in review)
 Date: 2026-12-01
 
 ## 1. Purpose

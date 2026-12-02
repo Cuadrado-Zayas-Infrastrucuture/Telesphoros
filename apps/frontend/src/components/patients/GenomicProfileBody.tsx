@@ -5,13 +5,14 @@ import { GenomicClassMatrix } from '@/components/patients/GenomicClassMatrix';
 import { GenomicDrugCheck } from '@/components/patients/GenomicDrugCheck';
 import { GenomicGeneCards } from '@/components/patients/GenomicGeneCards';
 import { GenomicGeneCoverageView } from '@/components/patients/GenomicGeneCoverageView';
+import { GenomicWhatIfSandbox } from '@/components/patients/GenomicWhatIfSandbox';
 import { Button } from '@/components/ui/Button';
 import { InfoButton } from '@/components/ui/InfoButton';
 import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
 
 type MedicationFilter = 'all' | 'review' | 'held' | 'other';
-type ProfileView = 'medications' | 'classes' | 'genes';
+type ProfileView = 'medications' | 'classes' | 'genes' | 'what-if';
 
 function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
   if (filter === 'all') return true;
@@ -21,9 +22,9 @@ function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
 }
 
 /**
- * The loaded profile, in the order of decision B-D1, paired with Spec 056's accessible 3-mode view switcher (`Medications & checks` |
- * `By clinical class` | `By gene & panel coverage`). Under the medications heading, one line always says what the medication check covers,
- * or that it is not running yet (spec 045 N3-D2), so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
+ * The loaded profile, in the order of decision B-D1, paired with the accessible view switcher (`Medications & checks` |
+ * `By clinical class` | `By gene & panel coverage` | `What-if sandbox`). Under the medications heading, one line always says what the
+ * medication check covers, or that it is not running yet (spec 045 N3-D2), so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
  */
 export function GenomicProfileBody({ profile, patientId }: { profile: GenomicProfileDto; patientId: string }) {
   const awaiting = awaitingLine(profile.awaitingLinkReview.length);
@@ -34,6 +35,7 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
   const medsTabRef = useRef<HTMLButtonElement>(null);
   const classesTabRef = useRef<HTMLButtonElement>(null);
   const genesTabRef = useRef<HTMLButtonElement>(null);
+  const whatIfTabRef = useRef<HTMLButtonElement>(null);
 
   const total = profile.medications.length;
   const reviewCount = profile.medications.filter((check) => check.word === 'review').length;
@@ -51,6 +53,7 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
     { key: 'medications', label: VIEW_WORDS.medicationsTab, ref: medsTabRef },
     { key: 'classes', label: VIEW_WORDS.classesTab, ref: classesTabRef },
     { key: 'genes', label: VIEW_WORDS.genesTab, ref: genesTabRef },
+    { key: 'what-if', label: VIEW_WORDS.whatIfTab, ref: whatIfTabRef },
   ];
 
   const onTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
@@ -158,8 +161,10 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
           </>
         ) : view === 'classes' ? (
           <GenomicClassMatrix profile={profile} />
-        ) : (
+        ) : view === 'genes' ? (
           <GenomicGeneCoverageView profile={profile} />
+        ) : (
+          <GenomicWhatIfSandbox profile={profile} patientId={patientId} />
         )}
       </div>
     </div>
