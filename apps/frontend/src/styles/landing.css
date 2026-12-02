@@ -3,6 +3,8 @@
   font-family: var(--font-family-landing);
   font-optical-sizing: auto;
 }
+/* Headlines are large and semibold, where Inter runs narrower for its size: they name the stand-in measured for that (tokens.css). */
+.product-landing :is(h1, h2) { font-family: var(--font-family-landing-display); }
 .product-landing  {
   --font-family-heading: var(--font-family-landing);
   font-optical-sizing: auto;

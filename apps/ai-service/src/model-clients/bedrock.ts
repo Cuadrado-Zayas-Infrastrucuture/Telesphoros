@@ -94,13 +94,30 @@ export function replyFromConverse(output: ConverseCommandOutput): ModelReply {
   return { artifact, observation: { inputUnits: inputUnits as number, generatedUnits: generatedUnits as number } };
 }
 
-/** JSON when the text is JSON; otherwise the text itself, which the lane's schema refuses, so the curated answer shows (INVALID_STRUCTURE). */
+/**
+ * JSON when the text is JSON, bare or inside exactly one surrounding Markdown code fence (spec 053 C4a3-D1: the model wraps its JSON in one);
+ * otherwise the text itself, which the lane's schema refuses, so the curated answer shows (INVALID_STRUCTURE).
+ */
 function parsedOrText(text: string): unknown {
   try {
-    return JSON.parse(text);
+    return JSON.parse(withoutOneFence(text));
   } catch {
     return text;
   }
+}
+
+/**
+ * The body of one fence that wraps the whole reply, opened by ```json or a bare ``` on its own line and closed by ``` at the very end, with no
+ * other fence inside it and nothing outside it. Anything else comes back as it was, so text before or after a fence, or two fences, still fail.
+ */
+export function withoutOneFence(text: string): string {
+  const reply = text.trim();
+  const opener = reply.indexOf('\n');
+  if (!reply.startsWith('```') || !reply.endsWith('```') || opener < 0) return reply;
+  const language = reply.slice(3, opener).trim();
+  if (language !== '' && language !== 'json') return reply;
+  const body = reply.slice(opener + 1, -3);
+  return body.includes('```') ? reply : body;
 }
 
 /** The real client: the region fixed, and one attempt, so the SDK never retries behind the lane's back (FR-H10). */

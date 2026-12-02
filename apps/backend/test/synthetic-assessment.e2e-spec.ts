@@ -59,7 +59,7 @@ describe('what the switch opens (no database needed)', () => {
   });
 
   it('opens only reads of evaluations: every route of the evaluations controller is a GET', () => {
-    expect(routesOf(EvaluationsController as unknown as ControllerClass).map((r) => r.method)).toEqual(['GET', 'GET']);
+    expect(routesOf(EvaluationsController as unknown as ControllerClass).map((r) => r.method)).toEqual(['GET', 'GET', 'GET']);
   });
 
   it('leaves every other pipeline route behind the pipeline gate alone (decisions, acknowledgements, renders, disputes, corrections, captures, requests, the ledger)', () => {

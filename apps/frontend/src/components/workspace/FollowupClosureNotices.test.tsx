@@ -63,6 +63,12 @@ describe('reminders closed by someone else (spec 047)', () => {
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ followupId: notice.followupId });
   });
 
+  it('shows a listed drug in Tall Man lettering and keeps the plain name as the link name (specs/029 D10)', async () => {
+    open([{ ...notice, medicationName: 'hydralazine' }]);
+    const region = await screen.findByRole('region', { name: 'Closed by someone else' });
+    expect(within(region).getByRole('link', { name: 'SYN-0020 · hydralazine' })).toHaveTextContent('SYN-0020 · hydrALAZINE');
+  });
+
   it('keeps the notice and says so when acknowledging fails', async () => {
     open([notice], 503);
     const region = await screen.findByRole('region', { name: 'Closed by someone else' });

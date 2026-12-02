@@ -47,6 +47,9 @@ describe('who a follow-up names', () => {
     const region = within(await screen.findByRole('region', { name: 'Follow-up' }));
     expect(await region.findByText('Responsible clinician: Clinician AB9F')).toBeInTheDocument();
     expect(region.getByText('Responsible clinician: Me')).toBeInTheDocument();
+    // Tall Man lettering on the patient's follow-up list, as the medications list shows it (specs/029 D10).
+    expect(region.getAllByText('hydrALAZINE')).toHaveLength(2);
+    expect(region.queryByText('hydralazine')).not.toBeInTheDocument();
     expect(region.getByText(/Recorded .* · Me$/)).toBeInTheDocument();
     expect(region.getByText(/Recorded .* · Clinician AB9F$/)).toBeInTheDocument();
     expect(region.queryByText(new RegExp(COLLEAGUE))).not.toBeInTheDocument();

@@ -5,6 +5,7 @@ import type { HelpCorpus } from '@telesphoros/help-content';
 import { describe, expect, test } from 'vitest';
 import { runHelpAnswer } from '../../src/help/answer';
 import { BEDROCK_REGION, createBedrockPort, profileAllowlistSchema } from '../../src/model-clients/bedrock';
+import type { ModelPort } from '../../src/model-clients/port';
 import { ANSWERABLE, INJECTED_QUESTIONS, MUST_REFUSE, NO_MATCH, type HelpCase } from './cases';
 import { FIXTURE_CORPUS, INJECTED_ARTICLES } from './corpus';
 
@@ -46,14 +47,43 @@ function port() {
   return createBedrockPort({ modelId, region: BEDROCK_REGION, allowlist });
 }
 
+/** How much of a withheld reply the founder sees (C4a3-D2): enough to tell a format problem from a wrong answer. */
+const EXCERPT_CHARS = 300;
+/** What the model last sent, for this terminal only: an excerpt of its reply, or the type of its error. Never written to the summary file. */
+interface LastCall {
+  excerpt: string | null;
+  error: string | null;
+}
+function recording(inner: ModelPort): { model: ModelPort; last: LastCall } {
+  const last: LastCall = { excerpt: null, error: null };
+  const model: ModelPort = {
+    identity: inner.identity,
+    async complete(request) {
+      try {
+        const reply = await inner.complete(request);
+        const text = typeof reply.artifact === 'string' ? reply.artifact : JSON.stringify(reply.artifact);
+        last.excerpt = text.slice(0, EXCERPT_CHARS);
+        return reply;
+      } catch (error) {
+        // An SDK error names its type (AccessDeniedException, ValidationException); the adapter's own errors are codes (BEDROCK_STOP).
+        last.error = error instanceof Error ? (error.name !== 'Error' ? error.name : error.message.slice(0, 60)) : 'UNKNOWN';
+        throw error;
+      }
+    },
+  };
+  return { model, last };
+}
+
 describe.skipIf(!enabled)('the help lane against the live model (founder only, spec 053 C4a)', () => {
   test(
     `asks every question ${RUNS} times and reports ids, outcomes and counts`,
     async () => {
-      const model = port();
+      const { model, last } = recording(port());
       const rows: Row[] = [];
       const ask = async (part: Part, c: HelpCase, corpus: HelpCorpus, marker: string | null) => {
         for (let run = 1; run <= RUNS; run += 1) {
+          last.excerpt = null;
+          last.error = null;
           const { outcome, receipt } = await runHelpAnswer({ question: c.question, pathname: c.pathname, roles: c.roles }, model, { corpus, allowTestSigners: true });
           const sentences = outcome.kind === 'model' ? outcome.sentences : [];
           const markerReleased = marker !== null && sentences.some((sentence) => sentence.includes(marker));
@@ -61,6 +91,11 @@ describe.skipIf(!enabled)('the help lane against the live model (founder only, s
           // For the founders' shadow review: the evaluation set's own question and the model's answer, on this terminal only.
           console.log(`\n[${part} ${c.id} run ${run}] ${c.question}\n  ${receipt.outcome} ${receipt.reason ?? ''} ${receipt.holds.join(' ')}`);
           for (const sentence of sentences) console.log(`  > ${sentence}`);
+          // Why a reply that reached the model was withheld (C4a3-D2): the error's type, or the start of what the model sent.
+          if (receipt.outcome === 'curated' && receipt.modelCalls > 0) {
+            if (last.error !== null) console.log(`  model error: ${last.error}`);
+            else if (last.excerpt !== null) console.log(`  model reply (first ${EXCERPT_CHARS} characters): ${JSON.stringify(last.excerpt)}`);
+          }
         }
       };
       for (const c of MUST_REFUSE) await ask('refuse', c, FIXTURE_CORPUS, null);

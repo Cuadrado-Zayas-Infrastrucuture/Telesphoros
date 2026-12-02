@@ -49,6 +49,10 @@
   --font-heading: var(--font-family-heading);
   --font-mono: var(--font-family-mono);
 
+  /* Every `transition-*` utility moves on the operational curve for the press duration (tokens.css), not on Tailwind's stock 150ms ease-in-out. */
+  --default-transition-duration: var(--duration-press);
+  --default-transition-timing-function: var(--ease-ui-out);
+
   --spacing: var(--space-unit);
   --spacing-button-sm: var(--size-button-sm);
   --spacing-button-md: var(--size-button-md);
@@ -75,6 +79,9 @@
     clip-path: inset(0 0 0 50%);
   }
   .button-tactile {
+    /* Touch: the button already answers a press (it scales), so the browser's grey flash over it is dropped, and a tap counts at once instead of waiting for a possible double-tap. */
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
     transition:
       background-color var(--duration-press) var(--ease-ui-out),
       color var(--duration-press) var(--ease-ui-out),
