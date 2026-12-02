@@ -92,7 +92,10 @@ export function FollowupInbox() {
                     to={`/patients/${entry.patientId}#followups`}
                     aria-label={`${entry.patientLabel} · ${entry.medicationName}`}
                   >
-                    <span className="slashed-zero">{entry.patientLabel}</span> · {drugPresentation({ name: entry.medicationName }).displayName}
+                    {/* One element: a flex container drops the space at the start of a bare text run, which printed "CODE· drug". */}
+                    <span className="min-w-0 wrap-anywhere">
+                      <span className="slashed-zero">{entry.patientLabel}</span> · {drugPresentation({ name: entry.medicationName }).displayName}
+                    </span>
                   </Link>
                   <Button asChild size="sm" variant="outline" className="self-start">
                     <Link to={`/patients/${entry.patientId}?followup=${entry.threadId}#followups`} aria-label={`Open follow-up for ${entry.patientLabel}`}>
