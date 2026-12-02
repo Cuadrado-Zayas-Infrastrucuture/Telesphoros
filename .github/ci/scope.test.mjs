@@ -253,9 +253,17 @@ test('main writes both outputs and a summary that names no value beyond ids', as
 
 const CONDITION = { verify: guardsCondition, 'service-memory': servicesCondition, 'service-postgres': postgresCondition, 'service-postgres-s3': servicesCondition,
   'service-worker': servicesCondition, 'browser-mobile': heavyCondition, 'browser-desktop': heavyCondition, 'browser-demo': heavyCondition, terraform: terraformCondition, 'terraform-lint': terraformCondition };
-/** The steps of verify that only a code change needs. The install and the three guards that read documentation (test:infra, test:ci-config, check:workflows) are not here and carry no condition: test:infra loads the backend's config loader, which needs zod. */
-const HEAVY_STEPS = ['Typecheck', 'Lint', 'Workspace tests', 'Production builds', 'Cache the FHIR validator, the IG and its packages',
-  'Published FHIR Genomics IG validation (synthetic only)', 'Frontend chunk budget', 'Knowledge directory loads under production rules', 'Demo users and verify-script reports'];
+/** The steps of verify that only a code change needs. The install, guard builds, and the three guards that read documentation (test:infra, test:ci-config, check:workflows) are not here and carry no condition: test:infra loads the backend's config loader, which needs zod. */
+const HEAVY_STEPS = ['Cache the FHIR validator, the IG and its packages', 'Production builds', 'Parallel heavy checks'];
+const PARALLEL_HEAVY_COMMANDS = [
+  'node scripts/workspace-build/workspace.cjs run typecheck --except frontend',
+  'pnpm lint',
+  'pnpm test:scripts && node scripts/workspace-build/workspace.cjs run test --except backend,worker',
+  'node --test scripts/local-review/personas.test.cjs',
+  'pnpm --filter @telesphoros/smart-pilot test:ig',
+  'pnpm --filter @telesphoros/frontend check:chunks',
+  'pnpm --filter @telesphoros/backend knowledge:verify --production --allow-empty',
+];
 const draftCondition = '${{ github.event.pull_request.draft != true }}';
 const secretScanCondition = "${{ !cancelled() && needs.changes.result != 'skipped' }}";
 const lines = (block, key) => block.match(new RegExp(`^    ${key}:.*$`, 'gm')) ?? [];
@@ -266,14 +274,22 @@ function verifyStepProblems(text) {
   const steps = jobOf(text, 'verify').split(/^      - /m).slice(1);
   const named = name => steps.find(st => st.startsWith(`name: ${name}\n`)) ?? '';
   for (const name of HEAVY_STEPS) if (!named(name).includes(`        if: ${heavyStepCondition}\n`)) problems.push(`${name} must be skipped by the heavy step condition`);
+  const parallelHeavy = named('Parallel heavy checks');
+  if (!parallelHeavy.includes('node .github/ci/run-parallel.mjs')) problems.push('Parallel heavy checks must run via node .github/ci/run-parallel.mjs');
+  for (const cmd of PARALLEL_HEAVY_COMMANDS) {
+    if (!parallelHeavy.includes(cmd)) problems.push(`Parallel heavy checks must run ${cmd}`);
+  }
   for (const st of steps) {
     const conditions = st.match(/^        if:.*$/gm) ?? [];
     const name = st.match(/^name: (.*)$/m)?.[1];
     if (conditions.length && !HEAVY_STEPS.includes(name)) problems.push(`step ${name ?? st.split('\n')[0]} may not be conditional`);
     if (conditions.length > 1 || (conditions.length && conditions[0] !== `        if: ${heavyStepCondition}`)) problems.push(`step ${name} carries a condition other than the heavy step condition`);
   }
+  const runsCommand = (st, command) =>
+    st.includes(`run: ${command}\n`) || st.endsWith(`run: ${command}`) ||
+    (st.includes('node .github/ci/run-parallel.mjs') && new RegExp(`::\\s*${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`, 'm').test(st));
   for (const command of ['pnpm install --frozen-lockfile', 'pnpm --filter @telesphoros/shared-types build', 'pnpm --filter @telesphoros/ai-service build', 'pnpm test:infra', 'pnpm test:ci-config', 'pnpm check:workflows']) {
-    const step = steps.filter(st => st.includes(`run: ${command}\n`) || st.endsWith(`run: ${command}`));
+    const step = steps.filter(st => runsCommand(st, command));
     if (step.length !== 1 || /^        (?:if|continue-on-error):/m.test(step[0])) problems.push(`${command} must run, unconditionally, in every verify run`);
   }
   return problems;
@@ -367,14 +383,15 @@ test('the scope structure check turns red for each way a gate could be skipped w
     'the base copy is read from the head instead': swap(changes, 'git show "$BASE_SHA:.github/ci/scope.mjs"', 'git show "$PR_HEAD_SHA:.github/ci/scope.mjs"'),
     'an extra output leaks in': swap(changes, '      archive:', '      docs: ${{ steps.scope.outputs.docs }}\n      archive:'),
     'the joining gate always runs even with nothing to join (old shape)': workflow.replace(/    if: always\(\) && !\(needs\.service-memory.*\n/, '    if: always()\n'),
-    'a documentation-only run skips the docs guard': workflow.replace('      - name: Terraform security tripwire\n        run: pnpm test:infra', `      - name: Terraform security tripwire\n        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm test:infra`),
+    'a documentation-only run skips the unconditional guards': workflow.replace('      - name: Unconditional guards (infra, CI config, workflows)\n', `      - name: Unconditional guards (infra, CI config, workflows)\n        if: \${{ needs.changes.outputs.heavy == 'true' }}\n`),
     'the shared types are not built on a documentation-only change, so test:infra cannot import the configuration loader': workflow.replace('        run: pnpm --filter @telesphoros/shared-types build', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm --filter @telesphoros/shared-types build`),
     'the AI library is not built on a documentation-only change, so the configuration loader cannot import it': workflow.replace('        run: pnpm --filter @telesphoros/ai-service build', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm --filter @telesphoros/ai-service build`),
     'the AI library is no longer built before the tripwire': workflow.replace('      - name: Build the AI library the configuration loader imports\n        run: pnpm --filter @telesphoros/ai-service build\n', ''),
-    'the CI configuration guard is skipped': workflow.replace('        run: pnpm test:ci-config', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm test:ci-config`),
-    'the workflow pack checker is skipped, though it reads docs/engineering/workflows.md': workflow.replace('        run: pnpm check:workflows', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm check:workflows`),
+    'the CI configuration guard is dropped from unconditional guards': workflow.replace('          CI configuration tripwire :: pnpm test:ci-config\n', ''),
+    'the workflow pack checker is dropped, though it reads docs/engineering/workflows.md': workflow.replace('          Agent workflow pack :: pnpm check:workflows\n', ''),
     'the install is skipped on a documentation-only change, which test:infra cannot survive': swap(verify, '      - name: Install locked dependencies\n', `      - name: Install locked dependencies\n        if: \${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}\n`),
-    'typecheck is no longer skipped when only documentation changed': swap(verify, `      - name: Typecheck\n        if: \${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}\n`, '      - name: Typecheck\n'),
+    'parallel heavy checks are no longer skipped when only documentation changed': swap(verify, `      - name: Parallel heavy checks\n        if: \${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}\n`, '      - name: Parallel heavy checks\n'),
+    'lint is silently dropped from parallel heavy checks': workflow.replace('          Lint :: pnpm lint\n', ''),
     'verify is skipped by the heavy output (a documentation-only change would then skip the docs guards)': swap(verify, "needs.changes.outputs.guards == 'true'", "needs.changes.outputs.heavy == 'true'"),
     'the standalone PostgreSQL profile follows the heavy output (it would then run on every pull request)': swap(jobOf(workflow, 'service-postgres'), "needs.changes.outputs.postgres == 'true'", "needs.changes.outputs.heavy == 'true'"),
     'the nightly is removed': workflow.replace("  schedule:\n    - cron: '41 7 * * *'\n  workflow_dispatch:\n", ''),
