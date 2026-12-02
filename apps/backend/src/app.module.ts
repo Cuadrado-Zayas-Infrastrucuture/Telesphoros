@@ -29,6 +29,7 @@ import { UsageModule } from './usage/usage.module';
 import { AccessReviewModule } from './access-review/access-review.module';
 import { HelpModule } from './help/help.module';
 import { LabOrdersModule } from './lab-orders/lab-orders.module';
+import { PgxAiContextModule } from './pgx-ai-context/pgx-ai-context.module';
 
 @Module({})
 export class AppModule {
@@ -64,6 +65,7 @@ export class AppModule {
         AccessReviewModule,
         HelpModule,
         LabOrdersModule,
+        PgxAiContextModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
