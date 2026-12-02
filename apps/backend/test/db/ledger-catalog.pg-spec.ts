@@ -14,6 +14,7 @@ import {
   RENDER_EVENT_TABLES,
   FIELD_KEY_TABLES,
   KNOWLEDGE_PROJECTION_TABLES,
+  LAB_ORDER_TABLES,
 } from '../../src/db/append-only-tables';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { expectRecordTablePolicies, type CatalogPolicy } from '../helpers/catalog-policy-assertions';
@@ -507,5 +508,44 @@ describe('catalog guard: the audit tables are classified and protected as their 
       );
       expect(grants.map((g) => `${g.grantee}:${g.privilege_type}`)).toEqual(['telesphoros_app:SELECT', 'telesphoros_worker:SELECT']);
     }
+  });
+
+  it('PGx lab order & ingestion tables enforce catalog/RLS/append-only invariants (spec 057)', async () => {
+    expect(LAB_ORDER_TABLES).toEqual(['assay_manifests', 'pgx_lab_orders', 'pgx_ingestion_receipts']);
+    const manifestGrants = await q<{ grantee: string; privilege_type: string }>(
+      `SELECT grantee, privilege_type FROM information_schema.role_table_grants
+        WHERE table_schema = 'public' AND table_name = 'assay_manifests' AND grantee IN ('PUBLIC', 'telesphoros_app', 'telesphoros_worker')
+        ORDER BY 1, 2`,
+    );
+    expect(manifestGrants.map((g) => `${g.grantee}:${g.privilege_type}`)).toEqual(['telesphoros_app:SELECT', 'telesphoros_worker:SELECT']);
+
+    const rls = await q<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
+      `SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class
+        WHERE relnamespace = 'public'::regnamespace AND relname IN ('pgx_lab_orders', 'pgx_ingestion_receipts') ORDER BY relname`,
+    );
+    expect(rls).toEqual([
+      { relname: 'pgx_ingestion_receipts', relrowsecurity: true, relforcerowsecurity: true },
+      { relname: 'pgx_lab_orders', relrowsecurity: true, relforcerowsecurity: true },
+    ]);
+
+    const orderGrants = await q<{ grantee: string; privilege_type: string }>(
+      `SELECT grantee, privilege_type FROM information_schema.role_table_grants
+        WHERE table_schema = 'public' AND table_name = 'pgx_lab_orders' AND grantee IN ('PUBLIC', 'telesphoros_app')
+        ORDER BY 1, 2`,
+    );
+    expect(orderGrants.map((g) => `${g.grantee}:${g.privilege_type}`)).toEqual(['telesphoros_app:INSERT', 'telesphoros_app:SELECT', 'telesphoros_app:UPDATE']);
+
+    const receiptGrants = await q<{ grantee: string; privilege_type: string }>(
+      `SELECT grantee, privilege_type FROM information_schema.role_table_grants
+        WHERE table_schema = 'public' AND table_name = 'pgx_ingestion_receipts' AND grantee IN ('PUBLIC', 'telesphoros_app')
+        ORDER BY 1, 2`,
+    );
+    expect(receiptGrants.map((g) => `${g.grantee}:${g.privilege_type}`)).toEqual(['telesphoros_app:INSERT', 'telesphoros_app:SELECT']);
+
+    const receiptTriggers = await q<{ tgname: string; fn: string }>(
+      `SELECT t.tgname, p.proname AS fn FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+        WHERE t.tgrelid = 'pgx_ingestion_receipts'::regclass AND NOT t.tgisinternal ORDER BY 1`,
+    );
+    expect(receiptTriggers.map((t) => `${t.tgname}:${t.fn}`)).toEqual(['pgx_ingestion_receipts_append_only:refuse_mutation', 'pgx_ingestion_receipts_no_truncate:refuse_mutation']);
   });
 });

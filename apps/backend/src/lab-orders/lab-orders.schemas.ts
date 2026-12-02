@@ -1,0 +1,125 @@
+import { ALLOWLISTED_PGX_GENES, type FhirOrderBundle, type PgxAuditAttachment, type PgxCanonicalIngestionResult, type PgxHoldReason } from '@telesphoros/fhir-utils';
+import { z } from 'zod';
+
+const allowlistedGeneSymbol = z.enum(ALLOWLISTED_PGX_GENES.map((g) => g.symbol) as [string, ...string[]]);
+const safeId = z.string().regex(/^[A-Za-z0-9._:-]{1,96}$/, 'Use safe ASCII identifier characters.');
+const nonBlank = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((v) => v.trim().length > 0, 'Value cannot be blank.');
+
+export const LAB_ORDER_CHANNELS = ['fhir-r4', 'hl7-v2'] as const;
+export type LabOrderChannel = (typeof LAB_ORDER_CHANNELS)[number];
+
+export const LAB_ORDER_STATUSES = ['draft', 'submitted', 'specimen-received', 'in-progress', 'resulted', 'cancelled', 'failed'] as const;
+export type LabOrderStatus = (typeof LAB_ORDER_STATUSES)[number];
+
+export const TAT_TIER_HOURS: Record<'standard-5d' | 'expedited-48h' | 'rapid-24h', number> = {
+  'standard-5d': 120,
+  'expedited-48h': 48,
+  'rapid-24h': 24,
+};
+
+export const createLabOrderSchema = z.strictObject({
+  patientId: z.uuid(),
+  orderNumber: safeId.optional(),
+  channel: z.enum(LAB_ORDER_CHANNELS),
+  orderingOrganization: nonBlank(120),
+  panelCode: nonBlank(40),
+  panelDisplay: nonBlank(160),
+  targetGenes: z
+    .array(allowlistedGeneSymbol)
+    .min(1)
+    .max(30)
+    .refine((genes) => new Set(genes).size === genes.length, 'Duplicate target gene in order.'),
+  specimenType: z.enum(['buccal-swab', 'whole-blood', 'saliva', 'dna']),
+  priority: z.enum(['routine', 'urgent', 'stat']).default('routine'),
+  tatTier: z.enum(['standard-5d', 'expedited-48h', 'rapid-24h']).default('expedited-48h'),
+  consentRecordId: safeId,
+  assayManifestId: safeId.optional(),
+  practitionerNpi: z
+    .string()
+    .regex(/^\d{10}$/, 'NPI must be 10 digits.')
+    .optional(),
+  callbackEndpointId: safeId.optional(),
+});
+export type CreateLabOrderInput = z.infer<typeof createLabOrderSchema>;
+
+export const listLabOrdersQuerySchema = z.strictObject({
+  patientId: z.uuid().optional(),
+  status: z.enum(LAB_ORDER_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListLabOrdersQuery = z.infer<typeof listLabOrdersQuerySchema>;
+
+export const ingestFhirBodySchema = z.strictObject({
+  payload: z.union([z.string().min(1), z.record(z.string(), z.unknown())]),
+});
+export type IngestFhirBody = z.infer<typeof ingestFhirBodySchema>;
+
+export const ingestHl7BodySchema = z.strictObject({
+  message: z.string().min(1),
+});
+export type IngestHl7Body = z.infer<typeof ingestHl7BodySchema>;
+
+export interface LabOrderRecord {
+  id: string;
+  tenantId: string;
+  patientId: string;
+  createdBy: string;
+  orderNumber: string;
+  fillerOrderNumber: string | null;
+  channel: LabOrderChannel;
+  status: LabOrderStatus;
+  panelCode: string;
+  panelDisplay: string;
+  targetGenes: string[];
+  specimenType: 'buccal-swab' | 'whole-blood' | 'saliva' | 'dna';
+  priority: 'routine' | 'urgent' | 'stat';
+  tatTier: 'standard-5d' | 'expedited-48h' | 'rapid-24h';
+  consentRecordId: string;
+  assayManifestId: string | null;
+  outboundPayloadSha256: string;
+  submittedAt: string | null;
+  resultedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LabOrderDto extends LabOrderRecord {
+  slaTargetHours: number;
+  elapsedHours: number | null;
+  synthetic: true;
+  clinicalUse: 'not-approved';
+  actionable: false;
+}
+
+export interface CreateLabOrderResponse {
+  order: LabOrderDto;
+  outboundPayload: {
+    channel: LabOrderChannel;
+    sha256: string;
+    fhirBundle?: FhirOrderBundle;
+    hl7Message?: string;
+  };
+}
+
+export interface IngestionReceiptRecord {
+  id: string;
+  tenantId: string;
+  orderId: string | null;
+  createdBy: string;
+  channel: 'fhir-r4-genomics-3.0.0' | 'hl7-v2-oru-r01';
+  status: 'ready' | 'held';
+  rawPayloadSha256: string;
+  rawPayloadBytes: number;
+  sourceReportId: string | null;
+  placerOrderNumber: string | null;
+  fillerOrderNumber: string | null;
+  holdReasons: PgxHoldReason[];
+  canonicalResult: PgxCanonicalIngestionResult;
+  auditAttachments: PgxAuditAttachment[];
+  receivedAt: string;
+}

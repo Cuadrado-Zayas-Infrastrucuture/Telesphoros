@@ -115,8 +115,15 @@ const relationships: [string, string, string, string][] = [
   ['knowledge_alleles_gene_fk', 'knowledge_alleles', 'knowledge_set_id,gene', 'knowledge_genes:knowledge_set_id,gene'],
   ['knowledge_guidelines_set_fk', 'knowledge_guidelines', 'knowledge_set_id', 'knowledge_sets:id'],
   ['knowledge_recommendation_cells_guideline_fk', 'knowledge_recommendation_cells', 'knowledge_set_id,guideline_id', 'knowledge_guidelines:knowledge_set_id,guideline_id'],
+  // Spec 057 (0080): PGx lab orders, assay manifests, and ingestion receipts.
+  ['pgx_lab_orders_patient_fk', 'pgx_lab_orders', 'patient_id,tenant_id', 'patients:id,tenant_id'],
+  ['pgx_lab_orders_manifest_fk', 'pgx_lab_orders', 'assay_manifest_id', 'assay_manifests:id'],
+  ['pgx_ingestion_receipts_order_fk', 'pgx_ingestion_receipts', 'order_id,tenant_id', 'pgx_lab_orders:id,tenant_id'],
 ];
 const primaryKeys: Record<string, string> = {
+  assay_manifests: 'id',
+  pgx_lab_orders: 'id',
+  pgx_ingestion_receipts: 'id',
   knowledge_sets: 'id',
   knowledge_genes: 'knowledge_set_id, gene',
   knowledge_alleles: 'knowledge_set_id, gene, allele',
@@ -282,6 +289,8 @@ const uniqueKeys: Record<string, string> = {
   agentic_synthetic_runs_job_id_key: 'job_id',
   agentic_synthetic_runs_run_id_key: 'run_id',
   agentic_synthetic_runs_tenant_id_requester_ref_task_key_ide_key: 'tenant_id, requester_ref, task_key, idempotency_key',
+  pgx_lab_orders_id_tenant_uq: 'id, tenant_id',
+  pgx_lab_orders_tenant_order_number_uq: 'tenant_id, order_number',
 };
 // Complete CHECK inventory; semantic refusal/control tests remain in the existing behavior suites.
 const checkNames: Record<string, string> = {
@@ -373,6 +382,9 @@ const checkNames: Record<string, string> = {
   knowledge_guidelines: 'schema_version genes_nonempty cpic_level context_obj refs_arr provenance_obj',
   knowledge_recommendation_cells: 'ordinal when_obj strength verification origin locator_obj verified_text',
   knowledge_gene_modifiers: 'set_id_format effect strength origin locator_obj provenance_obj',
+  assay_manifests: 'id_len lab_len specimen_nonempty target_genes_arr limitations_nonempty',
+  pgx_lab_orders: 'tenant_id_len created_by_len order_number_len channel_valid status_valid genes_nonempty specimen_valid priority_valid tat_tier_valid sha256_format',
+  pgx_ingestion_receipts: 'tenant_id_len created_by_len channel_valid status_valid sha256_format bytes_nonneg holds_arr result_obj attachments_arr',
 };
 for (const table of [
   'report_captures',
