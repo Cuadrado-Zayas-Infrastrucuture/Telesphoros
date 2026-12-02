@@ -1,7 +1,7 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import type { FollowupDto, FollowupInput } from '@telesphoros/shared-types';
+import { drugPresentation, type FollowupDto, type FollowupInput } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { RefreshCw } from 'lucide-react';
 import { Tooltip } from '@/components/arc/Tooltip';
@@ -120,7 +120,7 @@ export function FollowupsList({
             <ul aria-label="Patient follow-ups" className="divide-y divide-border border-y border-border">
               {data.items.map((entry) => (
                 <li key={entry.id} className="flex flex-col gap-2 py-3">
-                  <p className="font-medium">{entry.medicationName}</p>
+                  <p className="font-medium">{drugPresentation({ name: entry.medicationName }).displayName}</p>
                   <p className={entry.dueState === 'overdue' ? 'text-sm text-warning' : 'text-sm'}>
                     {entry.next
                       ? `${entry.dueState === 'today' ? 'Due today' : entry.dueState === 'overdue' ? 'Overdue' : 'Next follow-up'}: ${entry.next.date} (${entry.next.timezone})`
