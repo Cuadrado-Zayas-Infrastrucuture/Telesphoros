@@ -121,21 +121,22 @@ jobs:
       - name: Production builds
         if: ${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}
         run: pnpm build
-      # Independent heavy checks run concurrently on the same 4-core runner (fail-closed via run-parallel.mjs):
+      # Independent heavy checks run with --concurrency 2 on the 4-core runner (fail-closed via run-parallel.mjs, longest-first):
+      # unbounded 7-way concurrency thrashed CPU/memory on ubuntu-24.04 (PR #552: verify regressed from ~5.8m to 7m41s).
       # - Typecheck skips frontend because Production builds already ran `tsc --noEmit` there under this same condition.
       # - Workspace tests skip backend and worker because service-memory, service-postgres-s3, and database-and-storage run them with real DB/S3.
       # - Demo users reads built fake-idp; Frontend chunk budget reads built frontend; Knowledge verify uses --allow-empty (audit CLIN-14).
       - name: Parallel heavy checks
         if: ${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}
         run: |
-          node .github/ci/run-parallel.mjs <<'TASKS'
-          Typecheck :: node scripts/workspace-build/workspace.cjs run typecheck --except frontend
-          Lint :: pnpm lint
+          node .github/ci/run-parallel.mjs --concurrency 2 <<'TASKS'
           Workspace tests :: pnpm test:scripts && node scripts/workspace-build/workspace.cjs run test --except backend,worker
-          Demo users and verify-script reports :: node --test scripts/local-review/personas.test.cjs
+          Lint :: pnpm lint
           Published FHIR Genomics IG validation (synthetic only) :: JAVA_HOME="$JAVA_HOME_21_X64" FHIR_ARTIFACT_DIR="$HOME/.cache/telesphoros-fhir-ig" pnpm --filter @telesphoros/smart-pilot test:ig
+          Typecheck :: node scripts/workspace-build/workspace.cjs run typecheck --except frontend
           Frontend chunk budget :: pnpm --filter @telesphoros/frontend check:chunks
           Knowledge directory loads under production rules :: pnpm --filter @telesphoros/backend knowledge:verify --production --allow-empty
+          Demo users and verify-script reports :: node --test scripts/local-review/personas.test.cjs
           TASKS
       # Unconditional, like the install: test:infra imports the backend's configuration loader, which imports @telesphoros/shared-types from its
       # built dist. A documentation-only run skips Production builds above, so without this the tripwire cannot load (2026-10-28, #144).
@@ -150,7 +151,7 @@ jobs:
       # (scope.test.mjs lists the readers). Everything above is skipped when only documentation changed.
       - name: Unconditional guards (infra, CI config, workflows)
         run: |
-          node .github/ci/run-parallel.mjs <<'TASKS'
+          node .github/ci/run-parallel.mjs --concurrency 2 <<'TASKS'
           Terraform security tripwire :: pnpm test:infra
           CI configuration tripwire :: pnpm test:ci-config
           Agent workflow pack :: pnpm check:workflows
