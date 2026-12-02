@@ -184,7 +184,7 @@ Help's model answers someone in staging only when all of these hold:
 - the thresholds committed and met by a live run (C4a);
 - the founders have reviewed that run's answers (the shadow review);
 - the monitor's alarms exist and `HELP-OFF` has been rehearsed;
-- at least one article signed by two pharmacists, and the article "How Help's answers are written and checked" signed.
+- at least one article signed by two pharmacists, and the article `how-answers-are-checked` ("How AI assistance checks what it writes") signed.
 
 For real use, also: the BAA executed, counsel's view recorded (HL-D2), and production's own network and signing gates. None of those is in
 C4.
