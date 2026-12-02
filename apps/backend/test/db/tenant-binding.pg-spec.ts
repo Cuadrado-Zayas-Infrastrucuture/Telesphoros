@@ -86,7 +86,7 @@ describe('T020: every tenant-setting policy reads the capability, for every role
       ),
     ).then((r) => r.rows);
     expect(rows.filter((r) => `${r.qual ?? ''}${r.with_check ?? ''}`.includes('app.current_tenant_id'))).toEqual([]);
-    expect(rows).toHaveLength(86);
+    expect(rows).toHaveLength(88);
     expect(rows.every((r) => /\(\s*SELECT\s+(public\.)?app_tenant(_bound)?\(\)/.test(`${r.qual ?? ''}${r.with_check ?? ''}`))).toBe(true);
     // 0047: only the authority tables keep reading the binding of a suspended organization; every other policy reads the active-checked app_tenant().
     const bound = rows.filter((r) => `${r.qual ?? ''}${r.with_check ?? ''}`.includes('app_tenant_bound()'));
@@ -281,6 +281,9 @@ describe('T020 vacuity guard: every tenant-policy table is seeded here or listed
     'result_acknowledgements',
     // Spec 019 D02b: test/result-renders.e2e-spec.ts seeds it and asserts that a batch naming another tenant's result is 404 and stores nothing.
     'result_render_events',
+    // Spec 057 (0080): PGx lab orders & append-only ingestion receipts enforce forced tenant RLS via app_tenant().
+    'pgx_lab_orders',
+    'pgx_ingestion_receipts',
   ];
 
   it('the catalog and the two lists agree, and every seeded table holds rows', async () => {

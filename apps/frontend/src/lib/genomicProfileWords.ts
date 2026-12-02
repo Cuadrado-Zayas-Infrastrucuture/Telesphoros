@@ -269,6 +269,7 @@ export const VIEW_WORDS = {
   medicationsTab: 'Medications & checks',
   classesTab: 'By clinical class',
   genesTab: 'By gene & panel coverage',
+  whatIfTab: 'What-if sandbox',
 } as const;
 
 export const GENE_COVERAGE_WORDS = {
@@ -307,4 +308,35 @@ export const CLASS_MATRIX_WORDS = {
   statusHeading: 'Stored CPIC status',
   genesHeading: 'Gene basis & panel gaps',
   modifiersHeading: 'Medication modifiers',
+} as const;
+
+/**
+ * Spec 057 Slice 2: Interactive Phenoconversion What-If Sandbox wording (**draft wording, awaiting founder G3 review**; zero reassurance terms).
+ */
+export const WHAT_IF_WORDS = {
+  heading: 'Phenoconversion what-if sandbox',
+  banner: 'Hypothetical scenario only — nothing is saved. Genotypes, phenotypes, and stored CPIC guidance remain unchanged.',
+  modifiersUnloaded: 'Medication modifiers are not checked yet in this environment. You can still inspect stored CPIC status for candidate additions.',
+  stopHeading: 'Simulate stopping current medications',
+  stopEmpty: 'No current active medications are recorded for this patient.',
+  addHeading: 'Simulate adding candidate medications (up to 5)',
+  addLimitReached: 'Maximum of 5 simulated candidate medications reached. Remove one to add another.',
+  reset: 'Reset scenario',
+  loading: 'Updating hypothetical scenario…',
+  failed: 'Could not run the what-if scenario.',
+  emptyScenario: 'Select a current medication to simulate stopping or add a candidate drug above to preview modifier notice changes.',
+  addedSectionHeading: 'New modifier notices introduced in this scenario',
+  removedSectionHeading: 'Modifier notices removed in this hypothetical scenario',
+  removedDisclaimer: 'Removing a listed modifier in this sandbox does not mean the regimen carries zero risk; the FDA list is not exhaustive.',
+  remainingSectionHeading: 'Remaining active modifier notices',
+  noNoticeChanges: 'No listed FDA modifier notice changed in this scenario.',
+  medicationsHeading: 'Medications in this scenario',
+  stateActive: 'Current medication',
+  stateAdd: 'Simulated addition',
+  stateStop: 'Simulated stop',
+  copyButton: 'Copy hypothetical summary',
+  copiedButton: 'Copied',
+  copyFailedButton: 'Copy failed',
+  copiedAnnouncement: 'Hypothetical what-if summary copied.',
+  copyFailedAnnouncement: 'Could not copy hypothetical what-if summary.',
 } as const;

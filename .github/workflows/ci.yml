@@ -152,6 +152,11 @@ jobs:
       # built dist. A documentation-only run skips Production builds above, so without this the tripwire cannot load (2026-10-28, #144).
       - name: Build the shared types the guards import
         run: pnpm --filter @telesphoros/shared-types build
+      # Unconditional for the same reason. Since #539 the configuration loader also imports @telesphoros/ai-service (the route check for Help's
+      # model), again from its built dist; its own prebuild builds jobs and shared-types first. Without this step a documentation-only run
+      # fails the tripwire on the import (2026-12-01, #545).
+      - name: Build the AI library the configuration loader imports
+        run: pnpm --filter @telesphoros/ai-service build
       # The three guards below run on every pull request, including documentation-only ones: they are the only code that reads docs/ and CLAUDE.md
       # (scope.test.mjs lists the readers). Everything above is skipped when only documentation changed.
       - name: Terraform security tripwire
@@ -170,6 +175,10 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     permissions:
       contents: read
       actions: read
@@ -563,31 +572,31 @@ jobs:
           BUDGET
       - name: "Tier 1: unit + API suite (in-memory), plus the database and S3 specs"
         run: |
-          node .github/ci/service-evidence.mjs run memory <<'PROFILE'
+          node .github/ci/service-evidence.mjs run memory --shard ${{ matrix.shard }}/3 <<'PROFILE'
           set -o pipefail
-          pnpm --filter @telesphoros/backend test 2>&1 | tee tier1.log
+          pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier1.log
           ! grep -F "[jest] NOT RUNNING" tier1.log
           PROFILE
       - name: Retain completed profile evidence
         if: always() && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-profile-memory-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/service-profile-memory
+          name: service-profile-memory-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/service-profile-memory-shard-${{ matrix.shard }}-of-3
           retention-days: 7
           if-no-files-found: error
       - name: Retain shared-library build timing
         if: always() && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-test-prerequisites-memory-${{ github.run_attempt }}
+          name: service-test-prerequisites-memory-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
           path: ${{ runner.temp }}/service-test-prerequisites.json
           retention-days: 7
           if-no-files-found: error
       - if: (failure() || cancelled()) && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-memory-logs-${{ github.run_attempt }}
+          name: service-memory-logs-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
           path: |
             tier*.log
             moto.log
@@ -601,6 +610,10 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     permissions:
       contents: read
       actions: read
@@ -671,26 +684,29 @@ jobs:
           BUDGET
       - name: "Tier 2: the whole API suite on PostgreSQL"
         run: |
-          node .github/ci/service-evidence.mjs run postgres <<'PROFILE'
+          node .github/ci/service-evidence.mjs run postgres --shard ${{ matrix.shard }}/3 <<'PROFILE'
           set -o pipefail
-          TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test 2>&1 | tee tier2.log
+          TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier2.log
           ! grep -F "[jest] NOT RUNNING" tier2.log
           PROFILE
       # The tier above runs every spec the list does not name, so one that needs the engine fails there. This step checks the other half: each
       # listed spec still fails without the engine (a file that passes must leave the list), and the partialSkip counts still match (spec 004).
       - name: The reader-engine skip list still matches a run without the engine
+        if: ${{ matrix.shard == 1 }}
         run: |
           node .github/ci/service-budget.mjs run <<'BUDGET'
           TEST_STORAGE=postgres scripts/check-without-reader.sh --measure --listed
           BUDGET
       # Seeds an empty database twice. The test imports the compiled migrator, and nothing above compiles the API, so the build comes first.
       - name: Demo users seed an empty PostgreSQL database
+        if: ${{ matrix.shard == 1 }}
         run: |
           node .github/ci/service-budget.mjs run <<'BUDGET'
           pnpm --filter @telesphoros/backend build
           pnpm test:demo-seed
           BUDGET
       - name: PostgreSQL fixture lifecycle regressions
+        if: ${{ matrix.shard == 1 }}
         run: |
           node .github/ci/service-budget.mjs run <<'BUDGET'
           pnpm --filter @telesphoros/backend test:fixture-lifecycle
@@ -699,22 +715,22 @@ jobs:
         if: always() && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-profile-postgres-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/service-profile-postgres
+          name: service-profile-postgres-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/service-profile-postgres-shard-${{ matrix.shard }}-of-3
           retention-days: 7
           if-no-files-found: error
       - name: Retain shared-library build timing
         if: always() && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-test-prerequisites-postgres-${{ github.run_attempt }}
+          name: service-test-prerequisites-postgres-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
           path: ${{ runner.temp }}/service-test-prerequisites.json
           retention-days: 7
           if-no-files-found: error
       - if: (failure() || cancelled()) && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-postgres-logs-${{ github.run_attempt }}
+          name: service-postgres-logs-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
           path: |
             tier*.log
             moto.log
@@ -728,6 +744,10 @@ jobs:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     permissions:
       contents: read
       actions: read
@@ -800,31 +820,31 @@ jobs:
         env:
           OFFSITE_PHASE_TRACE_DIR: ${{ runner.temp }}/offsite-phase-timings
         run: |
-          node .github/ci/service-evidence.mjs run postgres-s3 <<'PROFILE'
+          node .github/ci/service-evidence.mjs run postgres-s3 --shard ${{ matrix.shard }}/3 <<'PROFILE'
           set -o pipefail
-          TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test 2>&1 | tee tier3.log
+          TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier3.log
           ! grep -F "[jest] NOT RUNNING" tier3.log
           PROFILE
       - name: Retain completed profile evidence
         if: always() && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-profile-postgres-s3-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/service-profile-postgres-s3
+          name: service-profile-postgres-s3-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/service-profile-postgres-s3-shard-${{ matrix.shard }}-of-3
           retention-days: 7
           if-no-files-found: error
       - name: Retain shared-library build timing
         if: always() && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-test-prerequisites-postgres-s3-${{ github.run_attempt }}
+          name: service-test-prerequisites-postgres-s3-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
           path: ${{ runner.temp }}/service-test-prerequisites.json
           retention-days: 7
           if-no-files-found: error
       - if: (failure() || cancelled()) && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: service-postgres-s3-logs-${{ github.run_attempt }}
+          name: service-postgres-s3-logs-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
           path: |
             tier*.log
             moto.log
@@ -833,10 +853,10 @@ jobs:
         if: always() && steps.deadline.outputs.armed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: offsite-phase-timings-postgres-s3-${{ github.run_attempt }}
+          name: offsite-phase-timings-postgres-s3-shard-${{ matrix.shard }}-of-3-${{ github.run_attempt }}
           path: ${{ runner.temp }}/offsite-phase-timings/offsite-phases.jsonl
           retention-days: 7
-          if-no-files-found: error
+          if-no-files-found: ignore
       - name: Require completion within the shared deadline
         run: node .github/ci/service-budget.mjs check
 
@@ -1026,14 +1046,14 @@ jobs:
       - name: Require completion within the shared deadline
         run: node .github/ci/service-budget.mjs check
 
-  # The login flow and the pages, for real: a fake identity provider (test only), the built API, the built
-  # frontend, driven by a browser at 375 px and 1280 px.
-  browser:
-    name: browser
+  # The login flow and the pages, for real: split into three parallel runners (mobile-375 + local, desktop-1280 + owned-local,
+  # and launcher-cors + investor demo) behind the required `browser` joining gate.
+  browser-mobile:
+    name: browser-mobile
     if: ${{ !cancelled() && (needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure') }}
     needs: changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1077,15 +1097,127 @@ jobs:
           cache-dependency-path: .github/ci/requirements.txt
       - name: Install the pinned browser S3 emulator
         run: pip install --require-hashes -r .github/ci/requirements.txt
+      - name: Browser tests (mobile-375 + local)
+        run: pnpm --filter @telesphoros/frontend e2e:mobile
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failures-mobile
+          path: apps/frontend/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  browser-desktop:
+    name: browser-desktop
+    if: ${{ !cancelled() && (needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure') }}
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Resolve the installed Playwright browser version
+        id: playwright-version
+        working-directory: apps/frontend
+        run: |
+          node <<'NODE'
+          const { appendFileSync } = require('node:fs');
+          const { version } = require('@playwright/test/package.json');
+          if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Playwright version');
+          appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          NODE
+      - name: Cache the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
+      - name: Install the browser
+        working-directory: apps/frontend
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+            pnpm exec playwright install-deps chromium
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/requirements.txt
+      - name: Install the pinned browser S3 emulator
+        run: pip install --require-hashes -r .github/ci/requirements.txt
+      - name: Browser tests (desktop-1280 + owned-local)
+        run: pnpm --filter @telesphoros/frontend e2e:desktop
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-failures-desktop
+          path: apps/frontend/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The investor demo suite (product-demo-e2e, docs/investor-demo.md) against a freshly started, owned synthetic stack: its own disposable
+  # PostgreSQL 16 cluster from the runner image's binaries, the pinned Moto installed above, the built API and the demo build.
+  # TEMPORARY (docs/ops/ci-cd.md): about one run in four, the stack's own teardown exits non-zero after every test passed. Until its cause is
+  # fixed, PRODUCT_DEMO_TEARDOWN_FAILURE=warn makes that one case a warning annotation carrying the launcher's reason; the runner is discarded.
+  browser-demo:
+    name: browser-demo
+    if: ${{ !cancelled() && (needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure') }}
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Resolve the installed Playwright browser version
+        id: playwright-version
+        working-directory: apps/frontend
+        run: |
+          node <<'NODE'
+          const { appendFileSync } = require('node:fs');
+          const { version } = require('@playwright/test/package.json');
+          if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Playwright version');
+          appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          NODE
+      - name: Cache the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
+      - name: Install the browser
+        working-directory: apps/frontend
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+            pnpm exec playwright install-deps chromium
+          else
+            pnpm exec playwright install --with-deps chromium
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ci/requirements.txt
+      - name: Install the pinned browser S3 emulator
+        run: pip install --require-hashes -r .github/ci/requirements.txt
       - run: pnpm test:launcher-cors
-      - name: Browser tests
-        run: pnpm --filter @telesphoros/frontend e2e
-      # The investor demo suite (product-demo-e2e, docs/investor-demo.md) against a freshly started, owned synthetic stack: its own disposable
-      # PostgreSQL 16 cluster from the runner image's binaries, the pinned Moto installed above, the built API and the demo build. It runs after the
-      # browser tests because both use the same fixed loopback ports. The wrapper fails the job if the stack is not ready, a test fails or the
-      # stack does not stop; the launcher itself refuses a PostgreSQL other than 16 or a Moto other than the pinned one.
-      # TEMPORARY (docs/ops/ci-cd.md): about one run in four, the stack's own teardown exits non-zero after every test passed. Until its cause is
-      # fixed, PRODUCT_DEMO_TEARDOWN_FAILURE=warn makes that one case a warning annotation carrying the launcher's reason; the runner is discarded.
       - name: Build the investor demo
         run: pnpm demo:product:build
       - name: Investor demo browser suite
@@ -1096,10 +1228,32 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-failures
+          name: playwright-failures-demo
           path: apps/frontend/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # Keep the existing required check name. Skipped/cancelled/failed browser producers never satisfy it.
+  browser:
+    name: browser
+    if: always() && !(needs.browser-mobile.result == 'skipped' && needs.browser-desktop.result == 'skipped' && needs.browser-demo.result == 'skipped')
+    needs: [browser-mobile, browser-desktop, browser-demo]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      BROWSER_NEEDS: ${{ toJSON(needs) }}
+    steps:
+      - name: Require all browser jobs to succeed
+        run: |
+          node -e '
+          const needs = JSON.parse(process.env.BROWSER_NEEDS);
+          for (const key of ["browser-mobile", "browser-desktop", "browser-demo"]) {
+            if (needs[key]?.result !== "success") {
+              console.error(key + " did not succeed: " + needs[key]?.result);
+              process.exit(1);
+            }
+          }
+          '
 
   # Both roots are mandatory; mocked plans and policy probes use no cloud credentials or apply.
   terraform:

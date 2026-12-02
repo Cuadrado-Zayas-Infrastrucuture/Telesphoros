@@ -1,0 +1,208 @@
+import crypto from 'node:crypto';
+import { FHIR_GENOMIC_REPORT_PROFILE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, TELESPHOROS_NAMESPACE } from '@telesphoros/fhir-utils';
+import { InMemoryPatientsRepository } from '../storage/patients.repository';
+import { InMemoryLabOrdersRepository } from './lab-orders.repository';
+import { LabOrdersService } from './lab-orders.service';
+
+const SYNTHETIC_PDF_B64 = Buffer.from('%PDF-1.4\n% SYNTHETIC\n%%EOF\n', 'utf8').toString('base64');
+
+function makeFhirBundle(placerOrderNumber: string, status = 'final') {
+  return {
+    resourceType: 'Bundle',
+    type: 'collection',
+    entry: [
+      {
+        fullUrl: 'urn:uuid:dr-1',
+        resource: {
+          resourceType: 'DiagnosticReport',
+          id: 'syn-dr-1',
+          meta: { profile: [FHIR_GENOMIC_REPORT_PROFILE] },
+          identifier: [
+            { system: `${TELESPHOROS_NAMESPACE}/placer-order`, value: placerOrderNumber },
+            { system: 'https://syn-lab.example/filler-order', value: 'FILL-9001' },
+          ],
+          status,
+          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT }] },
+          subject: { reference: 'Patient/syn-pat-1' },
+          issued: '2026-12-01T14:30:00Z',
+          result: [{ reference: 'Observation/obs-1' }],
+          note: [{ text: 'SYNTHETIC ONLY. GRCh38 PharmVar v6.1. Targeted alleles only.' }],
+        },
+      },
+      {
+        fullUrl: 'urn:uuid:obs-1',
+        resource: {
+          resourceType: 'Observation',
+          id: 'obs-1',
+          status: 'final',
+          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE }] },
+          valueCodeableConcept: { text: '*1/*2' },
+          component: [
+            {
+              code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENE_STUDIED }] },
+              valueCodeableConcept: { coding: [{ system: HGNC_SYSTEM, code: 'HGNC:2621', display: 'CYP2C19' }] },
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
+function makeHl7Oru(placerOrderNumber: string) {
+  return [
+    'MSH|^~\\&|SYN_LAB|SYN_FAC|TELESPHOROS|tenant-a|20261201143000||ORU^R01^ORU_R01|CTRL-1|T|2.5.1',
+    'PID|1||syn-pat-1^^^TELESPHOROS||SYNTHETIC^PATIENT',
+    `OBR|1|${placerOrderNumber}|FILL-HL7-1|51969-4^Genetic analysis summary panel^LN|||20261201100000|||||||||||||||20261201143000|||F`,
+    'NTE|1|L|SYNTHETIC ONLY. GRCh38 PharmVar v6.1.',
+    'OBX|1|CWE|48018-6^Gene Studied^LN|1|HGNC:2625^CYP2D6^HGNC||||||F',
+    'OBX|2|ST|81263-6^Star Allele Diplotype^LN|1|*1/*2x2||||||F',
+    'OBX|3|NM|82309-6^Copy Number^LN|1|3||||||F',
+    `OBX|4|ED|51969-4^Synthetic PDF^LN||SYN_LAB^application^pdf^Base64^${SYNTHETIC_PDF_B64}||||||F`,
+  ].join('\r');
+}
+
+describe('LabOrdersService', () => {
+  const tenantA = 'tenant-a';
+  const tenantB = 'tenant-b';
+  const actor = 'clinician-1';
+
+  async function setup() {
+    const patients = new InMemoryPatientsRepository();
+    const repo = new InMemoryLabOrdersRepository();
+    const service = new LabOrdersService(repo, patients);
+    const now = new Date().toISOString();
+    const patient = { id: crypto.randomUUID(), tenantId: tenantA, label: 'SYN-PAT-001', createdBy: actor, createdAt: now, updatedAt: now };
+    await patients.insert(patient);
+    return { patients, repo, service, patient };
+  }
+
+  it('creates a FHIR R4 PGx order, correlates a ready DiagnosticReport, and advances status to resulted', async () => {
+    const { service, patient } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-FHIR-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19', 'CYP2D6'],
+      specimenType: 'buccal-swab',
+      priority: 'urgent',
+      tatTier: 'expedited-48h',
+      consentRecordId: 'syn-consent-1',
+    });
+
+    expect(created.order.status).toBe('submitted');
+    expect(created.order.slaTargetHours).toBe(48);
+    expect(created.outboundPayload.fhirBundle?.resourceType).toBe('Bundle');
+    expect(created.outboundPayload.sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const receipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-FHIR-001'));
+    expect(receipt.status).toBe('ready');
+    expect(receipt.orderId).toBe(created.order.id);
+    expect(receipt.canonicalResult.findings).toHaveLength(1);
+    expect(receipt.canonicalResult.findings[0]?.gene).toBe('CYP2C19');
+
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.order.status).toBe('resulted');
+    expect(fetched.order.fillerOrderNumber).toBe('FILL-9001');
+    expect(fetched.order.resultedAt).not.toBeNull();
+    expect(fetched.receipts).toHaveLength(1);
+  });
+
+  it('records a held ingestion receipt without advancing the order to resulted when FHIR report is preliminary', async () => {
+    const { service, patient } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-HOLD-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'saliva',
+      priority: 'routine',
+      tatTier: 'standard-5d',
+      consentRecordId: 'syn-consent-2',
+    });
+
+    const receipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-HOLD-001', 'preliminary'));
+    expect(receipt.status).toBe('held');
+    expect(receipt.orderId).toBe(created.order.id);
+    expect(receipt.holdReasons.map((h) => h.code)).toContain('unsupported-report-status');
+
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.order.status).toBe('submitted');
+    expect(fetched.order.resultedAt).toBeNull();
+  });
+
+  it('creates an HL7 v2 OML^O21 order and correlates a ready ORU^R01 with PDF audit attachment', async () => {
+    const { service, patient } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-HL7-001',
+      channel: 'hl7-v2',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2D6'],
+      specimenType: 'whole-blood',
+      priority: 'stat',
+      tatTier: 'rapid-24h',
+      consentRecordId: 'syn-consent-3',
+    });
+
+    expect(created.order.slaTargetHours).toBe(24);
+    expect(created.outboundPayload.hl7Message).toContain('OML^O21^OML_O21|ORD-HL7-001');
+
+    const receipt = await service.ingestHl7(tenantA, actor, makeHl7Oru('ORD-HL7-001'));
+    expect(receipt.status).toBe('ready');
+    expect(receipt.orderId).toBe(created.order.id);
+    expect(receipt.auditAttachments).toHaveLength(1);
+    expect(receipt.canonicalResult.findings[0]?.copyNumber).toBe(3);
+
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.order.status).toBe('resulted');
+    expect(fetched.order.fillerOrderNumber).toBe('FILL-HL7-1');
+  });
+
+  it('enforces tenant isolation on order lookup and rejects unknown patients', async () => {
+    const { service, patient } = await setup();
+
+    await expect(
+      service.createOrder(tenantA, actor, {
+        patientId: crypto.randomUUID(),
+        channel: 'fhir-r4',
+        orderingOrganization: 'Synthetic Clinic',
+        panelCode: 'TEL-PGX-1',
+        panelDisplay: 'Synthetic PGx Panel',
+        targetGenes: ['CYP2C19'],
+        specimenType: 'buccal-swab',
+        priority: 'routine',
+        tatTier: 'expedited-48h',
+        consentRecordId: 'syn-consent-4',
+      }),
+    ).rejects.toThrow(/Patient not found/);
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-ISO-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'routine',
+      tatTier: 'expedited-48h',
+      consentRecordId: 'syn-consent-5',
+    });
+
+    await expect(service.getOrder(tenantB, created.order.id)).rejects.toThrow(/Lab order not found/);
+    expect((await service.listOrders(tenantB, { limit: 25 })).data).toEqual([]);
+  });
+});

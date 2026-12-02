@@ -839,3 +839,113 @@ it('renders By clinical class comparison matrix with active meds, unevaluated pe
   expect(text).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best|none)\b/i);
   expect(await axe(container)).toHaveNoViolations();
 });
+
+it('simulates stopping and adding modifiers in the What-if sandbox tab, renders before/after diffs, copies hypothetical summary, and passes safety wording and axe checks (Spec 057 Slice 2)', async () => {
+  const { axe } = await import('vitest-axe');
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+  const requestedUrls: string[] = [];
+  const baseWithMods = withNotices();
+  const FLUVOXAMINE = '42355';
+  const addedNotice: ContextNotice = {
+    kind: 'gene-modifier',
+    gene: 'GENEA',
+    medication: { rxcui: FLUVOXAMINE, name: 'fluvoxamine', startRecorded: false },
+    effect: 'inhibitor',
+    strength: 'strong',
+    source: {
+      listId: 'syn-fda-list',
+      source: 'Synthetic modifier table',
+      sourceVersion: '2026-01',
+      sourceUrl: 'https://example.invalid/modifiers',
+      table: 'Table S2',
+      row: null,
+    },
+  };
+  const removedNotice = baseWithMods.genes[0]!.contextNotices![0]!;
+
+  auth.apiFetch.mockImplementation(async (path: string) => {
+    requestedUrls.push(path);
+    const url = new URL(path, 'http://synthetic');
+    const addParam = url.searchParams.get('addRxcui');
+    const stopParam = url.searchParams.get('stopRxcui');
+    if (!addParam && !stopParam) return json(baseWithMods);
+    return json({
+      ...baseWithMods,
+      simulation: {
+        addedRxcuis: addParam ? addParam.split(',') : [],
+        stoppedRxcuis: stopParam ? stopParam.split(',') : [],
+        geneDiffs: [
+          {
+            gene: 'GENEA',
+            addedNotices: addParam ? [addedNotice] : [],
+            removedNotices: stopParam ? [removedNotice] : [],
+            remainingNotices: [],
+          },
+        ],
+        medicationDiffs: [
+          {
+            rxcui: SIMVASTATIN,
+            name: 'simvastatin',
+            scenarioState: stopParam?.includes(SIMVASTATIN) ? 'simulated-stop' : 'active',
+            word: 'review',
+            addedNotices: addParam && !stopParam?.includes(SIMVASTATIN) ? [addedNotice] : [],
+            removedNotices: stopParam ? [removedNotice] : [],
+            remainingNotices: [],
+          },
+          ...(addParam
+            ? [
+                {
+                  rxcui: FLUVOXAMINE,
+                  name: 'fluvoxamine',
+                  scenarioState: 'simulated-add' as const,
+                  word: 'no-guideline-loaded' as const,
+                  addedNotices: [addedNotice],
+                  removedNotices: [],
+                  remainingNotices: [],
+                },
+              ]
+            : []),
+        ],
+      },
+    });
+  });
+
+  const { container } = render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  await screen.findByText('1 of 4 current medications has guidance to review');
+
+  await userEvent.click(screen.getByRole('tab', { name: 'What-if sandbox' }));
+  const panel = screen.getByRole('tabpanel', { name: 'What-if sandbox' });
+  const sandbox = within(panel);
+
+  expect(sandbox.getByText(/Hypothetical scenario only/)).toBeInTheDocument();
+
+  // Simulate stopping simvastatin.
+  await userEvent.click(sandbox.getByRole('button', { name: /Simulate stopping simvastatin/i }));
+  expect(await sandbox.findByText('Modifier notices removed in this hypothetical scenario')).toBeInTheDocument();
+
+  // Add candidate fluvoxamine via DrugPicker.
+  await userEvent.type(sandbox.getByRole('combobox', { name: 'Drug' }), 'fluvoxamine');
+  await userEvent.click(await sandbox.findByRole('option', { name: /^fluvoxamine$/i }));
+
+  expect(await sandbox.findByText('New modifier notices introduced in this scenario')).toBeInTheDocument();
+  expect(requestedUrls.some((u) => u.includes(`stopRxcui=${SIMVASTATIN}`) && u.includes(`addRxcui=${FLUVOXAMINE}`))).toBe(true);
+
+  // Copy hypothetical summary.
+  await userEvent.click(sandbox.getByRole('button', { name: 'Copy hypothetical summary' }));
+  expect(writeText).toHaveBeenCalledTimes(1);
+  const copied = writeText.mock.calls[0][0] as string;
+  expect(copied).toContain('Hypothetical scenario — not saved.');
+  expect(copied).toContain('Not approved for clinical use.');
+  expect(copied).toContain('GENEA');
+
+  // Safety wording & a11y checks.
+  const text = document.body.textContent!.split(NOT_SAFE_SENTENCE).join(' ');
+  expect(text).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best|none|improved)\b/i);
+  expect(await axe(container)).toHaveNoViolations();
+
+  // Reset clears the scenario.
+  await userEvent.click(sandbox.getByRole('button', { name: 'Reset scenario' }));
+  expect(sandbox.queryByText('New modifier notices introduced in this scenario')).not.toBeInTheDocument();
+});

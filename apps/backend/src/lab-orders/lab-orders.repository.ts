@@ -1,0 +1,312 @@
+import { Injectable } from '@nestjs/common';
+import { AppException } from '../common/app-exception';
+import { Database } from '../db/database';
+import type { IngestionReceiptRecord, LabOrderRecord, LabOrderStatus, ListLabOrdersQuery } from './lab-orders.schemas';
+
+export abstract class LabOrdersRepository {
+  abstract createOrder(record: LabOrderRecord): Promise<LabOrderRecord>;
+  abstract findOrderById(tenantId: string, id: string): Promise<LabOrderRecord | null>;
+  abstract findOrderByNumber(tenantId: string, orderNumber: string): Promise<LabOrderRecord | null>;
+  abstract listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<LabOrderRecord[]>;
+  abstract markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string): Promise<LabOrderRecord | null>;
+  abstract createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord>;
+  abstract listReceiptsForOrder(tenantId: string, orderId: string): Promise<IngestionReceiptRecord[]>;
+}
+
+@Injectable()
+export class InMemoryLabOrdersRepository extends LabOrdersRepository {
+  private readonly orders = new Map<string, LabOrderRecord>();
+  private readonly receipts = new Map<string, IngestionReceiptRecord>();
+
+  async createOrder(record: LabOrderRecord): Promise<LabOrderRecord> {
+    for (const existing of this.orders.values()) {
+      if (existing.tenantId === record.tenantId && existing.orderNumber === record.orderNumber) {
+        throw AppException.conflict('An order with this orderNumber already exists in this organization.');
+      }
+    }
+    const copy = structuredClone(record);
+    this.orders.set(record.id, copy);
+    return structuredClone(copy);
+  }
+
+  async findOrderById(tenantId: string, id: string): Promise<LabOrderRecord | null> {
+    const found = this.orders.get(id);
+    if (!found || found.tenantId !== tenantId) return null;
+    return structuredClone(found);
+  }
+
+  async findOrderByNumber(tenantId: string, orderNumber: string): Promise<LabOrderRecord | null> {
+    for (const order of this.orders.values()) {
+      if (order.tenantId === tenantId && order.orderNumber === orderNumber) {
+        return structuredClone(order);
+      }
+    }
+    return null;
+  }
+
+  async listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<LabOrderRecord[]> {
+    return Array.from(this.orders.values())
+      .filter((o) => o.tenantId === tenantId)
+      .filter((o) => (!query.patientId ? true : o.patientId === query.patientId))
+      .filter((o) => (!query.status ? true : o.status === query.status))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, query.limit)
+      .map((o) => structuredClone(o));
+  }
+
+  async markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string): Promise<LabOrderRecord | null> {
+    const existing = this.orders.get(orderId);
+    if (!existing || existing.tenantId !== tenantId) return null;
+    existing.status = 'resulted';
+    existing.fillerOrderNumber = fillerOrderNumber ?? existing.fillerOrderNumber;
+    existing.resultedAt = resultedAt;
+    existing.updatedAt = resultedAt;
+    return structuredClone(existing);
+  }
+
+  async createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord> {
+    const copy = structuredClone(record);
+    this.receipts.set(record.id, copy);
+    return structuredClone(copy);
+  }
+
+  async listReceiptsForOrder(tenantId: string, orderId: string): Promise<IngestionReceiptRecord[]> {
+    return Array.from(this.receipts.values())
+      .filter((r) => r.tenantId === tenantId && r.orderId === orderId)
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+      .map((r) => structuredClone(r));
+  }
+}
+
+interface OrderRow {
+  id: string;
+  tenant_id: string;
+  patient_id: string;
+  created_by: string;
+  order_number: string;
+  filler_order_number: string | null;
+  channel: LabOrderRecord['channel'];
+  status: LabOrderStatus;
+  panel_code: string;
+  panel_display: string;
+  target_genes: string[];
+  specimen_type: LabOrderRecord['specimenType'];
+  priority: LabOrderRecord['priority'];
+  tat_tier: LabOrderRecord['tatTier'];
+  consent_record_id: string;
+  assay_manifest_id: string | null;
+  outbound_payload_sha256: string;
+  submitted_at: Date | null;
+  resulted_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface ReceiptRow {
+  id: string;
+  tenant_id: string;
+  order_id: string | null;
+  created_by: string;
+  channel: IngestionReceiptRecord['channel'];
+  status: IngestionReceiptRecord['status'];
+  raw_payload_sha256: string;
+  raw_payload_bytes: number;
+  source_report_id: string | null;
+  placer_order_number: string | null;
+  filler_order_number: string | null;
+  hold_reasons: IngestionReceiptRecord['holdReasons'];
+  canonical_result: IngestionReceiptRecord['canonicalResult'];
+  audit_attachments: IngestionReceiptRecord['auditAttachments'];
+  received_at: Date;
+}
+
+function mapOrderRow(row: OrderRow): LabOrderRecord {
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    patientId: row.patient_id,
+    createdBy: row.created_by,
+    orderNumber: row.order_number,
+    fillerOrderNumber: row.filler_order_number,
+    channel: row.channel,
+    status: row.status,
+    panelCode: row.panel_code,
+    panelDisplay: row.panel_display,
+    targetGenes: row.target_genes,
+    specimenType: row.specimen_type,
+    priority: row.priority,
+    tatTier: row.tat_tier,
+    consentRecordId: row.consent_record_id,
+    assayManifestId: row.assay_manifest_id,
+    outboundPayloadSha256: row.outbound_payload_sha256,
+    submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
+    resultedAt: row.resulted_at ? row.resulted_at.toISOString() : null,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
+
+function mapReceiptRow(row: ReceiptRow): IngestionReceiptRecord {
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    orderId: row.order_id,
+    createdBy: row.created_by,
+    channel: row.channel,
+    status: row.status,
+    rawPayloadSha256: row.raw_payload_sha256,
+    rawPayloadBytes: row.raw_payload_bytes,
+    sourceReportId: row.source_report_id,
+    placerOrderNumber: row.placer_order_number,
+    fillerOrderNumber: row.filler_order_number,
+    holdReasons: row.hold_reasons,
+    canonicalResult: row.canonical_result,
+    auditAttachments: row.audit_attachments,
+    receivedAt: row.received_at.toISOString(),
+  };
+}
+
+@Injectable()
+export class PostgresLabOrdersRepository extends LabOrdersRepository {
+  constructor(private readonly db: Database) {
+    super();
+  }
+
+  async createOrder(record: LabOrderRecord): Promise<LabOrderRecord> {
+    try {
+      return await this.db.withTenant(record.tenantId, async (c) => {
+        const { rows } = await c.query<OrderRow>(
+          `INSERT INTO pgx_lab_orders (
+             id, tenant_id, patient_id, created_by, order_number, filler_order_number, channel, status,
+             panel_code, panel_display, target_genes, specimen_type, priority, tat_tier, consent_record_id,
+             assay_manifest_id, outbound_payload_sha256, submitted_at, resulted_at, created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6, $7, $8,
+             $9, $10, $11, $12, $13, $14, $15,
+             $16, $17, $18, $19, $20, $21
+           ) RETURNING *`,
+          [
+            record.id,
+            record.tenantId,
+            record.patientId,
+            record.createdBy,
+            record.orderNumber,
+            record.fillerOrderNumber,
+            record.channel,
+            record.status,
+            record.panelCode,
+            record.panelDisplay,
+            record.targetGenes,
+            record.specimenType,
+            record.priority,
+            record.tatTier,
+            record.consentRecordId,
+            record.assayManifestId,
+            record.outboundPayloadSha256,
+            record.submittedAt,
+            record.resultedAt,
+            record.createdAt,
+            record.updatedAt,
+          ],
+        );
+        return mapOrderRow(rows[0]!);
+      });
+    } catch (error: unknown) {
+      if ((error as { code?: string })?.code === '23505') {
+        throw AppException.conflict('An order with this orderNumber already exists in this organization.');
+      }
+      throw error;
+    }
+  }
+
+  async findOrderById(tenantId: string, id: string): Promise<LabOrderRecord | null> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const { rows } = await c.query<OrderRow>('SELECT * FROM pgx_lab_orders WHERE tenant_id = $1 AND id = $2', [tenantId, id]);
+      return rows[0] ? mapOrderRow(rows[0]) : null;
+    });
+  }
+
+  async findOrderByNumber(tenantId: string, orderNumber: string): Promise<LabOrderRecord | null> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const { rows } = await c.query<OrderRow>('SELECT * FROM pgx_lab_orders WHERE tenant_id = $1 AND order_number = $2', [tenantId, orderNumber]);
+      return rows[0] ? mapOrderRow(rows[0]) : null;
+    });
+  }
+
+  async listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<LabOrderRecord[]> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const { rows } = await c.query<OrderRow>(
+        `SELECT * FROM pgx_lab_orders
+          WHERE tenant_id = $1
+            AND ($2::uuid IS NULL OR patient_id = $2::uuid)
+            AND ($3::text IS NULL OR status = $3::text)
+          ORDER BY created_at DESC
+          LIMIT $4`,
+        [tenantId, query.patientId ?? null, query.status ?? null, query.limit],
+      );
+      return rows.map(mapOrderRow);
+    });
+  }
+
+  async markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string): Promise<LabOrderRecord | null> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const { rows } = await c.query<OrderRow>(
+        `UPDATE pgx_lab_orders
+            SET status = 'resulted',
+                filler_order_number = COALESCE($3, filler_order_number),
+                resulted_at = $4,
+                updated_at = $4
+          WHERE tenant_id = $1 AND id = $2
+          RETURNING *`,
+        [tenantId, orderId, fillerOrderNumber, resultedAt],
+      );
+      return rows[0] ? mapOrderRow(rows[0]) : null;
+    });
+  }
+
+  async createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord> {
+    return this.db.withTenant(record.tenantId, async (c) => {
+      const { rows } = await c.query<ReceiptRow>(
+        `INSERT INTO pgx_ingestion_receipts (
+           id, tenant_id, order_id, created_by, channel, status, raw_payload_sha256, raw_payload_bytes,
+           source_report_id, placer_order_number, filler_order_number, hold_reasons, canonical_result,
+           audit_attachments, received_at
+         ) VALUES (
+           $1, $2, $3, $4, $5, $6, $7, $8,
+           $9, $10, $11, $12::jsonb, $13::jsonb,
+           $14::jsonb, $15
+         ) RETURNING *`,
+        [
+          record.id,
+          record.tenantId,
+          record.orderId,
+          record.createdBy,
+          record.channel,
+          record.status,
+          record.rawPayloadSha256,
+          record.rawPayloadBytes,
+          record.sourceReportId,
+          record.placerOrderNumber,
+          record.fillerOrderNumber,
+          JSON.stringify(record.holdReasons),
+          JSON.stringify(record.canonicalResult),
+          JSON.stringify(record.auditAttachments),
+          record.receivedAt,
+        ],
+      );
+      return mapReceiptRow(rows[0]!);
+    });
+  }
+
+  async listReceiptsForOrder(tenantId: string, orderId: string): Promise<IngestionReceiptRecord[]> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const { rows } = await c.query<ReceiptRow>(
+        `SELECT * FROM pgx_ingestion_receipts
+          WHERE tenant_id = $1 AND order_id = $2
+          ORDER BY received_at DESC`,
+        [tenantId, orderId],
+      );
+      return rows.map(mapReceiptRow);
+    });
+  }
+}

@@ -252,7 +252,7 @@ test('main writes both outputs and a summary that names no value beyond ids', as
 // ---- ci.yml: who may be skipped, and by what ----
 
 const CONDITION = { verify: guardsCondition, 'service-memory': servicesCondition, 'service-postgres': postgresCondition, 'service-postgres-s3': servicesCondition,
-  'service-worker': servicesCondition, browser: heavyCondition, terraform: terraformCondition, 'terraform-lint': terraformCondition };
+  'service-worker': servicesCondition, 'browser-mobile': heavyCondition, 'browser-desktop': heavyCondition, 'browser-demo': heavyCondition, terraform: terraformCondition, 'terraform-lint': terraformCondition };
 /** The steps of verify that only a code change needs. The install and the three guards that read documentation (test:infra, test:ci-config, check:workflows) are not here and carry no condition: test:infra loads the backend's config loader, which needs zod. */
 const HEAVY_STEPS = ['Typecheck', 'Lint', 'Workspace tests', 'Production builds', 'Cache the FHIR validator, the IG and its packages',
   'Published FHIR Genomics IG validation (synthetic only)', 'Frontend chunk budget', 'Knowledge directory loads under production rules', 'Demo users and verify-script reports'];
@@ -272,7 +272,7 @@ function verifyStepProblems(text) {
     if (conditions.length && !HEAVY_STEPS.includes(name)) problems.push(`step ${name ?? st.split('\n')[0]} may not be conditional`);
     if (conditions.length > 1 || (conditions.length && conditions[0] !== `        if: ${heavyStepCondition}`)) problems.push(`step ${name} carries a condition other than the heavy step condition`);
   }
-  for (const command of ['pnpm install --frozen-lockfile', 'pnpm --filter @telesphoros/shared-types build', 'pnpm test:infra', 'pnpm test:ci-config', 'pnpm check:workflows']) {
+  for (const command of ['pnpm install --frozen-lockfile', 'pnpm --filter @telesphoros/shared-types build', 'pnpm --filter @telesphoros/ai-service build', 'pnpm test:infra', 'pnpm test:ci-config', 'pnpm check:workflows']) {
     const step = steps.filter(st => st.includes(`run: ${command}\n`) || st.endsWith(`run: ${command}`));
     if (step.length !== 1 || /^        (?:if|continue-on-error):/m.test(step[0])) problems.push(`${command} must run, unconditionally, in every verify run`);
   }
@@ -306,7 +306,7 @@ export function scopeProblems(text) {
     const block = jobOf(text, key);
     need(block !== '', `${key} exists`);
     need(lines(block, 'if').join('\n') === `    if: ${condition}`, `${key} is skipped only by its own scope condition`);
-    need(lines(block, 'needs').join('\n') === (key.startsWith('service-') || ['verify', 'browser', 'terraform', 'terraform-lint'].includes(key) ? '    needs: changes' : ''), `${key} waits for changes`);
+    need(lines(block, 'needs').join('\n') === (key.startsWith('service-') || key.startsWith('browser-') || ['verify', 'terraform', 'terraform-lint'].includes(key) ? '    needs: changes' : ''), `${key} waits for changes`);
   }
   problems.push(...verifyStepProblems(text));
   const image = jobOf(text, 'image');
@@ -314,6 +314,8 @@ export function scopeProblems(text) {
   const scan = jobOf(text, 'secret-scan');
   need(scan !== '' && lines(scan, 'if').join('\n') === `    if: ${secretScanCondition}` && lines(scan, 'needs').join('\n') === '    needs: changes', 'secret-scan is skipped only when the changes job was skipped (a draft)');
   need(/^    if: always\(\) && !\(needs\.service-memory\.result == 'skipped'/m.test(jobOf(text, 'database-and-storage')), 'the joining gate is skipped only with all producers');
+  need(/^    if: always\(\) && !\(needs\.browser-mobile\.result == 'skipped' && needs\.browser-desktop\.result == 'skipped' && needs\.browser-demo\.result == 'skipped'\)$/m.test(jobOf(text, 'browser')), 'the browser joining gate is skipped only with all browser producers');
+  need(/^    needs: \[browser-mobile, browser-desktop, browser-demo\]$/m.test(jobOf(text, 'browser')), 'the browser joining gate waits for all three browser jobs');
   const changes = jobOf(text, 'changes');
   need(changes !== '', 'the changes job exists');
   need(/^    permissions:\n      contents: read\n      actions: read\n/m.test(changes), 'changes reads contents and actions only');
@@ -367,6 +369,8 @@ test('the scope structure check turns red for each way a gate could be skipped w
     'the joining gate always runs even with nothing to join (old shape)': workflow.replace(/    if: always\(\) && !\(needs\.service-memory.*\n/, '    if: always()\n'),
     'a documentation-only run skips the docs guard': workflow.replace('      - name: Terraform security tripwire\n        run: pnpm test:infra', `      - name: Terraform security tripwire\n        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm test:infra`),
     'the shared types are not built on a documentation-only change, so test:infra cannot import the configuration loader': workflow.replace('        run: pnpm --filter @telesphoros/shared-types build', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm --filter @telesphoros/shared-types build`),
+    'the AI library is not built on a documentation-only change, so the configuration loader cannot import it': workflow.replace('        run: pnpm --filter @telesphoros/ai-service build', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm --filter @telesphoros/ai-service build`),
+    'the AI library is no longer built before the tripwire': workflow.replace('      - name: Build the AI library the configuration loader imports\n        run: pnpm --filter @telesphoros/ai-service build\n', ''),
     'the CI configuration guard is skipped': workflow.replace('        run: pnpm test:ci-config', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm test:ci-config`),
     'the workflow pack checker is skipped, though it reads docs/engineering/workflows.md': workflow.replace('        run: pnpm check:workflows', `        if: \${{ needs.changes.outputs.heavy == 'true' }}\n        run: pnpm check:workflows`),
     'the install is skipped on a documentation-only change, which test:infra cannot survive': swap(verify, '      - name: Install locked dependencies\n', `      - name: Install locked dependencies\n        if: \${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}\n`),

@@ -47,13 +47,16 @@ test('report loading preserves layout and focus, honors reduced motion and recov
   await page.keyboard.press('Enter');
   expect(reads).toBe(1);
   expect((await table.boundingBox())?.height).toBe(before?.height);
-  // Spec 017: the bars sweep after their delay; reduced motion keeps them (they still appear) and drops only the sweep.
+  // Spec 017: the bars sweep on ::after after their delay; reduced motion keeps them (they still appear) and drops only the ::after sweep.
   const skeleton = table.locator('tbody[aria-hidden="true"] [data-slot="skeleton"]').first();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  expect(await skeleton.evaluate(el => getComputedStyle(el).animationName)).toBe('skeleton-appear, skeleton-shimmer');
+  expect(await skeleton.evaluate(el => getComputedStyle(el).animationName)).toBe('skeleton-appear');
+  expect(await skeleton.evaluate(el => getComputedStyle(el, '::after').animationName)).toBe('skeleton-shimmer');
+  expect(await skeleton.evaluate(el => getComputedStyle(el, '::after').display)).not.toBe('none');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await skeleton.evaluate(el => getComputedStyle(el).animationName)).toBe('skeleton-appear');
-  await expect(skeleton).toHaveCSS('background-image', 'none');
+  expect(await skeleton.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none');
+  expect(await skeleton.evaluate(el => getComputedStyle(el, '::after').backgroundImage)).toBe('none');
   await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') });
   const violations = await page.evaluate(async () => {
     // @ts-expect-error axe injected into this local synthetic browser test
