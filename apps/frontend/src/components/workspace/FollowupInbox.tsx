@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { FollowupResponseSummary } from './FollowupResponseSummary';
 import { FollowupClosureNotices } from './FollowupClosureNotices';
 import { useFollowups } from '@/hooks/useFollowups';
-import type { FollowupInboxFilters } from '@telesphoros/shared-types';
+import { drugPresentation, type FollowupInboxFilters } from '@telesphoros/shared-types';
 import { clinicianLabel } from '@/lib/clinicianLabel';
 const allFilters: FollowupInboxFilters = { assignment: 'all', status: 'all' };
 /** The clinic's follow-ups: filters, totals, recorded responses and the list. The body of the Follow-ups page (specs/041 C2). */
@@ -90,8 +90,9 @@ export function FollowupInbox() {
                   <Link
                     className="inline-flex min-h-control items-center font-medium text-primary underline-offset-2 hover:underline"
                     to={`/patients/${entry.patientId}#followups`}
+                    aria-label={`${entry.patientLabel} · ${entry.medicationName}`}
                   >
-                    <span className="slashed-zero">{entry.patientLabel}</span> · {entry.medicationName}
+                    <span className="slashed-zero">{entry.patientLabel}</span> · {drugPresentation({ name: entry.medicationName }).displayName}
                   </Link>
                   <Button asChild size="sm" variant="outline" className="self-start">
                     <Link to={`/patients/${entry.patientId}?followup=${entry.threadId}#followups`} aria-label={`Open follow-up for ${entry.patientLabel}`}>
