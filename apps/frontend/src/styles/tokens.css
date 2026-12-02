@@ -23,6 +23,61 @@
 }
 
 /*
+ * Stand-ins for the moment before the two fonts arrive (founder decision 2026-12-02). They are Arial, already on the device, drawn at the
+ * width and line metrics of Inter and Poppins, so text holds its line breaks and its height when the real font replaces it. Without them a
+ * first load on a slow connection re-wrapped paragraphs and moved what sat below by up to 39 px. No file is loaded and no new typeface is
+ * shown: once Inter and Poppins are in, these are never used. Numbers: measured in Chromium against the bundled files at 14 to 20 px body
+ * text (Inter is optically sized, so large text is narrower for its size: the landing's headlines have their own stand-in); ascent and descent are each font's own
+ * metrics divided by the size adjustment.
+ */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  font-weight: 100 500;
+  size-adjust: 106%;
+  ascent-override: 91.39%;
+  descent-override: 22.75%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-weight: 600 900;
+  size-adjust: 101%;
+  ascent-override: 95.92%;
+  descent-override: 23.88%;
+  line-gap-override: 0%;
+}
+/* The landing's headlines: Inter at 28 to 56 px in weight 600 is about 94% of Arial Bold's width, where 14 px text is 101%. */
+@font-face {
+  font-family: 'Inter Display Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-weight: 600 900;
+  size-adjust: 94.5%;
+  ascent-override: 102.51%;
+  descent-override: 25.52%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Poppins Fallback';
+  src: local('Arial');
+  font-weight: 400;
+  size-adjust: 111.9%;
+  ascent-override: 93.83%;
+  descent-override: 31.28%;
+  line-gap-override: 8.94%;
+}
+@font-face {
+  font-family: 'Poppins Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-weight: 600;
+  size-adjust: 105.8%;
+  ascent-override: 99.24%;
+  descent-override: 33.08%;
+  line-gap-override: 9.45%;
+}
+
+/*
  * Design tokens — the ONE place colors, fonts, spacing and control sizes are defined.
  * index.css maps these into the Tailwind theme; ESLint bans arbitrary values so nothing
  * else can introduce a one-off style.
@@ -63,9 +118,10 @@
   --signal: #C2500A;
 
   /* Type */
-  --font-family-heading: Poppins, Arial, sans-serif;
-  --font-family-landing: Inter, Arial, sans-serif;
-  --font-family-sans: Inter, Arial, sans-serif;
+  --font-family-heading: Poppins, 'Poppins Fallback', Arial, sans-serif;
+  --font-family-landing: Inter, 'Inter Fallback', Arial, sans-serif;
+  --font-family-landing-display: Inter, 'Inter Display Fallback', Arial, sans-serif;
+  --font-family-sans: Inter, 'Inter Fallback', Arial, sans-serif;
   --font-family-ui-heading: var(--font-family-sans);
   --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* Inter's "Disambiguation (no zero)" set: I gets serifs and l a tail, so Il1 cannot be misread in drug names and codes.

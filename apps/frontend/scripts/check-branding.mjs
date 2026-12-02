@@ -97,7 +97,14 @@ export function findBrandViolations({ policy, textFiles, assetHashes, fileHashes
     if (!ast.statements.some(node => ts.isImportDeclaration(node) && node.moduleSpecifier.text === expected)) errors.push(`${path}: must reference approved brand reference ${expected}`);
   }
   const allFaces = [...tokens.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(match => match[1]);
-  if (allFaces.length !== 3) errors.push(`${tokenPath}: only the three approved shared font faces are allowed`);
+  // A stand-in face loads no file: it is a font already on the device (`local()` only), named "<family> Fallback", resized to the approved
+  // font's metrics so text does not move when that font arrives (founder decision 2026-12-02). Anything that loads a file is one of the three.
+  const standIns = allFaces.filter(face => /font-family:\s*'(?:Inter|Inter Display|Poppins) Fallback'/.test(face));
+  for (const face of standIns) {
+    if (/url\s*\(/i.test(face) || !/src:\s*local\(/.test(face)) errors.push(`${tokenPath}: a fallback font face may only name a local font`);
+    if (!/size-adjust:/.test(face)) errors.push(`${tokenPath}: a fallback font face must set size-adjust`);
+  }
+  if (allFaces.length - standIns.length !== 3) errors.push(`${tokenPath}: only the three approved shared font faces are allowed`);
   for (const [family, weight, asset] of [['Inter', '100 900', 'InterVariable.woff2'], ['Poppins', '600', 'Poppins-SemiBold.ttf'], ['Poppins', '400', 'Poppins-Regular.ttf']]) {
     if (!allFaces.some(face => face.includes(`'${family}'`) && face.includes(`url('../assets/fonts/${asset}')`) && face.includes(`font-weight: ${weight};`))) errors.push(`${tokenPath}: missing shared ${family} ${weight} font face`);
   }
