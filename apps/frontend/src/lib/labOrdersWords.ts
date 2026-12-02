@@ -1,7 +1,8 @@
-import type { LabOrderChannel, LabOrderStatus } from '@/lib/labOrders';
+import type { IngestionChannel, IngestionStatus, LabOrderChannel, LabOrderStatus } from '@/lib/labOrders';
 
 /**
- * Spec 058 Slice 1: PGx lab orders UI copy (**draft wording, awaiting founder G3 review**; zero reassurance terms).
+ * Spec 058 Slices 1–2: PGx lab orders & fail-closed structured ingestion UI copy
+ * (**draft wording, awaiting founder G3 review**; zero reassurance terms).
  */
 export const LAB_ORDERS_WORDS = {
   heading: 'PGx lab orders',
@@ -71,3 +72,45 @@ export const TAT_TIER_LABELS = {
   'expedited-48h': 'Expedited (48h)',
   'rapid-24h': 'Rapid (24h)',
 } as const;
+
+export const INGESTION_WORDS = {
+  openWorkbench: 'Ingest structured result',
+  closeWorkbench: 'Close ingestion workbench',
+  workbenchHeading: 'Structured result ingestion workbench',
+  formatLabel: 'Ingestion format',
+  fileLabel: 'Load local synthetic file (.json, .hl7, .txt — max 2 MiB)',
+  fileTooLarge: 'Selected file exceeds the 2 MiB payload limit.',
+  fileReadFailed: 'Could not read the selected local file.',
+  payloadLabel: 'Structured laboratory payload',
+  payloadPlaceholderFhir: 'Paste synthetic FHIR R4 Genomics DiagnosticReport or Bundle JSON…',
+  payloadPlaceholderHl7: 'Paste synthetic HL7 v2 ORU^R01 message segments…',
+  validationEmpty: 'Paste or load a synthetic structured laboratory payload before ingesting.',
+  submit: 'Ingest synthetic result',
+  submitting: 'Ingesting result…',
+  submitFailed: 'Could not ingest the structured laboratory result.',
+  inspectReceipts: 'Inspect receipts',
+  hideReceipts: 'Hide receipts',
+  loadingReceipts: 'Loading ingestion receipts…',
+  receiptsFailed: 'Could not load ingestion receipts for this order.',
+  receiptsEmpty: 'No ingestion receipts are recorded for this order.',
+  receiptHeading: 'Ingestion receipt',
+  holdBanner: 'Fail-closed hold active. Review every hold reason before taking further action.',
+  holdReasonsLabel: 'Hold reasons:',
+  findingsLabel: 'Parsed canonical findings',
+  findingsEmpty: 'No canonical findings were extracted from this payload.',
+  placerLabel: 'Placer order:',
+  fillerLabel: 'Filler order:',
+  reportLabel: 'Source report:',
+  shaLabel: 'Raw SHA-256:',
+  receivedPrefix: 'Received',
+} as const;
+
+export const RECEIPT_STATUS_LABELS: Readonly<Record<IngestionStatus, string>> = {
+  ready: 'Ready',
+  held: 'Held',
+};
+
+export const RECEIPT_CHANNEL_LABELS: Readonly<Record<IngestionChannel, string>> = {
+  'fhir-r4-genomics-3.0.0': 'FHIR R4 Genomics 3.0.0',
+  'hl7-v2-oru-r01': 'HL7 v2 ORU^R01',
+};

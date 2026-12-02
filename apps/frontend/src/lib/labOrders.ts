@@ -132,8 +132,75 @@ export interface CreateLabOrderRequest {
 
 export type LabOrdersRead = { kind: 'loaded'; orders: LabOrderDto[] } | { kind: 'unavailable' };
 
+export const MAX_INGESTION_FILE_BYTES = 2 * 1024 * 1024;
+
+export const ingestionChannelSchema = z.enum(['fhir-r4-genomics-3.0.0', 'hl7-v2-oru-r01']);
+export type IngestionChannel = z.infer<typeof ingestionChannelSchema>;
+
+export const ingestionStatusSchema = z.enum(['ready', 'held']);
+export type IngestionStatus = z.infer<typeof ingestionStatusSchema>;
+
+export const holdReasonSchema = z.strictObject({
+  code: z.string(),
+  message: z.string(),
+  path: z.string().optional(),
+});
+export type HoldReasonDto = z.infer<typeof holdReasonSchema>;
+
+export const canonicalCallSchema = z.looseObject({
+  kind: z.string(),
+  originalText: z.string(),
+  value: z.string().nullable().optional(),
+  copyNumber: z.number().nullable().optional(),
+});
+
+export const canonicalFindingSchema = z.looseObject({
+  findingId: z.string(),
+  gene: z.string(),
+  hgncId: z.string(),
+  loincCode: z.string().nullable().optional(),
+  status: z.string(),
+  analyticalState: z.string(),
+  reportedCall: canonicalCallSchema.nullable().optional(),
+  labPhenotype: z.string().nullable().optional(),
+  labActivityScore: z.number().nullable().optional(),
+  copyNumber: z.number().nullable().optional(),
+  limitations: z.array(z.string()).optional(),
+  sourceObservationRef: z.string().nullable().optional(),
+});
+export type CanonicalFindingDto = z.infer<typeof canonicalFindingSchema>;
+
+export const ingestionReceiptSchema = z.strictObject({
+  id: z.uuid(),
+  tenantId: z.string(),
+  orderId: z.uuid().nullable(),
+  createdBy: z.string(),
+  channel: ingestionChannelSchema,
+  status: ingestionStatusSchema,
+  rawPayloadSha256: z.string(),
+  rawPayloadBytes: z.number(),
+  sourceReportId: z.string().nullable(),
+  placerOrderNumber: z.string().nullable(),
+  fillerOrderNumber: z.string().nullable(),
+  holdReasons: z.array(holdReasonSchema),
+  canonicalResult: z.looseObject({
+    findings: z.array(canonicalFindingSchema).optional(),
+  }),
+  auditAttachments: z.array(z.unknown()),
+  receivedAt: z.string(),
+});
+export type IngestionReceiptDto = z.infer<typeof ingestionReceiptSchema>;
+
+export const getLabOrderResponseSchema = z.strictObject({
+  order: labOrderDtoSchema,
+  receipts: z.array(ingestionReceiptSchema),
+});
+export type GetLabOrderResponse = z.infer<typeof getLabOrderResponseSchema>;
+
 const LIST_FAILED = 'Could not load PGx lab orders.';
 const CREATE_FAILED = 'Could not create the PGx lab order.';
+const GET_ORDER_FAILED = 'Could not load ingestion receipts for this order.';
+const INGEST_FAILED = 'Could not ingest the structured laboratory result.';
 
 export async function listLabOrders(apiFetch: ApiFetch, patientId: string, signal?: AbortSignal): Promise<LabOrdersRead> {
   try {
@@ -161,5 +228,48 @@ export async function createLabOrder(apiFetch: ApiFetch, body: CreateLabOrderReq
   } catch (error) {
     if (signal?.aborted || error instanceof SubmitError || error instanceof SessionEndedError || error instanceof NotSignedInError) throw error;
     throw new SubmitError(CREATE_FAILED);
+  }
+}
+
+export async function getLabOrder(apiFetch: ApiFetch, orderId: string, signal?: AbortSignal): Promise<GetLabOrderResponse> {
+  try {
+    const response = await apiFetch(`/api/v1/lab-orders/${encodeURIComponent(orderId)}`, { signal });
+    if (!response.ok) throw new SubmitError(GET_ORDER_FAILED, response.status);
+    return getLabOrderResponseSchema.parse(await response.json());
+  } catch (error) {
+    if (signal?.aborted || error instanceof SubmitError || error instanceof SessionEndedError || error instanceof NotSignedInError) throw error;
+    throw new SubmitError(GET_ORDER_FAILED);
+  }
+}
+
+export async function ingestFhirResult(apiFetch: ApiFetch, payload: string, signal?: AbortSignal): Promise<IngestionReceiptDto> {
+  try {
+    const response = await apiFetch('/api/v1/lab-orders/ingest/fhir', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payload }),
+      signal,
+    });
+    if (!response.ok) throw new SubmitError(INGEST_FAILED, response.status);
+    return ingestionReceiptSchema.parse(await response.json());
+  } catch (error) {
+    if (signal?.aborted || error instanceof SubmitError || error instanceof SessionEndedError || error instanceof NotSignedInError) throw error;
+    throw new SubmitError(INGEST_FAILED);
+  }
+}
+
+export async function ingestHl7Result(apiFetch: ApiFetch, message: string, signal?: AbortSignal): Promise<IngestionReceiptDto> {
+  try {
+    const response = await apiFetch('/api/v1/lab-orders/ingest/hl7', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+      signal,
+    });
+    if (!response.ok) throw new SubmitError(INGEST_FAILED, response.status);
+    return ingestionReceiptSchema.parse(await response.json());
+  } catch (error) {
+    if (signal?.aborted || error instanceof SubmitError || error instanceof SessionEndedError || error instanceof NotSignedInError) throw error;
+    throw new SubmitError(INGEST_FAILED);
   }
 }

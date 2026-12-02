@@ -152,6 +152,10 @@ async function openProfile(page: Page, colorScheme: 'light' | 'dark') {
     (url) => url.pathname === `/api/v1/patients/${patient.id}/demographics`,
     (route) => fulfil(route, 404, { error: { code: 'not-found', message: 'No demographics are recorded.', details: [{ reason: 'no-demographics' }] } }),
   );
+  await page.route(
+    (url) => url.pathname === '/api/v1/lab-orders',
+    (route) => fulfil(route, 200, { data: [] }),
+  );
   await openPatientPage(page, patient.label);
   try {
     await expect(section(page)).toContainText('1 of 1 current medication has guidance to review', { timeout: 15_000 });
@@ -163,14 +167,14 @@ async function openProfile(page: Page, colorScheme: 'light' | 'dark') {
 }
 
 /** WCAG 2.0/2.1 A and AA violations inside the genomic profile section only, colour contrast included. */
-async function sectionViolations(page: Page) {
+async function sectionViolations(page: Page, selector = 'section[aria-labelledby="genomic-profile-heading"]') {
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  return page.evaluate(async () => {
-    const target = document.querySelector('section[aria-labelledby="genomic-profile-heading"]')!;
+  return page.evaluate(async (sel) => {
+    const target = document.querySelector(sel)!;
     // @ts-expect-error axe is injected into the page above
     const results = await window.axe.run(target, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
     return results.violations.map((v: { id: string; nodes: unknown[] }) => `${v.id} (${v.nodes.length})`);
-  });
+  }, selector);
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -254,4 +258,13 @@ test('switches to By clinical class and By gene & panel coverage with no sideway
   await expect(profile.getByRole('heading', { name: 'Phenoconversion what-if sandbox' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await sectionViolations(page)).toEqual([]);
+
+  // Spec 058: PGx lab orders & structured ingestion workbench renders cleanly with zero sideways scroll and zero WCAG A/AA violations.
+  const labOrders = page.getByRole('region', { name: 'PGx lab orders' });
+  await expect(labOrders).toBeVisible();
+  await labOrders.getByRole('button', { name: 'Ingest structured result' }).click();
+  await expect(labOrders.getByRole('heading', { name: 'Structured result ingestion workbench' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sectionViolations(page, 'section[aria-labelledby="patient-lab-orders-heading"]')).toEqual([]);
 });
+

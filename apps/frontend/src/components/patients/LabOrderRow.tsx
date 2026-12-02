@@ -1,7 +1,11 @@
-import { useId } from 'react';
-import type { LabOrderDto, LabOrderStatus } from '@/lib/labOrders';
+import { useId, useState } from 'react';
+import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
+import { IngestionReceiptCard } from '@/components/patients/IngestionReceiptCard';
+import { Button } from '@/components/ui/Button';
+import { SubmitError } from '@/lib/api';
 import { when } from '@/lib/formatWhen';
-import { LAB_ORDER_CHANNEL_LABELS, LAB_ORDER_STATUS_LABELS, LAB_ORDERS_WORDS, PRIORITY_LABELS, SPECIMEN_LABELS } from '@/lib/labOrdersWords';
+import { getLabOrder, type IngestionReceiptDto, type LabOrderDto, type LabOrderStatus } from '@/lib/labOrders';
+import { INGESTION_WORDS, LAB_ORDER_CHANNEL_LABELS, LAB_ORDER_STATUS_LABELS, LAB_ORDERS_WORDS, PRIORITY_LABELS, SPECIMEN_LABELS } from '@/lib/labOrdersWords';
 
 const STATUS_TONE: Readonly<Partial<Record<LabOrderStatus, string>>> = {
   resulted: 'text-success',
@@ -12,12 +16,36 @@ const STATUS_TONE: Readonly<Partial<Record<LabOrderStatus, string>>> = {
 };
 
 /**
- * Spec 058 Slice 1: compact scannable row for one PGx lab order showing order number, status word, channel (`FHIR R4` / `HL7 v2`),
- * TAT SLA elapsed vs target hours, target pharmacogenes, and outbound payload SHA-256 prefix.
+ * Spec 058 Slices 1–2: compact scannable row for one PGx lab order showing order number, status word, channel (`FHIR R4` / `HL7 v2`),
+ * TAT SLA elapsed vs target hours, target pharmacogenes, outbound payload SHA-256 prefix, and on-demand expandable ingestion receipts.
  */
 export function LabOrderRow({ order }: { order: LabOrderDto }) {
+  const { apiFetch } = useAuth();
   const id = useId();
+  const [receiptsOpen, setReceiptsOpen] = useState(false);
+  const [loadingReceipts, setLoadingReceipts] = useState(false);
+  const [receiptsError, setReceiptsError] = useState<string | null>(null);
+  const [receipts, setReceipts] = useState<IngestionReceiptDto[] | null>(null);
   const slaOverdue = order.elapsedHours !== null && order.elapsedHours > order.slaTargetHours && order.status !== 'resulted' && order.status !== 'cancelled';
+
+  const handleToggleReceipts = async () => {
+    if (receiptsOpen) {
+      setReceiptsOpen(false);
+      return;
+    }
+    setReceiptsOpen(true);
+    setLoadingReceipts(true);
+    setReceiptsError(null);
+    try {
+      const response = await getLabOrder(apiFetch, order.id);
+      setReceipts(response.receipts);
+    } catch (caught: unknown) {
+      if (caught instanceof SessionEndedError) return;
+      setReceiptsError(caught instanceof SubmitError ? caught.message : INGESTION_WORDS.receiptsFailed);
+    } finally {
+      setLoadingReceipts(false);
+    }
+  };
 
   return (
     <li className="list-none">
@@ -55,9 +83,39 @@ export function LabOrderRow({ order }: { order: LabOrderDto }) {
           ))}
         </div>
 
-        <p className="font-mono text-xs text-muted-foreground">
-          {LAB_ORDERS_WORDS.shaLabel} {order.outboundPayloadSha256.slice(0, 16)}…
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <p className="font-mono text-xs text-muted-foreground">
+            {LAB_ORDERS_WORDS.shaLabel} {order.outboundPayloadSha256.slice(0, 16)}…
+          </p>
+          <Button type="button" size="sm" variant="outline" aria-expanded={receiptsOpen} onClick={() => void handleToggleReceipts()}>
+            {receiptsOpen ? INGESTION_WORDS.hideReceipts : INGESTION_WORDS.inspectReceipts}
+          </Button>
+        </div>
+
+        {receiptsOpen && (
+          <div className="flex flex-col gap-2 border-t border-divider pt-3">
+            {loadingReceipts ? (
+              <p className="text-xs text-muted-foreground">{INGESTION_WORDS.loadingReceipts}</p>
+            ) : receiptsError ? (
+              <p role="alert" className="text-xs text-destructive">
+                {receiptsError}
+              </p>
+            ) : !receipts || receipts.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{INGESTION_WORDS.receiptsEmpty}</p>
+            ) : (
+              <>
+                <p className="text-xs font-medium text-muted-foreground">
+                  {receipts.length} {receipts.length === 1 ? 'ingestion receipt recorded' : 'ingestion receipts recorded'}
+                </p>
+                <div className="flex flex-col gap-2">
+                  {receipts.map((receipt) => (
+                    <IngestionReceiptCard key={receipt.id} receipt={receipt} />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </article>
     </li>
   );
