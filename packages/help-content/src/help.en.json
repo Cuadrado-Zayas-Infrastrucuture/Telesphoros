@@ -21,6 +21,23 @@
       "signedBy": []
     },
     {
+      "id": "how-answers-are-checked",
+      "title": "How AI assistance writes and checks its answers",
+      "body": [
+        "Most answers here are the help articles themselves, quoted as written. Each of them says \"From the reviewed help articles\" above it.",
+        "When an assistant model is switched on, it may write a shorter answer from the articles that two pharmacists have signed. It is given only your question, the screen you came from, your roles and those signed articles. It never sees a patient's record, a report or a result.",
+        "Every sentence it writes must cite a passage of a signed article, and that passage must contain the sentence's key words: feature names, statuses, roles and numbers. Code checks this, sentence by sentence. If any sentence fails a check, the whole written answer is withheld and the reviewed article is shown instead, without an error.",
+        "An answer written this way says \"Written by an assistant from the articles below.\" and lists the articles it cites, with their links. A question about a patient is refused before any model is asked.",
+        "Nothing you type here is stored. Until the founders switch the model on, every answer is a quoted article."
+      ],
+      "screens": ["worklist", "patients", "new-patient", "patient", "reports", "upload", "follow-ups", "settings", "usage"],
+      "roles": "all",
+      "keywords": ["assistant", "model", "written", "checked", "check", "cite", "citation", "label", "ai"],
+      "links": [],
+      "status": "draft",
+      "signedBy": []
+    },
+    {
       "id": "the-worklist",
       "title": "What the home page shows",
       "body": [
