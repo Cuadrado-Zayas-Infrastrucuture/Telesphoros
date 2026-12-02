@@ -1,14 +1,25 @@
 import { createHash } from 'node:crypto';
 import { AI_PGX_CONTEXT_VERSION, AI_PGX_JSONLD_CONTEXT, aiPgxContextInputSchema, aiPgxContextSchema, type AiPgxContext, type AiPgxContextInput } from './schema';
 
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/;
-const MRN_LABEL_RE = /\bMRN\s*[:#]\s*[A-Za-z0-9-]+/i;
+const MRN_LABEL_RE = /\bMRN\s{0,2}[:#]\s{0,2}[A-Za-z0-9-]{1,32}/i;
 const PHONE_RE = /\b\d{3}[-.]\d{3}[-.]\d{4}\b/;
+
+function looksLikeEmail(value: string): boolean {
+  for (const rawToken of value.split(/\s+/)) {
+    const token = rawToken.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+    const at = token.indexOf('@');
+    if (at <= 0 || at !== token.lastIndexOf('@')) continue;
+    const domain = token.slice(at + 1);
+    const dot = domain.lastIndexOf('.');
+    if (dot > 0 && domain.length - dot - 1 >= 2) return true;
+  }
+  return false;
+}
 
 function containsDirectIdentifier(value: unknown): boolean {
   if (typeof value === 'string') {
-    return EMAIL_RE.test(value) || SSN_RE.test(value) || MRN_LABEL_RE.test(value) || PHONE_RE.test(value);
+    return looksLikeEmail(value) || SSN_RE.test(value) || MRN_LABEL_RE.test(value) || PHONE_RE.test(value);
   }
   if (Array.isArray(value)) {
     return value.some(containsDirectIdentifier);
