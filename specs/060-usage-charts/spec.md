@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-02
 
-**Status**: Proposed. Nothing is built. The scope below was chosen by the founder on 2026-12-02; decisions J1 to J4 wait for the founder's answer, and no task starts before J1 is answered.
+**Status**: Proposed. Nothing is built. The scope below was chosen by the founder on 2026-12-02; J1 answered by the founder on 2026-12-02: A, no `motion` ("Yes, no motion"). J2 to J4 wait for the founder's answer.
 
 **Input**: The founder asked on 2026-12-02 to pick Arc UI (uiarc.dev) components for the usage and statistics screens. Chosen that day: Arc's `bar-chart` for reports uploaded per month, and Arc's `sparkline` for the daily trend inside each month card. Kept: the app's own calendar (`UsageCalendarYear`), because Arc's heatmap has no "not counted" day; `components/bklit/FunnelChart`; the month table as the accessible record. Skipped: `animated-counter` and `metric-card` (they roll up from zero and move their neighbours when the digit count changes), `usage-meter` and `gauge` (the product has no plan limit).
 
@@ -66,7 +66,7 @@ Neither component has a prop that turns the entrance off. Only the operating sys
 
 ## Decisions for the founder
 
-- **J1, the `motion` dependency.** The app does not have it (`apps/frontend/package.json`; no `motion`, `framer-motion` or `motion-dom` in `pnpm-lock.yaml`).
+- **J1, the `motion` dependency (chosen 2026-12-02: A).** The app does not have it (`apps/frontend/package.json`; no `motion`, `framer-motion` or `motion-dom` in `pnpm-lock.yaml`).
   - **A, no `motion` (recommended).** Adapt both components by hand, as `components/arc/Tooltip` and `components/bklit/FunnelChart` were: geometry computed in render, the few remaining transitions in CSS on the app's tokens (D4). No change to `package.json` or `pnpm-lock.yaml`, no sandbox image rebuild, and spec 028 D3 stays true. Reason: after the entrance, the rolling number and the springs over 300 ms are removed to meet the app's rules, `motion` would be left driving a cursor glide and a morph this page never triggers.
   - **B, add `motion`.** Arc tested with `^13.4.0`; the registry's latest on 2026-12-02 is 14.14.0 (MIT). Lockfile effect: `motion` and, through it, `framer-motion`, `motion-dom` and `motion-utils` (four new packages; `tslib` 2.8.1 is already locked). The licences of `motion-dom` and `motion-utils` were not read. The exact entries are known only when the install runs, and that needs the network: the sealed job has none and the host rules deny `pnpm install` to an agent, so the install is a founder step. After it, `job_upload_repo` reports `lockfile: MISMATCH` and the sandbox image must be rebuilt (`~/opensandbox-pilot/images/telesphoros/build.sh <clone> <ref>`, `docs/ops/agent-policy.md`) before any job result counts. On hosted CI the pnpm cache is keyed by the lockfile, so pull requests install cold until the next full run on `main` (`docs/ops/ci-cd.md`). The code lands in the lazy Usage chunk, not the 150 kB entry bundle, as long as nothing else imports it. The entrance is still removed, in the copy itself (D4).
 - **J2, the sparkline: a picture with a sentence (recommended), or a scrubber.** Recommended: not interactive. The day values are one section below, in the calendar, each day named. A month is about 30 points in about 330 px on a phone, 11 px a day under a finger, and two scrubbers add two tab stops to a page that already has the calendar grid and the bar chart. The other choice keeps Arc's slider (D8 says what it then needs).
