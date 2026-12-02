@@ -25,6 +25,7 @@ import { PostgresReportsRepository } from './postgres/reports.repository';
 import { InMemoryReportsRepository, ReportsRepository } from './reports.repository';
 import { PostgresUsageRepository } from './postgres/usage.repository';
 import { InMemoryUsageRepository, UsageRepository } from './usage.repository';
+import { InMemoryLabOrdersRepository, LabOrdersRepository, PostgresLabOrdersRepository } from '../lab-orders/lab-orders.repository';
 
 /**
  * The one place that decides which persistence backs the repositories. Controllers and services
@@ -46,6 +47,7 @@ export class StorageModule {
       MemberAdminRepository,
       SecurityEvents,
       UsageRepository,
+      LabOrdersRepository,
     ];
 
     if (env.STORAGE_DRIVER === 'postgres') {
@@ -64,6 +66,7 @@ export class StorageModule {
         { provide: MemberAdminRepository, useClass: PostgresMemberAdminRepository },
         { provide: SecurityEvents, useClass: PostgresSecurityEvents },
         { provide: UsageRepository, useClass: PostgresUsageRepository },
+        { provide: LabOrdersRepository, useClass: PostgresLabOrdersRepository },
         // The ledger's guarantees are database guarantees: there is deliberately no in-memory version.
         { provide: LedgerRecordsRepository, useClass: PostgresLedgerRecordsRepository },
       ];
@@ -87,6 +90,7 @@ export class StorageModule {
         { provide: SecurityEvents, useClass: InMemorySecurityEvents },
         // Reads the same in-memory report rows the reports routes write.
         { provide: UsageRepository, useFactory: (reports: InMemoryReportsRepository) => new InMemoryUsageRepository(reports), inject: [ReportsRepository] },
+        { provide: LabOrdersRepository, useClass: InMemoryLabOrdersRepository },
       ],
       exports: [SecurityAuditStore, ...repositories],
     };

@@ -168,6 +168,13 @@ export const KNOWLEDGE_PROJECTION_TABLES = [
   'knowledge_gene_modifiers',
 ] as const;
 
+/**
+ * PGx lab orders, assay manifest catalog, and inbound structured ingestion receipts (migration 0080, spec 057).
+ * `assay_manifests` is global read-only catalog (`SELECT` for app/worker); `pgx_lab_orders` is tenant-scoped forced-RLS
+ * with no-delete/no-truncate triggers; `pgx_ingestion_receipts` is tenant-scoped forced-RLS and append-only (`refuse_mutation`).
+ */
+export const LAB_ORDER_TABLES = ['assay_manifests', 'pgx_lab_orders', 'pgx_ingestion_receipts'] as const;
+
 export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...Object.values(APPEND_ONLY_CLASSES).flat(),
   ...LEGACY_TABLES,
@@ -188,4 +195,5 @@ export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...FIELD_KEY_TABLES,
   ...HELP_MODEL_TABLES,
   ...KNOWLEDGE_PROJECTION_TABLES,
+  ...LAB_ORDER_TABLES,
 ];
