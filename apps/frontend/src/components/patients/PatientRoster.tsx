@@ -1,4 +1,5 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { DemographicsCompleteness } from '@telesphoros/shared-types';
@@ -31,7 +32,8 @@ export function PatientRoster() {
   const { patients, loading, error, hasMore, loadMore } = useWorkspacePatients();
   const [filter, setFilter] = useState('');
   const { state: search, search: searchAll, more: moreMatches, reset: resetSearch } = usePatientSearch();
-  const [counts, setCounts] = useState<DemographicsCompleteness | null>(null);
+  // undefined: not answered yet. null: no counts to show.
+  const [counts, setCounts] = useState<DemographicsCompleteness | null | undefined>(undefined);
 
   // The line is an extra: when the counts cannot be read (the in-memory store has none), it is left out, with no alert.
   const loadCounts = useCallback(
@@ -64,8 +66,10 @@ export function PatientRoster() {
         <h2 id="patient-roster-heading" className="text-xl">
           Patient records
         </h2>
+        {/* On a phone this line wraps under the heading. Its place is held while it loads, so the list below does not drop a line when it arrives. */}
+        {counts === undefined && <Skeleton className="h-5 w-48 max-w-full" />}
         {counts && counts.patients > 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground tabular-nums">
             Demographics:{' '}
             <span className={counts.complete < counts.patients ? 'text-warning' : 'text-success'}>
               {counts.complete} of {counts.patients} complete
