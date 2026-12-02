@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { ConverseCommand, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime';
 import { describe, expect, test } from 'vitest';
 import { ANSWERABLE, INJECTED_QUESTIONS, MUST_REFUSE, NO_MATCH } from '../evals/help/cases';
@@ -10,6 +11,7 @@ import {
   CONVERSE_REQUEST_KEYS,
   bedrockRoute,
   createBedrockPort,
+  profileAllowlistSchema,
   replyFromConverse,
   type BedrockConfig,
   type ConverseSender,
@@ -78,6 +80,15 @@ describe('the region and egress rule (FR-016)', () => {
     expect(route({ modelId: PROFILE, allowlist: ENTRY })).toEqual({ ok: true, invocationPath: 'inference-profile' });
   });
 
+  test('the founder’s entry (C4a2-D2) admits the chosen model’s profile, and only that profile', () => {
+    const recorded = profileAllowlistSchema.parse(JSON.parse(readFileSync(new URL('../evals/help/profile-allowlist.json', import.meta.url), 'utf8')));
+    expect(recorded.destinationRegions).toEqual(['us-east-1', 'us-east-2', 'us-west-2']);
+    expect(route({ modelId: recorded.profileId, allowlist: recorded })).toEqual({ ok: true, invocationPath: 'inference-profile' });
+    expect(route({ modelId: recorded.profileId })).toEqual({ ok: false, reason: 'PROFILE_NOT_ALLOWED' });
+    expect(route({ modelId: recorded.profileId.replace(/^us\./, 'global.') })).toEqual({ ok: false, reason: 'GLOBAL_PROFILE' });
+    expect(route({ modelId: PROFILE, allowlist: recorded })).toEqual({ ok: false, reason: 'PROFILE_NOT_ALLOWED' });
+  });
+
   test('the port is never built on a refused route, and names its model, path and SDK version (FR-010)', () => {
     expect(() => port({ region: 'eu-west-1' }, answering())).toThrow('BEDROCK_ROUTE_REGION');
     expect(port({}, answering()).identity).toEqual({ modelId: ON_DEMAND, invocationPath: 'on-demand', sdkVersion: BEDROCK_SDK_VERSION });
@@ -86,7 +97,7 @@ describe('the region and egress rule (FR-016)', () => {
 });
 
 describe('what is sent (D2: no tools, no system prompt, nothing but the prompt)', () => {
-  test('exactly one user message holding the prompt, the output budget and temperature 0, and an abort signal', async () => {
+  test('exactly one user message holding the prompt, the output budget, thinking off, no sampling value, and an abort signal', async () => {
     const { sender, sent } = fake(async () => finished('{"outOfScope":false,"sentences":[]}'));
     await port({}, sender).complete(REQUEST);
     expect(sent).toHaveLength(1);
@@ -95,8 +106,10 @@ describe('what is sent (D2: no tools, no system prompt, nothing but the prompt)'
     expect(input).toEqual({
       modelId: ON_DEMAND,
       messages: [{ role: 'user', content: [{ text: 'PROMPT TEXT' }] }],
-      inferenceConfig: { maxTokens: HELP_LIMITS.maxOutputUnits, temperature: 0 },
+      inferenceConfig: { maxTokens: HELP_LIMITS.maxOutputUnits },
+      additionalModelRequestFields: { thinking: { type: 'disabled' } },
     });
+    expect(JSON.stringify(input)).not.toMatch(/temperature|topP|top_p|top_k|system|toolConfig|guardrail/);
     expect(sent[0].signal.aborted).toBe(false);
   });
 
@@ -127,6 +140,13 @@ describe('what is read back', () => {
     expect(replyFromConverse(finished('Sure! Here is the answer.')).artifact).toBe('Sure! Here is the answer.');
   });
 
+  test('a block without text, such as a reasoning block, is ignored: only the answer’s text is read', () => {
+    const output = finished('{"outOfScope":true,"sentences":[]}');
+    const content = [{ reasoningContent: { reasoningText: { text: 'NOT THE ANSWER' } } }, ...(output.output?.message?.content ?? [])];
+    const withReasoning: ConverseCommandOutput = { ...output, output: { message: { role: 'assistant', content } } };
+    expect(replyFromConverse(withReasoning).artifact).toEqual({ outOfScope: true, sentences: [] });
+  });
+
   test('no usage means no observation, which the lane withholds (USAGE_HELD)', () => {
     expect(replyFromConverse({ ...finished('{}'), usage: undefined }).observation).toBeNull();
   });
@@ -134,6 +154,7 @@ describe('what is read back', () => {
   test('a cut-off, filtered or empty answer is an error, which the lane turns into the curated answer (MODEL_ERROR)', () => {
     expect(() => replyFromConverse({ ...finished('{"outOf'), stopReason: 'max_tokens' })).toThrow('BEDROCK_STOP');
     expect(() => replyFromConverse({ ...finished('{}'), stopReason: 'guardrail_intervened' })).toThrow('BEDROCK_STOP');
+    expect(() => replyFromConverse({ ...finished('{}'), stopReason: 'content_filtered' })).toThrow('BEDROCK_STOP');
     expect(() => replyFromConverse(finished(''))).toThrow('BEDROCK_EMPTY');
   });
 });

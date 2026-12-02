@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { outcomeV2Schema, PINNED_MODEL_ID, type OutcomeV2 } from '../src/outcome-v2';
+import { FIXED_UNDATED_MODEL_IDS, outcomeV2Schema, PINNED_MODEL_ID, type OutcomeV2 } from '../src/outcome-v2';
 import { keyedDigest } from '../src/keyed-digest';
 
 const key = new Uint8Array(32).fill(3);
@@ -65,10 +65,19 @@ describe('outcome v2 (FR-009, FR-014)', () => {
     ['a wrong schema version', { ...released, schemaVersion: 'synthetic.business-outcome.v1' }],
   ])('refuses %s', (_name, value) => expect(outcomeV2Schema.safeParse(value).success).toBe(false));
 
-  test('pinned model ids: dated and versioned only', () => {
-    for (const ok of ['scripted-v1', 'anthropic.claude-sonnet-4-5-20250929-v1:0', 'anthropic.claude-haiku-4-5-20251001-v1:0']) expect(PINNED_MODEL_ID.test(ok), ok).toBe(true);
+  test('pinned model ids: dated and versioned, or a fixed undated id listed by name (C4a2-D1)', () => {
+    const fixed = FIXED_UNDATED_MODEL_IDS[0];
+    for (const ok of ['scripted-v1', 'anthropic.claude-sonnet-4-5-20250929-v1:0', 'anthropic.claude-haiku-4-5-20251001-v1:0', fixed, `us.${fixed}`])
+      expect(PINNED_MODEL_ID.test(ok), ok).toBe(true);
     for (const bad of ['latest', 'claude-sonnet-latest', 'anthropic.claude-sonnet-4-5', 'global.anthropic.claude-sonnet-4-5-20250929-v1:0 ', '', 'scripted'])
       expect(PINNED_MODEL_ID.test(bad), bad).toBe(false);
+  });
+
+  test('an undated id is pinned only when listed: no near miss, alias or other provider passes', () => {
+    const fixed = FIXED_UNDATED_MODEL_IDS[0];
+    const nearMisses = [`${fixed}-1`, `${fixed}x`, `${fixed}:0`, `${fixed}/x`, ` ${fixed}`, `US.${fixed}`, `us-east-2.${fixed}`, `x${fixed}`, `anthropic.claude-haiku-latest`];
+    const unlisted = ['anthropic.claude-haiku', 'anthropic.claude-sonnet-5-5', 'anthropic.claude-opus-5-5', 'meta.llama4-scout-17b', 'anthropicXclaude-haiku-5-5'];
+    for (const bad of [...nearMisses, ...unlisted]) expect(PINNED_MODEL_ID.test(bad), bad).toBe(false);
   });
 
   test('R5: every string a valid row can hold is a digest, a code, an id or an enum, so the schema has no place for text', () => {
