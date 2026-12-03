@@ -47,6 +47,13 @@ export const HELP_REASONS = [
 export type HelpReason = (typeof HELP_REASONS)[number];
 
 /** The two signers the evaluation's fixture corpus is signed by (C2-D1). Outside the evaluation, an item they signed counts as unsigned. */
+/**
+ * How a glossary entry is named in the prompt and cited in a reply (spec 053 C4a5-D1): its id behind a prefix no article id may start with, so
+ * an article and a glossary entry can never share a citation. A test holds every article id clear of it.
+ */
+export const GLOSSARY_CITATION_PREFIX = 'word-';
+export const glossaryCitationId = (entry: Pick<GlossaryEntry, 'id'>): string => `${GLOSSARY_CITATION_PREFIX}${entry.id}`;
+
 export const TEST_SIGNERS: readonly string[] = ['TEST SIGNER A', 'TEST SIGNER B'];
 type Signed = Pick<HelpArticle, 'status' | 'signedBy'> | Pick<GlossaryEntry, 'status' | 'signedBy'>;
 /** Signed by two pharmacists, and, unless the evaluation runner asks for its fixtures, by no test signer (HC-D4, C2-D1). */

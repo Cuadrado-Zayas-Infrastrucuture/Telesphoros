@@ -11,6 +11,9 @@ import type { AppLanguage } from '@/lib/appLanguage';
 /** The lane's deadline is 15 seconds (HELP_LIMITS.deadlineMs); the page waits one more. */
 export const ROUTE_DEADLINE_MS = 16_000;
 
+/** How the help lane cites a glossary entry (spec 053 C4a5-D1): its id behind this prefix, which no article id starts with. */
+export const GLOSSARY_CITATION_PREFIX = 'word-';
+
 /** The label on every released model answer (FR-H6, R4): the lane's HELP_LABEL, and the route's reply must carry exactly it. */
 export const MODEL_LABEL = 'Written by an assistant from the articles below.';
 

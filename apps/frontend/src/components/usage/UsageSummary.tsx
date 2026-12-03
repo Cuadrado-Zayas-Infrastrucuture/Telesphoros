@@ -3,10 +3,25 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { formatBytes, formatCount, monthName } from '@/lib/usage';
+import { sharedTop, type TrendState, trendFor } from '@/lib/usageCharts';
+import type { UsageDaysState } from '@/lib/usageDays';
+import { UsageMonthTrend } from './UsageMonthTrend';
 
-/** Shared loading and loaded layout: two months, then storage. Null renders decorative placeholders, never invented counts. */
-export function UsageSummary({ usage }: { usage: UsageDto | null }) {
+/** The page's reads of `/usage/days`: this year, and the year before when January needs it (specs/062 D5). */
+export interface UsageDaysReads {
+  current: UsageDaysState;
+  previous: UsageDaysState;
+}
+
+/**
+ * Shared loading and loaded layout: two months, each with its daily trend (specs/062), then storage. Null renders decorative placeholders,
+ * never invented counts.
+ */
+export function UsageSummary({ usage, days }: { usage: UsageDto | null; days: UsageDaysReads }) {
   const [current, previous] = usage?.months ?? [];
+  const trends: Array<TrendState | null> = [current, previous].map((month) => (month ? trendFor(month.month, days.current, days.previous) : null));
+  // J4: one scale for both cards, so a quiet month looks quiet beside a busy one.
+  const top = sharedTop(trends.flatMap((trend) => (trend?.state === 'ready' ? [trend.trend] : [])));
   const figure = (value: number | undefined, format = formatCount) =>
     value === undefined ? (
       <span className="relative block w-16">
@@ -20,15 +35,16 @@ export function UsageSummary({ usage }: { usage: UsageDto | null }) {
     <div aria-hidden={usage === null || undefined} className="flex flex-col gap-6 tabular-nums">
       <div className="grid gap-6 md:grid-cols-2">
         {[
-          { month: current, title: current ? `${monthName(current.month)}, so far` : 'This month, so far', id: 'usage-current' },
-          { month: previous, title: previous ? monthName(previous.month) : 'Last month', id: 'usage-previous' },
-        ].map(({ month, title, id }) => (
+          { month: current, trend: trends[0]!, title: current ? `${monthName(current.month)}, so far` : 'This month, so far', id: 'usage-current' },
+          { month: previous, trend: trends[1]!, title: previous ? monthName(previous.month) : 'Last month', id: 'usage-previous' },
+        ].map(({ month, trend, title, id }) => (
           <SettingsSection key={id} id={id} title={title}>
             <dl>
               <SettingsRow label="Reports uploaded">{figure(month?.reportsUploaded)}</SettingsRow>
               <SettingsRow label="Evaluations with results">{figure(month?.evaluations.evaluated)}</SettingsRow>
               <SettingsRow label="Evaluations held">{figure(month?.evaluations.held)}</SettingsRow>
             </dl>
+            <UsageMonthTrend trend={trend} top={top} />
           </SettingsSection>
         ))}
       </div>
