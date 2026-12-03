@@ -82,7 +82,27 @@ async function openWorklist(page: Page, colorScheme: 'light' | 'dark') {
   );
   await page.route(
     (url) => url.pathname === '/api/v1/evaluations',
-    (route) => fulfil(route, 200, heldFor(patient.id)),
+    (route) => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('knowledgeStatus') === 'changed') {
+        const base = heldFor(patient.id);
+        return fulfil(route, 200, {
+          ...base,
+          data: [
+            {
+              ...base.data[0],
+              id: '66666666-6666-4666-8666-666666666661',
+              disposition: 'evaluated',
+              holdCode: null,
+              hold: null,
+              advisory: { activeDisputes: 0, patientLink: 'verified', knowledge: { evaluatedWith: 'a'.repeat(64), loadedNow: 'b'.repeat(64), status: 'changed' } },
+            },
+          ],
+          meta: { page: 1, pageSize: 5, total: 1, totalPages: 1 },
+        });
+      }
+      return fulfil(route, 200, heldFor(patient.id));
+    },
   );
   await openWorkspaceNavigation(page);
   await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Home', exact: true }).click();
@@ -98,6 +118,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const { patient, held } = await openWorklist(page, colorScheme);
     await expect(held.getByText('A needed gene result is missing. Ask the laboratory for it.')).toBeVisible();
     await expect(held.getByText('3 held results in all. Each patient’s page lists their own.')).toBeVisible();
+    const updates = page.getByRole('region', { name: 'Guidelines updated' });
+    await expect(updates.getByRole('link', { name: `Open guideline update for ${patient.label}` })).toBeVisible();
     const followups = page.getByRole('region', { name: 'Follow-ups assigned to you' });
     await expect(followups.getByRole('link', { name: `Open follow-up for ${patient.label}, drugone` })).toBeVisible();
     await expect(followups.getByText('Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.')).toBeVisible();
