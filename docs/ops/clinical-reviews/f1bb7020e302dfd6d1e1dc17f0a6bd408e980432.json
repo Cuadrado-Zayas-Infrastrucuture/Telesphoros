@@ -1,0 +1,31 @@
+{
+  "schema": "clinical-review/1",
+  "base": "78bc3f9478581080ae2c22c844e3ff6493b316ec",
+  "candidate": "f1bb7020e302dfd6d1e1dc17f0a6bd408e980432",
+  "changed": [
+    "apps/backend/src/gene-modifiers/gene-modifier-set.ts",
+    "apps/backend/src/genomic-profile/genomic-profile.builder.spec.ts",
+    "apps/backend/src/genomic-profile/genomic-profile.builder.ts",
+    "apps/backend/src/genomic-profile/genomic-profile.service.spec.ts",
+    "apps/backend/src/genomic-profile/genomic-profile.service.ts",
+    "apps/backend/src/services/ai-interpreter/.gitkeep",
+    "apps/backend/src/services/knowledge/knowledge-loader.spec.ts",
+    "apps/backend/src/services/knowledge/knowledge-loader.ts",
+    "apps/backend/src/services/knowledge/knowledge-set.ts",
+    "apps/backend/src/services/knowledge/zone-k-projector.ts",
+    "apps/backend/src/services/phenotype-engine/phenotype-engine.spec.ts",
+    "apps/backend/src/services/phenotype-engine/phenotype-engine.ts",
+    "apps/backend/src/services/recommendation-engine/recommendation-engine.spec.ts",
+    "apps/backend/src/services/recommendation-engine/recommendation-engine.ts",
+    "apps/backend/src/services/report-lookup/messages.ts",
+    "apps/backend/src/services/report-parser/.gitkeep",
+    "docs/clinical-validation/.gitkeep",
+    "packages/cpic-schema/src/cpic-schema.test.ts",
+    "packages/cpic-schema/src/diplotype.ts",
+    "packages/cpic-schema/src/evaluation.ts",
+    "packages/cpic-schema/src/knowledge.ts"
+  ],
+  "exception": {
+    "reason": "Synthetic staging only: Kevin's KMS signing key does not exist yet; the founder releases these clinical changes for testing on synthetic data."
+  }
+}
