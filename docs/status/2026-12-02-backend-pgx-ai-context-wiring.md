@@ -1,4 +1,6 @@
-# 2026-12-02 — Spec 061: Backend PGx AI Context Wiring
+# Spec 061: Backend PGx AI Context Wiring
+
+Date: 2026-12-02
 
 - Added `PgxAiContextModule` (`apps/backend/src/pgx-ai-context/`) wiring `apps/backend` to `@telesphoros/ai-service`'s `projectAiPgxContext`, `verifyAgainstPgxContext` (`P1`–`P5`), and `queryZoneKGrounding` with zero LLM calls, zero DB migrations, and `PGX_CLINICAL_HOLD_LIFTED` untouched.
 - Added read-only endpoints gated by `@RequiresPipelineOrSyntheticAssessment()` and `@Roles(...CLINICAL_READ_ROLES)`:
