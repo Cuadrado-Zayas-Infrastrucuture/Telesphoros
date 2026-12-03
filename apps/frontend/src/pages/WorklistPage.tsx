@@ -6,10 +6,11 @@ import { CLINICAL_READ_ROLES, FOLLOWUP_READ_ROLES, WRITER_ROLES } from '@/auth/r
 import { Button } from '@/components/ui/Button';
 import { HomeFollowups } from '@/components/workspace/HomeFollowups';
 import { HomeHeldResults } from '@/components/workspace/HomeHeldResults';
+import { HomeKnowledgeUpdates } from '@/components/workspace/HomeKnowledgeUpdates';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 /**
- * The signed-in home (spec 049, direction plan A1): what needs a person, in a fixed order, each section only for the roles that may read it
+ * The signed-in home (spec 049, direction plan A1; spec 061 slice 2): what needs a person, in a fixed order, each section only for the roles that may read it
  * (WL-6), each line opening the page where the work is done. Quick actions first. Nothing here ranks, infers or writes (WL-5, WL-8).
  */
 export default function WorklistPage() {
@@ -63,6 +64,7 @@ export default function WorklistPage() {
       {canRead && (
         <div hidden={!showHeld} className={showHeld ? 'contents' : undefined}>
           <HomeHeldResults />
+          <HomeKnowledgeUpdates />
         </div>
       )}
       {!canRead && <p className="text-sm text-muted-foreground">Your account has no clinical role, so there is no work to show here.</p>}

@@ -7,6 +7,7 @@ import { RecommendationSummaryRegion } from '@/components/renders/Recommendation
 import { decisionStanding, type DecisionLink } from '@/lib/clinicianDecisions';
 import { evaluationStanding, outcomeLabel } from '@/lib/resultStatus';
 import { DecisionPanel } from './DecisionPanel';
+import { KnowledgeDiffPanel } from './KnowledgeDiffPanel';
 import { ResultEvidence } from './ResultEvidence';
 
 /**
@@ -113,6 +114,7 @@ export function StoredResult({
             ) : (
               details
             )}
+            {evaluation.advisory.knowledge?.status === 'changed' && <KnowledgeDiffPanel evaluationId={evaluation.id} />}
           </div>
           <ResultEvidence evaluation={evaluation} result={result} historical={fold} className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1" />
           {decisions && (
