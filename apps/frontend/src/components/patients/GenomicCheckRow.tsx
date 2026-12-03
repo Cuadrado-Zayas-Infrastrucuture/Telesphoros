@@ -7,6 +7,7 @@ import { GenomicContextNotices } from '@/components/patients/GenomicContextNotic
 import { GenomicNoticeEvidence } from '@/components/patients/GenomicNoticeEvidence';
 import { GenomicResultLayers } from '@/components/patients/GenomicResultLayers';
 import { GlossaryTerm } from '@/components/patients/GlossaryTerm';
+import { KnowledgeDiffPanel } from '@/components/patients/KnowledgeDiffPanel';
 import { SIGNED_ASSESSMENT_SCOPE, SignedKnowledgeLabel, usesSignedKnowledge } from '@/components/SignedKnowledgeLabel';
 import { Button } from '@/components/ui/Button';
 import { checkSentence, conflictLine, noticeEvidenceOf, PROFILE_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
@@ -107,7 +108,12 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
         </p>
       )}
       {combination && <p className={compact ? 'text-xs' : 'text-sm'}>{PROFILE_WORDS.combination}</p>}
-      {check.knowledgeChanged && <p className="text-sm font-medium text-warning">{PROFILE_WORDS.knowledgeChanged}</p>}
+      {check.knowledgeChanged && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium text-warning">{PROFILE_WORDS.knowledgeChanged}</p>
+          {check.results[0] && <KnowledgeDiffPanel evaluationId={check.results[0].evaluationId} />}
+        </div>
+      )}
       {conflict && <p className="text-sm font-medium text-warning">{conflict}</p>}
       {check.results.filter(showsWording).map((result) => (
         <GenomicCheckLayerOne key={result.resultId} result={result} genes={genes} />

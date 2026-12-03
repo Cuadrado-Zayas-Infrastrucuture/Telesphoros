@@ -38,10 +38,13 @@ const followups = () => json({ currentActor: 'person-1', items: [], page: 1, has
 
 const labelled = (id: string) => json({ id, label: `SYN-HELD-${id.slice(-1)}`, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', mergedInto: null });
 
-function open(roles: Role[], answers: { evaluations?: () => Response; followups?: () => Response; patient?: (id: string) => Response } = {}) {
+function open(roles: Role[], answers: { evaluations?: () => Response; knowledgeUpdates?: () => Response; followups?: () => Response; patient?: (id: string) => Response } = {}) {
   const fetchImpl = vi.fn<typeof fetch>(async (url) => {
     const at = new URL(String(url), 'http://synthetic');
-    if (at.pathname === '/api/v1/evaluations') return (answers.evaluations ?? (() => page([])))();
+    if (at.pathname === '/api/v1/evaluations') {
+      if (at.searchParams.get('knowledgeStatus') === 'changed') return (answers.knowledgeUpdates ?? (() => page([])))();
+      return (answers.evaluations ?? (() => page([])))();
+    }
     if (at.pathname === '/api/v1/followups') return (answers.followups ?? followups)();
     if (at.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
     const one = /^\/api\/v1\/patients\/([0-9a-f-]{36})$/.exec(at.pathname);
@@ -60,16 +63,34 @@ it('the held fixture is a valid evaluation summary', () => {
   expect(() => evaluationSummaryDtoSchema.parse(held(0))).not.toThrow();
 });
 
-it('is the home: its heading, the quick actions a clinician may use, then follow-ups and held results, in that order', async () => {
-  const { container } = open(['clinician']);
+it('is the home: its heading, the quick actions a clinician may use, then follow-ups, held results, and guidelines updated, in that order', async () => {
+  const { container } = open(['clinician'], {
+    knowledgeUpdates: () =>
+      page(
+        [
+          {
+            ...held(2),
+            disposition: 'evaluated',
+            holdCode: null,
+            hold: null,
+            advisory: { activeDisputes: 0, patientLink: 'verified', knowledge: { evaluatedWith: 'a'.repeat(64), loadedNow: 'b'.repeat(64), status: 'changed' } },
+          },
+        ],
+        4,
+      ),
+  });
   expect(await screen.findByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
   const start = within(screen.getByRole('group', { name: 'Start here' }));
   expect(start.getByRole('link', { name: 'Find a patient' })).toHaveAttribute('href', '/patients');
   expect(start.getByRole('link', { name: 'Add a patient' })).toHaveAttribute('href', '/patients/new');
   expect(start.getByRole('link', { name: 'Attach a report' })).toHaveAttribute('href', '/reports/upload');
   await heldSection();
+  const updates = within(await screen.findByRole('region', { name: 'Guidelines updated' }));
+  expect(await updates.findByRole('link', { name: 'Open guideline update for SYN-HELD-2' })).toHaveAttribute('href', `/patients/${patient(2)}#patient-results`);
+  expect(updates.getByText('4 evaluations with updated guidelines in all. Each patient’s page lists their own.')).toBeVisible();
   const sections = screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
   expect(sections.indexOf('Follow-ups assigned to you')).toBeLessThan(sections.indexOf('Held results'));
+  expect(sections.indexOf('Held results')).toBeLessThan(sections.indexOf('Guidelines updated'));
   expect(await axe(container)).toHaveNoViolations();
 });
 

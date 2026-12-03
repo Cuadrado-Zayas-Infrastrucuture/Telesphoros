@@ -1,6 +1,6 @@
 # Spec 061 — Stale-Guideline Re-Evaluation Worklist & Deterministic Knowledge Diff Preview
 
-Status: Slice 1 (Shared Types & Backend Stale-Knowledge Filter / Read-Only Diff API) in progress; Slice 2 (Worklist & Time-Travel Diff UI) follow-up
+Status: Slice 1 merged via PR #567; Slice 2 (Worklist Guidelines Updated & On-Demand Knowledge Diff UI) in review
 Date: 2026-12-02
 References: [Spec 044 Genomic Profile](../044-genomic-profile-medication-check/spec.md), [Spec 049 Clinician Worklist](../049-clinician-worklist/spec.md)
 
