@@ -5,6 +5,8 @@ import type { ApiFetch } from './api';
 import { UsageLoadError } from './usage';
 
 export type UsageDaysReport = { state: 'ready'; days: UsageDaysDto } | { state: 'unavailable' };
+/** One year's read as the page holds it. `idle` is a year that is not asked for. */
+export type UsageDaysState = UsageDaysReport | { state: 'idle' } | { state: 'loading' } | { state: 'failed'; message: string };
 
 /**
  * `GET /usage/days` (admin only, specs/028-usage-heatmap) for one calendar year, or this Puerto Rico year when `year` is left out. An older

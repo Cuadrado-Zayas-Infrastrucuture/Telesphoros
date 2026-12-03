@@ -30,6 +30,8 @@ export function monthName(month: string): string {
 
 const counts = new Intl.NumberFormat('en-US');
 export const formatCount = (value: number) => counts.format(value);
+/** "1 report uploaded", "1,234 reports uploaded": the Usage page's one wording for a count. */
+export const reportsUploadedText = (count: number) => `${formatCount(count)} ${count === 1 ? 'report' : 'reports'} uploaded`;
 
 /** Bytes in decimal units (1 kB = 1,000 bytes), as storage is usually billed and shown. */
 export function formatBytes(bytes: number): string {
