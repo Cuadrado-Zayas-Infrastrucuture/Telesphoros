@@ -26,6 +26,7 @@ import { PatientDuplicatesController, PatientMergesController } from '../patient
 import { UsageController } from '../usage/usage.controller';
 import { AccessReviewController } from '../access-review/access-review.controller';
 import { LabOrdersController } from '../lab-orders/lab-orders.controller';
+import { PgxAiContextController } from '../pgx-ai-context/pgx-ai-context.controller';
 import { StructuredAssessmentController } from '../lab-reports/structured-assessment.controller';
 import { StructuredPreviewController } from '../patient-identity/structured-preview.controller';
 import { InputBoundaryInterceptor } from './input-boundary.interceptor';
@@ -62,6 +63,7 @@ const controllers: Type[] = [
   UsageController,
   AccessReviewController,
   LabOrdersController,
+  PgxAiContextController,
 ];
 const routes = controllers.flatMap((controller) =>
   Object.getOwnPropertyNames(controller.prototype)
@@ -88,7 +90,7 @@ it('inventories every registered production controller and strict input pipe', (
     .filter((file) => String(file).endsWith('.controller.ts'))
     .flatMap((file) => [...readFileSync(resolve(source, String(file)), 'utf8').matchAll(/export class (\w+Controller)\b/g)].map((match) => match[1]));
   expect(controllers.map((c) => c.name).sort()).toEqual(declared.sort());
-  expect(controllers).toHaveLength(30);
+  expect(controllers).toHaveLength(31);
   expect(routes.length).toBeGreaterThan(30);
   for (const { controller, name } of routes) {
     const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, controller, name) ?? {};
