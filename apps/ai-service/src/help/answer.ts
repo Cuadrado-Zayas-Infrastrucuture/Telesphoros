@@ -96,6 +96,7 @@ export async function runHelpAnswer(input: HelpQuestion, port: ModelPort, option
     .slice(0, HELP_LIMITS.maxArticles);
   if (sent.length === 0) return fallback('NO_SIGNED_ARTICLE');
   receipt.sentIds = sent.map((a) => a.id);
+  const sentGlossary = glossaryNamedBy(sent, corpus.glossary, allowTestSigners);
 
   let built: ReturnType<typeof buildHelpPrompt>;
   try {
@@ -104,7 +105,7 @@ export async function runHelpAnswer(input: HelpQuestion, port: ModelPort, option
       screen: helpScreenOf(input.pathname),
       roles: input.roles,
       articles: sent,
-      glossary: glossaryNamedBy(sent, corpus.glossary, allowTestSigners),
+      glossary: sentGlossary,
     });
   } catch (error) {
     if (error instanceof HelpInputRefused) return fallback('INPUT_REFUSED');
@@ -144,7 +145,7 @@ export async function runHelpAnswer(input: HelpQuestion, port: ModelPort, option
     const onPatientPage = helpScreenOf(input.pathname) === 'patient';
     return fallback('OUT_OF_SCOPE', { kind: 'refusal', patientLink: onPatientPage ? `${withoutTrailingSlashes(input.pathname)}#patient-results` : null });
   }
-  const holds = runHelpChecks(parsed.data, { sent, roles: input.roles, meaning: meaningWords(corpus.articles, corpus.glossary), allowTestSigners });
+  const holds = runHelpChecks(parsed.data, { sent, sentGlossary, roles: input.roles, meaning: meaningWords(corpus.articles, corpus.glossary), allowTestSigners });
   if (holds.length > 0) return fallback('CHECK_HOLD', curated, holds);
 
   const cited = unique(parsed.data.sentences.map((s) => s.articleId));

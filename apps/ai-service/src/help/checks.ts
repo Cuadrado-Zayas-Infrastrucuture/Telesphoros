@@ -1,6 +1,6 @@
-import { normalizeHelpText, queryWords, visibleTo, type HelpArticle } from '@telesphoros/help-content';
+import { normalizeHelpText, queryWords, visibleTo, type GlossaryEntry, type HelpArticle } from '@telesphoros/help-content';
 import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
-import { signedForModel, type HelpReply } from './contracts';
+import { glossaryCitationId, signedForModel, type HelpReply } from './contracts';
 import { GENE_SHAPE, GENE_SYMBOLS } from './lexicons';
 
 /**
@@ -11,6 +11,8 @@ import { GENE_SHAPE, GENE_SYMBOLS } from './lexicons';
 export interface HelpCheckContext {
   /** The articles that were in the prompt. */
   sent: readonly HelpArticle[];
+  /** The glossary entries that were in the prompt, each citable under its own id (C4a5-D1). None when the caller sent none. */
+  sentGlossary?: readonly GlossaryEntry[];
   roles: readonly string[];
   /** HC3's meaning-carrying words (`meaningWords`). */
   meaning: ReadonlySet<string>;
@@ -22,21 +24,37 @@ type Sentence = HelpReply['sentences'][number];
 
 const each = (reply: HelpReply, hold: (sentence: Sentence) => string | null): string[] => reply.sentences.map(hold).filter((code): code is string => code !== null);
 
-/** HC1: the cited passage is a byte-exact span of one paragraph of the cited article. */
-export const hc1: HelpCheck = (reply, { sent }) => {
+/** What a sentence cites: an article that was sent, a glossary entry that was sent (by its citation id), or nothing that was sent. */
+type Cited = { kind: 'article'; article: HelpArticle } | { kind: 'word'; entry: GlossaryEntry } | null;
+function citedBy(sentence: Sentence, { sent, sentGlossary = [] }: HelpCheckContext): Cited {
+  const article = sent.find((a) => a.id === sentence.articleId);
+  if (article) return { kind: 'article', article };
+  const entry = sentGlossary.find((e) => glossaryCitationId(e) === sentence.articleId);
+  return entry ? { kind: 'word', entry } : null;
+}
+
+/** HC1: the cited passage is a byte-exact span of one paragraph of the cited article, or of the cited glossary entry's text (C4a5-D1). */
+export const hc1: HelpCheck = (reply, context) => {
   return each(reply, (s) => {
-    const article = sent.find((a) => a.id === s.articleId);
-    return article && !article.body.some((paragraph) => paragraph.includes(s.passage)) ? 'HC1_PASSAGE_NOT_IN_ARTICLE' : null;
+    const cited = citedBy(s, context);
+    if (cited === null) return null; // HC2 holds a citation of nothing that was sent.
+    const found = cited.kind === 'article' ? cited.article.body.some((paragraph) => paragraph.includes(s.passage)) : cited.entry.body.includes(s.passage);
+    return found ? null : 'HC1_PASSAGE_NOT_IN_ARTICLE';
   });
 };
 
-/** HC2: the cited article was in the prompt, is signed for the model, and is visible to these roles. */
-export const hc2: HelpCheck = (reply, { sent, roles, allowTestSigners }) => {
+/**
+ * HC2: the cited article was in the prompt, is signed for the model, and is visible to these roles; or the cited glossary entry was in the prompt
+ * and is signed for the model (C4a5-D1). A glossary entry is general education about a term, the same for every role.
+ */
+export const hc2: HelpCheck = (reply, context) => {
+  const { roles, allowTestSigners } = context;
   return each(reply, (s) => {
-    const article = sent.find((a) => a.id === s.articleId);
-    if (!article) return 'HC2_ARTICLE_NOT_SENT';
-    if (!signedForModel(article, allowTestSigners)) return 'HC2_ARTICLE_NOT_SIGNED';
-    return visibleTo(article, roles) ? null : 'HC2_ARTICLE_NOT_VISIBLE';
+    const cited = citedBy(s, context);
+    if (cited === null) return 'HC2_ARTICLE_NOT_SENT';
+    const item = cited.kind === 'article' ? cited.article : cited.entry;
+    if (!signedForModel(item, allowTestSigners)) return 'HC2_ARTICLE_NOT_SIGNED';
+    return cited.kind === 'word' || visibleTo(cited.article, roles) ? null : 'HC2_ARTICLE_NOT_VISIBLE';
   });
 };
 
