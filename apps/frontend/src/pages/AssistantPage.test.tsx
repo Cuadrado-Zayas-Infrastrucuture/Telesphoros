@@ -33,7 +33,7 @@ vi.mock('@/lib/assistantModel', async (original) => {
   return { ...actual, modelMayAnswer: vi.fn(actual.modelMayAnswer) };
 });
 const apiFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
-let mockAuth: { roles: Role[]; status: 'signedIn' | 'signedOut'; apiFetch: typeof apiFetch } = { roles: ['reader'], status: 'signedIn', apiFetch };
+let mockAuth: { roles: Role[]; status: 'signedIn' | 'signedOut'; apiFetch: typeof apiFetch; preferredName?: string | null } = { roles: ['reader'], status: 'signedIn', apiFetch };
 
 /** The page the test router shows elsewhere, to leave AI assistance and come back. */
 function Elsewhere() {
@@ -41,8 +41,8 @@ function Elsewhere() {
 }
 
 /** The page as the sidebar opens it: from `from`, with the conversation held above the routes. */
-function show(from: string | undefined, roles: Role[], state: AssistantState = {}) {
-  mockAuth = { roles, status: 'signedIn', apiFetch };
+function show(from: string | undefined, roles: Role[], state: AssistantState = {}, preferredName: string | null = null) {
+  mockAuth = { roles, status: 'signedIn', apiFetch, preferredName };
   const tree = (
     <MemoryRouter initialEntries={[{ pathname: '/assistant', state: { from, ...state } }]}>
       <AssistantProvider>
@@ -76,6 +76,34 @@ it('opens on the questions and articles for the page the person came from, befor
   expect(list.queryByRole('button', { name: titleOf('follow-ups') })).not.toBeInTheDocument();
   expect(list.queryByRole('button', { name: titleOf('attach-a-report') })).not.toBeInTheDocument();
   expect(page().getByRole('link', { name: HELP_WORDS.backToHome })).toHaveAttribute('href', '/workspace');
+});
+
+// Slice C1c: the home chat's welcome and layout (plan-slice-c1c.md section 2), against the home chat before spec 052 RC1b.
+it('welcomes as the home chat did: the mascot, the greeting by preferred name, the heading, and no Clear before anything is asked', () => {
+  const { unmount } = show('/workspace', ['reader'], {}, 'Ana');
+  expect(page().getByRole('img', { name: 'Telesphoros mascot in a teal cloak' })).toBeVisible();
+  expect(page().getByText('Welcome, Ana.')).toBeVisible();
+  expect(page().getByRole('heading', { level: 1 })).toHaveTextContent(HELP_WORDS.title);
+  expect(page().queryByRole('button', { name: HELP_WORDS.clear })).not.toBeInTheDocument();
+  unmount();
+  show('/workspace', ['reader']);
+  expect(page().getByText('Welcome.')).toBeVisible();
+});
+
+it('once asked: the welcome goes, the page keeps its level 1 heading for screen readers, the message shows no name, and Send is a round button', async () => {
+  show('/workspace', ['reader'], {}, 'Ana');
+  const send = page().getByRole('button', { name: HELP_WORDS.send });
+  expect(send).toHaveAttribute('aria-disabled', 'true');
+  expect(send).toHaveClass('rounded-full');
+  await userEvent.type(box(), 'what is a held result');
+  expect(send).toHaveAttribute('aria-disabled', 'false');
+  await userEvent.click(send);
+  expect(page().queryByText('Welcome, Ana.')).not.toBeInTheDocument();
+  expect(page().queryByRole('img', { name: 'Telesphoros mascot in a teal cloak' })).not.toBeInTheDocument();
+  const heading = page().getByRole('heading', { level: 1, name: HELP_WORDS.title });
+  expect(heading).toHaveClass('sr-only');
+  expect(asked()[0].textContent).toBe('what is a held result');
+  expect(page().getByRole('button', { name: HELP_WORDS.clear })).toBeVisible();
 });
 
 it('goes back to the page it was opened from, and home when it was opened from nowhere it knows', () => {
@@ -173,12 +201,12 @@ it('keeps the conversation when the person leaves the page and comes back, and e
   show('/workspace', ['reader']);
   await userEvent.type(box(), 'what is a held result{Enter}');
   await userEvent.type(box(), 'zebra{Enter}');
-  expect(asked().map((item) => item.textContent)).toEqual([`${HELP_WORDS.you}what is a held result`, `${HELP_WORDS.you}zebra`]);
+  expect(asked().map((item) => item.textContent)).toEqual(['what is a held result', 'zebra']);
   await userEvent.click(page().getByRole('link', { name: HELP_WORDS.backToHome }));
   expect(page().getByText('/workspace')).toBeVisible();
   requestOpenHelp();
   expect(await page().findByRole('log', { name: HELP_WORDS.conversation })).toBeVisible();
-  expect(asked().map((item) => item.textContent)).toEqual([`${HELP_WORDS.you}what is a held result`, `${HELP_WORDS.you}zebra`]);
+  expect(asked().map((item) => item.textContent)).toEqual(['what is a held result', 'zebra']);
 
   await userEvent.click(page().getByRole('button', { name: HELP_WORDS.clear }));
   expect(page().queryByRole('log')).not.toBeInTheDocument();
