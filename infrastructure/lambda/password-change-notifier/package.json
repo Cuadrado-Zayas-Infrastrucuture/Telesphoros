@@ -10,10 +10,10 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@aws-sdk/client-sesv2": "^3.1153.0",
-    "@types/node": "^26.6.5",
+    "@aws-sdk/client-sesv2": "^3.1183.0",
+    "@types/node": "^26.6.11",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }

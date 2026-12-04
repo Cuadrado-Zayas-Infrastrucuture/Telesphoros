@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@telesphoros/shared-types": "workspace:*",
-    "axios": "^1.20.0",
+    "axios": "^1.21.1",
     "express": "^5.3.0",
     "jsonwebtoken": "9.0.3",
     "react": "^19.3.1",
@@ -32,21 +32,21 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^26.6.5",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/jest-dom": "^7.0.1",
-    "@vitejs/plugin-react": "^6.1.2",
+    "@vitejs/plugin-react": "^6.3.0",
     "@eslint/js": "^10.0.1",
     "ajv": "8.20.0",
-    "eslint": "^10.13.0",
-    "globals": "^17.13.0",
-    "typescript-eslint": "^8.72.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.74.0",
     "jsdom": "^29.1.1",
-    "supertest": "^7.3.1",
+    "supertest": "^7.3.2",
     "typescript": "^6.0.3",
-    "vite": "^8.3.4",
-    "vitest": "^5.0.5"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }
