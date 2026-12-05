@@ -106,6 +106,16 @@ it('once asked: the welcome goes, the page keeps its level 1 heading for screen 
   expect(page().getByRole('button', { name: HELP_WORDS.clear })).toBeVisible();
 });
 
+// The founder, 2026-12-05: the box "looks too big", make it "smaller just like claude's" (plan-slice-c1c.md section 6).
+it('keeps the box compact: one line at rest at the 16 px size, and Send drawn as a small circle inside its 44 px target', () => {
+  show('/workspace', ['reader']);
+  expect(box()).toHaveAttribute('rows', '1');
+  expect(box()).toHaveClass('text-base');
+  const send = page().getByRole('button', { name: HELP_WORDS.send });
+  expect(send).toHaveClass('size-11', 'rounded-full');
+  expect(send.firstElementChild).toHaveClass('size-8', 'rounded-full', 'bg-primary');
+});
+
 it('goes back to the page it was opened from, and home when it was opened from nowhere it knows', () => {
   const { unmount } = show('/reports', ['clinician']);
   expect(page().getByRole('link', { name: HELP_WORDS.backTo('Reports') })).toHaveAttribute('href', '/reports');

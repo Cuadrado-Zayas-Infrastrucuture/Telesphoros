@@ -28,22 +28,35 @@
   background: linear-gradient(90deg, var(--signal), var(--brand-accent));
 }
 
+/* The box is kept compact (plan-slice-c1c.md section 6): one line at rest that grows with the question, the send button drawn small inside its
+   44 px target. With focus inside, the border takes the focus colour with a soft halo instead of an offset ring; the transparent outline is
+   for forced-colours mode, which draws outlines but not box shadows. */
 .one-screen-box {
   border: 1px solid var(--border);
   border-radius: 1.25rem;
   background: var(--panel);
   box-shadow: var(--elevation-panel);
-  padding: 0.6rem 0.6rem 0.6rem 0.9rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
 }
 
 .one-screen-box:focus-within {
-  outline: 2px solid var(--ring);
+  border-color: var(--ring);
+  box-shadow:
+    var(--elevation-panel),
+    0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent);
+  outline: 2px solid transparent;
   outline-offset: 2px;
 }
 
+/* One line at rest (the 44 px control height), growing with the text up to eight 1.5rem lines and their padding, then scrolling. A browser
+   without field-sizing keeps the single line and scrolls it. */
 .one-screen-box textarea {
+  display: block;
   width: 100%;
-  min-height: 2.5rem;
+  min-height: var(--size-control);
+  max-height: 13.25rem;
+  overflow-y: auto;
+  field-sizing: content;
   resize: none;
   border: 0;
   background: none;

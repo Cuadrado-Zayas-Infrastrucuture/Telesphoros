@@ -49,7 +49,8 @@ const focusQuestion = () => document.getElementById(QUESTION_ID)?.focus();
  *
  * Slice C1c draws it as the home chat was drawn before spec 052 RC1b removed it (`styles/one-screen.css`): a centred column that fills the
  * window, the welcome before anything is asked, the person's messages as bubbles on the right, the answers as plain text under their source
- * line, and the rounded box docked at the bottom with a round send button.
+ * line, and the rounded box docked at the bottom with a round send button. The box is kept compact (plan section 6): one line at rest that
+ * grows with the question, and the send button drawn as a 32 px circle inside its 44 px target.
  */
 export default function AssistantPage() {
   usePageTitle(HELP_WORDS.title);
@@ -229,16 +230,26 @@ export default function AssistantPage() {
               aria-label={HELP_WORDS.ask}
               placeholder={HELP_WORDS.ask}
               maxLength={HELP_QUESTION_LIMIT}
-              rows={2}
+              rows={1}
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="send"
-              className="bg-transparent px-1"
+              className="bg-transparent px-1 py-2.5 text-base"
             />
             <div className="flex justify-end">
               <Tooltip label={HELP_WORDS.send}>
-                <Button type="submit" size="sm" className="size-11 rounded-full p-0" aria-label={HELP_WORDS.send} aria-disabled={draft.trim().length === 0} onClick={focusQuestion}>
-                  <ArrowUp aria-hidden="true" className="size-5" />
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  size="sm"
+                  className="size-11 rounded-full p-0"
+                  aria-label={HELP_WORDS.send}
+                  aria-disabled={draft.trim().length === 0}
+                  onClick={focusQuestion}
+                >
+                  <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <ArrowUp className="size-4" />
+                  </span>
                 </Button>
               </Tooltip>
             </div>

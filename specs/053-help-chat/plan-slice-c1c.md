@@ -46,6 +46,25 @@ words.
 ## 5. Checks
 
 - `AssistantPage.test.tsx`: the welcome (mascot, greeting with and without a name, heading), the heading kept for screen readers once a
-  question is asked, the bubble carrying no visible name, the round Send button, and the existing cases.
+  question is asked, the bubble carrying no visible name, the round Send button, the compact box (section 6), and the existing cases.
 - The frontend lint, tests and build in a sealed sandbox job; the local loop by `tele_loop.py <worktree> pr`.
 - Screenshots before and after at 1280 and 375 px, light and dark, for the founder before any push.
+
+## 6. The compact box (2026-12-05)
+
+The founder, on the first before and after screenshots: "chat box looks too big, can you make it smaller just like claude's?", then "Yes,
+go" to this change. At rest the box held two lines of 14 px text, a row of its own under them for the 44 px round button, and, while it had
+the focus, a ring drawn 2 px outside it.
+
+| Part | Before | After |
+|---|---|---|
+| Text at rest | Two lines at 14 px | One line at 16 px (`rows={1}`, the 44 px control height), growing with the text up to eight lines (`field-sizing: content`), then scrolling |
+| Send | A 44 px teal circle | A 32 px teal circle inside the same 44 px target (a ghost button around it), so every control stays a 44 px target |
+| Focus | A 2 px ring 2 px outside the box | The border in the focus colour with a soft halo; a transparent outline for forced-colours mode, which draws no box shadows |
+| Box padding | 0.6rem, 0.9rem on the left | 0.25rem, 0.75rem on the left: the text and the button carry their own space |
+
+16 px text also keeps Safari on an iPhone from zooming the page in when the box is tapped. A browser without `field-sizing` keeps the one
+line and scrolls it. The width, the round teal button, the welcome and everything in section 3 stay as they are.
+
+Measured in the browser on 2026-12-05, at 1280 and 375 px: 128.8 px tall at rest before, 98 px after. A long question takes the box to
+146 px at 1280 px (three lines) and 218 px at 375 px (six lines), where before it stayed at 128.8 px and scrolled.

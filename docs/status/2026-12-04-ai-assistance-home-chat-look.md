@@ -9,3 +9,7 @@ as buttons and the articles for this page; the person's messages as bubbles on t
 the rounded box docked at the bottom with a round send button. `styles/one-screen.css` returns with only the classes the page uses (plan:
 `specs/053-help-chat/plan-slice-c1c.md`). What it answers and refuses, the model route, the limits, the articles and every accessible name the
 tests read are unchanged. Front end only; no API, data, article or clinical logic change.
+
+2026-12-05: the founder found the box too big ("make it smaller just like claude's"). It now rests at one line of 16 px text that grows with
+the question, the send button is drawn as a 32 px circle inside its 44 px target, and focus shows as the border in the focus colour with a
+soft halo instead of a ring outside the box (plan section 6).
