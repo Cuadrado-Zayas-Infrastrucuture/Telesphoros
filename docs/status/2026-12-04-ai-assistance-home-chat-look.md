@@ -13,3 +13,13 @@ tests read are unchanged. Front end only; no API, data, article or clinical logi
 2026-12-05: the founder found the box too big ("make it smaller just like claude's"). It now rests at one line of 16 px text that grows with
 the question, the send button is drawn as a 32 px circle inside its 44 px target, and focus shows as the border in the focus colour with a
 soft halo instead of a ring outside the box (plan section 6).
+
+Later on 2026-12-05 ("Yes, do 1, 3, 4"): "For this page" lists the page's own articles before those on every page and shows the first three,
+with "More for this page" for the rest, so the welcome is shorter. Every row of articles to open ends in an arrow, so it reads as something
+that opens (plan section 7).
+
+Measured in the browser, that still ran under the box at 1280 and 375 px, and the questions now repeated the articles under them. The founder
+chose to make them one list ("Do A but make sure it doesn't look to crowded with text"): "For this page" starts with the page's questions,
+each asked when chosen, followed by its articles, leaving out any article a question already opens; three rows show at first. The centred
+question buttons are gone, the rows are in the regular weight rather than bold, and there is more room under the intro (plan section 8).
+Measured the same way, the welcome now ends above the box at both widths, in both themes.

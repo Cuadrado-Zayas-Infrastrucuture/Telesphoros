@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { Role } from '@telesphoros/shared-types';
-import { HELP_EN } from '@telesphoros/help-content';
+import { articlesFor, HELP_EN } from '@telesphoros/help-content';
 import { AssistantProvider, HELP_EXCHANGE_LIMIT, type AssistantState } from '@/components/help/AssistantProvider';
 import { setAppLanguage } from '@/lib/appLanguage';
 import { MODEL_LABEL, modelMayAnswer } from '@/lib/assistantModel';
@@ -64,17 +64,19 @@ afterEach(() => {
   vi.mocked(modelMayAnswer).mockClear();
 });
 
-it('opens on the questions and articles for the page the person came from, before anything is asked', () => {
+it('opens on the questions and articles for the page the person came from, before anything is asked', async () => {
   show('/workspace', ['reader']);
   expect(page().getByRole('heading', { level: 1, name: HELP_WORDS.title })).toBeVisible();
   expect(page().getByText(HELP_WORDS.intro)).toBeVisible();
   expect(page().queryByRole('log')).not.toBeInTheDocument();
   const list = within(page().getByRole('region', { name: HELP_WORDS.forThisPage }));
+  expect(list.getByRole('button', { name: 'What does a held result mean?' })).toBeVisible();
+  await userEvent.click(list.getByRole('button', { name: HELP_WORDS.moreForThisPage }));
   expect(list.getByRole('button', { name: titleOf('the-worklist') })).toBeVisible();
-  expect(list.getByRole('button', { name: titleOf('held-results') })).toBeVisible();
-  // a reader does not read follow-ups and does not attach reports
-  expect(list.queryByRole('button', { name: titleOf('follow-ups') })).not.toBeInTheDocument();
-  expect(list.queryByRole('button', { name: titleOf('attach-a-report') })).not.toBeInTheDocument();
+  // a reader does not read follow-ups and does not attach reports: neither the articles nor the questions about them
+  for (const name of [titleOf('follow-ups'), titleOf('attach-a-report'), 'How do follow-ups work?', 'How do I attach a report?']) {
+    expect(list.queryByRole('button', { name })).not.toBeInTheDocument();
+  }
   expect(page().getByRole('link', { name: HELP_WORDS.backToHome })).toHaveAttribute('href', '/workspace');
 });
 
@@ -116,13 +118,70 @@ it('keeps the box compact: one line at rest at the 16 px size, and Send drawn as
   expect(send.firstElementChild).toHaveClass('size-8', 'rounded-full', 'bg-primary');
 });
 
+// The founder, 2026-12-05 ("Yes, do 1, 3, 4"): the welcome fits on one screen, and the article rows look like they open (plan-slice-c1c.md
+// section 7). Then, as it still ran under the box: "Do A but make sure it doesn't look to crowded with text" (section 8): the questions are the
+// list's first rows, an article a question opens is not listed again, and the rows are in the regular weight.
+const forThisPageRows = () => within(within(page().getByRole('region', { name: HELP_WORDS.forThisPage })).getByRole('list')).getAllByRole('button');
+
+it('shows 3 rows at first, the questions first, and "More for this page" shows the rest with the focus on the first row it added', async () => {
+  show('/workspace', ['reader']);
+  // A reader on the home page has one question of the page's own and the two every page falls back to (`helpPromptsFor`).
+  expect(forThisPageRows().map((row) => row.textContent)).toEqual(['What does a held result mean?', 'What can AI assistance answer?', 'What can each role do?']);
+  await userEvent.click(page().getByRole('button', { name: HELP_WORDS.moreForThisPage }));
+  // The 3 questions, then the reader's articles for the home page less the 3 the questions open (held results, what it answers, the roles).
+  expect(forThisPageRows()).toHaveLength(3 + articlesFor(HELP_EN.articles, 'worklist', ['reader']).length - 3);
+  expect(forThisPageRows()[3]).toHaveTextContent(titleOf('the-worklist'));
+  expect(forThisPageRows()[3]).toHaveFocus();
+  expect(page().queryByRole('button', { name: HELP_WORDS.moreForThisPage })).not.toBeInTheDocument();
+});
+
+it("after the questions: the page's own articles, then those on every page, and never an article one of the questions already opens", async () => {
+  const view = show('/workspace', ['clinician']);
+  await userEvent.click(page().getByRole('button', { name: HELP_WORDS.moreForThisPage }));
+  // Held results, attaching a report and follow-ups are each opened by a question above, so they are not listed again.
+  expect(forThisPageRows().map((row) => row.textContent)).toEqual([
+    'What does a held result mean?',
+    'How do I attach a report?',
+    'How do follow-ups work?',
+    titleOf('the-worklist'),
+    titleOf('find-or-add-a-patient'),
+    titleOf('words-used-here'),
+    titleOf('what-help-answers'),
+    titleOf('how-answers-are-checked'),
+    titleOf('roles'),
+    titleOf('synthetic-data-only'),
+    titleOf('policies'),
+  ]);
+  view.unmount();
+  // Settings has two questions; the first opens the page's own article, the second the one about AI assistance, so the third row is the next.
+  show('/settings', ['reader']);
+  expect(forThisPageRows().map((row) => row.textContent)).toEqual(['How do my settings work?', 'What can AI assistance answer?', titleOf('how-answers-are-checked')]);
+});
+
+it('draws every row in the regular weight, ending in an arrow that screen readers skip, here and under an answer, so a row is named by its words alone', async () => {
+  show('/workspace', ['reader']);
+  for (const row of forThisPageRows()) {
+    expect(row).toHaveClass('font-normal');
+    expect(row.querySelector('svg.lucide-chevron-right')).toHaveAttribute('aria-hidden', 'true');
+  }
+  expect(page().getByRole('button', { name: 'What does a held result mean?' })).toBeVisible();
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  const also = within(lastAnswer().getByRole('list', { name: HELP_WORDS.alsoInHelp })).getAllByRole('button');
+  for (const row of also) {
+    expect(row).toHaveClass('font-normal');
+    expect(row.querySelector('svg.lucide-chevron-right')).toHaveAttribute('aria-hidden', 'true');
+  }
+});
+
 it('goes back to the page it was opened from, and home when it was opened from nowhere it knows', () => {
   const { unmount } = show('/reports', ['clinician']);
   expect(page().getByRole('link', { name: HELP_WORDS.backTo('Reports') })).toHaveAttribute('href', '/reports');
   unmount();
   show(undefined, ['clinician']);
   expect(page().getByRole('link', { name: HELP_WORDS.backToHome })).toHaveAttribute('href', '/workspace');
-  expect(page().getByText(HELP_WORDS.nothingForThisPage)).toBeVisible();
+  // No page, so no article: the list holds the two questions every page falls back to (`helpPromptsFor`), and nothing more (section 8).
+  expect(forThisPageRows().map((row) => row.textContent)).toEqual(['What can AI assistance answer?', 'What can each role do?']);
+  expect(page().queryByRole('button', { name: HELP_WORDS.moreForThisPage })).not.toBeInTheDocument();
 });
 
 it("Enter sends: the question shows as the person's message and the best article is quoted under it, from the reviewed articles; the box empties and keeps the focus", async () => {
@@ -169,9 +228,10 @@ it("quotes an article with its links to the app's screens", async () => {
 
 it('a chosen article joins the conversation with no message from the person, and the focus moves to it (C1-D1)', async () => {
   show('/workspace', ['clinician']);
-  await userEvent.click(page().getByRole('button', { name: titleOf('follow-ups') }));
+  await userEvent.click(page().getByRole('button', { name: HELP_WORDS.moreForThisPage }));
+  await userEvent.click(page().getByRole('button', { name: titleOf('the-worklist') }));
   expect(asked()).toHaveLength(0);
-  const heading = lastAnswer().getByRole('heading', { name: `${HELP_WORDS.from}: ${titleOf('follow-ups')}` });
+  const heading = lastAnswer().getByRole('heading', { name: `${HELP_WORDS.from}: ${titleOf('the-worklist')}` });
   expect(heading).toHaveFocus();
   await userEvent.type(box(), 'what is a held result{Enter}');
   await userEvent.click(within(lastAnswer().getByRole('list', { name: HELP_WORDS.alsoInHelp })).getAllByRole('button')[0]);
@@ -223,11 +283,11 @@ it('keeps the conversation when the person leaves the page and comes back, and e
   expect(page().getByRole('region', { name: HELP_WORDS.forThisPage })).toBeVisible();
 });
 
-it('shows screen- and role-aware question chips that ask directly (UI slice 3)', async () => {
+it('lists screen- and role-aware questions for the page that ask directly when chosen (UI slice 3)', async () => {
   const view = show(PATIENT, ['clinician']);
-  const chip = page().getByRole('button', { name: 'What does a held result mean?' });
-  expect(chip).toBeVisible();
-  await userEvent.click(chip);
+  const question = within(page().getByRole('region', { name: HELP_WORDS.forThisPage })).getByRole('button', { name: 'What does a held result mean?' });
+  expect(question).toBeVisible();
+  await userEvent.click(question);
   expect(asked()).toHaveLength(1);
   expect(asked()[0]).toHaveTextContent('What does a held result mean?');
   expect(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();

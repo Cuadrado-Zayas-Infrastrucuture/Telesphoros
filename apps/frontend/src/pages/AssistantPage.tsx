@@ -1,24 +1,23 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowUp } from 'lucide-react';
-import { answerFor, answerForHit, articlesFor, helpScreenOf, type HelpAnswer as Answer, type HelpHit, type HelpScreen } from '@telesphoros/help-content';
+import { answerFor, answerForHit, helpScreenOf, type HelpAnswer as Answer, type HelpHit, type HelpScreen } from '@telesphoros/help-content';
 import { useAuth } from '@/auth/AuthProvider';
 import { ASSISTANT_PATH, HELP_EXCHANGE_LIMIT, useAssistantConversation, type AssistantState } from '@/components/help/AssistantProvider';
 import { HelpAnswer } from '@/components/help/HelpAnswer';
 import { HelpModelAnswer } from '@/components/help/HelpModelAnswer';
-import { HelpHitList } from '@/components/help/HelpHitList';
+import { AssistantForThisPage } from '@/components/help/AssistantForThisPage';
 import { AssistantWelcome } from '@/components/help/AssistantWelcome';
 import { BackToHomeLink } from '@/components/layout/BackToHomeLink';
 import { PromptInput } from '@/components/prompt-kit/PromptInput';
 import { PromptInputTextarea } from '@/components/prompt-kit/PromptInputTextarea';
-import { PromptSuggestion } from '@/components/prompt-kit/PromptSuggestion';
 import { MessageContent } from '@/components/prompt-kit/MessageContent';
 import { Tooltip } from '@/components/arc/Tooltip';
 import { Button } from '@/components/ui/Button';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAppLanguage } from '@/lib/appLanguage';
 import { askHelpRoute, MODEL_LABEL, modelMayAnswer } from '@/lib/assistantModel';
-import { helpCorpusFor, helpPromptsFor } from '@/lib/helpCorpus';
+import { articlesForPage, helpCorpusFor, helpPromptsFor } from '@/lib/helpCorpus';
 import { HELP_WORDS } from '@/lib/helpWords';
 import '@/styles/one-screen.css';
 
@@ -50,7 +49,9 @@ const focusQuestion = () => document.getElementById(QUESTION_ID)?.focus();
  * Slice C1c draws it as the home chat was drawn before spec 052 RC1b removed it (`styles/one-screen.css`): a centred column that fills the
  * window, the welcome before anything is asked, the person's messages as bubbles on the right, the answers as plain text under their source
  * line, and the rounded box docked at the bottom with a round send button. The box is kept compact (plan section 6): one line at rest that
- * grows with the question, and the send button drawn as a 32 px circle inside its 44 px target.
+ * grows with the question, and the send button drawn as a 32 px circle inside its 44 px target. The welcome ends in one list, "For this
+ * page": the page's questions, then its articles, its own before those on every page and none that a question already opens. Three rows show
+ * at first, and "More for this page" shows the rest (plan sections 7 and 8).
  */
 export default function AssistantPage() {
   usePageTitle(HELP_WORDS.title);
@@ -68,11 +69,20 @@ export default function AssistantPage() {
   const focusNext = useRef<number | null>(null);
   const newest = useRef<HTMLLIElement>(null);
   const handled = useRef<string | null>(null);
-  const forThisPage = articlesFor(resolved.corpus.articles, screen, roles).map((article): HelpHit => ({ kind: 'article', article }));
-  const prompts = helpPromptsFor(screen, roles);
   const newestId = exchanges.at(-1)?.id;
   // Answers are for the screen the person came from: its articles, and on a patient's page the way back to their results.
   const answeringFor = from ?? ASSISTANT_PATH;
+  // "For this page" (plan section 8): the page's questions first, then its articles, leaving out an article one of the questions already
+  // opens, so nothing is offered twice.
+  const prompts = helpPromptsFor(screen, roles);
+  const openedByQuestions = new Set(
+    prompts
+      .map((prompt) => answerFor(prompt, resolved.corpus, answeringFor, roles))
+      .flatMap((answer) => (answer.kind === 'quote' && answer.hit.kind === 'article' ? [answer.hit.article.id] : [])),
+  );
+  const forThisPage = articlesForPage(resolved.corpus.articles, screen, roles)
+    .filter((article) => !openedByQuestions.has(article.id))
+    .map((article): HelpHit => ({ kind: 'article', article }));
 
   // The newest answer is brought into view; after a chosen article, the focus moves to its heading so it is read next.
   useEffect(() => {
@@ -155,27 +165,9 @@ export default function AssistantPage() {
 
         {!started ? (
           <AssistantWelcome preferredName={preferredName}>
-            <div className="flex flex-col gap-6" lang={language === 'es' ? 'en' : undefined}>
-              {prompts.length > 0 && (
-                <section aria-labelledby="assistant-prompts-heading" className="flex flex-col gap-2">
-                  <h2 id="assistant-prompts-heading" className="sr-only">
-                    {HELP_WORDS.suggestedQuestions}
-                  </h2>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {prompts.map((prompt) => (
-                      <PromptSuggestion key={prompt} type="button" onClick={() => ask(prompt)}>
-                        {prompt}
-                      </PromptSuggestion>
-                    ))}
-                  </div>
-                </section>
-              )}
-              <section aria-labelledby="assistant-list-heading" className="flex flex-col gap-1">
-                <h2 id="assistant-list-heading" className="text-sm font-medium text-muted-foreground">
-                  {HELP_WORDS.forThisPage}
-                </h2>
-                {forThisPage.length === 0 ? <p className="text-sm text-muted-foreground">{HELP_WORDS.nothingForThisPage}</p> : <HelpHitList hits={forThisPage} onOpen={openHit} />}
-              </section>
+            {/* A little more room under the intro than between the lines above it, so the list stands apart from the words (plan section 8). */}
+            <div className="mt-2" lang={language === 'es' ? 'en' : undefined}>
+              <AssistantForThisPage questions={prompts} hits={forThisPage} onAsk={ask} onOpen={openHit} />
             </div>
           </AssistantWelcome>
         ) : (
