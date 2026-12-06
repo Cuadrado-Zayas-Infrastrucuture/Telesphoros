@@ -39,7 +39,13 @@ people's merged Terraform. The scripts in `scripts/staging/release/` replace tho
    - **Kevin's review:** he writes the bytes with `node scripts/staging/release/clinical-review.mjs message BASE COMMIT > review.msg`, signs
      them with `aws kms sign --key-id alias/telesphoros-staging-knowledge-signer-kevin --message fileb://review.msg --message-type RAW
      --signing-algorithm ECDSA_SHA_256 --query Signature --output text`, and the record is
-     `clinical-review.mjs record CLONE BASE COMMIT SIGNATURE > clinical-review.json`; or
+     `clinical-review.mjs record CLONE BASE COMMIT SIGNATURE > clinical-review.json`. **Once his ML-DSA key exists**
+     (`alias/telesphoros-staging-knowledge-signer-kevin-ml-dsa`), the gate refuses that format-1 record and wants format 2 instead
+     ([post-quantum plan](../design/plans/post-quantum-readiness.md), slice B): `clinical-review.mjs message-v2 CLONE BASE COMMIT > review.msg`
+     (it adds a SHA-256 manifest of every file of COMMIT), the same `aws kms sign` with the P-256 key, a second one with
+     `--key-id alias/telesphoros-staging-knowledge-signer-kevin-ml-dsa --signing-algorithm ML_DSA_SHAKE_256` on the same `review.msg`, then
+     `clinical-review.mjs record-v2 CLONE BASE COMMIT ECDSA_SIGNATURE ML_DSA_SIGNATURE > clinical-review.json`. The gate checks the
+     ECDSA signature itself and asks KMS `Verify` about the ML-DSA one; both must pass; or
    - **the founder's exception, staging only:** `clinical-review.mjs exception CLONE BASE COMMIT "one line, 10 to 300 characters"`. The gate
      prints `EXCEPTION`, and the record says so in git (step 7). Until Kevin's KMS key exists (`knowledge_signers`), this is the only way a
      release with a clinical change goes out.

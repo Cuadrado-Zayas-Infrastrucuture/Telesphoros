@@ -78,6 +78,16 @@ off, so no real trust list depends on them yet.
 `@noble/post-quantum`), which is a founder decision (D2). The exact KMS signing-algorithm and message-type names are confirmed against
 AWS's KMS documentation in the slice, not assumed here.
 
+**As built, part 2 of 3 (2026-12-06): clinical reviews.** `scripts/staging/release/clinical-review.mjs`, no Terraform and no staging
+change. (Part 1, knowledge signatures, and part 3, the KMS keys, are separate pull requests.)
+- Format 2 signs `telesphoros-clinical-review/2`, the base and candidate ids, and a fourth line: the SHA-256 of a manifest listing every file
+  of the candidate by the SHA-256 of its bytes, its mode and its path. A record carries one ECDSA and one ML-DSA-65 signature by `kevin`.
+- The gate verifies the ECDSA signature itself, as in format 1, and asks **KMS `Verify`** about the ML-DSA one (decided 2026-12-06): the
+  release script runs from the repository root, which installs tools only, so it uses the `aws` CLI it already needs, not a library.
+- The cutover follows the key (D4): format 1 passes only while `alias/telesphoros-staging-knowledge-signer-kevin-ml-dsa` does not exist,
+  format 2 only once it does. A failed lookup (anything but NotFound) refuses both. Part 3 must create the key under that alias.
+- Exceptions and no-change records are unchanged: they carry no signature.
+
 **Verified by.**
 - A KMS-free test that signs with a throwaway ML-DSA key and verifies.
 - Defect injection: a changed byte, a wrong key, an ECDSA signature presented as ML-DSA, and one valid plus one invalid signature in
