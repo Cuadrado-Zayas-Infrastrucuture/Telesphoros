@@ -34,6 +34,7 @@
     "@nestjs/common": "^12.2.0",
     "@nestjs/core": "^12.2.0",
     "@nestjs/platform-express": "^12.2.0",
+    "@noble/post-quantum": "0.7.1",
     "@telesphoros/ai-service": "workspace:*",
     "@telesphoros/cpic-schema": "workspace:*",
     "@telesphoros/fhir-utils": "workspace:*",

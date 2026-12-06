@@ -85,6 +85,22 @@ AWS's KMS documentation in the slice, not assumed here.
 - The Terraform guard tests and `profiles.tftest.hcl` extended to the new key spec.
 - Staging: one `INFRA` apply creates the keys (founder-run). Turning `knowledge_signer_keys_on_api` on stays a separate decision.
 
+**Decided 2026-12-06.** D2: `@noble/post-quantum` (pinned, 0.7.1) for ML-DSA, since Node 22 has none. D3: require both signatures
+while both keys exist. D4: from the first release after the ML-DSA keys exist; the founder tells the signers.
+
+**As built, part 1 of 3 (2026-12-06): knowledge signatures.** No Terraform and no staging change.
+- `cpic-schema`: a signature's `algorithm` may be `ml-dsa-65` (exactly 4412 base64 characters), and a file may carry up to eight
+  signatures (two per signer). Signatures sit outside the content hash, so no file's hash changes.
+- `KNOWLEDGE_SIGNER_KEYS`: a signer is a PEM string (P-256, as before) or `{"ecdsa-p256-sha256": PEM, "ml-dsa-65": PEM}`. The ML-DSA
+  key is read by its exact SPKI layout, since Node 22 cannot parse it. One key under two ids is refused for either algorithm.
+- The loader counts a signer only when every algorithm they have a key for verified (D3).
+- `knowledge:sign` reads the KMS key's spec: `ML_DSA_65` signs with `ML_DSA_SHAKE_256` over the RAW message, checks the result with the
+  key's own public key, and prints an `ml-dsa-65` entry.
+- The dependency is in `apps/backend` only. Jest compiles it like `jose` (ES modules only).
+
+Part 2: clinical reviews (`telesphoros-clinical-review/2` with the SHA-256 manifest). Part 3: the `ML_DSA_65` KMS keys in Terraform, after
+the founder's `staging-status.sh` table.
+
 ### Slice C: MD5 cleanup in off-site backups
 
 **What uses MD5.** `apps/backend/src/db/offsite.ts:212` hashes each uploaded file with MD5 for `Content-MD5` and compares it with the

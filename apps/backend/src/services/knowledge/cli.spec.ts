@@ -16,6 +16,7 @@ import {
 } from '../../../test/helpers/knowledge';
 import type { GuidelineFile } from '@telesphoros/cpic-schema';
 import { GetPublicKeyCommand, SignCommand } from '@aws-sdk/client-kms';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { generateKeyPairSync, sign as signRaw, type KeyObject } from 'node:crypto';
 import { checkSignatures, parseSignerKeys } from './signatures';
 import { readFile, rm, writeFile } from 'node:fs/promises';
@@ -193,7 +194,48 @@ describe('knowledge CLI: signatures', () => {
     const mismatch = await run(signArgs(path), {}, { kms: () => stubKms(TEST_SIGNERS[0]!.privateKey, other.publicKey) });
     expect(mismatch).toEqual({ code: 1, text: "KMS returned a signature that does not verify against the key's own public key. Nothing to paste." });
     const failed = await run(signArgs(path), {}, { kms: () => stubKms(TEST_SIGNERS[0]!.privateKey, TEST_SIGNERS[0]!.publicKey, true) });
-    expect(failed).toEqual({ code: 1, text: 'KMS could not sign (check the key ARN, its key spec ECC_NIST_P256, and your AWS credentials).' });
+    expect(failed).toEqual({ code: 1, text: 'KMS could not sign (check the key ARN, its key spec ECC_NIST_P256 or ML_DSA_65, and your AWS credentials).' });
+  });
+
+  // Post-quantum plan, slice B: an ML_DSA_65 KMS key signs with ML_DSA_SHAKE_256 over the RAW message, and the entry says ml-dsa-65.
+  describe('with an ML-DSA-65 key', () => {
+    const SPKI_PREFIX = Buffer.from('308207b2300b0609608648016503040312038207a100', 'hex');
+    const spki = (publicKey: Uint8Array) => Buffer.concat([SPKI_PREFIX, publicKey]);
+    const stubMlDsaKms = (secretKey: Uint8Array, publicKey: Uint8Array) => ({
+      send: async (command: unknown) => {
+        if (command instanceof SignCommand) {
+          expect(command.input).toMatchObject({ MessageType: 'RAW', SigningAlgorithm: 'ML_DSA_SHAKE_256', KeyId: 'arn:aws:kms:us-east-1:111122223333:key/k' });
+          return { Signature: ml_dsa65.sign(Buffer.from(command.input.Message!), secretKey) };
+        }
+        if (command instanceof GetPublicKeyCommand) return { KeySpec: 'ML_DSA_65', PublicKey: spki(publicKey) };
+        throw new Error('unexpected command');
+      },
+    });
+
+    it('sign prints an ml-dsa-65 entry that the loader accepts beside another signer', async () => {
+      const dir = await reviewedCopyOf(SYNTHETIC_DIR, undefined, { signers: [TEST_SIGNERS[1]!] });
+      const path = join(dir, 'guidelines/drugx-genea.json');
+      const keys = ml_dsa65.keygen();
+      const result = await run(signArgs(path), {}, { kms: () => stubMlDsaKms(keys.secretKey, keys.publicKey) });
+      expect(result.code).toBe(0);
+      const entry = JSON.parse(result.text);
+      expect(entry).toMatchObject({ keyId: 'test-signer-a', algorithm: 'ml-dsa-65' });
+      const file = await readJson(path);
+      if (file.review.status === 'reviewed') file.review.signatures = [...(file.review.signatures ?? []), entry];
+      const pemOf = (der: Buffer) => `-----BEGIN PUBLIC KEY-----\n${der.toString('base64')}\n-----END PUBLIC KEY-----\n`;
+      const trust = JSON.stringify({
+        'test-signer-a': { 'ml-dsa-65': pemOf(spki(keys.publicKey)) },
+        'test-signer-b': TEST_SIGNERS[1]!.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+      });
+      expect(checkSignatures('f', file, contentSha256(file), parseSignerKeys(trust))).toEqual({ problems: [], signedBy: ['test-signer-a', 'test-signer-b'] });
+    });
+
+    it("refuses an ML-DSA signature that does not verify against the key's own public key", async () => {
+      const path = join(await reviewedCopyOf(SYNTHETIC_DIR), 'guidelines/drugx-genea.json');
+      const [signing, reported] = [ml_dsa65.keygen(), ml_dsa65.keygen()];
+      const mismatch = await run(signArgs(path), {}, { kms: () => stubMlDsaKms(signing.secretKey, reported.publicKey) });
+      expect(mismatch).toEqual({ code: 1, text: "KMS returned a signature that does not verify against the key's own public key. Nothing to paste." });
+    });
   });
 
   it('refuses to sign synthetic content, and asks for both flags', async () => {
