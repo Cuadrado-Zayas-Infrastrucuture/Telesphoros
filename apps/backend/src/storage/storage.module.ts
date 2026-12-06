@@ -26,6 +26,7 @@ import { InMemoryReportsRepository, ReportsRepository } from './reports.reposito
 import { PostgresUsageRepository } from './postgres/usage.repository';
 import { InMemoryUsageRepository, UsageRepository } from './usage.repository';
 import { InMemoryLabOrdersRepository, LabOrdersRepository, PostgresLabOrdersRepository } from '../lab-orders/lab-orders.repository';
+import { NoopPgxOntologyRepository, PgxOntologyRepository, PostgresPgxOntologyRepository } from '../pgx-ontology/pgx-ontology.repository';
 
 /**
  * The one place that decides which persistence backs the repositories. Controllers and services
@@ -48,6 +49,7 @@ export class StorageModule {
       SecurityEvents,
       UsageRepository,
       LabOrdersRepository,
+      PgxOntologyRepository,
     ];
 
     if (env.STORAGE_DRIVER === 'postgres') {
@@ -67,6 +69,7 @@ export class StorageModule {
         { provide: SecurityEvents, useClass: PostgresSecurityEvents },
         { provide: UsageRepository, useClass: PostgresUsageRepository },
         { provide: LabOrdersRepository, useClass: PostgresLabOrdersRepository },
+        { provide: PgxOntologyRepository, useClass: PostgresPgxOntologyRepository },
         // The ledger's guarantees are database guarantees: there is deliberately no in-memory version.
         { provide: LedgerRecordsRepository, useClass: PostgresLedgerRecordsRepository },
       ];
@@ -91,6 +94,7 @@ export class StorageModule {
         // Reads the same in-memory report rows the reports routes write.
         { provide: UsageRepository, useFactory: (reports: InMemoryReportsRepository) => new InMemoryUsageRepository(reports), inject: [ReportsRepository] },
         { provide: LabOrdersRepository, useClass: InMemoryLabOrdersRepository },
+        { provide: PgxOntologyRepository, useClass: NoopPgxOntologyRepository },
       ],
       exports: [SecurityAuditStore, ...repositories],
     };

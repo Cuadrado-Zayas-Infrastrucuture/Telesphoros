@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/dpyd",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "dpyd",
+  "kind": "gene-phenotype-map",
+  "gene": "DPYD",
+  "hgncId": "syn-hgnc-dpyd",
+  "origin": "unknown",
+  "pharmvarVersion": "syn-pharmvar-dpyd-1",
+  "alleles": [
+    { "name": "*1", "function": "Normal function", "activityValue": 1.0 },
+    { "name": "*2A", "function": "No function", "activityValue": 0.0 },
+    { "name": "*13", "function": "No function", "activityValue": 0.0 },
+    { "name": "HapB3", "function": "Decreased function", "activityValue": 0.5 }
+  ],
+  "phenotypes": [
+    "Normal Metabolizer",
+    "Intermediate Metabolizer",
+    "Poor Metabolizer"
+  ],
+  "method": {
+    "type": "activity-score",
+    "ranges": [
+      { "min": 0, "minInclusive": true, "max": 0.5, "maxInclusive": true, "phenotype": "Poor Metabolizer" },
+      { "min": 0.5, "minInclusive": false, "max": 1.5, "maxInclusive": true, "phenotype": "Intermediate Metabolizer" },
+      { "min": 1.5, "minInclusive": false, "max": 10, "maxInclusive": true, "phenotype": "Normal Metabolizer" }
+    ]
+  }
+}

@@ -184,7 +184,7 @@ it('goes back to the page it was opened from, and home when it was opened from n
   expect(page().queryByRole('button', { name: HELP_WORDS.moreForThisPage })).not.toBeInTheDocument();
 });
 
-it("Enter sends: the question shows as the person's message and the best article is quoted under it, from the reviewed articles; the box empties and keeps the focus", async () => {
+it("Enter sends: the question shows as the person's message and the best article is quoted under it with its source line; the box empties and keeps the focus", async () => {
   show('/workspace', ['reader']);
   await userEvent.type(box(), 'what is a held result{Enter}');
   expect(asked()).toHaveLength(1);
@@ -196,6 +196,17 @@ it("Enter sends: the question shows as the person's message and the best article
   expect(lastAnswer().getByText(HELP_WORDS.alsoInHelp)).toBeVisible();
   expect(box()).toHaveValue('');
   expect(box()).toHaveFocus();
+});
+
+// The founder, 2026-12-05 ("Yes, do 1, 3, 4"): every article is a draft and its foot says so, so the words above it may not call it reviewed
+// (AI-D2 as amended in plan-slice-c1b.md).
+it('never calls the articles reviewed: the intro and the source line name the help articles, and only the foot says whether one was reviewed', async () => {
+  show('/workspace', ['reader']);
+  expect(page().getByText(HELP_WORDS.intro)).not.toHaveTextContent(/review/i);
+  await userEvent.type(box(), 'what is a held result{Enter}');
+  const source = lastAnswer().getByText(HELP_WORDS.source);
+  expect(source).toHaveTextContent(/^From the help articles$/);
+  expect(lastAnswer().getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
 });
 
 it('Shift+Enter starts a new line instead of sending; Send sends too; a blank box sends nothing', async () => {

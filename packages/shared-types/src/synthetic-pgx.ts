@@ -31,7 +31,7 @@ const unique = (values: { id: string }[], ctx: z.RefinementCtx, path: (string | 
 /** Typed evidence, not a genotype caller. Original text is never normalized or replaced. */
 export const syntheticPgxCallSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('diplotype'), originalText: text, value: label, phase: z.literal('resolved'), copyNumber: z.int().min(1).max(20).nullable() }),
-  z.strictObject({ kind: z.literal('allele'), originalText: text, value: label, nomenclatureVersion: label }),
+  z.strictObject({ kind: z.literal('allele'), originalText: text, value: label, nomenclatureVersion: label, carrierState: z.enum(['positive', 'negative']).optional() }),
   z.strictObject({ kind: z.literal('variant'), originalText: text, reference: label, hgvs: label, zygosity: label }),
   z.strictObject({ kind: z.literal('activity'), originalText: text, value: z.number().min(0).max(1_000_000), unit: label, method: label, measuredAt: instant }),
   z.strictObject({

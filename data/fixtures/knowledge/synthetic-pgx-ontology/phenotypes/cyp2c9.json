@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/cyp2c9",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "cyp2c9",
+  "kind": "gene-phenotype-map",
+  "gene": "CYP2C9",
+  "hgncId": "syn-hgnc-cyp2c9",
+  "origin": "unknown",
+  "pharmvarVersion": "syn-pharmvar-cyp2c9-1",
+  "alleles": [
+    { "name": "*1", "function": "Normal function", "activityValue": 1.0 },
+    { "name": "*2", "function": "Decreased function", "activityValue": 0.5 },
+    { "name": "*3", "function": "No function", "activityValue": 0.0 }
+  ],
+  "phenotypes": [
+    "Normal Metabolizer",
+    "Intermediate Metabolizer",
+    "Poor Metabolizer"
+  ],
+  "method": {
+    "type": "activity-score",
+    "ranges": [
+      { "min": 0, "minInclusive": true, "max": 0.5, "maxInclusive": true, "phenotype": "Poor Metabolizer" },
+      { "min": 0.5, "minInclusive": false, "max": 1.5, "maxInclusive": true, "phenotype": "Intermediate Metabolizer" },
+      { "min": 1.5, "minInclusive": false, "max": 10, "maxInclusive": true, "phenotype": "Normal Metabolizer" }
+    ]
+  }
+}

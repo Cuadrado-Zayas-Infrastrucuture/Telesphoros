@@ -30,6 +30,7 @@ import { AccessReviewModule } from './access-review/access-review.module';
 import { HelpModule } from './help/help.module';
 import { LabOrdersModule } from './lab-orders/lab-orders.module';
 import { PgxAiContextModule } from './pgx-ai-context/pgx-ai-context.module';
+import { PgxOntologyModule } from './pgx-ontology/pgx-ontology.module';
 
 @Module({})
 export class AppModule {
@@ -66,6 +67,7 @@ export class AppModule {
         HelpModule,
         LabOrdersModule,
         PgxAiContextModule,
+        PgxOntologyModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: AllExceptionsFilter },

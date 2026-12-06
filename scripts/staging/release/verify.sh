@@ -131,7 +131,8 @@ console.log(problems.length ? problems.join("; ") : "   as expected"); process.e
 ' "$PK/taskdef.json" "$WANTSET" || fail "the synthetic assessment settings are not as expected (above)"
 
 echo "== 7. Knowledge signer public keys in the API task definition (current.tfvars: $WANTKEYS)"
-# Switched on, each signer Terraform named must be in KNOWLEDGE_SIGNER_KEYS with exactly the public key KMS holds for that signer's key (read-only).
+# Switched on, each signer Terraform named must be in KNOWLEDGE_SIGNER_KEYS with exactly the public key KMS holds for that signer's key (read-only),
+# and, where the signer has an ML-DSA-65 key too (knowledge_signer_ml_dsa, found by its alias), exactly that one beside it.
 KMSKEYS="$PK/signer-public-keys.json"
 printf '{}' > "$KMSKEYS"
 if [ "$WANTKEYS" = present ]; then
@@ -143,8 +144,25 @@ for (const [id, a] of Object.entries(m)) console.log(id + " " + a);'); then
     while read -r ID KEY_ARN; do
       [ -n "$ID" ] || continue
       DER=$(aws kms get-public-key --key-id "$KEY_ARN" --query PublicKey --output text </dev/null) || { fail "cannot read the public key of signer $ID from KMS"; continue; }
-      node -e 'const f = require("fs"), [file, id, der] = process.argv.slice(1); const m = JSON.parse(f.readFileSync(file, "utf8")); m[id] = der; f.writeFileSync(file, JSON.stringify(m));' "$KMSKEYS" "$ID" "$DER" || fail "cannot record the public key of signer $ID"
+      node -e 'const f = require("fs"), [file, id, der] = process.argv.slice(1); const m = JSON.parse(f.readFileSync(file, "utf8")); m[id] = { ecdsa: der }; f.writeFileSync(file, JSON.stringify(m));' "$KMSKEYS" "$ID" "$DER" || fail "cannot record the public key of signer $ID"
     done <<<"$PAIRS"
+    # A signer's ML-DSA-65 key (knowledge_signer_ml_dsa) is found by its alias, as the clinical review finds Kevin's: Terraform has no output for it,
+    # so merging the key code changed no output. No alias, no ML-DSA key: the switch is off for that signer.
+    if MLALIASES=$(aws kms list-aliases --query "Aliases[?starts_with(AliasName, 'alias/telesphoros-staging-knowledge-signer-')].AliasName" --output json </dev/null) &&
+      MLALIASES=$(printf '%s' "$MLALIASES" | node -e '
+const a = JSON.parse(require("fs").readFileSync(0, "utf8"));
+if (!Array.isArray(a) || !a.every((n) => typeof n === "string")) process.exit(1);
+console.log(a.join("\n"));'); then
+      while read -r ID _; do
+        [ -n "$ID" ] || continue
+        ALIAS="alias/telesphoros-staging-knowledge-signer-$ID-ml-dsa"
+        grep -qxF "$ALIAS" <<<"$MLALIASES" || continue
+        DER=$(aws kms get-public-key --key-id "$ALIAS" --query PublicKey --output text </dev/null) || { fail "cannot read the ML-DSA public key of signer $ID from KMS"; continue; }
+        node -e 'const f = require("fs"), [file, id, der] = process.argv.slice(1); const m = JSON.parse(f.readFileSync(file, "utf8")); m[id].mlDsa = der; f.writeFileSync(file, JSON.stringify(m));' "$KMSKEYS" "$ID" "$DER" || fail "cannot record the ML-DSA public key of signer $ID"
+      done <<<"$PAIRS"
+    else
+      fail "cannot list the KMS aliases (to find the signers' ML-DSA keys)"
+    fi
   else
     fail "cannot read knowledge_signer_key_arns (two or more signers, staging KMS keys) from Terraform"
   fi
@@ -158,11 +176,22 @@ if (!on && hits.length) problems.push("KNOWLEDGE_SIGNER_KEYS is set, but current
 if (on) {
   let keys = null;
   try { keys = hits.length === 1 ? JSON.parse(hits[0].value) : null; } catch { keys = null; }
-  if (!keys || typeof keys !== "object" || Array.isArray(keys)) problems.push("KNOWLEDGE_SIGNER_KEYS is not one map of signer id to public key");
+  if (!keys || typeof keys !== "object" || Array.isArray(keys)) problems.push("KNOWLEDGE_SIGNER_KEYS is not one map of signer id to public keys");
   else {
     const want = Object.keys(kms).sort(), have = Object.keys(keys).sort();
     if (want.length < 2 || JSON.stringify(want) !== JSON.stringify(have)) problems.push("the signers in KNOWLEDGE_SIGNER_KEYS are not the ones Terraform names");
-    for (const id of want) if (body(keys[id]) === null || body(keys[id]) !== kms[id]) problems.push("signer " + id + ": the API task does not carry the public key KMS holds");
+    for (const id of want) {
+      const entry = keys[id], held = kms[id];
+      // One PEM is the P-256 form before ML-DSA; an object names each algorithm Terraform made a key for, and nothing else.
+      const names = typeof entry === "string" ? ["ecdsa-p256-sha256"] : entry && typeof entry === "object" && !Array.isArray(entry) ? Object.keys(entry).sort() : null;
+      const pem = (name) => typeof entry === "string" ? (name === "ecdsa-p256-sha256" ? entry : undefined) : entry?.[name];
+      const expected = held.mlDsa === undefined ? ["ecdsa-p256-sha256"] : ["ecdsa-p256-sha256", "ml-dsa-65"];
+      if (names === null || JSON.stringify(names) !== JSON.stringify(expected)) problems.push("signer " + id + ": the API task does not carry exactly the keys Terraform made (" + expected.join(" and ") + ")");
+      else {
+        if (body(pem("ecdsa-p256-sha256")) === null || body(pem("ecdsa-p256-sha256")) !== held.ecdsa) problems.push("signer " + id + ": the API task does not carry the public key KMS holds");
+        if (held.mlDsa !== undefined && (body(pem("ml-dsa-65")) === null || body(pem("ml-dsa-65")) !== held.mlDsa)) problems.push("signer " + id + ": the API task does not carry the ML-DSA public key KMS holds");
+      }
+    }
   }
 }
 if ((c.secrets ?? []).some((s) => s.name === "KNOWLEDGE_SIGNER_KEYS")) problems.push("KNOWLEDGE_SIGNER_KEYS is also a secret");

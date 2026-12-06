@@ -78,6 +78,7 @@ It merges before C4c, which then connects this page to the route instead of the 
 - The intro says what the page is: "Ask how something in Telesphoros works. Answers come from the reviewed help articles; questions about a
   patient are not answered here."
 - The refusal sentence and its rule are unchanged (spec 051 section 5).
+- **Amended 2026-12-05 (AI-D2):** the source line reads "From the help articles" and the intro "Answers come from the help articles".
 
 ## 5. Words, code and content
 
@@ -112,6 +113,10 @@ It merges before C4c, which then connects this page to the route instead of the 
 - **AI-D2. The name before a model answers.** **Decided 2026-12-01: as recommended ("AI assistance" now, with honest labels).**
   - **Recommended:** "AI assistance" now; every answer says it is from the reviewed articles until a model wrote it (R4).
   - **Alternative:** "Assistant" now, renamed when the model answers.
+  - **Amended 2026-12-05 by the founder ("Yes, do 1, 3, 4"):** every answer says it is from the help articles, not the reviewed ones. All 17
+    articles are drafts, and each answer's own foot says "Draft: not yet reviewed by a pharmacist.", so the word contradicted it. Whether an
+    article was reviewed is said only by its foot: its signers, or that it is a draft. The article that quotes the line
+    (`how-answers-are-checked`) says the same, and the help gate's pinned corpus digest changes with it.
 - **AI-D3. What it may do.** **Decided 2026-12-01: as recommended (explain the product only).**
   - **Recommended:** as Help and spec 053: explains the product, refuses patient questions, links to screens, takes no action.
   - **Alternative:** actions like the old chat's attach, which would reopen spec 052 and need its own spec.

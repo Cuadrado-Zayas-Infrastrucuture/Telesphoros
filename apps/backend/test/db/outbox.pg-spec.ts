@@ -98,6 +98,7 @@ describe('what the migration seeds', () => {
     ]);
     expect((await owner((c) => c.query('SELECT type, interval_seconds, max_attempts, enabled FROM job_schedules ORDER BY type'))).rows).toEqual([
       { type: 'files.verify-stale', interval_seconds: 86400, max_attempts: 3, enabled: true },
+      { type: 'lab-orders.tat-sweep', interval_seconds: 300, max_attempts: 5, enabled: true },
       { type: 'uploads.sweep', interval_seconds: 3600, max_attempts: 5, enabled: true },
     ]);
   });

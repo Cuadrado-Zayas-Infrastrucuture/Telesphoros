@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/azathioprine-tpmt-nudt15",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "azathioprine-tpmt-nudt15",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic TPMT/NUDT15 ontology guideline for azathioprine",
+  "drug": "azathioprine",
+  "rxcui": "syn-rxcui-azathioprine",
+  "cpicLevel": "A",
+  "context": {
+    "population": "all",
+    "route": ["oral"]
+  },
+  "genes": ["TPMT", "NUDT15"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "TPMT": "Normal Metabolizer", "NUDT15": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Normal", "column": "NUDT15 Normal" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): initiate standard starting dose with routine hematologic monitoring.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Normal Metabolizer", "NUDT15": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Normal", "column": "NUDT15 Intermediate" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): start with reduced dose (NUDT15 intermediate metabolizer) and adjust slowly.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Normal Metabolizer", "NUDT15": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Normal", "column": "NUDT15 Poor" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): avoid azathioprine in non-malignant indications or drastically reduce dose.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Intermediate Metabolizer", "NUDT15": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Intermediate", "column": "NUDT15 Normal" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): start with reduced dose (TPMT intermediate metabolizer) and monitor.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Intermediate Metabolizer", "NUDT15": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Intermediate", "column": "NUDT15 Intermediate" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Moderate",
+      "recommendationText": "Synthetic ontology (azathioprine): consider substantial dose reduction or non-thiopurine alternative.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Intermediate Metabolizer", "NUDT15": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Intermediate", "column": "NUDT15 Poor" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): avoid thiopurines; high myelosuppression risk.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Poor Metabolizer", "NUDT15": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Poor", "column": "NUDT15 Normal" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): avoid azathioprine or reduce daily dose tenfold with weekly monitoring.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Poor Metabolizer", "NUDT15": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Poor", "column": "NUDT15 Intermediate" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): avoid thiopurines due to severe myelosuppression risk.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "TPMT": "Poor Metabolizer", "NUDT15": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table Thiopurine-1", "row": "TPMT Poor", "column": "NUDT15 Poor" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (azathioprine): contraindicated in combined TPMT and NUDT15 deficiency.",
+      "origin": "unknown"
+    }
+  ]
+}

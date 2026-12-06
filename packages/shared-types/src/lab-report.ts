@@ -163,6 +163,28 @@ const evaluationGeneStateDtoSchema = z.strictObject({
   reasonCode: z.string().nullable(),
 });
 
+/** Optional Schema 1.4 clinical context predicates supplied for an evaluation (indicationCode, population, route). */
+export const evaluationContextDtoSchema = z
+  .strictObject({
+    indicationCode: z
+      .string()
+      .regex(/^[A-Za-z0-9.-]{1,32}$/, 'An indication code such as SNOMED or ICD-10.')
+      .optional(),
+    population: z.enum(['adult', 'pediatric']).optional(),
+    route: z.string().trim().min(1).max(40).optional(),
+  })
+  .refine((context) => context.indicationCode !== undefined || context.population !== undefined || context.route !== undefined, 'Context must specify at least one predicate.');
+export type EvaluationContextDto = z.infer<typeof evaluationContextDtoSchema>;
+
+/** Optional body for `POST /reports/:id/structured-assessment`: omitting the body or sending `{}` runs a context-free assessment. */
+export const structuredAssessmentRequestSchema = z
+  .strictObject({
+    context: evaluationContextDtoSchema.optional(),
+  })
+  .optional()
+  .default({});
+export type StructuredAssessmentRequest = z.infer<typeof structuredAssessmentRequestSchema>;
+
 /**
  * A stored evaluation. It is a SYNTHETIC, NON-PRODUCTION result (`clinicalUse: "not-approved"`): `actionable` is always false while
  * that holds, and in any case when the state is not active or a dispute is open. It carries no report text, no span text and no note.
@@ -211,6 +233,8 @@ export const evaluationDtoSchema = z.strictObject({
      */
     knowledge: z.strictObject({ evaluatedWith: z.string(), loadedNow: z.string().nullable(), status: z.enum(['same', 'changed', 'unknown']) }).optional(),
   }),
+  /** Optional Schema 1.4 clinical context bound to this evaluation, when supplied at assessment time. */
+  evaluationContext: evaluationContextDtoSchema.optional(),
   actionable: z.literal(false),
   createdAt: timestamp,
 });

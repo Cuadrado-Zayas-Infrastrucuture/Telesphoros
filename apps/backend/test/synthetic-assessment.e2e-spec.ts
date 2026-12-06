@@ -53,18 +53,24 @@ const everyControllerTheSwitchCouldTouch = [
 ];
 
 describe('what the switch opens (no database needed)', () => {
-  it('is exactly the evaluation reads, the genomic profile, the assessment route and the structured preview, by their own marks', () => {
+  it('is exactly the evaluation reads, clinician decisions, the genomic profile, the assessment route and the structured preview, by their own marks', () => {
     const unlocked = everyControllerTheSwitchCouldTouch.filter((c) => Reflect.getMetadata(UNLOCKED_BY_SYNTHETIC_ASSESSMENT, c) === true).map((c) => c.name);
-    expect(unlocked.sort()).toEqual(['EvaluationsController', 'GenomicProfileController', 'StructuredAssessmentController', 'StructuredPreviewController']);
+    expect(unlocked.sort()).toEqual([
+      'ClinicianDecisionsController',
+      'EvaluationsController',
+      'GenomicProfileController',
+      'StructuredAssessmentController',
+      'StructuredPreviewController',
+    ]);
   });
 
   it('opens only reads of evaluations: every route of the evaluations controller is a GET', () => {
     expect(routesOf(EvaluationsController as unknown as ControllerClass).map((r) => r.method)).toEqual(['GET', 'GET', 'GET']);
   });
 
-  it('leaves every other pipeline route behind the pipeline gate alone (decisions, acknowledgements, renders, disputes, corrections, captures, requests, the ledger)', () => {
+  it('leaves every other pipeline route behind the pipeline gate alone (acknowledgements, renders, disputes, corrections, captures, requests, the ledger)', () => {
     const rest = pipelineControllers.filter((c) => Reflect.getMetadata(UNLOCKED_BY_SYNTHETIC_ASSESSMENT, c) !== true);
-    expect(rest.length).toBeGreaterThanOrEqual(10);
+    expect(rest.length).toBeGreaterThanOrEqual(9);
     for (const controller of rest) expect(Reflect.getMetadata(REQUIRES_PIPELINE, controller)).toBe(true);
   });
 });
@@ -115,6 +121,27 @@ describe('what the switch opens (no database needed)', () => {
     expect(evaluationDtoSchema.parse(read.body).id).toBe(dto.id);
     const list = await lab.api().get(`/api/v1/evaluations?patientId=${s.patientId}`).set(bearer(reviewer.token)).expect(200);
     expect(list.body.data.map((e: { id: string }) => e.id)).toContain(dto.id);
+
+    const clinician = await lab.person('syn-decider', ['clinician']);
+    const shown = dto.results.find((r) => r.outcome === 'shown')!;
+    const decision = await lab
+      .api()
+      .post(`/api/v1/evaluation-results/${shown.id}/clinician-decisions`)
+      .set(bearer(clinician.token))
+      .send({
+        requestId: randomUUID(),
+        evaluationId: dto.id,
+        patientId: s.patientId,
+        entryKind: 'decision',
+        previousEntryId: null,
+        response: 'accepted',
+        detailCodes: [],
+        reviewBy: null,
+      })
+      .expect(201);
+    const hist = await lab.api().get(`/api/v1/evaluation-results/${shown.id}/clinician-decisions`).set(bearer(reviewer.token)).expect(200);
+    expect(hist.body.currentDecisionId).toBe(decision.body.id);
+
     expect(await verifier.verify(lab.tenant, { mode: 'full' })).toMatchObject({ status: 'ok', failures: [] });
   });
 

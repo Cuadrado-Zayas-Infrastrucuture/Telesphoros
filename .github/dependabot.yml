@@ -13,11 +13,14 @@ updates:
     # NestJS packages move together: a lone @nestjs/* major (platform-express 12 on 11 siblings, ESM-only) fails typecheck.
     # Upgrade them in one deliberate migration PR; minor and patch updates still arrive.
     # A workspace override holds jsdom on 29 until it gets its own upgrade; minor and patch updates of 29 still arrive.
+    # The Bedrock SDK is pinned to an exact version on purpose (spec 053 C4a, D4): every receipt names it and a test holds
+    # package.json and the adapter's constant equal. Every update is held; move the pin in its own planned PR.
     ignore:
       - dependency-name: "@nestjs/*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "jsdom"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "@aws-sdk/client-bedrock-runtime"
 
   - package-ecosystem: github-actions
     directory: /

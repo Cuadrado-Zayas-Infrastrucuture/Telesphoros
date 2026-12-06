@@ -13,15 +13,19 @@ export const HELP_WORDS = {
   titleSignal: 'assistance',
   /** Slice C1c: the home chat's greeting (specs/024), with the person's preferred name when there is one. */
   welcome: (preferredName: string | null | undefined) => (preferredName ? `Welcome, ${preferredName}.` : 'Welcome.'),
-  intro: 'Ask how something in Telesphoros works. Answers come from the reviewed help articles; questions about a patient are not answered here.',
+  intro: 'Ask how something in Telesphoros works. Answers come from the help articles; questions about a patient are not answered here.',
   ask: 'Ask AI assistance',
   composer: 'Your question',
   send: 'Send',
   conversation: 'Conversation with AI assistance',
   you: 'You',
   helpSays: 'AI assistance',
-  /** On every answer this slice gives (AI-D2, R4). C4 adds "Written by an assistant from the articles below." for a model's released answer only. */
-  source: 'From the reviewed help articles',
+  /**
+   * On every answer this slice gives (AI-D2, R4). It says where the answer came from; whether an article was reviewed is said only by the
+   * article's own foot, its signers or "Draft" (AI-D2 as amended on 2026-12-05). C4 adds "Written by an assistant from the articles below." for
+   * a model's released answer only.
+   */
+  source: 'From the help articles',
   /** Spec 053 C4c: while the server's help lane writes (C4-D3: one answer, after a wait). */
   writing: 'Writing an answer…',
   citedArticles: 'From these articles',

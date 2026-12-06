@@ -129,6 +129,19 @@ while both keys exist. D4: from the first release after the ML-DSA keys exist; t
 Part 2: clinical reviews (`telesphoros-clinical-review/2` with the SHA-256 manifest). Part 3: the `ML_DSA_65` KMS keys in Terraform, after
 the founder's `staging-status.sh` table.
 
+**As built, part 3 of 3, code only (2026-12-06).** The founder chose to merge the Terraform with its switch off, and to plan turning it on
+once the `staging-status.sh` table is in hand. So this part changes nothing in staging when merged, not even an output.
+- `knowledge_signer_ml_dsa` (off by default; refused while no signer is named) gives each signer an `ML_DSA_65` `SIGN_VERIFY` key with the
+  same one-signer key policy, alias `alias/<name>-knowledge-signer-<id>-ml-dsa`. That is the alias part 2 looks up for `kevin`.
+- With it on, `KNOWLEDGE_SIGNER_KEYS` carries `{"ecdsa-p256-sha256": PEM, "ml-dsa-65": PEM}` per signer. With it off, the value is
+  unchanged.
+- `SIGNER-KEYS-ON` (`fence-plan.mjs`) and `verify.sh` accept that form. `verify.sh` compares each key with what KMS holds.
+- No Terraform output names the ML-DSA keys: `verify.sh` and the clinical review find each by its alias. So merging adds no
+  output, and the next release need not start with an INFRA plan.
+- **Not done, founder-run, needs the table first:** turning it on ([knowledge-signing.md](../../ops/knowledge-signing.md#ml-dsa-65-keys-post-quantum)).
+  If the API already carries signer keys, `SIGNER-KEYS-OFF` comes first. Telling the signers (D4) comes before the INFRA apply, since the clinical
+  review moves to format 2 the moment Kevin's key exists.
+
 ### Slice C: MD5 cleanup in off-site backups
 
 **What uses MD5.** `apps/backend/src/db/offsite.ts:212` hashes each uploaded file with MD5 for `Content-MD5` and compares it with the

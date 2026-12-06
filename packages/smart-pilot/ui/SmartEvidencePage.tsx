@@ -1,4 +1,3 @@
-import React from "react";
 import { useEvidence, labels } from "./useEvidence.js";
 import { CorrectionHistory } from "./CorrectionHistory.js";
 import "./style.css";

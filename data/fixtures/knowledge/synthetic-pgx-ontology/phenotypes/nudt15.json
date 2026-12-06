@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/nudt15",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "nudt15",
+  "kind": "gene-phenotype-map",
+  "gene": "NUDT15",
+  "hgncId": "syn-hgnc-nudt15",
+  "origin": "unknown",
+  "pharmvarVersion": "syn-pharmvar-nudt15-1",
+  "alleles": [
+    { "name": "*1", "function": "Normal function" },
+    { "name": "*2", "function": "No function" },
+    { "name": "*3", "function": "No function" }
+  ],
+  "phenotypes": [
+    "Normal Metabolizer",
+    "Intermediate Metabolizer",
+    "Poor Metabolizer"
+  ],
+  "method": {
+    "type": "function-pair",
+    "rows": [
+      { "functions": ["Normal function", "Normal function"], "phenotype": "Normal Metabolizer" },
+      { "functions": ["Normal function", "No function"], "phenotype": "Intermediate Metabolizer" },
+      { "functions": ["No function", "No function"], "phenotype": "Poor Metabolizer" }
+    ]
+  }
+}

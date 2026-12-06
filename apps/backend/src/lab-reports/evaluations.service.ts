@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { geneInputsSchema } from '@telesphoros/cpic-schema';
+import { type EvaluationContext as CpicEvaluationContext, evaluationContextSchema, geneInputsSchema } from '@telesphoros/cpic-schema';
 import {
   buildMeta,
   MAX_PAGE_SIZE,
@@ -176,8 +176,8 @@ export class EvaluationsService {
    * Assesses the stored structured revision of a report (032 S3, synthetic) and reads the stored evaluation back the way a caller of the API sees it.
    * `created` is false when the same assessment already exists.
    */
-  async assessStructured(principal: Principal, reportId: string): Promise<EvaluationOutcome> {
-    const stored = await this.storeStructured(principal, reportId);
+  async assessStructured(principal: Principal, reportId: string, context?: CpicEvaluationContext): Promise<EvaluationOutcome> {
+    const stored = await this.storeStructured(principal, reportId, context);
     return { evaluation: await this.present(principal.tenantId, stored.record), created: stored.created };
   }
 
@@ -189,7 +189,7 @@ export class EvaluationsService {
    * the one under review. Held (stored, no result) for everything incomplete, conflicting or unsupported. The stored evidence the plan rests on (revisions,
    * newest reviews, resolutions) is read again after the ledger lock is held, as the patient link and disputes are; a difference plans again, once more.
    */
-  async storeStructured(principal: Principal, reportId: string): Promise<InsertResult> {
+  async storeStructured(principal: Principal, reportId: string, context?: CpicEvaluationContext): Promise<InsertResult> {
     const ledger = this.need(this.ledger);
     const knowledge = this.need(this.syntheticKnowledge);
     const structured = this.need(this.structured);
@@ -197,6 +197,7 @@ export class EvaluationsService {
     const origin = structuredAssessmentOrigin(this.env);
     // Stored with every evaluation. Missing is a misconfiguration, refused here and not left to fail when the record is hashed.
     const engineVersion = this.need(this.env.BUILD_VERSION);
+    const normalizedContext = this.normalizeEvaluationContext(context);
 
     const report = await this.reports.findById(principal.tenantId, reportId);
     if (!report) throw AppException.notFound('Report not found.');
@@ -225,7 +226,12 @@ export class EvaluationsService {
         reviewIds: snapshot.reviews.map((r) => r.id).sort(),
         resolutionIds: snapshot.resolutions.map((r) => r.id).sort(),
       };
-      const input = { origin, ...this.buildStructured(report, plan, knowledge, active, engineVersion), structuredBasis, patientLinkDecisionId: link.decision!.id };
+      const input = {
+        origin,
+        ...this.buildStructured(report, plan, knowledge, active, engineVersion, normalizedContext),
+        structuredBasis,
+        patientLinkDecisionId: link.decision!.id,
+      };
       try {
         return await ledger.insertEvaluation(principal.tenantId, principal.sub, input);
       } catch (error) {
@@ -306,7 +312,7 @@ export class EvaluationsService {
    * for its evaluation kind (PDF vs. structured). Re-runs `evaluate()` in-memory over stored `geneInputs` and active disputes;
    * writes nothing to the ledger and never lifts holds.
    */
-  async knowledgeDiff(principal: Principal, id: string): Promise<KnowledgeDiffDto> {
+  async knowledgeDiff(principal: Principal, id: string, requestedContext?: CpicEvaluationContext): Promise<KnowledgeDiffDto> {
     const ledger = this.need(this.ledger);
     const view = await ledger.evaluationView(principal.tenantId, id);
     if (!view) throw AppException.notFound('Evaluation not found.');
@@ -342,7 +348,11 @@ export class EvaluationsService {
 
     const active = (await ledger.listDisputes(principal.tenantId)).filter((d) => d.status !== 'dismissed');
     const overlayResult = this.overlayFor(currentKnowledge, active, {});
-    const engine = evaluate(overlayResult.knowledge, parsedInputs.data);
+    const hasContextFields = (ctx?: CpicEvaluationContext): ctx is CpicEvaluationContext =>
+      ctx !== undefined && (ctx.indicationCode !== undefined || ctx.population !== undefined || ctx.route !== undefined);
+    const storedContext = evaluationContextSchema.safeParse(binding.evaluationContext);
+    const effectiveContext = hasContextFields(requestedContext) ? requestedContext : storedContext.success && hasContextFields(storedContext.data) ? storedContext.data : undefined;
+    const engine = evaluate(overlayResult.knowledge, parsedInputs.data, effectiveContext ? { context: effectiveContext } : {});
     return buildKnowledgeDiff({
       evaluationId: record.id,
       patientId: record.patientId as string,
@@ -450,12 +460,22 @@ export class EvaluationsService {
    * its findings, never from the reader. A held plan stores a held evaluation (no result, no cell); a ready plan evaluates the same engine over the
    * same knowledge and disputes as the PDF path. The binding names the revision, the source file, the patient-link decision and each review relied on.
    */
+  private normalizeEvaluationContext(context?: CpicEvaluationContext): CpicEvaluationContext | undefined {
+    if (!context) return undefined;
+    const normalized: CpicEvaluationContext = {};
+    if (context.indicationCode !== undefined) normalized.indicationCode = context.indicationCode;
+    if (context.population !== undefined) normalized.population = context.population;
+    if (context.route !== undefined) normalized.route = context.route;
+    return Object.keys(normalized).length > 0 ? normalized : undefined;
+  }
+
   private buildStructured(
     report: ReportRecord,
     plan: Exclude<StructuredAssessmentPlan, { kind: 'refused' }>,
     knowledge: KnowledgeSet,
     active: DisputeStatus[],
     engineVersion: string,
+    evaluationContext?: CpicEvaluationContext,
   ): Omit<EvaluationInput, 'origin'> {
     const { revision } = plan;
     const binding: Record<string, unknown> = {
@@ -470,6 +490,7 @@ export class EvaluationsService {
       patientLinkDecisionId: revision.patientLinkDecisionId,
       cellProvenance: this.cellProvenance(knowledge),
     };
+    if (evaluationContext !== undefined) binding.evaluationContext = evaluationContext;
     const common = { patientId: report.patientId, reportId: report.id, captureId: null, captureAcceptanceId: null, structuredRevisionId: revision.id, engineVersion };
     if (plan.kind === 'held') {
       binding.holdDetail = plan.detail;
@@ -479,7 +500,7 @@ export class EvaluationsService {
     // K2-D2: which genes entered as the laboratory's own phenotype, and under which of its translations. Absent when none did, so every other binding is as before.
     if (plan.labPhenotypes.length > 0) binding.labPhenotypes = plan.labPhenotypes;
     const overlay = this.overlayFor(knowledge, active, binding);
-    const engine = evaluate(overlay.knowledge, plan.geneInputs);
+    const engine = evaluate(overlay.knowledge, plan.geneInputs, evaluationContext ? { context: evaluationContext } : {});
     return {
       ...common,
       disposition: 'evaluated',

@@ -1,3 +1,4 @@
+import { KnowledgeSet } from '../services/knowledge/knowledge-set';
 import { EvaluationsService } from './evaluations.service';
 import { buildKnowledgeDiff } from './knowledge-diff';
 
@@ -163,5 +164,126 @@ describe('EvaluationsService knowledge-diff & knowledgeStatus=changed (Spec 061 
       actionable: false,
     });
     expect(insertEvaluation).not.toHaveBeenCalled();
+  });
+
+  it('passes Schema 1.4 evaluation context to evaluate() during knowledgeDiff so context-scoped guidelines resolve instead of holding', async () => {
+    const provenance = {
+      source: 'SYNTHETIC TEST FIXTURE',
+      sourceUrl: 'https://example.invalid/synthetic',
+      retrievedAt: '2026-12-06',
+      sourceVersion: 'synthetic-1',
+      license: 'proprietary' as const,
+      redistribution: 'restricted' as const,
+    };
+    const geneMap = {
+      schemaVersion: '1.4' as const,
+      synthetic: true,
+      provenance,
+      review: { status: 'unreviewed' as const },
+      id: 'genea',
+      kind: 'gene-phenotype-map' as const,
+      gene: 'GENEA',
+      hgncId: 'syn-hgnc-genea',
+      origin: 'unknown' as const,
+      pharmvarVersion: 'syn-pharmvar-genea-1',
+      alleles: [
+        { name: '*1', function: 'Normal function' },
+        { name: '*2', function: 'No function' },
+      ],
+      phenotypes: ['Normal Metabolizer', 'Poor Metabolizer'],
+      method: {
+        type: 'function-pair' as const,
+        rows: [
+          { functions: ['Normal function', 'Normal function'] as [string, string], phenotype: 'Normal Metabolizer' },
+          { functions: ['Normal function', 'No function'] as [string, string], phenotype: 'Normal Metabolizer' },
+          { functions: ['No function', 'No function'] as [string, string], phenotype: 'Poor Metabolizer' },
+        ],
+      },
+    };
+    const makeGuideline = (id: string, code: string, label: string, recText: string) => ({
+      schemaVersion: '1.4' as const,
+      synthetic: true,
+      provenance,
+      review: { status: 'unreviewed' as const },
+      id,
+      kind: 'guideline' as const,
+      guidelineVersion: 'synthetic-1',
+      title: `Synthetic ${id}`,
+      drug: 'drugp',
+      rxcui: 'syn-rxcui-drugp',
+      cpicLevel: 'A' as const,
+      context: { indication: { system: 'snomed' as const, code, label }, population: 'adult' as const },
+      genes: ['GENEA'],
+      supersedes: [],
+      recommendations: [
+        {
+          when: { GENEA: 'Normal Metabolizer' },
+          locator: { table: 'T1', row: 'NM' },
+          verification: { state: 'verified' as const, verifiedBy: 'QA', verifiedAt: '2026-12-06' },
+          strength: 'Strong' as const,
+          recommendationText: 'Standard.',
+          origin: 'unknown' as const,
+        },
+        {
+          when: { GENEA: 'Poor Metabolizer' },
+          locator: { table: 'T1', row: 'PM' },
+          verification: { state: 'verified' as const, verifiedBy: 'QA', verifiedAt: '2026-12-06' },
+          strength: 'Strong' as const,
+          recommendationText: recText,
+          origin: 'unknown' as const,
+        },
+      ],
+    });
+    const ksId = 'c'.repeat(64);
+    const ks = new KnowledgeSet(
+      ksId,
+      'non-production',
+      [geneMap],
+      [makeGuideline('drugp-pci', '415070008', 'PCI', 'PCI/ACS alternative therapy.'), makeGuideline('drugp-stroke', '230690007', 'Stroke', 'Stroke/TIA alternative therapy.')],
+      [
+        { path: 'phenotypes/genea.json', kind: 'gene-phenotype-map', id: 'genea', synthetic: true, reviewStatus: 'unreviewed', contentSha256: '1'.repeat(64) },
+        { path: 'guidelines/drugp-pci.json', kind: 'guideline', id: 'drugp-pci', synthetic: true, reviewStatus: 'unreviewed', contentSha256: '2'.repeat(64) },
+        { path: 'guidelines/drugp-stroke.json', kind: 'guideline', id: 'drugp-stroke', synthetic: true, reviewStatus: 'unreviewed', contentSha256: '3'.repeat(64) },
+      ],
+    );
+    const evaluationView = jest.fn().mockResolvedValue({
+      record: {
+        id: EVAL_ID,
+        patientId: PATIENT_ID,
+        knowledgeSetId: ksId,
+        disposition: 'evaluated',
+        binding: {},
+        geneInputs: [{ gene: 'GENEA', state: 'diplotype', diplotype: '*2/*2' }],
+        results: [{ drug: 'drugp', outcome: 'held', strength: null, recommendationText: null, reasonCode: 'knowledge-gap' }],
+      },
+      context: {},
+      current: true,
+      activeDisputes: 0,
+      patientLink: 'verified',
+    });
+
+    const service = new EvaluationsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { evaluationView, listDisputes: jest.fn().mockResolvedValue([]) } as never,
+      undefined,
+      ks,
+    );
+
+    // Without context, drugp stays held due to context ambiguity (PCI vs Stroke guidelines)
+    const withoutContext = await service.knowledgeDiff(PRINCIPAL as never, EVAL_ID);
+    const heldDrug = withoutContext.drugDiffs.find((d) => d.drug === 'drugp');
+    expect(heldDrug?.after?.outcome).toBe('held');
+
+    // With PCI indication context, knowledgeDiff resolves the PCI recommendation
+    const withPciContext = await (service.knowledgeDiff as (p: never, id: string, ctx?: unknown) => Promise<ReturnType<typeof buildKnowledgeDiff>>)(PRINCIPAL as never, EVAL_ID, {
+      indicationCode: '415070008',
+      population: 'adult',
+    });
+    const resolvedDrug = withPciContext.drugDiffs.find((d) => d.drug === 'drugp');
+    expect(resolvedDrug?.after?.outcome).toBe('shown');
+    expect(resolvedDrug?.after?.recommendationText).toBe('PCI/ACS alternative therapy.');
   });
 });
