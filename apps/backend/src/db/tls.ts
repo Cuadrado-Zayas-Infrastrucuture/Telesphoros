@@ -9,14 +9,21 @@
  * The contract: a database URL carries NO TLS parameters (they are refused, by name only, never echoing the URL), and TLS comes from one explicit
  * setting, `DATABASE_SSL`:
  *   - `disable`  no TLS (local development and tests only; production refuses it)
- *   - `require`  TLS 1.2 or newer, certificate chain and host name verified against the system's trusted authorities plus `NODE_EXTRA_CA_CERTS`.
- *                The command-line tools verify the same way, using the authority file named by `DATABASE_SSL_CA` (or `NODE_EXTRA_CA_CERTS`).
+ *   - `require`  TLS 1.2 or newer, certificate chain and host name verified against the system's trusted authorities plus `NODE_EXTRA_CA_CERTS`,
+ *                and AES-256-GCM only (DATABASE_CIPHERS below). The command-line tools verify the same way, using the authority file named by
+ *                `DATABASE_SSL_CA` (or `NODE_EXTRA_CA_CERTS`); libpq has no client setting for cipher suites, so they take the server's choice.
  *
  * This file imports nothing from the application, so it can be loaded on its own (the TLS test runs it in a child process).
  */
 import type { ConnectionOptions } from 'node:tls';
 
 export type DatabaseTls = 'disable' | 'require';
+
+/**
+ * The only cipher suites the application offers the database: AES-256-GCM, never AES-128 (post-quantum plan, slice D). TLS 1.3 gets its one
+ * AES-256 suite; TLS 1.2 keeps forward-secret ECDHE with either certificate type, so a server that stops at TLS 1.2 still connects.
+ */
+export const DATABASE_CIPHERS = ['TLS_AES_256_GCM_SHA384', 'ECDHE-ECDSA-AES256-GCM-SHA384', 'ECDHE-RSA-AES256-GCM-SHA384'].join(':');
 
 /** Every URL parameter that influences TLS in node-postgres or libpq: `ssl`, `sslmode`, `sslrootcert`, ..., and `uselibpqcompat`. */
 const TLS_PARAMETER = /^(ssl|uselibpqcompat)/i;
@@ -61,6 +68,6 @@ export function pgClientConfig(url: string, tls: DatabaseTls = tlsFromEnv()): Pg
   assertNoUrlTls(url);
   return {
     connectionString: url,
-    ssl: tls === 'require' ? { rejectUnauthorized: true, minVersion: 'TLSv1.2' } : false,
+    ssl: tls === 'require' ? { rejectUnauthorized: true, minVersion: 'TLSv1.2', ciphers: DATABASE_CIPHERS } : false,
   };
 }

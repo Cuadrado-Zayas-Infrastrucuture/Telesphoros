@@ -32,8 +32,9 @@ try {
   client = new Client({ ...settings, ...(process.env.INSECURE ? { ssl: { rejectUnauthorized: false } } : {}), connectionTimeoutMillis: 8000 });
   await client.connect();
   const encrypted = client.connection.stream.encrypted === true;
+  const cipher = client.connection.stream.getCipher?.() ?? null;
   const r = await client.query('select 1 as one');
-  out({ ok: true, encrypted, one: r.rows[0].one });
+  out({ ok: true, encrypted, one: r.rows[0].one, cipher: cipher && { name: cipher.name, version: cipher.version } });
 } catch (e) {
   out({ ok: false, code: e.code ?? null, message: String(e.message) });
 } finally {
@@ -47,7 +48,10 @@ interface Front {
   close: () => Promise<void>;
 }
 
-function startTlsFront(certPem: string, keyPem: string): Promise<Front> {
+/** What the front offers, to stand in for a database server configured another way (the default: Node's own list, TLS 1.3 first). */
+type FrontTls = Pick<tls.SecureContextOptions, 'ciphers' | 'minVersion' | 'maxVersion'>;
+
+function startTlsFront(certPem: string, keyPem: string, offer: FrontTls = {}): Promise<Front> {
   let sslRequests = 0;
   const sockets = new Set<net.Socket>();
   const server = net.createServer((client) => {
@@ -59,7 +63,7 @@ function startTlsFront(certPem: string, keyPem: string): Promise<Front> {
       if (first.length !== 8 || first.readInt32BE(4) !== 80877103) return void client.destroy();
       sslRequests++;
       client.write('S');
-      const secure = new tls.TLSSocket(client, { isServer: true, key: keyPem, cert: certPem });
+      const secure = new tls.TLSSocket(client, { isServer: true, key: keyPem, cert: certPem, ...offer });
       const db = net.connect(Number(upstream.port || 5432), upstream.hostname);
       const end = () => {
         secure.destroy();
@@ -92,6 +96,8 @@ let dir: string;
 let caPath: string;
 let goodFront: Front; // certificate valid for 127.0.0.1
 let wrongNameFront: Front; // certificate from the same authority, valid only for other.example
+let aes128Front: Front; // the good certificate, offering AES-128-GCM only (TLS 1.3 and 1.2)
+let tls12Aes256Front: Front; // the good certificate, stopping at TLS 1.2 with one AES-256-GCM suite
 
 function openssl(...args: string[]) {
   execFileSync('openssl', args, { cwd: dir, stdio: 'pipe' });
@@ -130,12 +136,16 @@ beforeAll(async () => {
   const wrong = issue('wrong', 'DNS:other.example');
   goodFront = await startTlsFront(good.cert, good.key);
   wrongNameFront = await startTlsFront(wrong.cert, wrong.key);
+  aes128Front = await startTlsFront(good.cert, good.key, { ciphers: 'TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256' });
+  tls12Aes256Front = await startTlsFront(good.cert, good.key, { maxVersion: 'TLSv1.2', ciphers: 'ECDHE-RSA-AES256-GCM-SHA384' });
   writeFileSync(join(dir, 'child.mjs'), CHILD);
 });
 
 afterAll(async () => {
   await goodFront?.close();
   await wrongNameFront?.close();
+  await aes128Front?.close();
+  await tls12Aes256Front?.close();
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -143,6 +153,7 @@ interface Outcome {
   ok: boolean;
   encrypted?: boolean;
   one?: number;
+  cipher?: { name: string; version: string } | null;
   code?: string | null;
   message?: string;
 }
@@ -165,8 +176,34 @@ describe('the database TLS contract against real TLS', () => {
   it('connects, encrypted, when the certificate is from a trusted authority and matches the address', async () => {
     const before = goodFront.sslRequests();
     const result = await connectAsApplication(goodFront, { trustAuthority: true });
-    expect(result).toMatchObject({ ok: true, encrypted: true, one: 1 });
+    expect(result).toMatchObject({ ok: true, encrypted: true, one: 1, cipher: { name: 'TLS_AES_256_GCM_SHA384', version: 'TLSv1.3' } });
     expect(goodFront.sslRequests()).toBe(before + 1);
+  });
+
+  it('refuses a server that offers only AES-128, in TLS 1.3 and 1.2 alike', async () => {
+    const before = aes128Front.sslRequests();
+    const result = await connectAsApplication(aes128Front, { trustAuthority: true });
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/handshake failure|no shared cipher|no cipher|cipher/i);
+    expect(aes128Front.sslRequests()).toBe(before + 1); // it did reach the TLS handshake: the refusal is the cipher list
+  });
+
+  it('control: without the cipher list the same AES-128 server connects, so only the cipher list refused it', async () => {
+    // INSECURE replaces the whole ssl object, so this client offers Node's default ciphers (and does not verify the certificate).
+    expect(await connectAsApplication(aes128Front, { trustAuthority: true, insecure: true })).toMatchObject({
+      ok: true,
+      encrypted: true,
+      cipher: { name: 'TLS_AES_128_GCM_SHA256' },
+    });
+  });
+
+  it('still connects, with AES-256, to a server that stops at TLS 1.2', async () => {
+    expect(await connectAsApplication(tls12Aes256Front, { trustAuthority: true })).toMatchObject({
+      ok: true,
+      encrypted: true,
+      one: 1,
+      cipher: { name: 'ECDHE-RSA-AES256-GCM-SHA384', version: 'TLSv1.2' },
+    });
   });
 
   it('refuses a certificate that does not match the host name', async () => {
