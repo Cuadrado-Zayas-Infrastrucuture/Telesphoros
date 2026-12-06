@@ -158,4 +158,37 @@ describe('PgxOntologyService', () => {
     expect(disputed?.implication).toBeNull();
     expect(JSON.stringify(lookup)).not.toContain('SHOULD_BE_REDACTED');
   });
+
+  it('filters lookup deterministically by exact rxcui and indicationSystem without fuzzy fallback', async () => {
+    const knowledge = await loadKnowledge({ directory: ONTOLOGY_PACK_DIR, mode: 'non-production', signerKeys: new Map() });
+    const modifiers = await loadGeneModifiers({ directory: MODIFIERS_DIR, mode: 'non-production', signerKeys: new Map() });
+    const service = new PgxOntologyService(emptyRepo(), knowledge, undefined, modifiers);
+
+    const pciByCode = await service.lookup({ rxcui: 'syn-rxcui-clopidogrel', indicationSystem: 'snomed', indicationCode: '415070008' });
+    expect(pciByCode.guidelines.map((g) => g.id)).toEqual(['clopidogrel-cyp2c19-pci']);
+    expect(pciByCode.guidelines[0]?.cpicLevel).toBe('A');
+    expect(pciByCode.guidelines[0]?.externalRefs.length).toBeGreaterThan(0);
+    expect(pciByCode.genes.map((g) => g.symbol)).toEqual(['CYP2C19']);
+
+    const strokeBySystem = await service.lookup({ rxcui: 'syn-rxcui-clopidogrel', indicationSystem: 'icd10' });
+    expect(strokeBySystem.guidelines.map((g) => g.id)).toEqual(['clopidogrel-cyp2c19-stroke']);
+
+    // Mismatched system + code must return empty, never cross code systems.
+    const wrongSystem = await service.lookup({ rxcui: 'syn-rxcui-clopidogrel', indicationSystem: 'icd10', indicationCode: '415070008' });
+    expect(wrongSystem.guidelines).toEqual([]);
+    expect(wrongSystem.genes).toEqual([]);
+
+    // Unknown valid-form rxcui returns empty across guidelines, genes, classes, and modifiers.
+    const unknown = await service.lookup({ rxcui: '999999999' });
+    expect(unknown.guidelines).toEqual([]);
+    expect(unknown.genes).toEqual([]);
+    expect(unknown.therapeuticClasses).toEqual([]);
+    expect(unknown.modifiers).toEqual([]);
+
+    // Exact modifier rxcui match
+    const sampleModifier = modifiers.allModifiers()[0]!;
+    const modLookup = await service.lookup({ rxcui: sampleModifier.rxcui });
+    expect(modLookup.modifiers.length).toBeGreaterThan(0);
+    expect(modLookup.modifiers.every((m) => m.rxcui === sampleModifier.rxcui)).toBe(true);
+  });
 });
