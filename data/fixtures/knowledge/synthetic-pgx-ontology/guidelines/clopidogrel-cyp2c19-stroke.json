@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/clopidogrel-cyp2c19-stroke",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "clopidogrel-cyp2c19-stroke",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic CYP2C19 ontology guideline for clopidogrel (Stroke/TIA)",
+  "drug": "clopidogrel",
+  "rxcui": "syn-rxcui-clopidogrel",
+  "cpicLevel": "A",
+  "context": {
+    "indication": {
+      "system": "icd10",
+      "code": "I63",
+      "label": "Cerebral infarction"
+    },
+    "population": "adult",
+    "route": ["oral"]
+  },
+  "externalRefs": [
+    {
+      "origin": "cpic",
+      "label": "Synthetic CPIC neurovascular context note",
+      "url": "https://example.invalid/refs/cpic-clopidogrel-stroke"
+    }
+  ],
+  "genes": ["CYP2C19"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "CYP2C19": "Ultrarapid Metabolizer" },
+      "locator": { "table": "Synthetic Table Stroke-2", "row": "Ultrarapid Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (Stroke/TIA): initiate standard clopidogrel dosing.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Rapid Metabolizer" },
+      "locator": { "table": "Synthetic Table Stroke-2", "row": "Rapid Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (Stroke/TIA): initiate standard clopidogrel dosing.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table Stroke-2", "row": "Normal Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (Stroke/TIA): initiate standard clopidogrel dosing.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table Stroke-2", "row": "Intermediate Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Moderate",
+      "recommendationText": "Synthetic ontology (Stroke/TIA): consider non-CYP2C19 neurovascular antiplatelet alternative.",
+      "implication": "Synthetic implication: reduced bioactivation in secondary stroke prevention.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table Stroke-2", "row": "Poor Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (Stroke/TIA): avoid clopidogrel and select an alternative antiplatelet therapy.",
+      "implication": "Synthetic implication: elevated recurrent ischemic stroke risk.",
+      "origin": "unknown"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/fluorouracil-dpyd",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "fluorouracil-dpyd",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic DPYD ontology guideline for fluorouracil",
+  "drug": "fluorouracil",
+  "rxcui": "syn-rxcui-fluorouracil",
+  "cpicLevel": "A",
+  "context": {
+    "population": "adult",
+    "route": ["intravenous"]
+  },
+  "genes": ["DPYD"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "DPYD": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table Onc-1", "row": "Normal Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (fluorouracil): use label recommended starting dose.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "DPYD": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table Onc-1", "row": "Intermediate Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (fluorouracil): reduce starting dose and titrate based on tolerability.",
+      "implication": "Synthetic implication: decreased fluoropyrimidine clearance increases toxicity risk.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "DPYD": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table Onc-1", "row": "Poor Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (fluorouracil): avoid fluorouracil and select a non-fluoropyrimidine regimen.",
+      "implication": "Synthetic implication: severe or fatal fluoropyrimidine toxicity risk.",
+      "origin": "unknown"
+    }
+  ]
+}

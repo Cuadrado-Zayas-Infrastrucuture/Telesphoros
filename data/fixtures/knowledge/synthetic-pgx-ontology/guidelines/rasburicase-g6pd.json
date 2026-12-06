@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/rasburicase-g6pd",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "rasburicase-g6pd",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic G6PD ontology guideline for rasburicase",
+  "drug": "rasburicase",
+  "rxcui": "syn-rxcui-rasburicase",
+  "cpicLevel": "A",
+  "context": {
+    "population": "all",
+    "route": ["intravenous"]
+  },
+  "genes": ["G6PD"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "G6PD": "Normal" },
+      "locator": { "table": "Synthetic Table Heme-1", "row": "Normal" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (rasburicase): low risk of hemolytic anemia; standard rasburicase dosing.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "G6PD": "Deficient" },
+      "locator": { "table": "Synthetic Table Heme-1", "row": "Deficient" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (rasburicase): rasburicase is contraindicated; select an alternative hypouricemic agent.",
+      "implication": "Synthetic implication: high risk of acute hemolytic anemia.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "G6PD": "Variable" },
+      "locator": { "table": "Synthetic Table Heme-1", "row": "Variable" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Moderate",
+      "recommendationText": "Synthetic ontology (rasburicase): confirmatory enzyme activity test advised prior to administration.",
+      "origin": "unknown"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/slco1b1",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "slco1b1",
+  "kind": "gene-phenotype-map",
+  "gene": "SLCO1B1",
+  "hgncId": "syn-hgnc-slco1b1",
+  "origin": "unknown",
+  "pharmvarVersion": "syn-pharmvar-slco1b1-1",
+  "alleles": [
+    { "name": "*1", "function": "Normal function" },
+    { "name": "*5", "function": "No function" },
+    { "name": "*15", "function": "No function" }
+  ],
+  "phenotypes": [
+    "Normal Function",
+    "Decreased Function",
+    "Poor Function"
+  ],
+  "method": {
+    "type": "function-pair",
+    "rows": [
+      { "functions": ["Normal function", "Normal function"], "phenotype": "Normal Function" },
+      { "functions": ["Normal function", "No function"], "phenotype": "Decreased Function" },
+      { "functions": ["No function", "No function"], "phenotype": "Poor Function" }
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/simvastatin-slco1b1",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "simvastatin-slco1b1",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic SLCO1B1 ontology guideline for simvastatin",
+  "drug": "simvastatin",
+  "rxcui": "syn-rxcui-simvastatin",
+  "cpicLevel": "A",
+  "context": {
+    "population": "adult",
+    "route": ["oral"]
+  },
+  "genes": ["SLCO1B1"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "SLCO1B1": "Normal Function" },
+      "locator": { "table": "Synthetic Table Statin-1", "row": "Normal Function" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (simvastatin): prescribe standard starting dose.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "SLCO1B1": "Decreased Function" },
+      "locator": { "table": "Synthetic Table Statin-1", "row": "Decreased Function" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (simvastatin): prescribe alternative statin or limit simvastatin daily dose.",
+      "implication": "Synthetic implication: elevated simvastatin acid exposure and myopathy risk.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "SLCO1B1": "Poor Function" },
+      "locator": { "table": "Synthetic Table Statin-1", "row": "Poor Function" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (simvastatin): avoid simvastatin and select an alternative lipid-lowering statin.",
+      "implication": "Synthetic implication: high systemic statin exposure and elevated myopathy risk.",
+      "origin": "unknown"
+    }
+  ]
+}

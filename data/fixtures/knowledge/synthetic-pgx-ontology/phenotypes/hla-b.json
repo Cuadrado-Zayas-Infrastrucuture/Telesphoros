@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/hla-b",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "hla-b",
+  "kind": "gene-phenotype-map",
+  "gene": "HLA-B",
+  "hgncId": "syn-hgnc-hla-b",
+  "origin": "unknown",
+  "pharmvarVersion": "syn-pharmvar-hla-b-1",
+  "alleles": [
+    { "name": "*57:01", "function": "Risk allele" }
+  ],
+  "phenotypes": [
+    "HLA-B*57:01 positive",
+    "HLA-B*57:01 negative"
+  ],
+  "method": {
+    "type": "allele-carrier",
+    "rows": [
+      { "allele": "*57:01", "carrierState": "positive", "phenotype": "HLA-B*57:01 positive" },
+      { "allele": "*57:01", "carrierState": "negative", "phenotype": "HLA-B*57:01 negative" }
+    ]
+  }
+}
