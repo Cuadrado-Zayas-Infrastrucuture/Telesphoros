@@ -3,6 +3,7 @@
 //   FENCE-CLOSE / FENCE-OPEN         medication_writes_enabled = false / true
 //   ASSESSMENT-OFF / ASSESSMENT-ON   synthetic_assessment_enabled = false / true   (spec 032 S3, PR 3c-3a)
 //   SIGNER-KEYS-OFF / SIGNER-KEYS-ON knowledge_signer_keys_on_api = false / true   (spec 033-23 H1)
+//   HELP-OFF / HELP-ON               help_model_enabled = false / true             (spec 053 C4d)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isMain } from '../is-main.mjs';
 
@@ -13,6 +14,8 @@ export const FLAGS = {
   'ASSESSMENT-ON': ['synthetic_assessment_enabled', true],
   'SIGNER-KEYS-OFF': ['knowledge_signer_keys_on_api', false],
   'SIGNER-KEYS-ON': ['knowledge_signer_keys_on_api', true],
+  'HELP-OFF': ['help_model_enabled', false],
+  'HELP-ON': ['help_model_enabled', true],
 };
 export const FLAG_MODES = Object.keys(FLAGS);
 

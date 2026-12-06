@@ -1,7 +1,9 @@
 // Narrow configuration-only plans. Existing MIGRATE/IMAGE/INFRA shapes are not changed.
-// One engine for the reviewed one-flag transitions (fence-vars.mjs): the medication fence, since spec 032 S3 PR 3c-3a the synthetic assessment, and
-// since spec 033-23 H1 the knowledge signers' public keys. All keep one image, replace only the API task definition and move its service in place;
-// they differ in WHICH environment settings may change.
+// One engine for the reviewed one-flag transitions (fence-vars.mjs): the medication fence, since spec 032 S3 PR 3c-3a the synthetic assessment,
+// since spec 033-23 H1 the knowledge signers' public keys, and since spec 053 C4d Help's model. All keep one image, replace only the API task
+// definition and move its service in place; they differ in WHICH environment settings may change. Help's model alone also creates (HELP-ON) or
+// deletes (HELP-OFF) one IAM policy and its attachment to the API task role, each checked by content.
+import { readFileSync } from 'node:fs';
 import { canonical, harmlessDrift } from './plan-drift.mjs';
 import { FLAG_MODES } from './fence-vars.mjs';
 
@@ -9,10 +11,30 @@ import { FLAG_MODES } from './fence-vars.mjs';
 export const ASSESSMENT_SETTINGS = { SYNTHETIC_ASSESSMENT: 'enabled', SYNTHETIC_KNOWLEDGE_DIR: '/app/synthetic-knowledge' };
 /** What SIGNER-KEYS-ON installs and SIGNER-KEYS-OFF removes: knowledge-signing.tf's jsonencode of signer id => public key PEM (its guard reads this). */
 export const SIGNER_KEYS_SETTING = 'KNOWLEDGE_SIGNER_KEYS';
+/** The founder's FR-016 entry for Help's geographic profile, committed once; help-model.tf gives the API task this file's content. */
+export const HELP_ALLOWLIST = JSON.parse(readFileSync(new URL('../../../apps/ai-service/evals/help/profile-allowlist.json', import.meta.url), 'utf8'));
+/**
+ * What HELP-ON installs in the API task and HELP-OFF removes: exactly what help-model.tf writes (its guard reads this constant). The clinical
+ * hold's switch is named here only as plan text to compare, never read (.github/ci/clinical-hold.test.mjs lists this file as a namer). The
+ * allowlist is the committed entry as Terraform's jsonencode writes it (keys sorted, no spaces); it is compared as JSON, not as text.
+ */
+export const HELP_SETTINGS = {
+  HELP_MODEL: 'enabled',
+  HELP_MODEL_ID: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
+  HELP_MODEL_REGION: 'us-east-2',
+  HELP_MODEL_PROFILE_ALLOWLIST: canonical(HELP_ALLOWLIST),
+  HELP_MODEL_TENANT_DAILY_CAP: '50',
+  HELP_MODEL_FLEET_MONTHLY_CAP: '1000',
+  PGX_CLINICAL_HOLD_LIFTED: 'true',
+};
+/** The two resources Help's model adds beside the task definition and service, and the names Terraform gives them in staging. */
+export const HELP_POLICY = { policy: 'aws_iam_policy.api_help_model[0]', attachment: 'aws_iam_role_policy_attachment.api_help_model[0]',
+  name: 'telesphoros-staging-api-help-model', role: 'telesphoros-staging-api-task' };
 const FAMILIES = {
   medication: { word: 'fence', what: 'medication setting', variable: 'medication_writes_enabled', names: ['MEDICATION_WRITES'] },
   assessment: { word: 'assessment', what: 'assessment settings', variable: 'synthetic_assessment_enabled', names: Object.keys(ASSESSMENT_SETTINGS) },
   signerKeys: { word: 'signer keys', what: 'signer public keys', variable: 'knowledge_signer_keys_on_api', names: [SIGNER_KEYS_SETTING] },
+  help: { word: 'help model', what: 'help model settings', variable: 'help_model_enabled', names: Object.keys(HELP_SETTINGS), extra: [HELP_POLICY.policy, HELP_POLICY.attachment] },
 };
 const MODES = {
   'FENCE-CLOSE': { family: FAMILIES.medication, on: false },
@@ -21,6 +43,8 @@ const MODES = {
   'ASSESSMENT-ON': { family: FAMILIES.assessment, on: true },
   'SIGNER-KEYS-OFF': { family: FAMILIES.signerKeys, on: false },
   'SIGNER-KEYS-ON': { family: FAMILIES.signerKeys, on: true },
+  'HELP-OFF': { family: FAMILIES.help, on: false },
+  'HELP-ON': { family: FAMILIES.help, on: true },
 };
 if (canonical(Object.keys(MODES).sort()) !== canonical([...FLAG_MODES].sort())) throw new Error('fence-plan.mjs and fence-vars.mjs disagree about the one-flag modes');
 
@@ -85,8 +109,68 @@ function transitionOk({ family, on }, before, after, signers) {
     return after.settings.MEDICATION_WRITES === (on ? 'enabled' : 'disabled') && (on ? was === 'disabled' : was === undefined || was === 'enabled');
   }
   const none = (s) => family.names.every((name) => s[name] === undefined);
+  if (family === FAMILIES.help) {
+    // Switching on: every setting absent before, exactly the reviewed values after (the allowlist compared as JSON). Switching off: every setting
+    // present before, whatever its value, and none after, because it is the way back.
+    const full = (s) => family.names.every((name) => name === 'HELP_MODEL_PROFILE_ALLOWLIST' ? sameJson(s[name], HELP_SETTINGS[name]) : s[name] === HELP_SETTINGS[name]);
+    const present = (s) => family.names.every((name) => typeof s[name] === 'string');
+    return on ? none(before.settings) && full(after.settings) : present(before.settings) && none(after.settings);
+  }
   const full = (s) => family.names.every((name) => s[name] === ASSESSMENT_SETTINGS[name]);
   return on ? none(before.settings) && full(after.settings) : full(before.settings) && none(after.settings);
+}
+
+function sameJson(text, expected) {
+  if (typeof text !== 'string') return false;
+  try { return canonical(JSON.parse(text)) === canonical(JSON.parse(expected)); } catch { return false; }
+}
+
+/** The ARNs Help's policy names, for the staging account: the profile in us-east-2, and the model in each region the profile routes to. */
+export function helpPolicyDocument(account) {
+  const profile = `arn:aws:bedrock:${HELP_SETTINGS.HELP_MODEL_REGION}:${account}:inference-profile/${HELP_SETTINGS.HELP_MODEL_ID}`;
+  const model = HELP_SETTINGS.HELP_MODEL_ID.replace(/^us\./, '');
+  return { Version: '2012-10-17', Statement: [
+    { Sid: 'HelpModelProfile', Effect: 'Allow', Action: ['bedrock:InvokeModel'], Resource: [profile] },
+    { Sid: 'HelpModelThroughProfile', Effect: 'Allow', Action: ['bedrock:InvokeModel'],
+      Resource: HELP_ALLOWLIST.destinationRegions.map((region) => `arn:aws:bedrock:${region}::foundation-model/${model}`).sort(),
+      Condition: { StringEquals: { 'bedrock:InferenceProfileArn': [profile] } } },
+  ] };
+}
+
+/** An IAM policy document with each single value written as a one-item list and every list sorted, so the same grant compares equal. */
+function policyShape(text) {
+  const doc = JSON.parse(text);
+  const list = (v) => (Array.isArray(v) ? [...v] : [v]).sort();
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || !Array.isArray(doc.Statement)) throw new Error();
+  return { ...doc, Statement: doc.Statement.map((st) => {
+    const out = { ...st };
+    for (const key of ['Action', 'NotAction', 'Resource', 'NotResource']) if (key in out) out[key] = list(out[key]);
+    if (out.Condition && typeof out.Condition === 'object') {
+      out.Condition = Object.fromEntries(Object.entries(out.Condition).map(([test, pairs]) => [test, Object.fromEntries(Object.entries(pairs).map(([k, v]) => [k, list(v)]))]));
+    }
+    return out;
+  }) };
+}
+
+/** Each reason Help's policy and attachment are not exactly what HELP-ON creates or HELP-OFF deletes; empty when they are. */
+function helpPolicyProblems(on, policy, attachment, account) {
+  const out = [];
+  const need = (ok, reason) => { if (!ok) out.push(reason); };
+  const action = on ? '["create"]' : '["delete"]';
+  need(policy.type === 'aws_iam_policy' && canonical(policy.change.actions) === action, `help model plan must ${on ? 'create' : 'delete'} Help's IAM policy`);
+  need(attachment.type === 'aws_iam_role_policy_attachment' && canonical(attachment.change.actions) === action, `help model plan must ${on ? 'create' : 'delete'} the policy's attachment`);
+  const p = on ? policy.change.after : policy.change.before;
+  const a = on ? attachment.change.after : attachment.change.before;
+  need(p?.name === HELP_POLICY.name && (p?.path ?? '/') === '/', "Help's policy must be telesphoros-staging-api-help-model");
+  need(a?.role === HELP_POLICY.role, "Help's policy must be attached to the API task role and nothing else");
+  if (on) {
+    need(policy.change.after_unknown?.policy !== true && typeof p?.policy === 'string' && canonical(policyShape(p.policy)) === canonical(helpPolicyDocument(account)),
+      "Help's policy must allow exactly bedrock:InvokeModel on the pinned profile, and on its model only through that profile");
+    need(a?.policy_arn == null && attachment.change.after_unknown?.policy_arn === true, "the attachment must name the policy this plan creates");
+  } else {
+    need(typeof p?.arn === 'string' && a?.policy_arn === p.arn, "the attachment must be the one of Help's policy");
+  }
+  return out;
 }
 
 export function flagProblems(mode, plan, oldImage, newImage) {
@@ -108,7 +192,12 @@ export function flagProblems(mode, plan, oldImage, newImage) {
     const changes = plan.resource_changes.filter((r) => !['["no-op"]', '["read"]'].includes(canonical(r.change?.actions)));
     const task = changes.find((r) => r.address === 'aws_ecs_task_definition.api[0]');
     const service = changes.find((r) => r.address === 'aws_ecs_service.api[0]');
-    if (changes.length !== 2 || !task || !service || changes.some((r) => r.mode !== 'managed' || r.deposed || r.change?.importing)) return [...out, `${w} plan changes only the API task definition and service`];
+    const extra = spec.family.extra ?? [];
+    const extras = extra.map((address) => changes.find((r) => r.address === address));
+    if (changes.length !== 2 + extra.length || !task || !service || extras.some((r) => !r) || changes.some((r) => r.mode !== 'managed' || r.deposed || r.change?.importing)) {
+      return [...out, extra.length ? `${w} plan changes only the API task definition and service, Help's IAM policy and its attachment` : `${w} plan changes only the API task definition and service`];
+    }
+    if (spec.family === FAMILIES.help) out.push(...helpPolicyProblems(spec.on, extras[0], extras[1], image[1]));
     need(task.type === 'aws_ecs_task_definition' && ['["delete","create"]', '["create","delete"]'].includes(canonical(task.change.actions)), `${w} plan must replace the API task definition`);
     need(service.type === 'aws_ecs_service' && canonical(service.change.actions) === '["update"]', `${w} plan must update the API service in place`);
     const before = definition(task.change.before, spec.family.names);

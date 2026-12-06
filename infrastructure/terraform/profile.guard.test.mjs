@@ -67,6 +67,15 @@ export const EXPECTED_USES = {
   },
   // The freshness check is an addition under the synthetic profile: a read-only Lambda that can only email. It relaxes no protection.
   'freshness.tf': { 'freshness_count = local.synthetic && local.api_service_count == 1 && local.web_count == 1 ? 1 : 0': 1 },
+  // Help's model switch (spec 053 C4d): like the synthetic assessment, these ADD a feature only in the synthetic profile and remove no protection. The
+  // variable's validation refuses the switch outside the synthetic profile; the settings and the Bedrock policy sit behind the same test; the monitor
+  // (two filters, two alarms, a budget) only reads and emails. help-model.guard.test.mjs keeps the rest.
+  'help-model.tf': {
+    'condition = !var.help_model_enabled || local.synthetic': 1,
+    '} : name => value if local.synthetic && var.help_model_enabled }': 1,
+    'help_model_count = local.api_count == 1 && local.synthetic && var.help_model_enabled ? 1 : 0': 1,
+    'help_monitor_count = local.api_count == 1 && local.synthetic ? 1 : 0': 1,
+  },
   // Read-only: the CPU-credit alarm exists only for a burstable class (observability plan A3, 2026-11-11).
   'resource-alarms.tf': { 'count = startswith(local.db_instance_class, "db.t") ? 1 : 0': 1 },
   'iam.tf': { 'count = local.offsite_count': 2 },
