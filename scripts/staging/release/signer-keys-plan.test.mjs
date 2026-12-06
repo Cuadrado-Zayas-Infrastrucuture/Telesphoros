@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { SIGNER_KEYS_SETTING } from './fence-plan.mjs';
 import { FLAG_MODES, fenceVars } from './fence-vars.mjs';
 import { problems } from './release-check.mjs';
-import { FENCE_IMAGE, SIGNERS, assessmentPlan, fencePlan, providerReadBack, signerKeysPlan, signerKeysValue, signerPem } from './fence-plan.fixtures.mjs';
+import { FENCE_IMAGE, SIGNERS, assessmentPlan, fencePlan, mlDsaPem, providerReadBack, signerKeysPlan, signerKeysValue, signerKeysValueBoth, signerPem } from './fence-plan.fixtures.mjs';
 
 const ON = 'SIGNER-KEYS-ON';
 const OFF = 'SIGNER-KEYS-OFF';
@@ -183,4 +183,38 @@ test('the command line passes a good plan without printing it, and refuses a bad
     assert.match(refused.stderr, /REFUSED: signer keys/);
     assert.ok(SECRET_MARKS.every((mark) => !refused.stderr.includes(mark) && !refused.stdout.includes(mark)), 'a refusal prints no key');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Post-quantum plan, slice B: with knowledge_signer_ml_dsa on, each signer's entry is an object of algorithm to public key, naming both keys.
+const bothKeys = (mode) => {
+  const plan = signerKeysPlan(mode);
+  edit(plan, mode === ON ? 'after' : 'before', setKeys(signerKeysValueBoth()));
+  return plan;
+};
+const quiet = (found) => silent(found) && !JSON.stringify(found).includes('MIIHsjAL');
+for (const mode of [ON, OFF]) test(`${mode} accepts both public keys per signer (ML-DSA-65 beside P-256)`, () => {
+  assert.deepEqual(check(mode, bothKeys(mode)), []);
+});
+test(`${ON} accepts a mix of the two forms, as the API does`, () => {
+  const plan = signerKeysPlan(ON);
+  edit(plan, 'after', setKeys(JSON.stringify({ jan: { 'ecdsa-p256-sha256': signerPem('A'), 'ml-dsa-65': mlDsaPem('a') }, kevin: signerPem('B') })));
+  assert.deepEqual(check(ON, plan), []);
+});
+const ml = mlDsaPem('z');
+for (const [name, value] of [
+  ['an algorithm the API does not know', { jan: { 'rsa-sha256': pem }, kevin: signerPem('B') }],
+  ['an extra name beside the two algorithms', { jan: { 'ecdsa-p256-sha256': signerPem('A'), 'ml-dsa-65': ml, note: signerPem('C') }, kevin: signerPem('B') }],
+  ['a signer with an empty object', { jan: {}, kevin: signerPem('B') }],
+  ['a list of keys for a signer', { jan: [signerPem('A'), ml], kevin: signerPem('B') }],
+  ['an ML-DSA value that is not a key', { jan: { 'ecdsa-p256-sha256': signerPem('A'), 'ml-dsa-65': 'SYN-PRIVATE' }, kevin: signerPem('B') }],
+  ['a private key as the ML-DSA key', { jan: { 'ecdsa-p256-sha256': signerPem('A'), 'ml-dsa-65': ml.replaceAll('PUBLIC', 'PRIVATE') }, kevin: signerPem('B') }],
+  ['one ML-DSA key for two signers', { jan: { 'ecdsa-p256-sha256': signerPem('A'), 'ml-dsa-65': ml }, kevin: { 'ecdsa-p256-sha256': signerPem('B'), 'ml-dsa-65': ml } }],
+  ['one key under both algorithms of a signer', { jan: { 'ecdsa-p256-sha256': signerPem('A'), 'ml-dsa-65': signerPem('A') }, kevin: signerPem('B') }],
+  ["one signer's key as another's other algorithm", { jan: { 'ecdsa-p256-sha256': signerPem('A'), 'ml-dsa-65': ml }, kevin: { 'ecdsa-p256-sha256': signerPem('B'), 'ml-dsa-65': signerPem('A') } }],
+]) test(`${ON} refuses ${name}`, () => {
+  const plan = signerKeysPlan(ON);
+  edit(plan, 'after', setKeys(JSON.stringify(value)));
+  const found = check(ON, plan);
+  assert.ok(found.length > 0, `${ON} must refuse ${name}`);
+  assert.ok(quiet(found), 'a refusal never prints a value from the plan');
 });

@@ -9,7 +9,8 @@ import { FLAG_MODES } from './fence-vars.mjs';
 
 /** What ASSESSMENT-ON installs in the API task and ASSESSMENT-OFF removes: exactly what api-compute.tf writes (its guard reads this constant). */
 export const ASSESSMENT_SETTINGS = { SYNTHETIC_ASSESSMENT: 'enabled', SYNTHETIC_KNOWLEDGE_DIR: '/app/synthetic-knowledge' };
-/** What SIGNER-KEYS-ON installs and SIGNER-KEYS-OFF removes: knowledge-signing.tf's jsonencode of signer id => public key PEM (its guard reads this). */
+/** What SIGNER-KEYS-ON installs and SIGNER-KEYS-OFF removes: knowledge-signing.tf's jsonencode of signer id => public key PEM, or with ML-DSA on,
+ * signer id => { algorithm => public key PEM } (its guard reads this). */
 export const SIGNER_KEYS_SETTING = 'KNOWLEDGE_SIGNER_KEYS';
 /** The founder's FR-016 entry for Help's geographic profile, committed once; help-model.tf gives the API task this file's content. */
 export const HELP_ALLOWLIST = JSON.parse(readFileSync(new URL('../../../apps/ai-service/evals/help/profile-allowlist.json', import.meta.url), 'utf8'));
@@ -80,15 +81,26 @@ function definition(value, names) {
 
 // A public key as aws_kms_public_key writes it: base64 lines between the PUBLIC KEY markers, and nothing after the end marker.
 const PUBLIC_KEY_PEM = /^-----BEGIN PUBLIC KEY-----\n(?:[A-Za-z0-9+/=]{1,64}\n){1,64}-----END PUBLIC KEY-----\n?$/;
-/** The sorted signer ids of a well-formed KNOWLEDGE_SIGNER_KEYS (at least two signers, one distinct public key each), or null. */
+/** The algorithms a signer's entry may name (post-quantum plan, slice B; apps/backend/src/services/knowledge/signatures.ts). */
+const SIGNER_ALGORITHMS = ['ecdsa-p256-sha256', 'ml-dsa-65'];
+/** A signer's public keys: one PEM (the P-256 form before ML-DSA), or an object of algorithm to PEM naming one or both algorithms; else null. */
+function signerPems(entry) {
+  if (typeof entry === 'string') return [entry];
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const names = Object.keys(entry);
+  return names.length > 0 && names.every((name) => SIGNER_ALGORITHMS.includes(name)) ? Object.values(entry) : null;
+}
+/** The sorted signer ids of a well-formed KNOWLEDGE_SIGNER_KEYS (at least two signers, distinct public keys throughout), or null. */
 function signerIds(value) {
   if (typeof value !== 'string') return null;
   let keys;
   try { keys = JSON.parse(value); } catch { return null; }
   if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return null;
   const entries = Object.entries(keys);
-  if (entries.length < 2 || !entries.every(([id, pem]) => /^[a-z0-9][a-z0-9-]{1,62}$/.test(id) && typeof pem === 'string' && PUBLIC_KEY_PEM.test(pem))) return null;
-  if (new Set(entries.map(([, pem]) => pem)).size !== entries.length) return null;
+  const pems = entries.map(([, entry]) => signerPems(entry));
+  if (entries.length < 2 || !entries.every(([id], i) => /^[a-z0-9][a-z0-9-]{1,62}$/.test(id) && pems[i] !== null && pems[i].every((pem) => typeof pem === 'string' && PUBLIC_KEY_PEM.test(pem)))) return null;
+  const all = pems.flat();
+  if (new Set(all).size !== all.length) return null;
   return entries.map(([id]) => id).sort();
 }
 

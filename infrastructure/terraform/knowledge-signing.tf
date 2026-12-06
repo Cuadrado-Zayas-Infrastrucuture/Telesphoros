@@ -37,6 +37,21 @@ variable "knowledge_signer_keys_on_api" {
   }
 }
 
+# Post-quantum plan, slice B: each signer also gets an ML-DSA-65 key, beside (not instead of) the P-256 one. Off by default, so merging this changes
+# nothing. With it on, an INFRA plan creates the keys; while the API has no signer keys yet that is all it changes, and SIGNER-KEYS-ON then gives the
+# API both public keys per signer. While the API already has them, the INFRA plan would also change the API task, which release-check.mjs refuses, so
+# SIGNER-KEYS-OFF comes first. Once a signer's ML-DSA key is on the API, that signer counts only when both signatures verify (decision D3), and once
+# Kevin's ML-DSA key exists the release clinical review must use format 2 (scripts/staging/release/clinical-review.mjs).
+variable "knowledge_signer_ml_dsa" {
+  description = "Give each named signer an ML-DSA-65 signing key beside the P-256 one (post-quantum plan, slice B). Off by default."
+  type        = bool
+  default     = false
+  validation {
+    condition     = !var.knowledge_signer_ml_dsa || length(var.knowledge_signers) > 0
+    error_message = "knowledge_signer_ml_dsa needs the signers named in knowledge_signers first."
+  }
+}
+
 data "aws_iam_policy_document" "knowledge_signer_key" {
   for_each = var.knowledge_signers
   statement {
@@ -99,15 +114,52 @@ data "aws_kms_public_key" "knowledge_signer" {
   key_id   = aws_kms_key.knowledge_signer[each.key].arn
 }
 
+# The same key policy as the P-256 key: only that signer may sign. ML-DSA keys cannot rotate either; a new key means re-signing.
+resource "aws_kms_key" "knowledge_signer_ml_dsa" {
+  for_each                 = var.knowledge_signer_ml_dsa ? var.knowledge_signers : {}
+  description              = "${local.name} knowledge signer ${each.key}: ML-DSA-65 key beside the P-256 one (post-quantum plan, slice B)"
+  customer_master_key_spec = "ML_DSA_65"
+  key_usage                = "SIGN_VERIFY"
+  deletion_window_in_days  = local.kms_deletion_days
+  policy                   = data.aws_iam_policy_document.knowledge_signer_key[each.key].json
+
+  depends_on = [aws_iam_role.knowledge_signer_person]
+}
+
+# clinical-review.mjs (REVIEWER_ML_DSA_ALIAS) finds the reviewer's key by this name.
+resource "aws_kms_alias" "knowledge_signer_ml_dsa" {
+  for_each      = aws_kms_key.knowledge_signer_ml_dsa
+  name          = "alias/${local.name}-knowledge-signer-${each.key}-ml-dsa"
+  target_key_id = each.value.key_id
+}
+
+data "aws_kms_public_key" "knowledge_signer_ml_dsa" {
+  for_each = aws_kms_key.knowledge_signer_ml_dsa
+  key_id   = each.value.arn
+}
+
 locals {
   # Public keys only: KNOWLEDGE_SIGNER_KEYS is not a secret. Absent while no signer is named or the switch is off, so the API then refuses any signed real
   # file.
   knowledge_signer_environment = var.knowledge_signer_keys_on_api && length(var.knowledge_signers) > 0 ? {
-    KNOWLEDGE_SIGNER_KEYS = jsonencode({ for id, key in data.aws_kms_public_key.knowledge_signer : id => key.public_key_pem })
+    KNOWLEDGE_SIGNER_KEYS = local.knowledge_signer_keys
   } : {}
+  # Signer id => P-256 public key PEM, the form before ML-DSA; with ML-DSA on, signer id => { algorithm => public key PEM } for both keys
+  # (apps/backend/src/services/knowledge/signatures.ts reads either).
+  knowledge_signer_keys = var.knowledge_signer_ml_dsa ? jsonencode({
+    for id, key in data.aws_kms_public_key.knowledge_signer : id => {
+      "ecdsa-p256-sha256" = key.public_key_pem
+      "ml-dsa-65"         = data.aws_kms_public_key.knowledge_signer_ml_dsa[id].public_key_pem
+    }
+  }) : jsonencode({ for id, key in data.aws_kms_public_key.knowledge_signer : id => key.public_key_pem })
 }
 
 output "knowledge_signer_key_arns" {
   description = "What each signer passes to knowledge:sign --kms-key. Empty while no signer is named."
   value       = { for id, key in aws_kms_key.knowledge_signer : id => key.arn }
+}
+
+output "knowledge_signer_ml_dsa_key_arns" {
+  description = "Each signer's ML-DSA-65 key, for knowledge:sign --kms-key. Empty while knowledge_signer_ml_dsa is off."
+  value       = { for id, key in aws_kms_key.knowledge_signer_ml_dsa : id => key.arn }
 }

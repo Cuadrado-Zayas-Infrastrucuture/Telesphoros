@@ -1520,6 +1520,80 @@ run "knowledge_signer_keys_on_the_api_when_switched_on" {
   }
 }
 
+# Post-quantum plan, slice B: each signer's ML-DSA-65 key beside the P-256 one, only once knowledge_signer_ml_dsa is on.
+run "knowledge_signer_ml_dsa_off_by_default" {
+  command = plan
+
+  variables {
+    knowledge_signers = {
+      "signer-one" = "arn:aws:iam::123456789012:role/knowledge-signer-one"
+      "signer-two" = "arn:aws:iam::123456789012:role/knowledge-signer-two"
+    }
+  }
+
+  assert {
+    condition     = length(aws_kms_key.knowledge_signer_ml_dsa) == 0 && length(aws_kms_alias.knowledge_signer_ml_dsa) == 0 && length(output.knowledge_signer_ml_dsa_key_arns) == 0
+    error_message = "no ML-DSA signing key exists until knowledge_signer_ml_dsa is on"
+  }
+}
+
+run "knowledge_signer_ml_dsa_keys" {
+  command = plan
+
+  variables {
+    knowledge_signers = {
+      "signer-one" = "arn:aws:iam::123456789012:role/knowledge-signer-one"
+      "signer-two" = "arn:aws:iam::123456789012:role/knowledge-signer-two"
+    }
+    knowledge_signer_ml_dsa = true
+  }
+
+  assert {
+    condition     = length(aws_kms_key.knowledge_signer_ml_dsa) == 2 && alltrue([for key in aws_kms_key.knowledge_signer_ml_dsa : key.customer_master_key_spec == "ML_DSA_65" && key.key_usage == "SIGN_VERIFY"])
+    error_message = "each named signer gets one ML-DSA-65 signing key"
+  }
+  assert {
+    condition     = length(aws_kms_key.knowledge_signer) == 2 && alltrue([for key in aws_kms_key.knowledge_signer : key.customer_master_key_spec == "ECC_NIST_P256"])
+    error_message = "the P-256 keys stay as they are"
+  }
+  assert {
+    condition     = toset([for alias in aws_kms_alias.knowledge_signer_ml_dsa : alias.name]) == toset(["alias/telesphoros-staging-knowledge-signer-signer-one-ml-dsa", "alias/telesphoros-staging-knowledge-signer-signer-two-ml-dsa"])
+    error_message = "each ML-DSA key has its signer's alias with -ml-dsa"
+  }
+  assert {
+    condition     = !contains(keys(local.api_environment), "KNOWLEDGE_SIGNER_KEYS")
+    error_message = "creating the ML-DSA keys leaves the API task alone while the signer keys are off"
+  }
+}
+
+run "knowledge_signer_ml_dsa_on_the_api_when_switched_on" {
+  command = plan
+
+  variables {
+    knowledge_signers = {
+      "signer-one" = "arn:aws:iam::123456789012:role/knowledge-signer-one"
+      "signer-two" = "arn:aws:iam::123456789012:role/knowledge-signer-two"
+    }
+    knowledge_signer_ml_dsa      = true
+    knowledge_signer_keys_on_api = true
+  }
+
+  assert {
+    condition     = contains(keys(local.api_environment), "KNOWLEDGE_SIGNER_KEYS")
+    error_message = "with both on, the API task carries the signers' public keys"
+  }
+}
+
+run "refuses_ml_dsa_keys_without_signers" {
+  command = plan
+
+  variables {
+    knowledge_signer_ml_dsa = true
+  }
+
+  expect_failures = [var.knowledge_signer_ml_dsa]
+}
+
 run "refuses_the_signer_keys_switch_without_signers" {
   command = plan
 

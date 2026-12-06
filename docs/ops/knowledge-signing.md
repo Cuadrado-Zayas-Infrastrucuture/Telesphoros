@@ -7,7 +7,7 @@ This runbook creates one KMS key per signer and gives the API their public keys.
 ## What it creates (`infrastructure/terraform/knowledge-signing.tf`)
 
 - **Keys:** one asymmetric KMS key per named signer: `ECC_NIST_P256`, `SIGN_VERIFY`, alias `alias/<name>-knowledge-signer-<id>`.
-- **Post-quantum (not yet created):** the loader and `knowledge:sign` already accept ML-DSA-65 keys and signatures, and require both signatures from a signer who has both keys ([post-quantum plan](../design/plans/post-quantum-readiness.md), slice B). The `ML_DSA_65` KMS keys come in a later change, after the founder's `staging-status.sh` table.
+- **Post-quantum keys, off by default:** with `knowledge_signer_ml_dsa` on, each signer also gets an `ML_DSA_65` `SIGN_VERIFY` key, alias `alias/<name>-knowledge-signer-<id>-ml-dsa`, with the same one-signer key policy ([post-quantum plan](../design/plans/post-quantum-readiness.md), slice B). The loader and `knowledge:sign` already accept ML-DSA-65 keys and signatures. Turning it on is its own staging change: [ML-DSA-65 keys](#ml-dsa-65-keys-post-quantum) below.
 - **Who can sign:** the key policy denies `kms:Sign` to every principal except that signer's role or user. Account administration stays with the account root, as for every key here.
 - **What the API gets:** `KNOWLEDGE_SIGNER_KEYS` on the API task, built from the keys' public halves, once `knowledge_signer_keys_on_api` is on. It is not a secret.
 - **Two plans, not one:** an INFRA plan may create the keys but never changes a task definition, and an IMAGE plan replaces the task definitions but never creates a key or turns on the switch: its variables may differ from `current.tfvars` by the two image lines only (`scripts/staging/release/release-check.mjs`). So the keys go out first with the switch off, and then the one-flag release mode `SIGNER-KEYS-ON` turns the switch on, on the running image (step 4).
@@ -75,10 +75,40 @@ the second step: the switch would also change the API task definition in its MIG
    Then they add the printed entry to the file's `review.signatures`. The command checks the signature against the key's public key before printing anything, and writes nothing itself.
 6. **Check before release:** `knowledge:verify --production`, with the same `KNOWLEDGE_SIGNER_KEYS` the task has, must pass.
 
+## ML-DSA-65 keys (post-quantum)
+
+Slice B of the [post-quantum plan](../design/plans/post-quantum-readiness.md): each signer gets a second key, ML-DSA-65, beside the P-256 one. The
+Terraform is merged with `knowledge_signer_ml_dsa` off, so it changes nothing until the founder turns it on. **Turning it on is a staging change:
+before planning it, run `scripts/staging/staging-status.sh`, and quote its table in the plan** ([environments.md](environments.md#checking-it-again-read-only)).
+
+What changes once it is on:
+- **The release clinical review moves to format 2** as soon as Kevin's ML-DSA key exists: `clinical-review.mjs` finds the alias and from then on
+  refuses a format 1 record ([staging-release.md](staging-release.md)). Tell Kevin before the INFRA apply (decision D4).
+- **Every signer must sign with both keys** once the API has both public keys: a file with only the P-256 signature of a signer who has both keys is
+  refused (decision D3). Re-sign any real reviewed file that is already signed before the API gets the ML-DSA keys.
+- **Cost:** about $1 more per signer per month.
+- **Size:** each ML-DSA public key adds about 2.7 KB to the API task's `KNOWLEDGE_SIGNER_KEYS`. With the two signers named today that is about 6 KB;
+  ECS refuses a task definition over 64 KiB, so twenty signers with both keys would not fit.
+
+Steps, all founder-run; an agent only prepares them:
+1. **Is the API already carrying signer keys?** Read `knowledge_signer_keys_on_api` in `current.tfvars` (the `staging-status.sh` table also shows it).
+   If it is `true`, run `SIGNER-KEYS-OFF` first (step 4 above): with the keys on the API, the INFRA plan below would also change the API task,
+   which the release check refuses. From then until step 4 below, the API refuses every signed real file.
+2. **Turn it on:** add `knowledge_signer_ml_dsa = true` to the variables. The plan refuses it while no signer is named.
+3. **Review the INFRA plan:** one `ML_DSA_65` key and one `-ml-dsa` alias per signer, and nothing else (no task definition or service). Apply it.
+   `terraform output knowledge_signer_ml_dsa_key_arns` lists the new keys.
+4. **Give the API both public keys:** `SIGNER-KEYS-ON`, as in step 4 above. `KNOWLEDGE_SIGNER_KEYS` then holds, per signer,
+   `{ "ecdsa-p256-sha256": <PEM>, "ml-dsa-65": <PEM> }`, and `verify.sh` compares both with what KMS holds.
+5. **Sign with both:** each signer runs `knowledge:sign` twice, once with `--kms-key` set to each of their ARNs, and adds both entries. The command
+   reads the key's spec and signs with `ML_DSA_SHAKE_256` for the ML-DSA key.
+
+To turn it off again: `SIGNER-KEYS-OFF`, then `knowledge_signer_ml_dsa = false` in an INFRA plan. That schedules the ML-DSA keys for deletion, and
+with Kevin's alias gone the clinical review accepts format 1 again.
+
 ## Rotation and loss
 
 KMS cannot rotate an asymmetric key, and a signer keeps their id because it is their handle. To rotate a signer's key, or at once if a key may be misused:
 
-1. Plan and apply a replacement of that signer's key only (`-replace='aws_kms_key.knowledge_signer["<id>"]'`), as for any change in [deployment.md](deployment.md). The old key is scheduled for deletion, and the API gets the new public key under the same id.
+1. Plan and apply a replacement of that signer's key only (`-replace='aws_kms_key.knowledge_signer["<id>"]'`, or `aws_kms_key.knowledge_signer_ml_dsa["<id>"]` for the ML-DSA key), as for any change in [deployment.md](deployment.md). The old key is scheduled for deletion, and the API gets the new public key under the same id.
 2. From then on, every file that signer signed fails to load until it is signed again, which is the intended effect.
 3. Re-sign those files with the new key (step 5) and release them.

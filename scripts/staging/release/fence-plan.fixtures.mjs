@@ -47,6 +47,14 @@ export const signerPem = (letter) => {
 };
 /** KNOWLEDGE_SIGNER_KEYS as Terraform writes it: jsonencode of signer id => PEM, one entry per knowledge_signers id. */
 export const signerKeysValue = (ids = Object.keys(SIGNERS)) => JSON.stringify(Object.fromEntries(ids.map((id, i) => [id, signerPem('ABCDEFGHIJKLMNOPQRST'[i])])));
+/** An invented ML-DSA-65 public key PEM of the real size (a 1974-byte SubjectPublicKeyInfo is 2632 base64 characters, 64 to a line). */
+export const mlDsaPem = (letter) => {
+  const body = 'MIIHsjALBglghkgBZQMEAxIDggehAA' + letter.repeat(2602);
+  return `-----BEGIN PUBLIC KEY-----\n${body.match(/.{1,64}/g).join('\n')}\n-----END PUBLIC KEY-----\n`;
+};
+/** KNOWLEDGE_SIGNER_KEYS as Terraform writes it with knowledge_signer_ml_dsa on: signer id => { algorithm => PEM }, both keys per signer. */
+export const signerKeysValueBoth = (ids = Object.keys(SIGNERS)) =>
+  JSON.stringify(Object.fromEntries(ids.map((id, i) => [id, { 'ecdsa-p256-sha256': signerPem('ABCDEFGHIJKLMNOPQRST'[i]), 'ml-dsa-65': mlDsaPem('abcdefghijklmnopqrst'[i]) }])));
 /** The same resources as fencePlan, for the signer keys: SIGNER-KEYS-ON adds KNOWLEDGE_SIGNER_KEYS to the API task, SIGNER-KEYS-OFF removes it. */
 export function signerKeysPlan(mode = 'SIGNER-KEYS-ON', runningImage = FENCE_IMAGE) {
   const on = mode === 'SIGNER-KEYS-ON';
