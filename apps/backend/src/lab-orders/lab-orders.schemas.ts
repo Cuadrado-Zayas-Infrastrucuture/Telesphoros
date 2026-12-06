@@ -64,6 +64,8 @@ export const ingestHl7BodySchema = z.strictObject({
 });
 export type IngestHl7Body = z.infer<typeof ingestHl7BodySchema>;
 
+export type LabOrderSlaStatus = 'on-track' | 'at-risk' | 'breached' | 'met' | 'closed';
+
 export interface LabOrderRecord {
   id: string;
   tenantId: string;
@@ -82,6 +84,8 @@ export interface LabOrderRecord {
   consentRecordId: string;
   assayManifestId: string | null;
   outboundPayloadSha256: string;
+  linkedReportId: string | null;
+  tatBreachedAt: string | null;
   submittedAt: string | null;
   resultedAt: string | null;
   createdAt: string;
@@ -91,6 +95,8 @@ export interface LabOrderRecord {
 export interface LabOrderDto extends LabOrderRecord {
   slaTargetHours: number;
   elapsedHours: number | null;
+  slaRemainingHours: number | null;
+  slaStatus: LabOrderSlaStatus;
   synthetic: true;
   clinicalUse: 'not-approved';
   actionable: false;

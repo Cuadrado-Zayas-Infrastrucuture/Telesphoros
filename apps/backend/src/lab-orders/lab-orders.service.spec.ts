@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { FHIR_GENOMIC_REPORT_PROFILE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, TELESPHOROS_NAMESPACE } from '@telesphoros/fhir-utils';
 import { InMemoryPatientsRepository } from '../storage/patients.repository';
+import { InMemoryReportsRepository } from '../storage/reports.repository';
+import type { Env } from '../config/env';
+import { PipelineSwitch } from '../lab-reports/pipeline-switch';
+import { InMemoryObjectStorage } from '../object-storage/in-memory-object-storage';
+import { ReportsService } from '../reports/reports.service';
 import { InMemoryLabOrdersRepository } from './lab-orders.repository';
 import { LabOrdersService } from './lab-orders.service';
 
@@ -69,12 +74,19 @@ describe('LabOrdersService', () => {
 
   async function setup() {
     const patients = new InMemoryPatientsRepository();
+    const reports = new InMemoryReportsRepository();
+    const reportsService = new ReportsService(
+      reports,
+      patients,
+      new InMemoryObjectStorage(),
+      new PipelineSwitch({ NODE_ENV: 'test', LAB_REPORT_PIPELINE: 'disabled', SYNTHETIC_ASSESSMENT: 'disabled', DOWNLOAD_URL_TTL_SECONDS: 120 } as Env),
+    );
     const repo = new InMemoryLabOrdersRepository();
-    const service = new LabOrdersService(repo, patients);
+    const service = new LabOrdersService(repo, patients, reportsService);
     const now = new Date().toISOString();
     const patient = { id: crypto.randomUUID(), tenantId: tenantA, label: 'SYN-PAT-001', createdBy: actor, createdAt: now, updatedAt: now };
     await patients.insert(patient);
-    return { patients, repo, service, patient };
+    return { patients, reports, repo, service, patient };
   }
 
   it('creates a FHIR R4 PGx order, correlates a ready DiagnosticReport, and advances status to resulted', async () => {
@@ -204,5 +216,89 @@ describe('LabOrdersService', () => {
 
     await expect(service.getOrder(tenantB, created.order.id)).rejects.toThrow(/Lab order not found/);
     expect((await service.listOrders(tenantB, { limit: 25 })).data).toEqual([]);
+  });
+
+  it('rejects unlinked orphan FHIR/HL7 receipts with 409 conflict without storing a dangling receipt', async () => {
+    const { service, repo } = await setup();
+
+    await expect(service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-DOES-NOT-EXIST'))).rejects.toMatchObject({ status: 409 });
+    await expect(service.ingestHl7(tenantA, actor, makeHl7Oru('ORD-ALSO-MISSING'))).rejects.toMatchObject({ status: 409 });
+    expect(await repo.listOrders(tenantA, { limit: 25 })).toEqual([]);
+  });
+
+  it('bridges a ready ingestion receipt to a linked unverified structured report without forging two-person links', async () => {
+    const { service, patient, reports } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-BRIDGE-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'urgent',
+      tatTier: 'rapid-24h',
+      consentRecordId: 'syn-consent-bridge',
+    });
+
+    const receipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-BRIDGE-001'));
+    expect(receipt.status).toBe('ready');
+
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.order.linkedReportId).toBeTruthy();
+    expect(fetched.order.slaStatus).toBe('met');
+
+    const storedReport = await reports.findById(tenantA, fetched.order.linkedReportId!);
+    expect(storedReport).toMatchObject({
+      patientId: patient.id,
+      tenantId: tenantA,
+      type: 'structured',
+      status: 'received',
+    });
+  });
+
+  it('computes TAT SLA remaining hours and status (on-track, at-risk, breached) and records TAT breach stamps', async () => {
+    const { service, repo, patient } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-TAT-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'stat',
+      tatTier: 'rapid-24h',
+      consentRecordId: 'syn-consent-tat',
+    });
+
+    const twentyHoursAgo = new Date(Date.now() - 20 * 3_600_000).toISOString();
+    await repo.createOrder({
+      ...created.order,
+      id: crypto.randomUUID(),
+      orderNumber: 'ORD-TAT-RISK',
+      submittedAt: twentyHoursAgo,
+      createdAt: twentyHoursAgo,
+      updatedAt: twentyHoursAgo,
+    });
+    const listed = (await service.listOrders(tenantA, { limit: 25 })).data;
+    const atRisk = listed.find((o) => o.orderNumber === 'ORD-TAT-RISK');
+    expect(atRisk?.slaStatus).toBe('at-risk');
+
+    expect(created.order.slaStatus).toBe('on-track');
+    expect(created.order.slaRemainingHours).toBeGreaterThan(23);
+
+    const overdueNow = new Date(Date.parse(created.order.submittedAt!) + 26 * 3_600_000).toISOString();
+    const sweep = await service.sweepTatBreaches(tenantA, overdueNow);
+    expect(sweep.breachedCount).toBe(2);
+    expect(sweep.breachedOrderIds).toContain(created.order.id);
+
+    const after = await service.getOrder(tenantA, created.order.id);
+    expect(after.order.tatBreachedAt).toBe(overdueNow);
+    expect(after.order.slaStatus).toBe('breached');
   });
 });

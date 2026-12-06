@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { HomeFollowups } from '@/components/workspace/HomeFollowups';
 import { HomeHeldResults } from '@/components/workspace/HomeHeldResults';
 import { HomeKnowledgeUpdates } from '@/components/workspace/HomeKnowledgeUpdates';
+import { HomeLabOrders } from '@/components/workspace/HomeLabOrders';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 /**
@@ -65,6 +66,7 @@ export default function WorklistPage() {
         <div hidden={!showHeld} className={showHeld ? 'contents' : undefined}>
           <HomeHeldResults />
           <HomeKnowledgeUpdates />
+          {canFollowUp && <HomeLabOrders />}
         </div>
       )}
       {!canRead && <p className="text-sm text-muted-foreground">Your account has no clinical role, so there is no work to show here.</p>}

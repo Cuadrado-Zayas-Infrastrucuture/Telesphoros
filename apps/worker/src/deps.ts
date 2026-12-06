@@ -24,6 +24,8 @@ export interface JobData {
   recordVerification(jobId: string, workerId: string, reportId: string, outcome: VerifyOutcome, reason: string | undefined, objectVersion: string): Promise<void>;
   /** Sweeps the organization of an `uploads.sweep` job. Deletes nothing from the bucket. */
   sweepUploads(jobId: string, workerId: string): Promise<{ released: number; releasedBytes: number; objectsKept: number }>;
+  /** Stamps open PGx lab orders whose SLA target has elapsed (`lab-orders.tat-sweep`). */
+  sweepLabOrderTat(jobId: string, workerId: string): Promise<{ breachedCount: number; breachedOrderIds: string[] }>;
 }
 
 export interface InspectedFile {

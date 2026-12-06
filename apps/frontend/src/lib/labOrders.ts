@@ -94,8 +94,12 @@ export const labOrderDtoSchema = z.strictObject({
   resultedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  linkedReportId: z.uuid().nullable().optional(),
+  tatBreachedAt: z.string().nullable().optional(),
   slaTargetHours: z.number(),
   elapsedHours: z.number().nullable(),
+  slaRemainingHours: z.number().nullable().optional(),
+  slaStatus: z.enum(['on-track', 'at-risk', 'breached', 'met', 'closed']).optional(),
   synthetic: z.literal(true),
   clinicalUse: z.literal('not-approved'),
   actionable: z.literal(false),
@@ -205,6 +209,19 @@ const INGEST_FAILED = 'Could not ingest the structured laboratory result.';
 export async function listLabOrders(apiFetch: ApiFetch, patientId: string, signal?: AbortSignal): Promise<LabOrdersRead> {
   try {
     const response = await apiFetch(`/api/v1/lab-orders?patientId=${encodeURIComponent(patientId)}`, { signal });
+    if (response.status === 503 || response.status === 404) return { kind: 'unavailable' };
+    if (!response.ok) throw new SubmitError(LIST_FAILED, response.status);
+    const parsed = listLabOrdersResponseSchema.parse(await response.json());
+    return { kind: 'loaded', orders: parsed.data };
+  } catch (error) {
+    if (signal?.aborted || error instanceof SubmitError || error instanceof SessionEndedError || error instanceof NotSignedInError) throw error;
+    throw new SubmitError(LIST_FAILED);
+  }
+}
+
+export async function listLabOrdersQueue(apiFetch: ApiFetch, limit = 25, signal?: AbortSignal): Promise<LabOrdersRead> {
+  try {
+    const response = await apiFetch(`/api/v1/lab-orders?limit=${limit}`, { signal });
     if (response.status === 503 || response.status === 404) return { kind: 'unavailable' };
     if (!response.ok) throw new SubmitError(LIST_FAILED, response.status);
     const parsed = listLabOrdersResponseSchema.parse(await response.json());

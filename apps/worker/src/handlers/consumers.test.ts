@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JobError, type ClaimedJob, silentLogger, type HandlerContext, type RegisteredJob } from '@telesphoros/jobs';
 import type { HandlerDeps, InspectedFile, JobData, ObjectInspector, VerifyOutcome, VerifyTarget } from '../deps';
 import { filesVerifyJobs } from './files-verify';
+import { labOrdersTatSweepJob } from './lab-orders-tat-sweep';
 import { uploadsSweepJob } from './uploads-sweep';
 
 const SHA = 'a'.repeat(64);
@@ -30,6 +31,7 @@ class FakeData implements JobData {
   targets: VerifyTarget[] = [];
   single: VerifyTarget | undefined;
   swept: string[] = [];
+  tatSwept: string[] = [];
   async verifyTarget() {
     return this.single;
   }
@@ -42,6 +44,10 @@ class FakeData implements JobData {
   async sweepUploads(jobId: string) {
     this.swept.push(jobId);
     return { released: 2, releasedBytes: 300, objectsKept: 1 };
+  }
+  async sweepLabOrderTat(jobId: string) {
+    this.tatSwept.push(jobId);
+    return { breachedCount: 1, breachedOrderIds: ['33333333-3333-4333-8333-333333333333'] };
   }
 }
 const inspector = (result: InspectedFile | 'missing' | 'too-large' | Error): ObjectInspector => ({
@@ -188,5 +194,13 @@ describe('uploads.sweep', () => {
     const data = new FakeData();
     await run([uploadsSweepJob({ data, inspector: inspector(ok), log: silentLogger })], 'uploads.sweep');
     expect(data.swept).toEqual([job('x').id]);
+  });
+});
+
+describe('lab-orders.tat-sweep', () => {
+  it('delegates to sweepLabOrderTat with the claimed job id and worker id', async () => {
+    const data = new FakeData();
+    await run([labOrdersTatSweepJob({ data, inspector: inspector(ok), log: silentLogger })], 'lab-orders.tat-sweep');
+    expect(data.tatSwept).toEqual([job('x').id]);
   });
 });
