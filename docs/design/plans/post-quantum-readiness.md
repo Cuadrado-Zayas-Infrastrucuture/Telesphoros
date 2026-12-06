@@ -94,7 +94,16 @@ ETag. The comment calls it a protocol integrity check, not a security control.
 the provider is unknown: [offsite-backups.md](../../ops/offsite-backups.md) leaves the provider open, and not every S3-compatible store
 supports the additional checksums (D5).
 
+**As built (2026-12-06).** The founder chose to keep MD5 (D5). The upload code already turns the SDK's checksum headers off, because
+several providers refuse them, and a test pins that against a strict stand-in provider. So the SHA-256 checksum is **opt-in**:
+`BACKUP_S3_SHA256_CHECKSUM=true`, off by default.
+- When it is on, every PutObject also carries `x-amz-checksum-sha256` as a plain header (no trailer, no `aws-chunked` body), beside
+  `Content-MD5`. The upload is refused unless the provider returns the same value.
+- A provider that ignores the checksum is a failure, not a pass. `backup-check`'s canary proves the setting against the real provider.
+
 **Verified by.** The offsite tests against the S3 emulator. Defect injection: a corrupted body must fail on the SHA-256 check alone.
+The emulator echoes checksums without checking them, so the stand-in provider injects the faults: a different SHA-256 with a correct MD5
+ETag, and no SHA-256 at all. Each must be refused. A strict provider refuses the header, which is why it is off by default.
 
 ### Slice D: AES-256 only on the database link
 
@@ -142,7 +151,7 @@ Re-checked when this document is next reviewed, and at least every three months.
 - **D4.** Slice B: whether new review records are signed by Kevin's new ML-DSA key only from the next release on, and how the change is
   announced to the signers.
 - **D5.** Slice C: keep `Content-MD5` until the off-site provider is chosen (recommended), or require SHA-256 checksum support from the
-  provider.
+  provider. **Decided 2026-12-06: keep MD5.**
 - **D6.** The order of the slices. Recommended: A, B, C, D.
 
 ## Appendix: inventory
