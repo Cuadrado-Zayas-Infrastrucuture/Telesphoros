@@ -371,3 +371,92 @@ describe('a phenotype-only map takes the laboratory phenotype, exactly, or holds
     expect(drugq && 'recommendationText' in drugq ? drugq.recommendationText : null).toBe('Q normal.');
   });
 });
+
+describe('Schema 1.4 structured assessment pathways (CNV, allele-carrier, quantitative-activity)', () => {
+  const planWith = (knowledge: PlanKnowledge | undefined, f: SyntheticPgxLabReport['findings'][number]) =>
+    planStructuredAssessment(TENANT, { id: 'rep-1', patientId: PATIENT }, snapshot([revision(withFindings([f]))], [review(REV1, f.id)]), knowledge);
+
+  it('unblocks copy-number diplotypes when the map opts into copyNumberSupport and copyCount matches explicit xN alleles', () => {
+    const cnvKnowledge: PlanKnowledge = {
+      gene: (symbol) =>
+        symbol === 'GENEA'
+          ? {
+              phenotypes: ['Normal Metabolizer', 'Ultrarapid Metabolizer'],
+              alleles: [{ name: '*A' }, { name: '*B' }],
+              method: { type: 'activity-score' },
+              copyNumberSupport: { maxCopies: 4, multiplierMethod: 'linear', copyableAlleles: ['*A'] },
+            }
+          : undefined,
+    };
+    const cnvFinding = finding({
+      reportedCall: { kind: 'diplotype', originalText: '*Ax2/*B', value: '*Ax2/*B', phase: 'resolved', copyNumber: 3 },
+    });
+    const ready = planWith(cnvKnowledge, cnvFinding);
+    expect(ready.kind).toBe('ready');
+    if (ready.kind === 'ready') {
+      expect(ready.geneInputs).toEqual([{ gene: 'GENEA', state: 'diplotype', diplotype: '*Ax2/*B' }]);
+    }
+
+    // Clinical safety controls: mismatching copy count, unsupported deletion (1), or absent copyNumberSupport must still hold.
+    const ambiguous = finding({
+      reportedCall: { kind: 'diplotype', originalText: '*A/*B (3 copies)', value: '*A/*B', phase: 'resolved', copyNumber: 3 },
+    });
+    expect(held(planWith(cnvKnowledge, ambiguous))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:copy-number`] });
+
+    const deletion = finding({
+      reportedCall: { kind: 'diplotype', originalText: '*A/*B (1 copy)', value: '*A/*B', phase: 'resolved', copyNumber: 1 },
+    });
+    expect(held(planWith(cnvKnowledge, deletion))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:copy-number`] });
+
+    const overMax = finding({
+      reportedCall: { kind: 'diplotype', originalText: '*Ax5/*B', value: '*Ax5/*B', phase: 'resolved', copyNumber: 6 },
+    });
+    expect(held(planWith(cnvKnowledge, overMax))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:copy-number`] });
+
+    const noCnvSupport: PlanKnowledge = {
+      gene: () => ({ phenotypes: ['Normal'], alleles: [{ name: '*A' }], method: { type: 'activity-score' } }),
+    };
+    expect(held(planWith(noCnvSupport, cnvFinding))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:copy-number`] });
+  });
+
+  it('unblocks allele-carrier calls when map method is allele-carrier and carrierState is explicitly stated, otherwise holds', () => {
+    const carrierKnowledge: PlanKnowledge = {
+      gene: (symbol) => (symbol === 'GENEA' ? { phenotypes: ['Positive', 'Negative'], alleles: [{ name: '*57:01' }], method: { type: 'allele-carrier' } } : undefined),
+    };
+    const carrierFinding = finding({
+      reportedCall: { kind: 'allele', originalText: 'GENEA*57:01 positive', value: '*57:01', nomenclatureVersion: 'syn-1', carrierState: 'positive' },
+    });
+    const ready = planWith(carrierKnowledge, carrierFinding);
+    expect(ready.kind).toBe('ready');
+    if (ready.kind === 'ready') {
+      expect(ready.geneInputs).toEqual([{ gene: 'GENEA', state: 'carrier', allele: '*57:01', carrierState: 'positive', callSource: 'lab-report' }]);
+    }
+
+    // Missing carrierState or non-carrier map must still fail closed.
+    const missingState = finding({
+      reportedCall: { kind: 'allele', originalText: '*57:01', value: '*57:01', nomenclatureVersion: 'syn-1' },
+    });
+    expect(held(planWith(carrierKnowledge, missingState))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:allele`] });
+    expect(held(planWith(undefined, carrierFinding))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:allele`] });
+  });
+
+  it('unblocks quantitative enzyme activity calls when map method is quantitative-activity, otherwise holds', () => {
+    const activityKnowledge: PlanKnowledge = {
+      gene: (symbol) => (symbol === 'GENEA' ? { phenotypes: ['Deficient', 'Normal'], method: { type: 'quantitative-activity', unit: 'U/g Hb' } } : undefined),
+    };
+    const activityFinding = finding({
+      reportedCall: { kind: 'activity', originalText: '2.5 U/g Hb', value: 2.5, unit: 'U/g Hb', method: 'spectrophotometry', measuredAt: base.specimen.collectedAt },
+    });
+    const ready = planWith(activityKnowledge, activityFinding);
+    expect(ready.kind).toBe('ready');
+    if (ready.kind === 'ready') {
+      expect(ready.geneInputs).toEqual([{ gene: 'GENEA', state: 'activity', value: 2.5, unit: 'U/g Hb', callSource: 'lab-report' }]);
+    }
+
+    const wrongMapKnowledge: PlanKnowledge = {
+      gene: () => ({ phenotypes: ['Normal'], alleles: [{ name: '*A' }], method: { type: 'diplotype-table' } }),
+    };
+    expect(held(planWith(wrongMapKnowledge, activityFinding))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:activity`] });
+    expect(held(planWith(undefined, activityFinding))).toEqual({ holdCode: 'unsupported-source', detail: [`${findingA.id}:activity`] });
+  });
+});

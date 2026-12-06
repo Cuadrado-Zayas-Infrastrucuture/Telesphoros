@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { geneInputsSchema } from '@telesphoros/cpic-schema';
+import { type EvaluationContext as CpicEvaluationContext, evaluationContextSchema, geneInputsSchema } from '@telesphoros/cpic-schema';
 import {
   buildMeta,
   MAX_PAGE_SIZE,
@@ -306,7 +306,7 @@ export class EvaluationsService {
    * for its evaluation kind (PDF vs. structured). Re-runs `evaluate()` in-memory over stored `geneInputs` and active disputes;
    * writes nothing to the ledger and never lifts holds.
    */
-  async knowledgeDiff(principal: Principal, id: string): Promise<KnowledgeDiffDto> {
+  async knowledgeDiff(principal: Principal, id: string, requestedContext?: CpicEvaluationContext): Promise<KnowledgeDiffDto> {
     const ledger = this.need(this.ledger);
     const view = await ledger.evaluationView(principal.tenantId, id);
     if (!view) throw AppException.notFound('Evaluation not found.');
@@ -342,7 +342,11 @@ export class EvaluationsService {
 
     const active = (await ledger.listDisputes(principal.tenantId)).filter((d) => d.status !== 'dismissed');
     const overlayResult = this.overlayFor(currentKnowledge, active, {});
-    const engine = evaluate(overlayResult.knowledge, parsedInputs.data);
+    const hasContextFields = (ctx?: CpicEvaluationContext): ctx is CpicEvaluationContext =>
+      ctx !== undefined && (ctx.indicationCode !== undefined || ctx.population !== undefined || ctx.route !== undefined);
+    const storedContext = evaluationContextSchema.safeParse(binding.evaluationContext);
+    const effectiveContext = hasContextFields(requestedContext) ? requestedContext : storedContext.success && hasContextFields(storedContext.data) ? storedContext.data : undefined;
+    const engine = evaluate(overlayResult.knowledge, parsedInputs.data, effectiveContext ? { context: effectiveContext } : {});
     return buildKnowledgeDiff({
       evaluationId: record.id,
       patientId: record.patientId as string,
