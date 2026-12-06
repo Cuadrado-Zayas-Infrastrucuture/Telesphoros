@@ -42,7 +42,7 @@ const focusQuestion = () => document.getElementById(QUESTION_ID)?.focus();
 
 /**
  * Spec 053 slice C1b (AI-D1 to AI-D3): Help, renamed "AI assistance" and made a page with the old home chat's look. It answers exactly as
- * Help did: from the reviewed articles and the glossary, refusing a question about a patient before any search (`answerFor`), and it says
+ * Help did: from the help articles and the glossary, refusing a question about a patient before any search (`answerFor`), and it says
  * where every answer came from. It answers for the screen the person came from, which reaches it in the router's state, never the address.
  * The conversation is held by `AssistantProvider`, in memory only. It reads no patient data and takes no action.
  *

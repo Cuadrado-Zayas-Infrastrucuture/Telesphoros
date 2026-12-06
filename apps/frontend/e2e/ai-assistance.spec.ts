@@ -41,7 +41,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await forThisPage.getByRole('button', { name: 'What does a held result mean?', exact: true }).click();
     await expect(answers(page).last().getByRole('article', { name: 'From: What a held result means' })).toBeVisible();
     await expect(answers(page).last().getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
-    await expect(answers(page).last().getByText('From the reviewed help articles', { exact: true })).toBeVisible();
+    await expect(answers(page).last().getByText('From the help articles', { exact: true })).toBeVisible();
     await ask(page, 'zebra');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await axeViolations(page)).toEqual([]);
