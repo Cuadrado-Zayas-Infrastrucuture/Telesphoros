@@ -9,6 +9,12 @@ export const HELP_WORDS = {
   button: 'AI assistance',
   title: 'AI assistance',
   intro: 'Ask how something in Telesphoros works. Answers come from the help articles; questions about a patient are not answered here.',
+  /** Slice C1c: the welcome's heading, `title` split so its last word takes the signal colour (specs/043 D6). Together they read as `title`. */
+  titleLead: 'AI',
+  titleSignal: 'assistance',
+  /** Slice C1c: the home chat's greeting (specs/024), with the person's preferred name when there is one. */
+  welcome: (preferredName: string | null | undefined) => (preferredName ? `Welcome, ${preferredName}.` : 'Welcome.'),
+  intro: 'Ask how something in Telesphoros works. Answers come from the reviewed help articles; questions about a patient are not answered here.',
   ask: 'Ask AI assistance',
   composer: 'Your question',
   send: 'Send',
@@ -28,6 +34,8 @@ export const HELP_WORDS = {
   alsoInHelp: 'Also in the help articles',
   limit: 'Earlier messages are removed after 20.',
   forThisPage: 'For this page',
+  /** Slice C1c: under the first rows for the page, to show the rest (plan-slice-c1c.md sections 7 and 8). */
+  moreForThisPage: 'More for this page',
   nothingForThisPage: 'No article is written for this page yet. Ask a question below to search them all.',
   weak: 'No article answers that exactly. These are the closest:',
   tryOther: 'Try other words, for example "held result" or "add a patient".',
@@ -36,7 +44,6 @@ export const HELP_WORDS = {
   /** Shown only if the refusal sentence is missing from the content, which its test forbids for English. */
   refusalFallback: 'AI assistance does not answer questions about a patient.',
   clear: 'Clear conversation',
-  suggestedQuestions: 'Common questions',
   learnWhy: 'Learn why',
   readMoreInHelp: 'Read more in AI assistance',
   askHelpAboutThis: 'Ask AI assistance about this',

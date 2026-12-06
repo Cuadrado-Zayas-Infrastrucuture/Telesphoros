@@ -26,8 +26,8 @@ const check = (mode, plan, image = FENCE_IMAGE) => problems(mode, plan, FENCE_IM
 const SECRET_MARKS = ['MFkwEwYH', 'SYN-PRIVATE'];
 const silent = (found) => SECRET_MARKS.every((mark) => !JSON.stringify(found).includes(mark));
 
-test('the mode list is the six one-flag modes, and the setting the checker names is the one Terraform writes', () => {
-  assert.deepEqual([...FLAG_MODES].sort(), ['ASSESSMENT-OFF', 'ASSESSMENT-ON', 'FENCE-CLOSE', 'FENCE-OPEN', 'SIGNER-KEYS-OFF', 'SIGNER-KEYS-ON']);
+test('the mode list is the eight one-flag modes, and the setting the checker names is the one Terraform writes', () => {
+  assert.deepEqual([...FLAG_MODES].sort(), ['ASSESSMENT-OFF', 'ASSESSMENT-ON', 'FENCE-CLOSE', 'FENCE-OPEN', 'HELP-OFF', 'HELP-ON', 'SIGNER-KEYS-OFF', 'SIGNER-KEYS-ON']);
   assert.equal(SIGNER_KEYS_SETTING, 'KNOWLEDGE_SIGNER_KEYS');
 });
 

@@ -78,12 +78,38 @@ off, so no real trust list depends on them yet.
 `@noble/post-quantum`), which is a founder decision (D2). The exact KMS signing-algorithm and message-type names are confirmed against
 AWS's KMS documentation in the slice, not assumed here.
 
+**As built, part 2 of 3 (2026-12-06): clinical reviews.** `scripts/staging/release/clinical-review.mjs`, no Terraform and no staging
+change. (Part 1, knowledge signatures, and part 3, the KMS keys, are separate pull requests.)
+- Format 2 signs `telesphoros-clinical-review/2`, the base and candidate ids, and a fourth line: the SHA-256 of a manifest listing every file
+  of the candidate by the SHA-256 of its bytes, its mode and its path. A record carries one ECDSA and one ML-DSA-65 signature by `kevin`.
+- The gate verifies the ECDSA signature itself, as in format 1, and asks **KMS `Verify`** about the ML-DSA one (decided 2026-12-06): the
+  release script runs from the repository root, which installs tools only, so it uses the `aws` CLI it already needs, not a library.
+- The cutover follows the key (D4): format 1 passes only while `alias/telesphoros-staging-knowledge-signer-kevin-ml-dsa` does not exist,
+  format 2 only once it does. A failed lookup (anything but NotFound) refuses both. Part 3 must create the key under that alias.
+- Exceptions and no-change records are unchanged: they carry no signature.
+
 **Verified by.**
 - A KMS-free test that signs with a throwaway ML-DSA key and verifies.
 - Defect injection: a changed byte, a wrong key, an ECDSA signature presented as ML-DSA, and one valid plus one invalid signature in
   dual-signing mode. Each must be refused.
 - The Terraform guard tests and `profiles.tftest.hcl` extended to the new key spec.
 - Staging: one `INFRA` apply creates the keys (founder-run). Turning `knowledge_signer_keys_on_api` on stays a separate decision.
+
+**Decided 2026-12-06.** D2: `@noble/post-quantum` (pinned, 0.7.1) for ML-DSA, since Node 22 has none. D3: require both signatures
+while both keys exist. D4: from the first release after the ML-DSA keys exist; the founder tells the signers.
+
+**As built, part 1 of 3 (2026-12-06): knowledge signatures.** No Terraform and no staging change.
+- `cpic-schema`: a signature's `algorithm` may be `ml-dsa-65` (exactly 4412 base64 characters), and a file may carry up to eight
+  signatures (two per signer). Signatures sit outside the content hash, so no file's hash changes.
+- `KNOWLEDGE_SIGNER_KEYS`: a signer is a PEM string (P-256, as before) or `{"ecdsa-p256-sha256": PEM, "ml-dsa-65": PEM}`. The ML-DSA
+  key is read by its exact SPKI layout, since Node 22 cannot parse it. One key under two ids is refused for either algorithm.
+- The loader counts a signer only when every algorithm they have a key for verified (D3).
+- `knowledge:sign` reads the KMS key's spec: `ML_DSA_65` signs with `ML_DSA_SHAKE_256` over the RAW message, checks the result with the
+  key's own public key, and prints an `ml-dsa-65` entry.
+- The dependency is in `apps/backend` only. Jest compiles it like `jose` (ES modules only).
+
+Part 2: clinical reviews (`telesphoros-clinical-review/2` with the SHA-256 manifest). Part 3: the `ML_DSA_65` KMS keys in Terraform, after
+the founder's `staging-status.sh` table.
 
 ### Slice C: MD5 cleanup in off-site backups
 

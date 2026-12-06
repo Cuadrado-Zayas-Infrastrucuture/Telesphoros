@@ -4,7 +4,7 @@
 // ECDSA_SHA_256 (the same assumption `knowledge:sign` makes), or that the founder runs the step.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,11 +13,16 @@ import { after, test } from 'node:test';
 import {
   CLINICAL_PATHS,
   REVIEWER_KEY_ID,
+  REVIEWER_ML_DSA_ALIAS,
+  SCHEMA_V2,
+  candidateManifest,
   changedClinicalFiles,
   checkGate,
   exceptionRecord,
   reviewMessage,
+  reviewMessageV2,
   reviewRecord,
+  reviewRecordV2,
   validReason,
 } from './clinical-review.mjs';
 
@@ -218,7 +223,7 @@ test('the command reads the reviewer key from KMS only for a review record, and 
   const out = mkdtempSync(join(tmpdir(), 'clinical-review-out-'));
   ROOTS.push(bin, out);
   const awsLog = join(bin, 'aws.log');
-  writeFileSync(join(bin, 'aws'), `#!/bin/sh\necho "$*" >> "${awsLog}"\ncase "$*" in *"get-public-key --key-id alias/telesphoros-staging-knowledge-signer-kevin "*) echo "${kmsPublicKey(kevin.publicKey)}" ;; *) exit 99 ;; esac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'aws'), `#!/bin/sh\necho "$*" >> "${awsLog}"\ncase "$*" in *"get-public-key --key-id alias/telesphoros-staging-knowledge-signer-kevin "*) echo "${kmsPublicKey(kevin.publicKey)}" ;; *"describe-key --key-id ${REVIEWER_ML_DSA_ALIAS} "*) echo "An error occurred (NotFoundException) when calling the DescribeKey operation" >&2; exit 254 ;; *) exit 99 ;; esac\n`, { mode: 0o755 });
   const run = (args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
   const made = run(['record', h.repo, h.base, h.candidate, kmsSign(kevin.privateKey, reviewMessage(h.base, h.candidate))]);
   assert.equal(made.status, 0, made.stderr);
@@ -235,4 +240,158 @@ test('the command reads the reviewer key from KMS only for a review record, and 
   assert.match(excepted.stdout, /EXCEPTION/);
   assert.equal(existsSync(awsLog), false);
   assert.equal(run(['gate', h.repo, h.candidate, running(DIGEST_A), out, 'production']).status, 1);
+});
+
+// Format 2 (post-quantum plan, slice B, part 2). KMS verifies the ML-DSA signature, so here a stand-in plays KMS: its "ML-DSA key" signs with a
+// keyed SHA-256. What these tests prove is that the gate asks KMS about the right bytes and the right signature, and what it does with the answer;
+// that KMS's ML-DSA is ML-DSA is AWS's part, checked once on staging.
+const fakeMlDsa = (secret) => ({
+  sign: (message) => createHash('sha256').update(secret).update(message).digest('base64'),
+  verify: (message, signature) => signature === createHash('sha256').update(secret).update(message).digest('base64'),
+});
+const KEVIN_ML_DSA = 'kevin-ml-dsa';
+const present = (secret = KEVIN_ML_DSA) => ({ state: 'present', verify: fakeMlDsa(secret).verify });
+
+/** A format 2 record over this history, signed by `ecdsa` and the stand-in ML-DSA key; the options change what is signed or recorded. */
+function recordV2(h, ecdsa, { manifestSha256, signedManifest, mlDsaSecret = KEVIN_ML_DSA } = {}) {
+  const manifest = candidateManifest(h.repo, h.candidate).sha256;
+  const message = reviewMessageV2(h.base, h.candidate, signedManifest ?? manifest);
+  return reviewRecordV2({
+    base: h.base,
+    candidate: h.candidate,
+    manifestSha256: manifestSha256 ?? manifest,
+    changed: changedClinicalFiles(h.repo, h.base, h.candidate),
+    ecdsaSignature: kmsSign(ecdsa.privateKey, message),
+    mlDsaSignature: fakeMlDsa(mlDsaSecret).sign(message),
+  });
+}
+function gateV2(h, record, reviewer, mlDsa = present()) {
+  return checkGate({ repo: h.repo, candidate: h.candidate, noteText: note(h.repo), runningImage: running(DIGEST_A), record, reviewerKey: reviewer, environment: 'staging', mlDsa });
+}
+
+test('T-12: the manifest lists every file of the candidate by SHA-256, and format 2 signs its hash on a fourth line', () => {
+  const h = history({ ...CLINICAL_CHANGE, 'docs/a file with spaces.md': 'x\n' });
+  const manifest = candidateManifest(h.repo, h.candidate);
+  const lines = manifest.text.trimEnd().split('\n');
+  assert.equal(lines.length, git(h.repo, 'ls-tree', '-r', '--full-tree', '--name-only', h.candidate).split('\n').length);
+  const rule = readFileSync(join(h.repo, 'apps/backend/src/services/recommendation-engine/rule.ts'));
+  assert.ok(lines.includes(`${createHash('sha256').update(rule).digest('hex')} 100644 apps/backend/src/services/recommendation-engine/rule.ts`));
+  assert.ok(lines.includes(`${createHash('sha256').update('x\n').digest('hex')} 100644 docs/a file with spaces.md`));
+  assert.equal(manifest.sha256, createHash('sha256').update(manifest.text).digest('hex'));
+  assert.equal(reviewMessageV2(h.base, h.candidate, manifest.sha256).toString('utf8'), `telesphoros-clinical-review/2\n${h.base}\n${h.candidate}\n${manifest.sha256}`);
+  // The content decides it, not the commit: the same tree under another commit has the same manifest, and one changed byte anywhere changes it.
+  git(h.repo, 'commit', '-q', '--amend', '-m', 'same tree, another commit');
+  assert.equal(candidateManifest(h.repo, git(h.repo, 'rev-parse', 'HEAD')).sha256, manifest.sha256);
+  writeFileSync(join(h.repo, 'apps/frontend/src/page.tsx'), 'export const p = 3;\n');
+  git(h.repo, 'commit', '-q', '-am', 'one non-clinical byte');
+  assert.notEqual(candidateManifest(h.repo, git(h.repo, 'rev-parse', 'HEAD')).sha256, manifest.sha256);
+});
+
+test('T-13: a format 2 record signed with both keys passes, and KMS is asked about the format 2 message', () => {
+  const h = history(CLINICAL_CHANGE);
+  const kevin = keys();
+  const record = recordV2(h, kevin);
+  const asked = [];
+  const verifyAndLog = (message, signature) => {
+    asked.push(message.toString('utf8'));
+    return fakeMlDsa(KEVIN_ML_DSA).verify(message, signature);
+  };
+  const result = gateV2(h, record, kmsPublicKey(kevin.publicKey), { state: 'present', verify: verifyAndLog });
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.kind, 'review');
+  assert.equal(record.schema, SCHEMA_V2);
+  assert.deepEqual(asked, [reviewMessageV2(h.base, h.candidate, record.manifestSha256).toString('utf8')]);
+});
+
+test('T-14: the cutover follows the ML-DSA key (D4): format 1 passes only while it does not exist, format 2 only once it does', () => {
+  const h = history(CLINICAL_CHANGE);
+  const kevin = keys();
+  const reviewer = kmsPublicKey(kevin.publicKey);
+  const changed = changedClinicalFiles(h.repo, h.base, h.candidate);
+  const v1 = reviewRecord({ base: h.base, candidate: h.candidate, changed, signature: kmsSign(kevin.privateKey, reviewMessage(h.base, h.candidate)) });
+  assert.deepEqual(gateV2(h, v1, reviewer, { state: 'absent' }).problems, []);
+  assert.match(gateV2(h, v1, reviewer).problems.join('\n'), /must be clinical-review\/2, signed with both keys/);
+  assert.match(gateV2(h, recordV2(h, kevin), reviewer, { state: 'absent' }).problems.join('\n'), /KMS has no alias\/telesphoros-staging-knowledge-signer-kevin-ml-dsa/);
+  // Not knowing is not "absent": a failed lookup refuses both formats.
+  for (const record of [v1, recordV2(h, kevin)]) assert.match(gateV2(h, record, reviewer, { state: 'unknown' }).problems.join('\n'), /could not tell whether KMS has/);
+});
+
+test('T-15: format 2 refuses other files, a wrong ML-DSA key, an ECDSA signature as ML-DSA, one bad signature of two, and a missing one', () => {
+  const h = history(CLINICAL_CHANGE);
+  const kevin = keys();
+  const reviewer = kmsPublicKey(kevin.publicKey);
+  const problemsOf = (record) => gateV2(h, record, reviewer).problems;
+  const span = `${h.base.slice(0, 8)}..${h.candidate.slice(0, 8)}`;
+  const baseManifest = candidateManifest(h.repo, h.base).sha256;
+  // Other files: the recorded manifest is another tree's, or both signatures are over another tree's manifest.
+  assert.match(problemsOf(recordV2(h, kevin, { manifestSha256: baseManifest })).join('\n'), /manifestSha256 is not the SHA-256 manifest/);
+  assert.equal(problemsOf(recordV2(h, kevin, { signedManifest: baseManifest })).length, 2);
+  // A wrong ML-DSA key: only the ML-DSA signature is refused, and the ECDSA one alone does not carry the review.
+  const mlDsaRefused = `the review's ml-dsa-65 signature does not verify against ${REVIEWER_ML_DSA_ALIAS} (KMS Verify) for ${span}`;
+  assert.deepEqual(problemsOf(recordV2(h, kevin, { mlDsaSecret: 'jan-ml-dsa' })), [mlDsaRefused]);
+  // The ECDSA signature presented in the ML-DSA place.
+  const good = recordV2(h, kevin);
+  const swapped = structuredClone(good);
+  swapped.review.signatures[1].signature = good.review.signatures[0].signature;
+  assert.deepEqual(problemsOf(swapped), [mlDsaRefused]);
+  // A valid ML-DSA signature beside an ECDSA one by another key.
+  const otherEcdsa = structuredClone(good);
+  otherEcdsa.review.signatures[0].signature = kmsSign(keys().privateKey, reviewMessageV2(h.base, h.candidate, good.manifestSha256));
+  assert.deepEqual(problemsOf(otherEcdsa), [`the review's ecdsa-p256-sha256 signature does not verify against the reviewer key for ${span}`]);
+  // One signature only, or the same algorithm twice.
+  const one = structuredClone(good);
+  one.review.signatures = [good.review.signatures[0]];
+  const twice = structuredClone(good);
+  twice.review.signatures = [good.review.signatures[0], good.review.signatures[0]];
+  for (const record of [one, twice]) assert.match(problemsOf(record).join('\n'), /exactly one ecdsa-p256-sha256 and one ml-dsa-65 signature/);
+  assert.deepEqual(problemsOf(good), []); // control
+});
+
+test('the command: message-v2 and record-v2 make a record the gate passes, asking KMS Verify with the ML-DSA key over the RAW message', () => {
+  const script = join(HERE, 'clinical-review.mjs');
+  const h = history(CLINICAL_CHANGE);
+  const kevin = keys();
+  const bin = mkdtempSync(join(tmpdir(), 'clinical-review-bin-'));
+  const out = mkdtempSync(join(tmpdir(), 'clinical-review-out-'));
+  ROOTS.push(bin, out);
+  const awsLog = join(bin, 'aws.log');
+  // A stand-in `aws`: the ECDSA public key, the ML-DSA key's spec, and Verify with the stand-in ML-DSA key. Anything else fails.
+  const stub = [
+    `#!${process.execPath}`,
+    "const fs = require('node:fs');",
+    "const crypto = require('node:crypto');",
+    'const args = process.argv.slice(2);',
+    `fs.appendFileSync(${JSON.stringify(awsLog)}, args.join(' ') + '\\n');`,
+    'const at = (flag) => args[args.indexOf(flag) + 1];',
+    `if (args[1] === 'get-public-key' && at('--key-id') === 'alias/telesphoros-staging-knowledge-signer-kevin') { console.log(${JSON.stringify(kmsPublicKey(kevin.publicKey))}); process.exit(0); }`,
+    `if (args[1] === 'describe-key' && at('--key-id') === ${JSON.stringify(REVIEWER_ML_DSA_ALIAS)}) { console.log('ML_DSA_65'); process.exit(0); }`,
+    `if (args[1] === 'verify' && at('--key-id') === ${JSON.stringify(REVIEWER_ML_DSA_ALIAS)} && at('--signing-algorithm') === 'ML_DSA_SHAKE_256' && at('--message-type') === 'RAW') {`,
+    "  const read = (flag) => fs.readFileSync(at(flag).replace(/^fileb:\\/\\//, ''));",
+    `  const expected = crypto.createHash('sha256').update(${JSON.stringify(KEVIN_ML_DSA)}).update(read('--message')).digest();`,
+    "  if (expected.equals(read('--signature'))) { console.log('True'); process.exit(0); }",
+    "  console.error('An error occurred (KMSInvalidSignatureException) when calling the Verify operation');",
+    '  process.exit(254);',
+    '}',
+    'process.exit(99);',
+  ];
+  writeFileSync(join(bin, 'aws'), `${stub.join('\n')}\n`, { mode: 0o755 });
+  const run = (args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const message = run(['message-v2', h.repo, h.base, h.candidate]);
+  assert.equal(message.status, 0, message.stderr);
+  assert.equal(message.stdout, reviewMessageV2(h.base, h.candidate, candidateManifest(h.repo, h.candidate).sha256).toString('utf8'));
+  const bytes = Buffer.from(message.stdout, 'utf8');
+  const made = run(['record-v2', h.repo, h.base, h.candidate, kmsSign(kevin.privateKey, bytes), fakeMlDsa(KEVIN_ML_DSA).sign(bytes)]);
+  assert.equal(made.status, 0, made.stderr);
+  writeFileSync(join(out, 'clinical-review.json'), made.stdout);
+  const passed = run(['gate', h.repo, h.candidate, running(DIGEST_A), out]);
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /reviewed by kevin/);
+  assert.match(readFileSync(awsLog, 'utf8'), /kms verify --key-id alias\/telesphoros-staging-knowledge-signer-kevin-ml-dsa --region us-east-2 --message-type RAW --signing-algorithm ML_DSA_SHAKE_256/);
+  // Defect injection through the command: a wrong ML-DSA signature makes KMS fail the call, and the gate stops.
+  const wrong = JSON.parse(made.stdout);
+  wrong.review.signatures[1].signature = fakeMlDsa('jan-ml-dsa').sign(bytes);
+  writeFileSync(join(out, 'clinical-review.json'), JSON.stringify(wrong));
+  const refused = run(['gate', h.repo, h.candidate, running(DIGEST_A), out]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /ml-dsa-65 signature does not verify/);
 });

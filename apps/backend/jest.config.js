@@ -20,6 +20,22 @@ if (withoutEngine.length > 0)
   process.stderr.write(
     `[jest] ENGINE ABSENT: skipping ${withoutEngine.length} specs that need the report-reader engine (knowledge/lab-report-reader, sidecars/report-reader; list in test/helpers/reader-engine-specs.json)\n`,
   );
+// CI's memory profile sets TEST_PROFILE_INDEPENDENT=skip: the database and S3 specs that run the same way in every storage profile are left
+// to the PostgreSQL profiles, which run them on the same commit (docs/ops/ci-cd.md, "Isolated service profiles"); the specs that depend on
+// the profile still run here. Unset, as in a developer's `pnpm test`, every spec runs. A PostgreSQL profile refuses the switch, so those specs
+// cannot be skipped everywhere. The line avoids "NOT RUNNING", which CI refuses (a service that did not start).
+const profileIndependent = process.env.TEST_PROFILE_INDEPENDENT;
+if (profileIndependent !== undefined && profileIndependent !== 'skip')
+  throw new Error(`TEST_PROFILE_INDEPENDENT must be unset or "skip", not ${JSON.stringify(profileIndependent)}`);
+if (profileIndependent === 'skip' && (process.env.TEST_STORAGE || process.env.TEST_OBJECT_STORAGE))
+  throw new Error('TEST_PROFILE_INDEPENDENT=skip is for the in-memory profile only: the PostgreSQL profiles are the ones that run those specs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- plain CommonJS, as Jest loads this file
+const leftToPostgres = profileIndependent === 'skip' ? require('./test/helpers/profile-independent.cjs').profileIndependentSpecs() : [];
+if (leftToPostgres.length > 0)
+  process.stderr.write(
+    `[jest] LEFT TO THE POSTGRESQL PROFILES: skipping ${leftToPostgres.length} database and S3 specs that run the same way in every storage profile (test/helpers/profile-independent.cjs)\n`,
+  );
+const exactly = (spec) => `<rootDir>/${spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
 
 module.exports = {
   rootDir: '.',
@@ -41,7 +57,8 @@ module.exports = {
     '/node_modules/',
     ...(process.env.TEST_DATABASE_URL ? [] : ['/test/db/']),
     ...(process.env.TEST_S3_ENDPOINT ? [] : ['/test/object-storage/']),
-    ...withoutEngine.map((spec) => `<rootDir>/${spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+    ...withoutEngine.map(exactly),
+    ...leftToPostgres.map(exactly),
   ],
   moduleNameMapper: {
     '^@telesphoros/cpic-schema$': '<rootDir>/../../packages/cpic-schema/src/index.ts',
@@ -50,9 +67,9 @@ module.exports = {
     '^@telesphoros/shared-types$': '<rootDir>/../../packages/shared-types/src/index.ts',
     '^@telesphoros/fake-idp$': '<rootDir>/../../packages/fake-idp/src/index.ts',
   },
-  // jose 6 and NestJS 12 ship ES modules only, and Jest's CommonJS runtime cannot load them. Production needs no such step (Node 22 loads
-  // an ES module from require() natively), so only these are compiled to CommonJS here; every other dependency stays untouched.
-  transformIgnorePatterns: ['/node_modules/(?!\\.pnpm/(?:jose|@nestjs\\+[a-z-]+)@|jose/|@nestjs/)'],
+  // jose 6, NestJS 12 and the noble libraries (ML-DSA) ship ES modules only, and Jest's CommonJS runtime cannot load them. Production needs no
+  // such step (Node 22 loads an ES module from require() natively), so only these are compiled to CommonJS here; every other dependency stays untouched.
+  transformIgnorePatterns: ['/node_modules/(?!\\.pnpm/(?:jose|@nestjs\\+[a-z-]+|@noble\\+[a-z-]+)@|jose/|@nestjs/|@noble/)'],
   transform: {
     '^.+\\.ts$': [
       '@swc/jest',

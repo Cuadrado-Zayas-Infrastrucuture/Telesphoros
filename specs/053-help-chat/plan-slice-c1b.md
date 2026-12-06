@@ -58,6 +58,7 @@ It merges before C4c, which then connects this page to the route instead of the 
   as the drawer does on an unknown page. A "Back to *that page*" link replaces "Back to home" when a page is known.
 - **Before anything is asked:** the intro line, then the suggestions above the message box: #519's "Common questions" for that screen and
   role as chips, and the screen's articles below them, as the drawer shows them now. Choosing one answers as it does in the drawer.
+  (Slice C1c makes them one list, the questions first, then the articles none of them opens: plan-slice-c1c.md section 8.)
 - **The conversation:** the person's message on the right, the answer on the left, newest at the bottom, a "scroll to latest" button when
   scrolled up. Enter sends; Shift+Enter starts a new line. At most 500 characters, as the server will take (`HELP_LIMITS`). Up to 20
   exchanges, the oldest removed first, with the same notice.

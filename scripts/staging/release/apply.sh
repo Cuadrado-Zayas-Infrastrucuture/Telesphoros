@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Apply one reviewed plan of a release (spec 027, PR 3a). Founder-run, under the claim.
 #   CLAIM_OWNER=NAME scripts/staging/release/apply.sh MIGRATE|IMAGE|INFRA COMMIT PLAN_SHA256
-#   CLAIM_OWNER=NAME scripts/staging/release/apply.sh FENCE-CLOSE|FENCE-OPEN|ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF COMMIT PLAN_SHA256 OPERATION_ID
+#   CLAIM_OWNER=NAME scripts/staging/release/apply.sh FENCE-CLOSE|FENCE-OPEN|ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF|HELP-ON|HELP-OFF COMMIT PLAN_SHA256 OPERATION_ID
 # PLAN_SHA256 is the hash plan.sh printed, typed after reading the plan text: a different plan is refused. So is a plan whose record no longer
 # matches the stack (another apply moved the state serial, the clone moved, the var file changed, a Lambda zip was rebuilt), before Terraform's
 # own stale-plan refusal.
@@ -12,7 +12,7 @@ umask 077
 # shellcheck source=scripts/staging/release/lib.sh
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 MODE="${1:-}"; COMMIT="${2:-}"; PIN="${3:-}"
-case "$MODE" in MIGRATE) T=m ;; IMAGE) T=i ;; INFRA) T=x ;; FENCE-CLOSE) T=fc ;; FENCE-OPEN) T=fo ;; ASSESSMENT-ON) T=ae ;; ASSESSMENT-OFF) T=ad ;; SIGNER-KEYS-ON) T=ke ;; SIGNER-KEYS-OFF) T=kd ;; *) die "usage: apply.sh MIGRATE|IMAGE|INFRA|FENCE-CLOSE|FENCE-OPEN|ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF COMMIT PLAN_SHA256" ;; esac
+case "$MODE" in MIGRATE) T=m ;; IMAGE) T=i ;; INFRA) T=x ;; FENCE-CLOSE) T=fc ;; FENCE-OPEN) T=fo ;; ASSESSMENT-ON) T=ae ;; ASSESSMENT-OFF) T=ad ;; SIGNER-KEYS-ON) T=ke ;; SIGNER-KEYS-OFF) T=kd ;; HELP-ON) T=he ;; HELP-OFF) T=hd ;; *) die "usage: apply.sh MIGRATE|IMAGE|INFRA|FENCE-CLOSE|FENCE-OPEN|ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF|HELP-ON|HELP-OFF COMMIT PLAN_SHA256" ;; esac
 [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "COMMIT must be a full 40-character commit id"
 [[ "$PIN" =~ ^[0-9a-f]{64}$ ]] || die "PLAN_SHA256 must be the 64-character hash plan.sh printed"
 load_stack
@@ -38,7 +38,7 @@ gate_quiet
 gate_identity
 gate_clone "$COMMIT"
 OLD=$(running_image)
-case "$MODE" in FENCE-CLOSE|FENCE-OPEN|ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF) NEW=$OLD; VARFILE="$OUT/$T.tfvars" ;; INFRA) NEW=$OLD; VARFILE="$CURRENT" ;; MIGRATE) NEW=$(cat "$OUT/new_image.txt"); VARFILE="$CURRENT" ;; IMAGE) NEW=$(cat "$OUT/new_image.txt"); VARFILE="$OUT/release.tfvars" ;; esac
+case "$MODE" in FENCE-CLOSE|FENCE-OPEN|ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF|HELP-ON|HELP-OFF) NEW=$OLD; VARFILE="$OUT/$T.tfvars" ;; INFRA) NEW=$OLD; VARFILE="$CURRENT" ;; MIGRATE) NEW=$(cat "$OUT/new_image.txt"); VARFILE="$CURRENT" ;; IMAGE) NEW=$(cat "$OUT/new_image.txt"); VARFILE="$OUT/release.tfvars" ;; esac
 if flag_needs_release "$MODE"; then
   [ -f "$RELEASE_OUT/verified-image.json" ] && [ "$(cat "$RELEASE_OUT/new_image.txt" 2>/dev/null)" = "$OLD" ] || die "$MODE needs the running image's verified release at this commit"
   IMAGE_POLICY=()

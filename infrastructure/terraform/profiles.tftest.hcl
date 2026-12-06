@@ -1378,6 +1378,84 @@ run "refuses_the_synthetic_assessment_in_a_production_definition" {
   expect_failures = [var.synthetic_assessment_enabled]
 }
 
+# ------------------------------------------------------------------------------------------------
+# Help's model (spec 053 C4d): off by default, honoured only in the synthetic profile. Off, the API task has none of Help's settings and the task
+# role has no Bedrock grant, while the monitor (two filters, two alarms, a Bedrock budget) is there all the same. On, the task carries all seven
+# settings and the role one policy. A production definition is refused at the variable.
+# ------------------------------------------------------------------------------------------------
+run "help_model_off_in_the_synthetic_profile" {
+  command = plan
+
+  variables {
+    deployment_profile = "synthetic"
+    vpc_id             = ""
+    private_subnet_ids = []
+    enable_api_hosting = true
+    api_domain         = "api.example.test"
+    api_image          = "123456789012.dkr.ecr.us-east-2.amazonaws.com/telesphoros-api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    api_cors_origins   = ["https://staging.example.test"]
+  }
+
+  assert {
+    condition     = length([for name in keys(local.api_environment) : name if startswith(name, "HELP_MODEL") || name == "PGX_CLINICAL_HOLD_LIFTED"]) == 0
+    error_message = "with the variable off the API environment has none of Help's settings, and the clinical hold stays"
+  }
+  assert {
+    condition     = length(aws_iam_policy.api_help_model) == 0 && length(aws_iam_role_policy_attachment.api_help_model) == 0
+    error_message = "with the variable off the API task role has no Bedrock grant"
+  }
+  assert {
+    condition     = length(aws_cloudwatch_log_metric_filter.api_help_answers) == 1 && length(aws_cloudwatch_log_metric_filter.api_help_withheld) == 1 && length(aws_cloudwatch_metric_alarm.api_help_model_errors) == 1 && length(aws_cloudwatch_metric_alarm.api_help_cap_error) == 1 && length(aws_budgets_budget.help_model) == 1
+    error_message = "the monitor and the Bedrock budget exist in the synthetic profile whether or not the switch is on"
+  }
+  assert {
+    condition     = aws_budgets_budget.help_model[0].limit_amount == "10.00"
+    error_message = "the Bedrock budget is $10 a month (C4d-D2)"
+  }
+}
+
+run "help_model_on_in_the_synthetic_profile" {
+  command = plan
+
+  variables {
+    deployment_profile = "synthetic"
+    vpc_id             = ""
+    private_subnet_ids = []
+    enable_api_hosting = true
+    api_domain         = "api.example.test"
+    api_image          = "123456789012.dkr.ecr.us-east-2.amazonaws.com/telesphoros-api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    api_cors_origins   = ["https://staging.example.test"]
+    help_model_enabled = true
+  }
+
+  assert {
+    condition     = local.api_environment.HELP_MODEL == "enabled" && local.api_environment.HELP_MODEL_ID == "us.anthropic.claude-haiku-4-5-20251001-v1:0" && local.api_environment.HELP_MODEL_REGION == "us-east-2"
+    error_message = "with the variable on the API environment carries the pinned model and its region"
+  }
+  assert {
+    condition     = jsondecode(local.api_environment.HELP_MODEL_PROFILE_ALLOWLIST).profileId == local.api_environment.HELP_MODEL_ID && local.api_environment.HELP_MODEL_TENANT_DAILY_CAP == "50" && local.api_environment.HELP_MODEL_FLEET_MONTHLY_CAP == "1000" && local.api_environment.PGX_CLINICAL_HOLD_LIFTED == "true"
+    error_message = "with the variable on the API environment carries the founder's entry for that profile, both caps, and the clinical hold lifted"
+  }
+  assert {
+    condition     = length(aws_iam_policy.api_help_model) == 1 && length(aws_iam_role_policy_attachment.api_help_model) == 1
+    error_message = "with the variable on the API task role gets Help's one policy"
+  }
+  assert {
+    condition     = local.api_environment.NODE_ENV == "production" && local.api_environment.MEDICATION_WRITES == "disabled" && !contains(keys(local.api_environment), "SYNTHETIC_ASSESSMENT")
+    error_message = "turning Help's model on changes nothing else: still production mode, medication writes still fenced, the assessment still off"
+  }
+}
+
+run "refuses_help_model_in_a_production_definition" {
+  command = plan
+
+  variables {
+    help_model_enabled = true
+  }
+
+  expect_failures = [var.help_model_enabled]
+}
+
 # CLIN-01: the knowledge signing keys exist only once the founder names the signers, two at least, each a different principal.
 run "knowledge_signers_off_by_default" {
   command = plan

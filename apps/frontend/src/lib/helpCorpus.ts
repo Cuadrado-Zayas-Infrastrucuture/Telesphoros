@@ -1,4 +1,4 @@
-import { GLOSSARY_EN, HELP_EN, HELP_ES, type GlossaryEntry, type HelpArticle, type HelpCorpus, type HelpScreen } from '@telesphoros/help-content';
+import { articlesFor, GLOSSARY_EN, HELP_EN, HELP_ES, HELP_SCREENS, type GlossaryEntry, type HelpArticle, type HelpCorpus, type HelpScreen } from '@telesphoros/help-content';
 import type { Role } from '@telesphoros/shared-types';
 import type { AppLanguage } from '@/lib/appLanguage';
 import { HELP_WORDS } from '@/lib/helpWords';
@@ -53,6 +53,18 @@ export function glossaryFor(language: AppLanguage): { entries: readonly Glossary
     entries: GLOSSARY_EN,
     contentLang: language === 'es' ? 'en' : undefined,
   };
+}
+
+const EVERY_SCREEN = Object.keys(HELP_SCREENS) as HelpScreen[];
+const onEveryScreen = (article: HelpArticle) => EVERY_SCREEN.every((screen) => article.screens.includes(screen));
+
+/**
+ * The articles AI assistance lists for the page a person came from (slice C1c, plan section 7): those written for that page first, then those
+ * on every page, each group in the file's order. Only the first few show before "More for this page", so a page's own articles must lead.
+ */
+export function articlesForPage(articles: readonly HelpArticle[], screen: HelpScreen | null, roles: readonly Role[]): HelpArticle[] {
+  const forScreen = articlesFor(articles, screen, roles);
+  return [...forScreen.filter((article) => !onEveryScreen(article)), ...forScreen.filter(onEveryScreen)];
 }
 
 /** Maps a glossary entry id to its closest Help article id when handing off from the Glossary drawer to Help. */

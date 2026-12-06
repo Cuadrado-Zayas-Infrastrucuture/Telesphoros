@@ -1,6 +1,6 @@
 // Check coverage of an existing verification record; this does not rerun cosign or authenticate the file.
 //   node fence-image-record.mjs RECORD IMAGE                      a SIGNATURE record covering IMAGE (FENCE-OPEN)
-//   node fence-image-record.mjs RECORD IMAGE --allow-break-glass  a signature record, or a break-glass record with a written reason (ASSESSMENT-ON)
+//   node fence-image-record.mjs RECORD IMAGE --allow-break-glass  a signature record, or a break-glass record with a written reason (ASSESSMENT-ON, SIGNER-KEYS-ON, HELP-ON)
 import { readFileSync } from 'node:fs';
 import { validReason } from '../verify-image.mjs';
 import { isMain } from '../is-main.mjs';

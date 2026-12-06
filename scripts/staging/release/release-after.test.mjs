@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { signerKeysValue, signerPem } from './fence-plan.fixtures.mjs';
+import { HELP_ENV, signerKeysValue, signerPem } from './fence-plan.fixtures.mjs';
 
 const here = new URL('.', import.meta.url).pathname;
 const box = mkdtempSync(join(tmpdir(), 'release-after-'));
@@ -53,6 +53,7 @@ stub('aws', `case "$*" in
   *filter-log-events*) [ -n "\${STUB_NO_LEDGER:-}" ] && echo '[]' || echo '["{\\"event\\":\\"ledger-full-check-completed\\",\\"tenantsChecked\\":1}"]' ;;
   *"kms get-public-key --key-id ${KEY_JAN} "*) [ "\${STUB_KMS:-}" = fail ] && exit 254; echo "${der(signerPem('A'))}" ;;
   *"kms get-public-key --key-id ${KEY_KEVIN} "*) [ "\${STUB_KMS:-}" = fail ] && exit 254; echo "${der(signerPem('B'))}" ;;
+  *"iam list-attached-role-policies --role-name telesphoros-staging-api-task "*) case "\${STUB_HELP_POLICY:-}" in fail) exit 254 ;; on) echo '["telesphoros-staging-app-runtime","telesphoros-staging-api-help-model"]' ;; *) echo '["telesphoros-staging-app-runtime"]' ;; esac ;;
   *) echo "unexpected aws $*" >&2; exit 99 ;;
 esac`);
 stub('curl', `case "$*" in
@@ -134,7 +135,7 @@ const CLUSTER = `${PREFIX}cluster/telesphoros-staging-api`;
 const SERVICE = `${PREFIX}service/telesphoros-staging-api/telesphoros-staging-api`;
 const taskArn = (n) => `${PREFIX}task/telesphoros-staging-api/${String(n).padStart(32, '0')}`;
 const SETTINGS = [{ name: 'SYNTHETIC_ASSESSMENT', value: 'enabled' }, { name: 'SYNTHETIC_KNOWLEDGE_DIR', value: '/app/synthetic-knowledge' }];
-const observe = ({ writes = 'disabled', assessment = true, keys = null } = {}) => {
+const observe = ({ writes = 'disabled', assessment = true, keys = null, help = null } = {}) => {
   const j = (n, v) => writeFileSync(join(stubDir, n), JSON.stringify(v));
   j('services.json', { failures: [], services: [{ serviceArn: SERVICE, clusterArn: CLUSTER, serviceName: 'telesphoros-staging-api', status: 'ACTIVE',
     taskDefinition: TD, desiredCount: 2, runningCount: 2, pendingCount: 0,
@@ -146,7 +147,7 @@ const observe = ({ writes = 'disabled', assessment = true, keys = null } = {}) =
     containers: [{ name: 'api', image: NEW, imageDigest: `sha256:${'c'.repeat(64)}`, lastStatus: 'RUNNING', healthStatus: 'HEALTHY' }],
     overrides: { containerOverrides: [{ name: 'api' }] } })) });
   j('taskdef.json', { taskDefinition: { taskDefinitionArn: TD, status: 'ACTIVE', containerDefinitions: [{ name: 'api', image: NEW,
-    environment: [{ name: 'MEDICATION_WRITES', value: writes }, ...(assessment ? SETTINGS : []), ...(keys === null ? [] : [{ name: 'KNOWLEDGE_SIGNER_KEYS', value: keys }])],
+    environment: [{ name: 'MEDICATION_WRITES', value: writes }, ...(assessment ? SETTINGS : []), ...(keys === null ? [] : [{ name: 'KNOWLEDGE_SIGNER_KEYS', value: keys }]), ...(help ?? [])],
     secrets: [], environmentFiles: [] }] } });
 };
 observe();
@@ -406,5 +407,55 @@ test('verify: SIGNER-KEYS-ON passes only when each signer carries the key KMS ho
   assert.equal(gone.status, 0, out(gone));
   assert.match(readFileSync(join(off, 'verify-ok.txt'), 'utf8'), /^signer keys absent$/m);
   assert.equal(kmsCalls(), before, 'switched off, verify reads no key from KMS');
+  observe();
+});
+
+// Help's model (spec 053 C4d): switched on, the API task must carry exactly Help's seven settings and the API task role Help's one policy;
+// switched off, neither. The settings come from fence-plan.mjs, the one list help-model.tf is checked against.
+test('verify: HELP-ON passes only with every Help setting and the policy on the role; HELP-OFF expects both gone', () => {
+  stackEnv();
+  const operation = (name, mode, text) => {
+    const op = join(rel, 'help-model', name);
+    mkdirSync(op, { recursive: true });
+    const t = mode === 'HELP-ON' ? 'he' : 'hd';
+    setCurrent(text, join(op, `${t}.tfvars`));
+    writeFileSync(join(op, `${t}.tfplan`), 'plan');
+    writeFileSync(join(op, `${t}-apply.txt`), '== apply exit status: 0\n');
+    return op;
+  };
+  const on = operation('on-1', 'HELP-ON', `${OFF}help_model_enabled = true\n`);
+  const without = (name) => HELP_ENV.filter((e) => e.name !== name);
+  for (const [why, help, env, shows] of [
+    ['no settings on the task', null, { STUB_HELP_POLICY: 'on' }, /HELP_MODEL is not exactly the value help-model\.tf writes/],
+    ['a cap missing', without('HELP_MODEL_FLEET_MONTHLY_CAP'), { STUB_HELP_POLICY: 'on' }, /HELP_MODEL_FLEET_MONTHLY_CAP is not exactly/],
+    ['another model', [...without('HELP_MODEL_ID'), { name: 'HELP_MODEL_ID', value: 'us.anthropic.claude-opus-4-1-20250805-v1:0' }], { STUB_HELP_POLICY: 'on' }, /HELP_MODEL_ID is not exactly/],
+    ['the policy not on the role', HELP_ENV, {}, /the API task role does not carry telesphoros-staging-api-help-model/],
+    ['the role cannot be read', HELP_ENV, { STUB_HELP_POLICY: 'fail' }, /cannot list the policies attached to the API task role/],
+  ]) {
+    observe({ assessment: false, help });
+    const r = run('verify.sh', ['HELP-ON', COMMIT, 'on-1'], env);
+    assert.equal(r.status, 1, `${why}: ${out(r)}`);
+    assert.match(out(r), shows, why);
+    assert.match(r.stdout, /SOME CHECKS FAILED/);
+    assert.ok(!existsSync(join(on, 'verify-ok.txt')), why);
+  }
+  observe({ assessment: false, help: HELP_ENV });
+  const good = run('verify.sh', ['HELP-ON', COMMIT, 'on-1'], { STUB_HELP_POLICY: 'on' });
+  assert.equal(good.status, 0, out(good));
+  assert.match(good.stdout, /== 8\. Help's model settings in the API task definition, and Help's policy on the API task role \(current\.tfvars: present\)/);
+  assert.match(readFileSync(join(on, 'verify-ok.txt'), 'utf8'), /^help model present$/m);
+  assert.ok(!out(good).includes('anthropic.claude'), 'no setting value is printed');
+
+  const off = operation('off-1', 'HELP-OFF', `${OFF}help_model_enabled = false\n`);
+  const still = run('verify.sh', ['HELP-OFF', COMMIT, 'off-1'], { STUB_HELP_POLICY: 'on' });
+  assert.equal(still.status, 1);
+  assert.match(out(still), /HELP_MODEL is set, but current\.tfvars switches Help's model off/);
+  assert.match(out(still), /the API task role still carries telesphoros-staging-api-help-model/);
+  observe({ assessment: false });
+  const policyLeft = run('verify.sh', ['HELP-OFF', COMMIT, 'off-1'], { STUB_HELP_POLICY: 'on' });
+  assert.equal(policyLeft.status, 1, 'the settings gone but the policy still attached is not the way back');
+  const gone = run('verify.sh', ['HELP-OFF', COMMIT, 'off-1']);
+  assert.equal(gone.status, 0, out(gone));
+  assert.match(readFileSync(join(off, 'verify-ok.txt'), 'utf8'), /^help model absent$/m);
   observe();
 });
