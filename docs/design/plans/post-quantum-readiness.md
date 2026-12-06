@@ -57,6 +57,24 @@ carry a newer ICU and Unicode version. The slice must find that check and either
 - All three backend tiers, the worker suite, the image rehearsal (`infrastructure/docker/rehearsal.cjs`), and every required CI check.
 - On staging, after a release (founder-run), one handshake from the task to the KMS endpoint, with the negotiated group recorded.
 
+**As built, step 1 (2026-12-06).** The first step is a check, written as tests, because this session has no sealed sandbox and code
+may not run on the host. Two checks, neither changing the runtime:
+- `apps/backend/test/post-quantum-tls.spec.ts` (the in-memory tier, on CI's Node 22.23.5): a loopback server that accepts **only**
+  `X25519MLKEM768`. Node's default client must connect, and so must the application's own KMS provider (`createFieldKeyProvider`, in a
+  child process, fetching a data key). Defect injection: a client limited to `X25519:P-256` is refused, and the server records the
+  refusal. Control: that limited client connects to a server with Node's defaults. A separate case requires OpenSSL 3.5 or later.
+- `infrastructure/docker/pq-tls-smoke.cjs`, run by the image rehearsal inside the built image with no network: the same three
+  handshakes on the Node the image ships.
+
+If both pass, Node 22.23.5 already offers ML-KEM by default and **D1 is not needed**: slice A then ends with the staging check below. If
+they fail, slice A stops here for D1. Not covered by either: the Lambdas (`nodejs22.x` is a runtime AWS builds, not this image), and
+whether the AWS endpoints accept the group (the founder's staging check).
+
+**Result (CI, 2026-12-06, PR #584).** Both checks passed. The in-memory tier ran the spec on Node 22.23.5, and the image smoke reported
+"Node v22.23.5, OpenSSL 3.5.9 offers X25519MLKEM768 by default; a client limited to classical groups is refused, and connects to a default
+server". The OpenSSL is the one Node bundles; the runner's own `openssl` command is 3.0.13 and only made the throwaway certificates. So
+**D1 is not needed**. Slice A's remaining steps are the founder's staging handshake and the Lambda runtime's OpenSSL.
+
 ### Slice B: ML-DSA for knowledge and clinical-review signatures
 
 **Goal.** The two signatures kept as long-lived evidence move to **ML-DSA-65**:
@@ -139,6 +157,17 @@ ETag, and no SHA-256 at all. Each must be refused. A strict provider refuses the
 in the docs rather than pretend otherwise.
 
 **Verified by.** `apps/backend/test/db/tls.pg-spec.ts` extended. Defect injection: a server offering AES-128 only must be refused.
+
+**As built (2026-12-06).** `DATABASE_CIPHERS` in `src/db/tls.ts` offers `TLS_AES_256_GCM_SHA384` (TLS 1.3) and the two ECDHE AES-256-GCM suites
+(TLS 1.2), so a server that stops at TLS 1.2 still connects. The API, the worker and every tool build their connection through
+`pgClientConfig`, so the one change covers them all. `test/db/tls.pg-spec.ts` covers:
+- the negotiated suite is checked;
+- a server offering AES-128 only is refused, with a control that connects without the cipher list;
+- a TLS 1.2-only AES-256 server connects.
+
+**Staging.** This changes what the API and worker offer RDS. It takes effect at the next release of an image built from it. After that release,
+the founder confirms the API answers `ready` (the release runbook's normal check); a refused handshake would show there as no database
+connection.
 
 ## Not planned: waiting on someone else
 
