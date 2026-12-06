@@ -679,7 +679,7 @@ clinician, reviewer and admin only; `dispute-active` is **tenant-wide** until th
 ## Running things locally
 
 ```
-nvm use                                                     # Node 22.22.0, from .nvmrc (the lab-report matcher refuses another Unicode version)
+nvm use                                                     # Node 22.23.5, from .nvmrc (the lab-report matcher refuses another Unicode version)
 pnpm install
 pnpm typecheck && pnpm lint && pnpm build && pnpm test:infra && pnpm test:ci-config
 export PATH=/opt/homebrew/opt/postgresql@16/bin:$PATH      # macOS: Homebrew's libpq puts pg_dump, pg_restore and pg_config 18 first; the backup,
