@@ -2,9 +2,11 @@
 SET LOCAL lock_timeout = '2s';
 SET LOCAL statement_timeout = '30s';
 
+SET LOCAL ROLE telesphoros_jobs;
 DELETE FROM job_schedules WHERE type = 'lab-orders.tat-sweep';
 DROP FUNCTION IF EXISTS job_lab_orders_tat_sweep(uuid, text);
 DROP FUNCTION IF EXISTS lab_orders_tat_sweep(text, timestamptz);
+RESET ROLE;
 
 DO $$
 DECLARE

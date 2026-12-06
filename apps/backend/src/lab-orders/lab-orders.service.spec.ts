@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import { FHIR_GENOMIC_REPORT_PROFILE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, TELESPHOROS_NAMESPACE } from '@telesphoros/fhir-utils';
 import { InMemoryPatientsRepository } from '../storage/patients.repository';
 import { InMemoryReportsRepository } from '../storage/reports.repository';
+import type { Env } from '../config/env';
+import { PipelineSwitch } from '../lab-reports/pipeline-switch';
+import { InMemoryObjectStorage } from '../object-storage/in-memory-object-storage';
+import { ReportsService } from '../reports/reports.service';
 import { InMemoryLabOrdersRepository } from './lab-orders.repository';
 import { LabOrdersService } from './lab-orders.service';
 
@@ -71,8 +75,14 @@ describe('LabOrdersService', () => {
   async function setup() {
     const patients = new InMemoryPatientsRepository();
     const reports = new InMemoryReportsRepository();
+    const reportsService = new ReportsService(
+      reports,
+      patients,
+      new InMemoryObjectStorage(),
+      new PipelineSwitch({ NODE_ENV: 'test', LAB_REPORT_PIPELINE: 'disabled', SYNTHETIC_ASSESSMENT: 'disabled', DOWNLOAD_URL_TTL_SECONDS: 120 } as Env),
+    );
     const repo = new InMemoryLabOrdersRepository();
-    const service = new LabOrdersService(repo, patients, reports);
+    const service = new LabOrdersService(repo, patients, reportsService);
     const now = new Date().toISOString();
     const patient = { id: crypto.randomUUID(), tenantId: tenantA, label: 'SYN-PAT-001', createdBy: actor, createdAt: now, updatedAt: now };
     await patients.insert(patient);

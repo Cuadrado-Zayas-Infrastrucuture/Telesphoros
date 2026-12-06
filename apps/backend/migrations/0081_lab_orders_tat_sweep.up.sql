@@ -21,8 +21,8 @@ BEGIN
   EXECUTE format('SET LOCAL ROLE %I', owner_role);
   EXECUTE 'GRANT SELECT, UPDATE ON public.pgx_lab_orders TO telesphoros_jobs';
   EXECUTE $p$CREATE POLICY pgx_lab_orders_jobs ON public.pgx_lab_orders FOR ALL TO telesphoros_jobs
-    USING (tenant_id = current_setting('app.current_tenant_id', true))
-    WITH CHECK (tenant_id = current_setting('app.current_tenant_id', true))$p$;
+    USING (true)
+    WITH CHECK (true)$p$;
   RESET ROLE;
 END
 $$;
@@ -37,7 +37,6 @@ $$
 DECLARE
   v_ids uuid[];
 BEGIN
-  PERFORM set_config('app.current_tenant_id', p_tenant, true);
   WITH overdue AS (
     SELECT o.id
       FROM public.pgx_lab_orders o

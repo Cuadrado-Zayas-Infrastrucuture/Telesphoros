@@ -10,8 +10,8 @@ import {
   type PgxLabOrderRequest,
 } from '@telesphoros/fhir-utils';
 import { AppException } from '../common/app-exception';
+import { ReportsService } from '../reports/reports.service';
 import { PatientsRepository } from '../storage/patients.repository';
-import { ReportsRepository } from '../storage/reports.repository';
 import { LabOrdersRepository, type TatSweepResult } from './lab-orders.repository';
 import {
   TAT_TIER_HOURS,
@@ -74,7 +74,7 @@ export class LabOrdersService {
   constructor(
     private readonly repository: LabOrdersRepository,
     private readonly patients: PatientsRepository,
-    @Optional() private readonly reports?: ReportsRepository,
+    @Optional() private readonly reportsService?: ReportsService,
   ) {}
 
   async createOrder(tenantId: string, actor: string, input: CreateLabOrderInput): Promise<CreateLabOrderResponse> {
@@ -217,28 +217,17 @@ export class LabOrdersService {
     // Fail-closed invariant: only advance an order to `resulted` and register an unverified structured report link when ingestion is `ready`.
     if (parsed.status === 'ready') {
       let linkedReportId: string | null = matchedOrder.linkedReportId;
-      if (!linkedReportId && this.reports) {
-        const createdReport = await this.reports.insertOrReplay({
-          id: crypto.randomUUID(),
-          tenantId,
-          createdBy: actor,
-          patientId: matchedOrder.patientId,
-          type: 'structured',
-          filename: safeReportFilename(matchedOrder.orderNumber),
-          sizeBytes: Math.max(1, Math.min(10_485_760, parsed.provenance.rawPayloadBytes)),
-          status: 'received',
-          creationRequestId: deterministicUuid(`${matchedOrder.id}:${parsed.provenance.rawPayloadSha256}`),
-          creationRequestHash: parsed.provenance.rawPayloadSha256,
-          contentType: null,
-          sha256: null,
-          storageKey: null,
-          uploadedAt: null,
-          objectVersion: null,
-          uploadRequestedBy: null,
-          uploadedBy: null,
-          createdAt: receivedAt,
-          updatedAt: receivedAt,
-        });
+      if (!linkedReportId && this.reportsService) {
+        const createdReport = await this.reportsService.create(
+          { sub: actor, tenantId, roles: ['clinician'] },
+          {
+            patientId: matchedOrder.patientId,
+            type: 'structured',
+            filename: safeReportFilename(matchedOrder.orderNumber),
+            sizeBytes: Math.max(1, Math.min(10_485_760, parsed.provenance.rawPayloadBytes)),
+            requestId: deterministicUuid(`${matchedOrder.id}:${parsed.provenance.rawPayloadSha256}`),
+          },
+        );
         linkedReportId = createdReport.id;
       }
 
