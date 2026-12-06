@@ -70,6 +70,11 @@ If both pass, Node 22.23.5 already offers ML-KEM by default and **D1 is not need
 they fail, slice A stops here for D1. Not covered by either: the Lambdas (`nodejs22.x` is a runtime AWS builds, not this image), and
 whether the AWS endpoints accept the group (the founder's staging check).
 
+**Result (CI, 2026-12-06, PR #584).** Both checks passed. The in-memory tier ran the spec on Node 22.23.5, and the image smoke reported
+"Node v22.23.5, OpenSSL 3.5.9 offers X25519MLKEM768 by default; a client limited to classical groups is refused, and connects to a default
+server". The OpenSSL is the one Node bundles; the runner's own `openssl` command is 3.0.13 and only made the throwaway certificates. So
+**D1 is not needed**. Slice A's remaining steps are the founder's staging handshake and the Lambda runtime's OpenSSL.
+
 ### Slice B: ML-DSA for knowledge and clinical-review signatures
 
 **Goal.** The two signatures kept as long-lived evidence move to **ML-DSA-65**:

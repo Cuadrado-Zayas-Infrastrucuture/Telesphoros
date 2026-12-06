@@ -8,3 +8,6 @@ offers the hybrid key exchange `X25519MLKEM768` before choosing an upgrade (D1).
 - A smoke check in the image rehearsal: the same handshakes on the Node the image ships.
 
 No runtime, cipher, Terraform or staging change. The Lambdas and the AWS endpoints themselves remain to be checked.
+
+Result: both checks passed on CI. Node 22.23.5 bundles OpenSSL 3.5.9 and offers `X25519MLKEM768` by default, so no runtime upgrade (D1)
+is needed for this.
