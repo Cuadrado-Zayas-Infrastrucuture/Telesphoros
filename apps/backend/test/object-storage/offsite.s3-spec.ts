@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { chmodSync, readFileSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -68,6 +69,7 @@ describe('uploading a backup to the second provider', () => {
 
     expect(result.keys).toEqual([`nightly/${backup.name}/db.dump.enc`, `nightly/${backup.name}/manifest.json`]);
     expect(result.etagVerified).toBe(true);
+    expect(result.sha256Verified).toBe(false); // off by default
     expect(await objectBytes(bucket, result.keys[0]!)).toEqual(readFileSync(join(backup.dir, 'db.dump.enc')));
     expect(await objectBytes(bucket, result.keys[1]!)).toEqual(readFileSync(join(backup.dir, 'manifest.json')));
 
@@ -176,6 +178,56 @@ describe('uploading a backup to the second provider', () => {
     expect(normalizeEtag('W/"abc"')).toBe('abc');
     expect(normalizeEtag('  "abc"  ')).toBe('abc');
     expect(normalizeEtag(undefined)).toBe('');
+  });
+
+  it('with the SHA-256 checksum on, sends it as a plain header beside Content-MD5 and requires the provider to confirm it', async () => {
+    const g = await gateway({ strict: false });
+    const bucket = await newBucket();
+    const backup = await fakeBackup(master);
+    const result = await uploadBackup(backup.dir, backup.manifest, target(g, bucket, 'nightly', { sha256Checksum: true }), master);
+    expect(result).toMatchObject({ etagVerified: true, sha256Verified: true });
+    expect(await objectBytes(bucket, result.keys[0]!)).toEqual(readFileSync(join(backup.dir, 'db.dump.enc')));
+    expect(await objectBytes(bucket, result.keys[1]!)).toEqual(readFileSync(join(backup.dir, 'manifest.json')));
+
+    const puts = g.requests.filter((r) => r.op === 'put');
+    expect(puts).toHaveLength(2);
+    for (const [put, file] of [
+      [puts[0]!, 'db.dump.enc'],
+      [puts[1]!, 'manifest.json'],
+    ] as const) {
+      const bytes = readFileSync(join(backup.dir, file));
+      expect(put.headers['content-md5']).toBe(createHash('md5').update(bytes).digest('base64')); // MD5 is kept
+      expect(put.headers['x-amz-checksum-sha256']).toBe(createHash('sha256').update(bytes).digest('base64'));
+      expect(put.headers['x-amz-sdk-checksum-algorithm']).toBe('SHA256');
+      expect(put.headers['x-amz-trailer']).toBeUndefined(); // a header, not a trailer
+      expect(String(put.headers['content-encoding'] ?? '')).not.toContain('aws-chunked');
+    }
+  });
+
+  it('with the SHA-256 checksum on, refuses on that check alone a provider that reports a different checksum or none', async () => {
+    for (const [checksum, message] of [
+      ['wrong', /different content than was sent \(SHA-256\)/],
+      ['drop', /did not confirm the SHA-256 checksum/],
+    ] as const) {
+      const g = await gateway({ strict: false, checksum });
+      const bucket = await newBucket();
+      const backup = await fakeBackup(master);
+      // The gateway leaves the MD5 ETag as the emulator sent it, so the refusal can only come from the SHA-256 check.
+      await expect(uploadBackup(backup.dir, backup.manifest, target(g, bucket, 'nightly', { sha256Checksum: true }), master)).rejects.toThrow(message);
+      expect(g.requests.filter((r) => r.op === 'put')).toHaveLength(1); // stopped at the dump: the manifest never went up, so the backup is not "complete"
+    }
+    // Control: with the checksum off, a provider that drops it changes nothing.
+    const g = await gateway({ strict: false, checksum: 'drop' });
+    const backup = await fakeBackup(master);
+    await expect(uploadBackup(backup.dir, backup.manifest, target(g, await newBucket()), master)).resolves.toMatchObject({ etagVerified: true, sha256Verified: false });
+  });
+
+  it('with the SHA-256 checksum on, is refused by a strict provider (which is why it is off by default)', async () => {
+    const g = await gateway(); // strict: refuses checksum headers
+    const bucket = await newBucket();
+    const backup = await fakeBackup(master);
+    await expect(uploadBackup(backup.dir, backup.manifest, target(g, bucket, 'nightly', { sha256Checksum: true }), master)).rejects.toMatchObject({ name: 'InvalidRequest' });
+    expect(g.requests.filter((r) => r.op === 'put').map((r) => r.status)).toEqual([400]);
   });
 
   it('refuses to upload anything that is not an encrypted, signed backup that still matches its signature', async () => {
@@ -431,6 +483,16 @@ describe('backup-check: is the set-up right?', () => {
     expect(findings.find((f) => f.name === 'canary')!.status).toBe('SKIP');
     expect((await emulator().send(new ListObjectsV2Command({ Bucket: bucket }))).KeyCount).toBe(before);
     expect(g.requests.filter((r) => r.accessKeyId === RD && r.op === 'put')).toHaveLength(0);
+  });
+
+  it('checks the SHA-256 checksum when it is on: PASS when the provider confirms it, FAIL when the provider ignores it', async () => {
+    const withSha256 = (g: Gateway) => ({ settings: settingsFor(g.url, { sha256Checksum: true }) });
+    const g = await gateway({ strict: false });
+    const ok = (await run(g, await newBucket(), withSha256(g))).find((f) => f.name === 'upload key can upload')!;
+    expect(ok).toMatchObject({ status: 'PASS', detail: expect.stringMatching(/confirmed its SHA-256 checksum/) });
+    const ignoring = await gateway({ strict: false, checksum: 'drop' });
+    const bad = (await run(ignoring, await newBucket(), withSha256(ignoring))).find((f) => f.name === 'upload key can upload')!;
+    expect(bad).toMatchObject({ status: 'FAIL', detail: expect.stringMatching(/did not confirm the SHA-256 checksum/) });
   });
 
   it('skips the bucket inspection, and says so, when there is no admin key', async () => {
