@@ -106,7 +106,7 @@ beforeAll(async () => {
   try {
     mlKemOnly = await startTlsServer(ML_KEM_ONLY);
   } catch (error) {
-    throw new Error(`this Node (${process.version}, OpenSSL ${process.versions.openssl}) cannot offer ${ML_KEM_ONLY}: ${(error as Error).message}`);
+    throw new Error(`this Node (${process.version}, OpenSSL ${process.versions.openssl}) cannot offer ${ML_KEM_ONLY}: ${(error as Error).message}`, { cause: error });
   }
   nodeDefaults = await startTlsServer();
 
