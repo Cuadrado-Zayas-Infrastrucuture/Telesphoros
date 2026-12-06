@@ -43,9 +43,23 @@ describe('PGx ontology HTTP contract (/api/v1/pgx-ontology)', () => {
     expect(lookupRes.body.therapeuticClasses.map((c: { id: string }) => c.id)).toEqual(['antiplatelets-p2y12']);
   });
 
-  it('rejects unknown or malformed lookup query parameters with 400', async () => {
+  it('accepts valid rxcui and indicationSystem query parameters and rejects malformed ones with 400', async () => {
     const readerToken = await tokenWith(['reader']);
+    const validNumeric = await request(app.getHttpServer())
+      .get('/api/v1/pgx-ontology/lookup?rxcui=32968&indicationSystem=snomed&indicationCode=415070008')
+      .set(bearer(readerToken))
+      .expect(200);
+    expect(validNumeric.body.query).toEqual({ rxcui: '32968', indicationSystem: 'snomed', indicationCode: '415070008' });
+
+    const validSynthetic = await request(app.getHttpServer())
+      .get('/api/v1/pgx-ontology/lookup?rxcui=syn-rxcui-clopidogrel&indicationSystem=icd10')
+      .set(bearer(readerToken))
+      .expect(200);
+    expect(validSynthetic.body.query).toEqual({ rxcui: 'syn-rxcui-clopidogrel', indicationSystem: 'icd10' });
+
     await request(app.getHttpServer()).get('/api/v1/pgx-ontology/lookup?unexpected=1').set(bearer(readerToken)).expect(400);
     await request(app.getHttpServer()).get('/api/v1/pgx-ontology/lookup?population=invalid').set(bearer(readerToken)).expect(400);
+    await request(app.getHttpServer()).get('/api/v1/pgx-ontology/lookup?rxcui=clopidogrel').set(bearer(readerToken)).expect(400);
+    await request(app.getHttpServer()).get('/api/v1/pgx-ontology/lookup?indicationSystem=loinc').set(bearer(readerToken)).expect(400);
   });
 });

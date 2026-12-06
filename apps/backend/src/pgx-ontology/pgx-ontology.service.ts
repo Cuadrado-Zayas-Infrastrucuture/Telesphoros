@@ -262,6 +262,11 @@ function buildTherapeuticClasses(guidelines: readonly PgxOntologyGuideline[]): P
 }
 
 function matchesContext(context: GuidelineContext | null, query: PgxOntologyLookupQuery): boolean {
+  if (query.indicationSystem !== undefined) {
+    if (!context?.indication || context.indication.system !== query.indicationSystem) {
+      return false;
+    }
+  }
   if (query.indicationCode !== undefined) {
     if (!context?.indication || context.indication.code.toLowerCase() !== query.indicationCode.toLowerCase()) {
       return false;
@@ -402,6 +407,9 @@ export class PgxOntologyService {
       const needle = query.drug.toLowerCase();
       matchedClasses = matchedClasses.filter((tc) => tc.drugs.some((d) => d.name.toLowerCase().includes(needle)));
     }
+    if (query.rxcui !== undefined) {
+      matchedClasses = matchedClasses.filter((tc) => tc.drugs.some((d) => d.rxcui === query.rxcui));
+    }
     if (query.gene !== undefined) {
       const geneUpper = query.gene.toUpperCase();
       const drugsForGene = new Set(resolved.guidelines.filter((g) => g.genes.some((gg) => gg.toUpperCase() === geneUpper)).map((g) => g.drug.toLowerCase()));
@@ -415,6 +423,7 @@ export class PgxOntologyService {
     let guidelines = resolved.guidelines.filter((g) => {
       if (classDrugNames !== null && !classDrugNames.has(g.drug.toLowerCase())) return false;
       if (query.drug !== undefined && !g.drug.toLowerCase().includes(query.drug.toLowerCase())) return false;
+      if (query.rxcui !== undefined && g.rxcui !== query.rxcui) return false;
       if (query.gene !== undefined && !g.genes.some((gg) => gg.toUpperCase() === query.gene!.toUpperCase())) {
         return false;
       }
@@ -435,7 +444,13 @@ export class PgxOntologyService {
     const matchedGeneSet = new Set<string>(guidelines.flatMap((g) => g.genes));
     const genes = allGenes.filter((g) => {
       if (query.gene !== undefined) return g.symbol.toUpperCase() === query.gene.toUpperCase();
-      if (query.drug !== undefined || query.therapeuticClass !== undefined || query.indicationCode !== undefined) {
+      if (
+        query.drug !== undefined ||
+        query.rxcui !== undefined ||
+        query.therapeuticClass !== undefined ||
+        query.indicationCode !== undefined ||
+        query.indicationSystem !== undefined
+      ) {
         return matchedGeneSet.has(g.symbol);
       }
       if (query.phenotype !== undefined) {
@@ -448,6 +463,7 @@ export class PgxOntologyService {
     const modifiers = resolved.modifiers.filter((m) => {
       if (query.gene !== undefined && m.gene.toUpperCase() !== query.gene.toUpperCase()) return false;
       if (query.drug !== undefined && !m.ingredient.toLowerCase().includes(query.drug.toLowerCase())) return false;
+      if (query.rxcui !== undefined && m.rxcui !== query.rxcui) return false;
       return true;
     });
 

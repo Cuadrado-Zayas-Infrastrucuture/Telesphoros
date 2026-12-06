@@ -1,3 +1,4 @@
+import { isRxcuiForm } from '@telesphoros/cpic-schema';
 import { z } from 'zod';
 
 export const pgxOntologyLookupQuerySchema = z
@@ -10,6 +11,11 @@ export const pgxOntologyLookupQuerySchema = z
       .regex(/^[A-Za-z0-9-]+$/)
       .optional(),
     drug: z.string().trim().min(1).max(60).optional(),
+    rxcui: z
+      .string()
+      .trim()
+      .refine((value) => isRxcuiForm(value), 'Not a valid rxcui.')
+      .optional(),
     therapeuticClass: z
       .string()
       .trim()
@@ -17,6 +23,7 @@ export const pgxOntologyLookupQuerySchema = z
       .max(60)
       .regex(/^[a-z0-9-]+$/)
       .optional(),
+    indicationSystem: z.enum(['snomed', 'icd10']).optional(),
     indicationCode: z
       .string()
       .trim()
