@@ -107,6 +107,11 @@ describe('ML-DSA-65 signatures', () => {
     return { id: ID, review } as unknown as SignableKnowledgeFile;
   }
   const check = (signatures: unknown[], json = trustBoth()) => checkSignatures('f', fileWith(signatures), HASH, parseSignerKeys(json));
+  // A failed ML-DSA signature leaves its signer without one, so the D3 rule reports that too.
+  const mlDsaRefused = (keyId: string) => [
+    `f: the ml-dsa-65 signature by "${keyId}" does not match this file's content.`,
+    `f: "${keyId}" must also sign with ml-dsa-65: every algorithm configured for a signer is required.`,
+  ];
   const allFour = () => [signatureBy(a, ID, HASH), mlSignature(a.keyId, mlA.secretKey), signatureBy(b, ID, HASH), mlSignature(b.keyId, mlB.secretKey)];
 
   it('reads a signer with both keys, the ML-DSA key as its 1952 raw bytes', () => {
@@ -146,19 +151,19 @@ describe('ML-DSA-65 signatures', () => {
   it('refuses an ML-DSA signature over other content (one changed byte of the hash)', () => {
     const changed = allFour();
     changed[1] = mlSignature(a.keyId, mlA.secretKey, 'd' + HASH.slice(1));
-    expect(check(changed).problems).toEqual([`f: the ml-dsa-65 signature by "${a.keyId}" does not match this file's content.`]);
+    expect(check(changed).problems).toEqual(mlDsaRefused(a.keyId));
   });
 
   it('refuses an ML-DSA signature made with another key', () => {
     const wrongKey = allFour();
     wrongKey[3] = mlSignature(b.keyId, mlA.secretKey);
-    expect(check(wrongKey).problems).toEqual([`f: the ml-dsa-65 signature by "${b.keyId}" does not match this file's content.`]);
+    expect(check(wrongKey).problems).toEqual(mlDsaRefused(b.keyId));
   });
 
   it('refuses an ECDSA signature presented as ML-DSA', () => {
     const disguised = allFour();
     disguised[1] = { keyId: a.keyId, algorithm: 'ml-dsa-65' as const, signature: signatureBy(a, ID, HASH).signature };
-    expect(check(disguised).problems).toEqual([`f: the ml-dsa-65 signature by "${a.keyId}" does not match this file's content.`]);
+    expect(check(disguised).problems).toEqual(mlDsaRefused(a.keyId));
   });
 
   it('with both keys configured, a valid ECDSA signature does not stand in for an invalid or missing ML-DSA one (D3)', () => {

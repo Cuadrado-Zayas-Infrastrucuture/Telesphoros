@@ -117,7 +117,8 @@ function signerKeySet(keyId: string, value: unknown): SignerKeySet {
   const byAlgorithm = value as Record<string, unknown>;
   const names = Object.keys(byAlgorithm);
   if (names.length === 0 || names.some((name) => name !== KNOWLEDGE_SIGNATURE_ALGORITHM && name !== KNOWLEDGE_ML_DSA_ALGORITHM)) {
-    throw new SignerKeysError(`KNOWLEDGE_SIGNER_KEYS: the keys for "${keyId}" must name ${KNOWLEDGE_SIGNATURE_ALGORITHM}, ${KNOWLEDGE_ML_DSA_ALGORITHM} or both, and nothing else.`);
+    const allowed = `${KNOWLEDGE_SIGNATURE_ALGORITHM}, ${KNOWLEDGE_ML_DSA_ALGORITHM} or both`;
+    throw new SignerKeysError(`KNOWLEDGE_SIGNER_KEYS: the keys for "${keyId}" must name ${allowed}, and nothing else.`);
   }
   return {
     ...(names.includes(KNOWLEDGE_SIGNATURE_ALGORITHM) ? { ecdsa: ecdsaKey(keyId, byAlgorithm[KNOWLEDGE_SIGNATURE_ALGORITHM]) } : {}),
