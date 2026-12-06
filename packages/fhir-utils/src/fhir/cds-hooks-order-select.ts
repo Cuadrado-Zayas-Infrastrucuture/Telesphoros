@@ -1,0 +1,400 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+
+const RXNORM_SYSTEM = 'http://www.nlm.nih.gov/research/umls/rxnorm';
+const SYNTHETIC_RXCUI_SYSTEM = 'https://telesphoros.app/synthetic-rxcui';
+const SNOMED_SYSTEM = 'http://snomed.info/sct';
+const ICD10_SYSTEMS = new Set(['http://hl7.org/fhir/sid/icd-10-cm', 'http://hl7.org/fhir/sid/icd-10']);
+
+const NUMERIC_RXCUI = /^[1-9][0-9]{0,15}$/;
+const SYNTHETIC_RXCUI = /^syn-rxcui-[a-z0-9][a-z0-9-]{0,39}$/;
+const FHIR_ID = /^[A-Za-z0-9.-]{1,64}$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const NON_CLINICAL_DISCLOSURE = 'Synthetic / Not approved for clinical use. This does not mean it is safe.';
+const CDS_SOURCE_LABEL = 'Telesphoros PGx CDS (Synthetic — Not for Clinical Use)';
+
+/** CDS Hooks 2.0 discovery descriptor for `order-select` PGx decision support. */
+export const CDS_HOOKS_ORDER_SELECT_SERVICE = {
+  hook: 'order-select',
+  id: 'telesphoros-pgx-order-select',
+  title: 'Telesphoros PGx Order-Select Decision Support (Synthetic)',
+  description: 'Deterministic, fail-closed pharmacogenomic guidance for selected draft medication orders. Synthetic only; not approved for clinical use.',
+  prefetch: {
+    patient: 'Patient/{{context.patientId}}',
+    conditions: 'Condition?patient={{context.patientId}}&clinical-status=active',
+  },
+} as const;
+
+const codingSchema = z.object({
+  system: z.string().min(1).max(256).optional(),
+  code: z.string().min(1).max(64).optional(),
+  display: z.string().max(200).optional(),
+});
+
+const codeableConceptSchema = z.object({
+  coding: z.array(codingSchema).max(20).optional(),
+  text: z.string().max(300).optional(),
+});
+
+const medicationRequestSchema = z.object({
+  resourceType: z.literal('MedicationRequest'),
+  id: z.string().regex(FHIR_ID).optional(),
+  status: z.string().max(40).optional(),
+  intent: z.string().max(40).optional(),
+  subject: z.object({ reference: z.string().min(1).max(128).optional() }).optional(),
+  medicationCodeableConcept: codeableConceptSchema.optional(),
+  reasonCode: z.array(codeableConceptSchema).max(20).optional(),
+});
+
+const conditionSchema = z.object({
+  resourceType: z.literal('Condition'),
+  id: z.string().regex(FHIR_ID).optional(),
+  clinicalStatus: codeableConceptSchema.optional(),
+  subject: z.object({ reference: z.string().min(1).max(128).optional() }).optional(),
+  code: codeableConceptSchema.optional(),
+});
+
+const patientPrefetchSchema = z.object({
+  resourceType: z.literal('Patient'),
+  id: z.string().regex(FHIR_ID).optional(),
+  birthDate: z.string().max(32).optional(),
+});
+
+const bundleEntrySchema = z.object({
+  fullUrl: z.string().max(256).optional(),
+  resource: z.unknown(),
+});
+
+const bundleSchema = z.object({
+  resourceType: z.literal('Bundle'),
+  entry: z.array(bundleEntrySchema).max(50).optional(),
+});
+
+const orderSelectRequestSchema = z.object({
+  hook: z.literal('order-select'),
+  hookInstance: z.string().min(1).max(128),
+  context: z.object({
+    userId: z.string().min(1).max(128),
+    patientId: z.string().regex(FHIR_ID),
+    selections: z.array(z.string().min(1).max(128)).min(1).max(50),
+    draftOrders: bundleSchema,
+  }),
+  prefetch: z
+    .object({
+      patient: patientPrefetchSchema.optional(),
+      conditions: bundleSchema.optional(),
+    })
+    .optional(),
+});
+
+export interface CdsParsedOrder {
+  readonly orderId: string;
+  readonly rxcui: string;
+}
+
+export interface CdsParsedIndication {
+  readonly system: 'snomed' | 'icd10';
+  readonly code: string;
+}
+
+export interface CdsParsedOrderSelect {
+  readonly hookInstance: string;
+  readonly userId: string;
+  readonly patientId: string;
+  readonly population: 'adult' | 'pediatric' | undefined;
+  readonly orders: readonly CdsParsedOrder[];
+  readonly unmappedOrderIds: readonly string[];
+  readonly indications: readonly CdsParsedIndication[];
+}
+
+export type CdsOrderSelectParseResult =
+  { readonly ok: true; readonly value: CdsParsedOrderSelect } | { readonly ok: false; readonly reason: 'invalid-request' | 'patient-mismatch' };
+
+export interface CdsPgxCitation {
+  readonly guidelineId: string;
+  readonly guidelineVersion: string;
+  readonly sourceUrl: string;
+  readonly locator: {
+    readonly table: string;
+    readonly row: string;
+    readonly column: string | null;
+  };
+}
+
+export interface CdsPgxGuidanceContext {
+  readonly indication?: {
+    readonly system: 'snomed' | 'icd10';
+    readonly code: string;
+  };
+  readonly population?: 'adult' | 'pediatric' | 'all';
+}
+
+export interface CdsPgxGuidanceInput {
+  readonly rxcui: string;
+  readonly drug: string;
+  readonly genes: readonly string[];
+  readonly outcome: 'shown' | 'held' | 'no-published-recommendation' | 'abstained' | 'no-guideline';
+  readonly strength: 'Strong' | 'Moderate' | 'Optional' | 'No recommendation' | null;
+  readonly recommendationText: string | null;
+  readonly implication: string | null;
+  readonly reasonCode: string | null;
+  readonly citation: CdsPgxCitation | null;
+  readonly context?: CdsPgxGuidanceContext;
+}
+
+export interface CdsHooksLink {
+  readonly label: string;
+  readonly url: string;
+  readonly type: 'smart' | 'absolute';
+}
+
+export interface CdsHooksCard {
+  readonly uuid: string;
+  readonly summary: string;
+  readonly detail: string;
+  readonly indicator: 'info' | 'warning' | 'critical';
+  readonly source: {
+    readonly label: string;
+    readonly url?: string;
+  };
+  readonly links?: readonly CdsHooksLink[];
+}
+
+export interface CdsHooksResponse {
+  readonly cards: readonly CdsHooksCard[];
+}
+
+function deterministicUuid(seed: string): string {
+  const hex = createHash('sha256').update(seed).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+function extractRxcui(concept: z.infer<typeof codeableConceptSchema> | undefined): string | null {
+  if (!concept?.coding) return null;
+  for (const coding of concept.coding) {
+    if (!coding.system || !coding.code) continue;
+    if (coding.system === RXNORM_SYSTEM && NUMERIC_RXCUI.test(coding.code)) return coding.code;
+    if (coding.system === SYNTHETIC_RXCUI_SYSTEM && SYNTHETIC_RXCUI.test(coding.code)) return coding.code;
+  }
+  return null;
+}
+
+function extractIndicationsFromConcept(concept: z.infer<typeof codeableConceptSchema> | undefined, out: CdsParsedIndication[], seen: Set<string>): void {
+  if (!concept?.coding) return;
+  for (const coding of concept.coding) {
+    if (!coding.system || !coding.code) continue;
+    let system: 'snomed' | 'icd10' | null = null;
+    if (coding.system === SNOMED_SYSTEM) system = 'snomed';
+    else if (ICD10_SYSTEMS.has(coding.system)) system = 'icd10';
+    if (!system) continue;
+    const key = `${system}:${coding.code.toLowerCase()}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({ system, code: coding.code });
+    }
+  }
+}
+
+function isConditionActive(condition: z.infer<typeof conditionSchema>): boolean {
+  const codings = condition.clinicalStatus?.coding;
+  if (!codings || codings.length === 0) return true;
+  return codings.some((c) => c.code === 'active');
+}
+
+function derivePopulation(birthDate: string | undefined, asOfDate: string | undefined): 'adult' | 'pediatric' | undefined {
+  if (!birthDate || !asOfDate || !ISO_DATE.test(birthDate) || !ISO_DATE.test(asOfDate)) return undefined;
+  const [by, bm, bd] = birthDate.split('-').map(Number) as [number, number, number];
+  const [ay, am, ad] = asOfDate.split('-').map(Number) as [number, number, number];
+  let age = ay - by;
+  if (am < bm || (am === bm && ad < bd)) age -= 1;
+  if (age < 0 || age > 130) return undefined;
+  return age < 18 ? 'pediatric' : 'adult';
+}
+
+/**
+ * Pure, fail-closed parser for a CDS Hooks 2.0 `order-select` request.
+ * Enforces exact patient-subject alignment across `draftOrders` and `prefetch`,
+ * extracts exact RxNorm codes (never guessing from free text), and extracts active SNOMED/ICD-10 indications.
+ */
+export function parseCdsHooksOrderSelectRequest(raw: unknown, options: { asOfDate?: string } = {}): CdsOrderSelectParseResult {
+  const parsed = orderSelectRequestSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, reason: 'invalid-request' };
+
+  const { hookInstance, context, prefetch } = parsed.data;
+  const expectedPatientRef = `Patient/${context.patientId}`;
+
+  if (prefetch?.patient?.id !== undefined && prefetch.patient.id !== context.patientId) {
+    return { ok: false, reason: 'patient-mismatch' };
+  }
+
+  const selectionSet = new Set(context.selections);
+  const orders: CdsParsedOrder[] = [];
+  const unmappedOrderIds: string[] = [];
+  const indications: CdsParsedIndication[] = [];
+  const seenIndications = new Set<string>();
+
+  for (const entry of context.draftOrders.entry ?? []) {
+    const med = medicationRequestSchema.safeParse(entry.resource);
+    if (!med.success) continue;
+    const req = med.data;
+    if (req.subject?.reference !== expectedPatientRef) {
+      return { ok: false, reason: 'patient-mismatch' };
+    }
+    const orderId = req.id ?? '';
+    const ref = orderId ? `MedicationRequest/${orderId}` : '';
+    const isSelected = (ref !== '' && selectionSet.has(ref)) || (entry.fullUrl !== undefined && selectionSet.has(entry.fullUrl));
+    if (!isSelected) continue;
+
+    for (const reason of req.reasonCode ?? []) {
+      extractIndicationsFromConcept(reason, indications, seenIndications);
+    }
+
+    const rxcui = extractRxcui(req.medicationCodeableConcept);
+    if (rxcui) {
+      orders.push({ orderId: orderId || entry.fullUrl || rxcui, rxcui });
+    } else {
+      unmappedOrderIds.push(orderId || entry.fullUrl || 'unknown-order');
+    }
+  }
+
+  for (const entry of prefetch?.conditions?.entry ?? []) {
+    const cond = conditionSchema.safeParse(entry.resource);
+    if (!cond.success) continue;
+    if (cond.data.subject?.reference !== undefined && cond.data.subject.reference !== expectedPatientRef) {
+      return { ok: false, reason: 'patient-mismatch' };
+    }
+    if (!isConditionActive(cond.data)) continue;
+    extractIndicationsFromConcept(cond.data.code, indications, seenIndications);
+  }
+
+  const population = derivePopulation(prefetch?.patient?.birthDate, options.asOfDate);
+
+  return {
+    ok: true,
+    value: {
+      hookInstance,
+      userId: context.userId,
+      patientId: context.patientId,
+      population,
+      orders,
+      unmappedOrderIds,
+      indications,
+    },
+  };
+}
+
+function matchesGuidanceContext(guidance: CdsPgxGuidanceInput, parsed: CdsParsedOrderSelect): boolean {
+  const ctx = guidance.context;
+  if (!ctx) return true;
+  if (ctx.indication) {
+    const matchedInd = parsed.indications.some((ind) => ind.system === ctx.indication!.system && ind.code.toLowerCase() === ctx.indication!.code.toLowerCase());
+    if (!matchedInd) return false;
+  }
+  if (ctx.population && ctx.population !== 'all') {
+    if (parsed.population !== ctx.population) return false;
+  }
+  return true;
+}
+
+function formatCitation(citation: CdsPgxCitation | null): string {
+  if (!citation) return '';
+  const col = citation.locator.column ? `, ${citation.locator.column}` : '';
+  return `Citation: ${citation.guidelineId} (${citation.guidelineVersion}), ${citation.locator.table} / ${citation.locator.row}${col}.`;
+}
+
+/**
+ * Pure, deterministic builder turning a parsed CDS Hooks `order-select` request and PGx guidance inputs into CDS Hooks 2.0 `Card[]`.
+ * - Silent (`{ cards: [] }`) when no selected order's RxCUI matches a PGx guideline (zero alert fatigue).
+ * - Fails closed with an explicit hold card (never leaking wording) when context is missing/ambiguous or the result is held/disputed.
+ */
+export function buildCdsHooksOrderSelectResponse(
+  parsed: CdsParsedOrderSelect,
+  guidanceList: readonly CdsPgxGuidanceInput[],
+  options: { smartAppUrl?: string } = {},
+): CdsHooksResponse {
+  const cards: CdsHooksCard[] = [];
+  const links: readonly CdsHooksLink[] | undefined = options.smartAppUrl ? [{ label: 'Inspect PGx evidence in Telesphoros', url: options.smartAppUrl, type: 'smart' }] : undefined;
+
+  for (const order of parsed.orders) {
+    const candidates = guidanceList.filter((g) => g.rxcui === order.rxcui);
+    if (candidates.length === 0) continue;
+
+    const hasContextScoped = candidates.some((g) => g.context !== undefined);
+    let selected: CdsPgxGuidanceInput | null = null;
+
+    if (!hasContextScoped && candidates.length === 1) {
+      selected = candidates[0]!;
+    } else {
+      const matched = candidates.filter((g) => matchesGuidanceContext(g, parsed));
+      if (matched.length === 1) {
+        selected = matched[0]!;
+      } else {
+        const drugLabel = candidates[0]!.drug;
+        const genesLabel = [...new Set(candidates.flatMap((c) => c.genes))].sort().join(', ');
+        cards.push({
+          uuid: deterministicUuid(`${parsed.hookInstance}:${order.orderId}:${order.rxcui}:held:knowledge-gap`),
+          summary: `PGx guidance held for ${drugLabel} (${genesLabel}) — clinical context required`,
+          detail: [
+            `Reason code: knowledge-gap. Multiple or context-scoped guidelines exist for ${drugLabel}, and the active encounter context did not uniquely resolve one guideline.`,
+            'Review the patient PGx evidence and clinical indication before prescribing.',
+            NON_CLINICAL_DISCLOSURE,
+          ].join(' '),
+          indicator: 'warning',
+          source: { label: CDS_SOURCE_LABEL },
+          ...(links ? { links } : {}),
+        });
+        continue;
+      }
+    }
+
+    if (selected.outcome === 'no-guideline' || selected.outcome === 'abstained') continue;
+
+    const genesLabel = selected.genes.join(', ');
+
+    if (selected.outcome === 'held') {
+      const reason = selected.reasonCode ?? 'held';
+      const detailParts = [
+        `PGx guidance is held for ${selected.drug} (${genesLabel}). Reason code: ${reason}.`,
+        'No recommendation wording is shown while this result is held.',
+        formatCitation(selected.citation),
+        NON_CLINICAL_DISCLOSURE,
+      ].filter(Boolean);
+      cards.push({
+        uuid: deterministicUuid(`${parsed.hookInstance}:${order.orderId}:${order.rxcui}:held:${reason}:${selected.citation?.guidelineId ?? 'none'}`),
+        summary: `PGx guidance held for ${selected.drug} (${genesLabel})`,
+        detail: detailParts.join(' '),
+        indicator: 'warning',
+        source: {
+          label: CDS_SOURCE_LABEL,
+          ...(selected.citation?.sourceUrl ? { url: selected.citation.sourceUrl } : {}),
+        },
+        ...(links ? { links } : {}),
+      });
+      continue;
+    }
+
+    if (selected.outcome === 'shown' || selected.outcome === 'no-published-recommendation') {
+      const indicator: CdsHooksCard['indicator'] = selected.outcome === 'shown' && (selected.strength === 'Strong' || selected.strength === 'Moderate') ? 'warning' : 'info';
+      const detailParts = [
+        selected.recommendationText ?? `No published recommendation for ${selected.drug} (${genesLabel}).`,
+        selected.implication ?? '',
+        formatCitation(selected.citation),
+        NON_CLINICAL_DISCLOSURE,
+      ].filter(Boolean);
+      cards.push({
+        uuid: deterministicUuid(`${parsed.hookInstance}:${order.orderId}:${order.rxcui}:${selected.outcome}:${selected.citation?.guidelineId ?? 'none'}`),
+        summary: `PGx guidance (${selected.strength ?? 'Notice'}): ${selected.drug} / ${genesLabel}`,
+        detail: detailParts.join(' '),
+        indicator,
+        source: {
+          label: CDS_SOURCE_LABEL,
+          ...(selected.citation?.sourceUrl ? { url: selected.citation.sourceUrl } : {}),
+        },
+        ...(links ? { links } : {}),
+      });
+    }
+  }
+
+  return { cards };
+}
