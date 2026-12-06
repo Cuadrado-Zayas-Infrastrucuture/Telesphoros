@@ -10,13 +10,13 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@aws-sdk/client-cloudfront": "^3.1153.0",
-    "@aws-sdk/client-cloudwatch": "^3.1153.0",
-    "@aws-sdk/client-ecs": "^3.1153.0",
-    "@aws-sdk/client-sns": "^3.1153.0",
-    "@types/node": "^26.6.5",
+    "@aws-sdk/client-cloudfront": "^3.1184.0",
+    "@aws-sdk/client-cloudwatch": "^3.1184.0",
+    "@aws-sdk/client-ecs": "^3.1184.0",
+    "@aws-sdk/client-sns": "^3.1184.0",
+    "@types/node": "^26.6.11",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }
