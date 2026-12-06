@@ -8,13 +8,12 @@ import { glossaryFoot } from './genomicProfileWords';
 export const HELP_WORDS = {
   button: 'AI assistance',
   title: 'AI assistance',
-  intro: 'Ask how something in Telesphoros works. Answers come from the help articles; questions about a patient are not answered here.',
   /** Slice C1c: the welcome's heading, `title` split so its last word takes the signal colour (specs/043 D6). Together they read as `title`. */
   titleLead: 'AI',
   titleSignal: 'assistance',
   /** Slice C1c: the home chat's greeting (specs/024), with the person's preferred name when there is one. */
   welcome: (preferredName: string | null | undefined) => (preferredName ? `Welcome, ${preferredName}.` : 'Welcome.'),
-  intro: 'Ask how something in Telesphoros works. Answers come from the reviewed help articles; questions about a patient are not answered here.',
+  intro: 'Ask how something in Telesphoros works. Answers come from the help articles; questions about a patient are not answered here.',
   ask: 'Ask AI assistance',
   composer: 'Your question',
   send: 'Send',
