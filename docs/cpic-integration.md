@@ -34,7 +34,7 @@ Every file starts with the same envelope:
 | `kind`          | `gene-phenotype-map` or `guideline` (a `gene-modifier-list` is refused here: see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `synthetic`     | `true` for invented test content. Refused in production; can never be signed off                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `provenance`    | `source`, `sourceUrl` (https), `retrievedAt` (date), `sourceVersion`, `license` (`cc0-1.0`, `cc-by-4.0`, `cc-by-sa-4.0`, `us-government-work`, `proprietary` or `unknown`) and `redistribution` (`allowed`, `restricted` or `unknown`). A **reviewed, non-synthetic** file may not say `unknown` for either: the reviewer states what the source's license allows before signing (`knowledge:hash` refuses to print a hash until then). Drafts and synthetic files may. The fields record what the reviewer read; they do not grant a right. |
-| `review`        | `{status: "unreviewed"}` or `{status: "reviewed", reviewedBy, reviewedAt, contentSha256}`, plus (schema 1.3) `signatures: [{keyId, algorithm: "ecdsa-p256-sha256", signature}]`                                                                                                                                                                                                                                                                                                                                        |
+| `review`        | `{status: "unreviewed"}` or `{status: "reviewed", reviewedBy, reviewedAt, contentSha256}`, plus (schema 1.3) `signatures: [{keyId, algorithm: "ecdsa-p256-sha256" or "ml-dsa-65", signature}]`, up to eight                                                                                                                                                                                                                                                                                                                                        |
 
 **Gene map** (`kind: gene-phenotype-map`): `gene` and `phenotypes` (every canonical term the gene can have;
 reported phenotypes and guideline cells may only use these). To accept a **diplotype** as input, also give
@@ -103,6 +103,11 @@ loader rejects it, in every environment**, until someone reviews it again.
 
 Which signers count is not in the repository: `KNOWLEDGE_SIGNER_KEYS` (a JSON object of key id to P-256 SPKI PEM public key) is set where the
 process runs, so write access to the files is not enough to sign them.
+
+**ML-DSA-65 (post-quantum).** A signer's value may instead be an object of algorithm to SPKI PEM public key:
+`{"ecdsa-p256-sha256": "<PEM>", "ml-dsa-65": "<PEM>"}`, either or both. With both, the signer counts only when **both** of their signatures
+verify (decision D3 of the [post-quantum plan](design/plans/post-quantum-readiness.md)). An `ml-dsa-65` signature is pure ML-DSA-65 with an empty
+context, 3309 bytes, as a KMS `ML_DSA_65` key makes it with `ML_DSA_SHAKE_256` over the RAW message. The plain-string form still means a P-256 key.
 
 ## What the loader enforces (`services/knowledge/knowledge-loader.ts`)
 

@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { MessageContent } from './MessageContent';
 import { PromptInput } from './PromptInput';
 import { PromptInputTextarea } from './PromptInputTextarea';
-import { PromptSuggestion } from './PromptSuggestion';
 
 // Spec 053 slice C1b: the pieces of Prompt Kit brought back for the AI assistance page (README.md), each held to what the page relies on.
 function Composer({ onSubmit }: { onSubmit: (text: string) => void }) {
@@ -54,20 +53,8 @@ describe('the Prompt Kit pieces of AI assistance (spec 053 C1b)', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it('a suggestion is a button carrying its words and the caller’s class, and a message keeps its text as written', async () => {
-    const choose = vi.fn();
-    render(
-      <>
-        <PromptSuggestion type="button" className="w-full" onClick={choose}>
-          What does a held result mean?
-        </PromptSuggestion>
-        <MessageContent>{'two\nlines'}</MessageContent>
-      </>,
-    );
-    const suggestion = screen.getByRole('button', { name: 'What does a held result mean?' });
-    expect(suggestion).toHaveClass('w-full');
-    await userEvent.click(suggestion);
-    expect(choose).toHaveBeenCalledTimes(1);
+  it('a message keeps its text as written', () => {
+    render(<MessageContent>{'two\nlines'}</MessageContent>);
     expect(screen.getByText(/two\s+lines/)).toHaveClass('whitespace-pre-wrap');
   });
 });

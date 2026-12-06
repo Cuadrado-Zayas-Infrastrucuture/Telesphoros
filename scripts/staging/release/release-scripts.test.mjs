@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { assessmentPlan, fencePlan, signerKeysPlan } from './fence-plan.fixtures.mjs';
+import { assessmentPlan, fencePlan, helpPlan, signerKeysPlan } from './fence-plan.fixtures.mjs';
 
 const here = new URL('.', import.meta.url).pathname;
 const box = mkdtempSync(join(tmpdir(), 'release-scripts-'));
@@ -527,5 +527,57 @@ test('signer-keys operations (033-23 H1): ON waits for the verified release, a s
   assert.equal(offApply.status, 0, offApply.stdout + offApply.stderr);
   assert.match(waitFor(join(rel, 'signer-keys/keys-off-1/kd-apply.txt')), /== apply exit status: 0/);
   assert.equal(readFileSync(current, 'utf8'), original + 'knowledge_signer_keys_on_api = false\n');
+  writeFileSync(verificationFile, signed); writeFileSync(join(rel, 'i-apply.txt'), imageLog); writeFileSync(migrateStatus, 'pending: (none)\n');
+});
+
+test("help model operations (spec 053 C4d): ON waits for the verified release, a signature or a break-glass record; OFF never waits; both publish only the reviewed target", () => {
+  const original = readFileSync(current, 'utf8');
+  const verificationFile = join(rel, 'verified-image.json');
+  const signed = readFileSync(verificationFile, 'utf8');
+  const imageLog = readFileSync(join(rel, 'i-apply.txt'), 'utf8');
+  const migrateStatus = join(rel, 'migrate-status.txt');
+  writeFileSync(migrateStatus, 'pending: (none)\n');
+  const shape = (mode) => writeFileSync(join(stubDir, 'plan.json'), JSON.stringify(helpPlan(mode, NEW)));
+  const pinOf = (r) => r.stdout.match(/plan sha256: ([0-9a-f]{64})/)?.[1];
+
+  shape('HELP-ON');
+  writeFileSync(verificationFile, '{}');
+  assert.equal(run('plan.sh', ['HELP-ON', COMMIT, 'help-unverified'], owner).status, 1, 'an empty verification marker is insufficient');
+  assert.equal(run('plan.sh', ['HELP-ON', COMMIT], owner).status, 1, 'an operation id is required');
+  const breakGlass = { format: 1, environment: 'staging', images: [NEW], recordedAt: '2026-12-03T00:00:00Z', method: 'break-glass',
+    reason: 'CI release-image cannot sign in this account; founder approved an unsigned synthetic staging image' };
+  writeFileSync(verificationFile, JSON.stringify(breakGlass));
+  writeFileSync(join(stubDir, 'plan.json'), JSON.stringify(assessmentPlan('ASSESSMENT-ON', NEW)));
+  assert.equal(run('plan.sh', ['HELP-ON', COMMIT, 'help-wrong-shape'], owner).status, 1, 'an assessment plan is not a help plan');
+  assert.ok(!existsSync(join(rel, 'help-model/help-wrong-shape/he.tfplan.meta.json')), 'a plan the release check refuses is not recorded');
+
+  shape('HELP-ON');
+  const planned = run('plan.sh', ['HELP-ON', COMMIT, 'help-1'], owner);
+  assert.equal(planned.status, 0, 'a break-glass record with a reason, naming the running image, is accepted: ' + planned.stdout + planned.stderr);
+  quiet(planned);
+  const folder = join(rel, 'help-model/help-1');
+  const target = readFileSync(join(folder, 'he.tfvars'), 'utf8');
+  assert.equal(readFileSync(join(folder, 'source.tfvars'), 'utf8'), original);
+  assert.equal(target, original + 'help_model_enabled = true\n');
+  assert.equal(JSON.parse(readFileSync(join(folder, 'he.tfplan.meta.json'), 'utf8')).mode, 'HELP-ON');
+  writeFileSync(join(rel, 'i-apply.txt'), '== apply exit status: 9\n');
+  assert.equal(run('apply.sh', ['HELP-ON', COMMIT, pinOf(planned), 'help-1'], owner).status, 1, 'switching on is rechecked at apply');
+  writeFileSync(join(rel, 'i-apply.txt'), imageLog);
+  const applied = run('apply.sh', ['HELP-ON', COMMIT, pinOf(planned), 'help-1'], owner);
+  assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+  assert.match(waitFor(join(folder, 'he-apply.txt')), /== apply exit status: 0/);
+  assert.equal(readFileSync(current, 'utf8'), target);
+  assert.ok(!existsSync(join(rel, 'assessments/help-1')) && !existsSync(join(rel, 'signer-keys/help-1')), 'help model evidence has its own folder');
+
+  // The way back waits for nothing: no image record, an unfinished release and a pending migration do not stop it.
+  writeFileSync(verificationFile, '{}'); writeFileSync(join(rel, 'i-apply.txt'), '== apply exit status: 9\n'); writeFileSync(migrateStatus, 'pending: 0081\n');
+  shape('HELP-OFF');
+  const off = run('plan.sh', ['HELP-OFF', COMMIT, 'help-off-1'], owner);
+  assert.equal(off.status, 0, 'switching OFF waits for nothing: ' + off.stdout + off.stderr); quiet(off);
+  assert.equal(readFileSync(join(rel, 'help-model/help-off-1/hd.tfvars'), 'utf8'), original + 'help_model_enabled = false\n');
+  const offApply = run('apply.sh', ['HELP-OFF', COMMIT, pinOf(off), 'help-off-1'], owner);
+  assert.equal(offApply.status, 0, offApply.stdout + offApply.stderr);
+  assert.match(waitFor(join(rel, 'help-model/help-off-1/hd-apply.txt')), /== apply exit status: 0/);
+  assert.equal(readFileSync(current, 'utf8'), original + 'help_model_enabled = false\n');
   writeFileSync(verificationFile, signed); writeFileSync(join(rel, 'i-apply.txt'), imageLog); writeFileSync(migrateStatus, 'pending: (none)\n');
 });

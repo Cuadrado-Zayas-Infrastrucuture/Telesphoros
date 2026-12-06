@@ -1,4 +1,5 @@
 // Invented Terraform show JSON; never a live account or saved plan.
+import { HELP_SETTINGS, helpPolicyDocument } from './fence-plan.mjs';
 export const FENCE_IMAGE = '111122223333.dkr.ecr.us-east-2.amazonaws.com/telesphoros-staging-api@sha256:' + 'a'.repeat(64);
 export function fencePlan(mode = 'FENCE-CLOSE', missing = false, runningImage = FENCE_IMAGE) {
   const opening = mode === 'FENCE-OPEN';
@@ -77,5 +78,40 @@ export function providerReadBack(plan) {
     { address: 'aws_cloudwatch_metric_alarm.example[0]', mode: 'managed', type: 'aws_cloudwatch_metric_alarm', change: { actions: ['update'],
       before: { dimensions: null, ok_actions: null }, after: { dimensions: {}, ok_actions: [] } } },
   ];
+  return plan;
+}
+
+/** Help's seven settings as the container definition lists them after HELP-ON (and before HELP-OFF): exactly what help-model.tf writes. */
+export const HELP_ENV = Object.entries(HELP_SETTINGS).map(([name, value]) => ({ name, value }));
+/** The same task and service as fencePlan, for Help's model: HELP-ON adds the seven settings to the API task and creates Help's policy and its
+ * attachment to the API task role; HELP-OFF removes the settings and deletes both. The policy document is the one the AWS provider writes. */
+export function helpPlan(mode = 'HELP-ON', runningImage = FENCE_IMAGE) {
+  const on = mode === 'HELP-ON';
+  const plan = fencePlan('FENCE-CLOSE', false, runningImage);
+  const { before, after } = plan.resource_changes[0].change;
+  const containers = (withSettings) => JSON.stringify([{ name: 'api', image: runningImage, environment: [{ name: 'NODE_ENV', value: 'production' },
+    { name: 'MEDICATION_WRITES', value: 'disabled' }, ...(withSettings ? HELP_ENV : [])], secrets: [], readonlyRootFilesystem: true }]);
+  before.container_definitions = containers(!on);
+  after.container_definitions = containers(on);
+  delete plan.variables.medication_writes_enabled;
+  plan.variables.help_model_enabled = { value: on };
+  // As aws_iam_policy_document writes it: a single action or resource as a string, the statements in the order written.
+  const doc = helpPolicyDocument('111122223333');
+  const written = JSON.stringify({ Version: doc.Version, Statement: doc.Statement.map(({ Action, Resource, Condition, ...rest }) => ({ ...rest,
+    Action: Action.length === 1 ? Action[0] : Action, Resource: Resource.length === 1 ? Resource[0] : Resource,
+    ...(Condition ? { Condition: { StringEquals: { 'bedrock:InferenceProfileArn': Condition.StringEquals['bedrock:InferenceProfileArn'][0] } } } : {}) })) });
+  const policyArn = 'arn:aws:iam::111122223333:policy/telesphoros-staging-api-help-model';
+  const policy = { name: 'telesphoros-staging-api-help-model', path: '/', description: "Help's pinned model through its geographic profile, for the Telesphoros API (spec 053 C4d).", policy: written };
+  const attachment = { role: 'telesphoros-staging-api-task' };
+  plan.resource_changes.push(on
+    ? { address: 'aws_iam_policy.api_help_model[0]', mode: 'managed', type: 'aws_iam_policy', change: { actions: ['create'], before: null,
+      after: { ...policy, name_prefix: null, tags: null }, after_unknown: { arn: true, id: true, policy_id: true, attachment_count: true, tags_all: true } } }
+    : { address: 'aws_iam_policy.api_help_model[0]', mode: 'managed', type: 'aws_iam_policy', change: { actions: ['delete'],
+      before: { ...policy, arn: policyArn, id: policyArn, policy_id: 'ANPAEXAMPLEEXAMPLE0001', tags: {}, tags_all: {} }, after: null, after_unknown: {} } },
+  on
+    ? { address: 'aws_iam_role_policy_attachment.api_help_model[0]', mode: 'managed', type: 'aws_iam_role_policy_attachment', change: { actions: ['create'], before: null,
+      after: { ...attachment }, after_unknown: { id: true, policy_arn: true } } }
+    : { address: 'aws_iam_role_policy_attachment.api_help_model[0]', mode: 'managed', type: 'aws_iam_role_policy_attachment', change: { actions: ['delete'],
+      before: { ...attachment, policy_arn: policyArn, id: 'telesphoros-staging-api-task-20261206000000000000000001' }, after: null, after_unknown: {} } });
   return plan;
 }

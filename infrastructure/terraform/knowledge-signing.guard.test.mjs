@@ -33,7 +33,7 @@ export function knowledgeSigningProblems({ signing, compute, setting = SIGNER_KE
   if (!/KNOWLEDGE_SIGNER_KEYS = jsonencode\(\{ for id, key in data\.aws_kms_public_key\.knowledge_signer : id => key\.public_key_pem \}\)/.test(s)) {
     problems.push('KNOWLEDGE_SIGNER_KEYS must be built from the KMS public keys');
   }
-  if (!/local\.synthetic_assessment_environment, local\.knowledge_signer_environment\)/.test(squash(code(compute)))) {
+  if (!/local\.synthetic_assessment_environment, local\.knowledge_signer_environment, local\.help_model_environment\)/.test(squash(code(compute)))) {
     problems.push('the API task must receive the knowledge signer environment');
   }
   // The keys and the API's copy of them go out in two plans: an INFRA plan may create the keys but never change a task definition, and an IMAGE
@@ -64,7 +64,7 @@ test('each rule fails on a copy that breaks it', () => {
     [{ signing: files.signing.replace('length(var.knowledge_signers) >= 2', 'length(var.knowledge_signers) >= 1') }, 'fewer than two'],
     [{ signing: files.signing.replace('length(distinct(values(var.knowledge_signers))) == length(var.knowledge_signers)', 'true') }, 'one principal'],
     [{ signing: files.signing.replace('id => key.public_key_pem', 'id => "pinned-in-repo"') }, 'built from the KMS public keys'],
-    [{ compute: files.compute.replace(', local.knowledge_signer_environment)', ')') }, 'receive the knowledge signer environment'],
+    [{ compute: files.compute.replace(', local.knowledge_signer_environment, ', ', ') }, 'receive the knowledge signer environment'],
     [{ signing: files.signing.replace('var.knowledge_signer_keys_on_api && length(var.knowledge_signers) > 0 ?', 'length(var.knowledge_signers) > 0 ?') }, 'only once knowledge_signer_keys_on_api is on'],
     [{ signing: files.signing.replace(/(variable "knowledge_signer_keys_on_api" \{[^}]*default\s*=\s*)false/, '$1true') }, 'off by default'],
     [{ signing: files.signing.replace('!var.knowledge_signer_keys_on_api || length(var.knowledge_signers) > 0', 'true') }, 'before the signers are named'],

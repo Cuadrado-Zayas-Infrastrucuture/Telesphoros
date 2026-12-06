@@ -1,0 +1,84 @@
+/* The home chat's look (specs/016, 023, 024, 043), restored for AI assistance by spec 053 slice C1c. Tokens only. Only the classes the
+   AI assistance page uses came back; the backdrop, attachment and avatar rules stayed with the removed chat (`b1c7202b^`). */
+.one-screen-column {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.one-screen-you {
+  max-width: 85%;
+}
+
+.one-screen-mascot {
+  display: block;
+  width: 6.75rem;
+  height: auto;
+  margin: 0 auto 0.5rem;
+}
+
+/* The line in the signal colour under the heading (specs/043 D3), running from the signal colour to the brand teal. Decoration only. */
+.one-screen-signal-rule {
+  display: block;
+  width: 5rem;
+  height: 3px;
+  margin: 0 auto 1rem;
+  border-radius: 1.5px;
+  background: linear-gradient(90deg, var(--signal), var(--brand-accent));
+}
+
+/* The box is kept compact (plan-slice-c1c.md section 6): one line at rest that grows with the question, the send button drawn small inside its
+   44 px target. With focus inside, the border takes the focus colour with a soft halo instead of an offset ring; the transparent outline is
+   for forced-colours mode, which draws outlines but not box shadows. */
+.one-screen-box {
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--panel);
+  box-shadow: var(--elevation-panel);
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+}
+
+.one-screen-box:focus-within {
+  border-color: var(--ring);
+  box-shadow:
+    var(--elevation-panel),
+    0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+/* One line at rest (the 44 px control height), growing with the text up to eight 1.5rem lines and their padding, then scrolling. A browser
+   without field-sizing keeps the single line and scrolls it. */
+.one-screen-box textarea {
+  display: block;
+  width: 100%;
+  min-height: var(--size-control);
+  max-height: 13.25rem;
+  overflow-y: auto;
+  field-sizing: content;
+  resize: none;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  outline: none;
+  box-shadow: none;
+}
+
+/* Specs/024: the chat inside the shared frame (the main area has its own padding), so the box docks at the bottom of the window. */
+.chat-home {
+  display: flex;
+  min-height: calc(var(--size-safe-viewport) - 4rem);
+  flex-direction: column;
+}
+
+@media (max-width: 63.99rem) {
+  .chat-home {
+    min-height: calc(var(--size-safe-viewport) - 3rem);
+  }
+}
+
+/* A sticky box stays above the home indicator as the page scrolls; storage-consent.css lifts it above the consent bar too. */
+.one-screen-dock {
+  bottom: var(--safe-area-bottom);
+}

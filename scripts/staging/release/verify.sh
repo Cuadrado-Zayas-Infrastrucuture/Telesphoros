@@ -2,12 +2,13 @@
 # Read-only checks after an apply of a release onto running synthetic staging (spec 027, PR 3b). Founder-run. Writes nothing in AWS; safe to
 # run again (each run appends to the folder's verify.log). Needs API_BASE_URL in stack.env.
 #   scripts/staging/release/verify.sh IMAGE COMMIT
-#   scripts/staging/release/verify.sh ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF|FENCE-CLOSE COMMIT OPERATION_ID
+#   scripts/staging/release/verify.sh ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF|HELP-ON|HELP-OFF|FENCE-CLOSE COMMIT OPERATION_ID
 # The apply it follows must have exited 0, and its var file must still be current.tfvars: what is expected comes from that file, not from the
 # running task. Checks: both services steady with every running task on the image current.tfvars names; /ready and /health; no alarm in
 # ALARM; a ledger full check since the plan; the medication-fence observation judged by check-medication-fence-rollout.mjs (writes closed);
 # the synthetic assessment settings present exactly when current.tfvars switches it on; and the knowledge signers' public keys present exactly
-# when current.tfvars switches them on, each one the public key KMS holds for that signer (read-only). Writes verify-ok.txt next to the apply only when
+# when current.tfvars switches them on, each one the public key KMS holds for that signer (read-only); and Help's model settings in the API task and
+# Help's policy on the API task role present exactly when current.tfvars switches help_model_enabled on (help-verify.mjs). Writes verify-ok.txt next to the apply only when
 # every check passes, with the current.tfvars sha256 it verified (frontend.sh publishes only on that). A `hold` with task-not-stable or
 # deployment-not-complete right after an apply means "run it again in five minutes": old tasks can still be stopping.
 set -uo pipefail
@@ -16,9 +17,9 @@ umask 077
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 MODE="${1:-}"; COMMIT="${2:-}"; OPERATION="${3:-}"
 case "$MODE" in
-  IMAGE) T=i ;; ASSESSMENT-ON) T=ae ;; ASSESSMENT-OFF) T=ad ;; SIGNER-KEYS-ON) T=ke ;; SIGNER-KEYS-OFF) T=kd ;; FENCE-CLOSE) T="fc" ;;
+  IMAGE) T=i ;; ASSESSMENT-ON) T=ae ;; ASSESSMENT-OFF) T=ad ;; SIGNER-KEYS-ON) T=ke ;; SIGNER-KEYS-OFF) T=kd ;; HELP-ON) T=he ;; HELP-OFF) T=hd ;; FENCE-CLOSE) T="fc" ;;
   FENCE-OPEN) die "verify.sh checks a closed medication fence only (check-medication-fence-rollout.mjs): tell Claude" ;;
-  *) die "usage: verify.sh IMAGE COMMIT, or verify.sh ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF|FENCE-CLOSE COMMIT OPERATION_ID" ;;
+  *) die "usage: verify.sh IMAGE COMMIT, or verify.sh ASSESSMENT-ON|ASSESSMENT-OFF|SIGNER-KEYS-ON|SIGNER-KEYS-OFF|HELP-ON|HELP-OFF|FENCE-CLOSE COMMIT OPERATION_ID" ;;
 esac
 release_folder "$COMMIT" || exit 1
 load_stack || exit 1
@@ -44,6 +45,7 @@ if [ "$MODE" = IMAGE ]; then [ "$NEW" = "$(cat "$RELEASE_OUT/new_image.txt" 2>/d
 grep -Eq '^medication_writes_enabled[[:space:]]*=[[:space:]]*true' "$CURRENT" && die "current.tfvars opens medication writes: verify.sh checks a closed fence only; tell Claude"
 WANTSET=absent; grep -Eq '^synthetic_assessment_enabled[[:space:]]*=[[:space:]]*true' "$CURRENT" && WANTSET=present
 WANTKEYS=absent; grep -Eq '^knowledge_signer_keys_on_api[[:space:]]*=[[:space:]]*true' "$CURRENT" && WANTKEYS=present
+WANTHELP=absent; grep -Eq '^help_model_enabled[[:space:]]*=[[:space:]]*true' "$CURRENT" && WANTHELP=present
 CL=$(tf_out api_cluster_name) || die "cannot read api_cluster_name"
 SINCE="$OUT/$T.tfplan"
 [ -f "$SINCE" ] || die "no $SINCE"
@@ -168,9 +170,16 @@ if ((c.environmentFiles ?? []).length) problems.push("an environment file could 
 console.log(problems.length ? problems.join("; ") : "   as expected"); process.exit(problems.length ? 1 : 0);
 ' "$PK/taskdef.json" "$WANTKEYS" "$KMSKEYS" || fail "the knowledge signer public keys are not as expected (above)"
 
+echo "== 8. Help's model settings in the API task definition, and Help's policy on the API task role (current.tfvars: $WANTHELP)"
+if aws iam list-attached-role-policies --role-name telesphoros-staging-api-task --query 'AttachedPolicies[].PolicyName' --output json </dev/null > "$PK/api-task-policies.json"; then
+  node "$HERE/help-verify.mjs" "$PK/taskdef.json" "$WANTHELP" "$PK/api-task-policies.json" || fail "Help's model settings or policy are not as expected (above)"
+else
+  fail "cannot list the policies attached to the API task role"
+fi
+
 echo "== Result"
 if [ "$FAIL" = 0 ]; then
-  { echo "verified $(date -u +%Y-%m-%dT%H:%M:%SZ) $MODE${OPERATION:+ $OPERATION}"; echo "current $CURSHA"; echo "image $NEW"; echo "assessment $WANTSET"; echo "signer keys $WANTKEYS"
+  { echo "verified $(date -u +%Y-%m-%dT%H:%M:%SZ) $MODE${OPERATION:+ $OPERATION}"; echo "current $CURSHA"; echo "image $NEW"; echo "assessment $WANTSET"; echo "signer keys $WANTKEYS"; echo "help model $WANTHELP"
     echo "fence $FENCE"; echo "ledger $LEDGER"; } > "$OUT/verify-ok.txt.tmp" && mv "$OUT/verify-ok.txt.tmp" "$OUT/verify-ok.txt"
   echo "ALL CHECKS PASSED: ${OUT#"$PRIVATE"/}/verify-ok.txt written."
 else

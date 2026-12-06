@@ -12,7 +12,7 @@ import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { recoveryMetricControl, applicationMetricControl } from './fixtures/recovery.mjs';
-import { serviceLayoutProblems, internalJobs, internalBrowserJobs, withoutScopeGate } from './service-layout.mjs';
+import { serviceLayoutProblems, internalJobs, internalBrowserJobs, jobOf, withoutScopeGate } from './service-layout.mjs';
 import { verifyAllProfiles, verifyRecoveryMetrics } from './verify-recovery-metrics.mjs';
 import { verifyApplicationRecovery, verifyApplicationProfiles } from './verify-application-recovery.mjs';
 
@@ -698,6 +698,57 @@ test('real PostgreSQL suites use one worker without extending test deadlines or 
   assert.equal(memory.testTimeout, undefined);
   assert.equal(postgres.testRegex, memory.testRegex);
   assert.ok(!postgres.testPathIgnorePatterns.includes('/test/db/'), 'database tests must remain enabled');
+});
+
+test('the memory profile leaves only profile-independent database and S3 specs to the PostgreSQL profiles', () => {
+  const config = new URL('../../apps/backend/jest.config.js', import.meta.url).pathname;
+  const database = 'postgres://synthetic.invalid/contract-only'; // parsed configuration only; never connects
+  // The profile switches start unset (an empty value is dropped), whatever the calling shell has.
+  const unset = (env) => Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ''));
+  const load = (extra) => spawnSync(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(require(process.argv[1])))', config], {
+    encoding: 'utf8',
+    env: unset({ ...process.env, TEST_DATABASE_URL: database, TEST_S3_ENDPOINT: 'http://synthetic.invalid', TEST_STORAGE: '', TEST_OBJECT_STORAGE: '', TEST_PROFILE_INDEPENDENT: '', ...extra }),
+  });
+  const parsed = (extra) => {
+    const result = load(extra);
+    assert.equal(result.status, 0, result.stderr);
+    return { config: JSON.parse(result.stdout), stderr: result.stderr };
+  };
+  const specPatterns = (c) => c.testPathIgnorePatterns.filter((p) => /^<rootDir>\/test\/(db|object-storage)\//.test(p));
+  // A developer's run and every PostgreSQL profile: nothing is left out.
+  const everything = parsed({});
+  assert.deepEqual(specPatterns(everything.config), []);
+  assert.doesNotMatch(everything.stderr, /LEFT TO THE POSTGRESQL PROFILES/);
+  // CI's memory profile: the profile-independent specs are left out, and said so on a line CI does not refuse.
+  const memory = parsed({ TEST_PROFILE_INDEPENDENT: 'skip' });
+  const left = specPatterns(memory.config);
+  assert.ok(left.includes('<rootDir>/test/db/migrations\\.pg-spec\\.ts$'), 'a spec that never reads the profile is left to PostgreSQL');
+  for (const spec of ['application-recovery', 'evidence-catalogue', 'independent-recovery', 'readiness', 'data-provenance'])
+    assert.ok(!left.some((p) => p.includes(`/${spec}\\.pg-spec`)), `${spec} depends on the profile and must still run in memory`);
+  assert.ok(left.length > 50 && left.length < 119, `left out ${left.length}`);
+  const line = memory.stderr.split('\n').find((l) => l.includes('LEFT TO THE POSTGRESQL PROFILES'));
+  assert.ok(line && line.includes(`skipping ${left.length} `), memory.stderr);
+  assert.doesNotMatch(line, /NOT RUNNING/, 'CI refuses any NOT RUNNING line');
+  // Refused: the switch in a PostgreSQL profile (the specs would run nowhere), and any value but "skip".
+  for (const extra of [{ TEST_STORAGE: 'postgres' }, { TEST_STORAGE: 'postgres', TEST_OBJECT_STORAGE: 's3' }, { TEST_OBJECT_STORAGE: 's3' }])
+    assert.notEqual(load({ TEST_PROFILE_INDEPENDENT: 'skip', ...extra }).status, 0, JSON.stringify(extra));
+  for (const value of ['1', 'true', 'SKIP'])
+    assert.notEqual(load({ TEST_PROFILE_INDEPENDENT: value }).status, 0, value);
+});
+
+test('only the memory profile sets TEST_PROFILE_INDEPENDENT, and the PostgreSQL + S3 profile runs whenever it runs', () => {
+  assert.equal(workflow.match(/TEST_PROFILE_INDEPENDENT=skip /g)?.length, 1);
+  assert.match(jobOf(workflow, 'service-memory'), /\n {10}TEST_PROFILE_INDEPENDENT=skip pnpm --filter @telesphoros\/backend test --shard=/);
+  const condition = (key) => jobOf(workflow, key).match(/^ {4}if:.*$/m)?.[0];
+  assert.equal(condition('service-postgres-s3'), condition('service-memory'));
+  const mutations = [
+    workflow.replace('TEST_PROFILE_INDEPENDENT=skip pnpm', 'pnpm'),
+    workflow.replace('TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm', 'TEST_PROFILE_INDEPENDENT=skip TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm'),
+  ];
+  for (const [index, mutation] of mutations.entries()) {
+    assert.notEqual(mutation, workflow);
+    assert.ok(serviceLayoutProblems(mutation).length > 0, `mutation ${index}`);
+  }
 });
 
 

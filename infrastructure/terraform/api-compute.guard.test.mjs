@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ASSESSMENT_SETTINGS } from '../../scripts/staging/release/fence-plan.mjs';
+import { ASSESSMENT_SETTINGS, HELP_SETTINGS } from '../../scripts/staging/release/fence-plan.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const compute = read('./api-compute.tf');
@@ -246,7 +246,7 @@ export function apiComputeProblems(tf, sources = {}) {
   need(has(assessmentVariable, 'type = bool') && has(assessmentVariable, 'default = false'), 'the synthetic assessment needs an explicit boolean switch defaulting to false');
   need(has(assessmentVariable, 'condition = !var.synthetic_assessment_enabled || local.synthetic'), 'the synthetic assessment switch must be refused outside the synthetic profile');
   need(has(text, 'synthetic_assessment_environment = { for name, value in { SYNTHETIC_ASSESSMENT = "enabled", SYNTHETIC_KNOWLEDGE_DIR = "/app/synthetic-knowledge" } : name => value if local.synthetic && var.synthetic_assessment_enabled }'), 'the synthetic assessment settings must be one map, both settings together, present only in the synthetic profile with the variable on');
-  need(has(text, '}, local.issuer_client_environment, local.synthetic_assessment_environment, local.knowledge_signer_environment)'), 'the API environment must merge the synthetic assessment settings');
+  need(has(text, '}, local.issuer_client_environment, local.synthetic_assessment_environment, local.knowledge_signer_environment, local.help_model_environment)'), 'the API environment must merge the synthetic assessment settings');
   const knowledgeDir = /SYNTHETIC_KNOWLEDGE_DIR = "([^"]+)"/.exec(text)?.[1];
   need(knowledgeDir !== undefined && dockerfile.split('\n').some((line) => line.startsWith('COPY ') && line.trimEnd().endsWith(` ${knowledgeDir}/`)), 'the synthetic knowledge directory must be where the image copies the synthetic knowledge (api.Dockerfile)');
 
@@ -423,6 +423,22 @@ test("the synthetic assessment's settings, as Terraform writes them when the swi
   assert.throws(() => loadEnv({ ...base, SYNTHETIC_ASSESSMENT: mode, SYNTHETIC_KNOWLEDGE_DIR: dir, BUILD_VERSION: undefined }), /BUILD_VERSION/);
 });
 
+test("Help's model settings, as help-model.tf writes them when the switch is on, are accepted by the application's own loader, and a cap of 0 is refused (control)", () => {
+  // help-model.guard.test.mjs keeps HELP_SETTINGS equal to what help-model.tf writes; here they meet config/env.ts on the real task environment.
+  const problems = [];
+  const env = environmentOf(code(compute), problems);
+  assert.deepEqual(problems, []);
+  const base = { ...env, ...SECRET_PLACEHOLDERS };
+  assert.equal(loadEnv(base).HELP_MODEL, 'disabled', 'with the variable off the API environment has no switch and the application keeps it off');
+  const loaded = loadEnv({ ...base, ...HELP_SETTINGS });
+  assert.equal(loaded.HELP_MODEL, 'enabled');
+  assert.equal(loaded.HELP_MODEL_ID, HELP_SETTINGS.HELP_MODEL_ID);
+  assert.equal(loaded.HELP_MODEL_TENANT_DAILY_CAP, 50);
+  assert.equal(loaded.HELP_MODEL_FLEET_MONTHLY_CAP, 1000);
+  assert.throws(() => loadEnv({ ...base, ...HELP_SETTINGS, HELP_MODEL_FLEET_MONTHLY_CAP: '0' }), /HELP_MODEL/);
+  assert.throws(() => loadEnv({ ...base, HELP_MODEL_ID: HELP_SETTINGS.HELP_MODEL_ID }), /HELP_MODEL_ID/);
+});
+
 test('the release tooling expects exactly the assessment settings api-compute.tf writes (the plan checker and the Terraform text agree)', () => {
   const written = /synthetic_assessment_environment = \{ for name, value in \{ ([^}]*) \}/.exec(code(compute))?.[1] ?? '';
   const pairs = Object.fromEntries([...written.matchAll(/([A-Z_]+) = "([^"]+)"/g)].map((m) => [m[1], m[2]]));
@@ -579,7 +595,7 @@ test('the API compute guard reports each way the text could be weakened (control
     ['the synthetic assessment switch without its knowledge directory', ', SYNTHETIC_KNOWLEDGE_DIR = "/app/synthetic-knowledge" }', ' }'],
     ['the synthetic knowledge directory without its switch', 'SYNTHETIC_ASSESSMENT = "enabled", SYNTHETIC_KNOWLEDGE_DIR', 'SYNTHETIC_KNOWLEDGE_DIR'],
     ['the synthetic knowledge directory somewhere the image does not put it', 'SYNTHETIC_KNOWLEDGE_DIR = "/app/synthetic-knowledge"', 'SYNTHETIC_KNOWLEDGE_DIR = "/app/knowledge"'],
-    ['the synthetic assessment settings never merged into the task', ', local.issuer_client_environment, local.synthetic_assessment_environment, local.knowledge_signer_environment)', ', local.issuer_client_environment, local.knowledge_signer_environment)'],
+    ['the synthetic assessment settings never merged into the task', ', local.issuer_client_environment, local.synthetic_assessment_environment, local.knowledge_signer_environment, local.help_model_environment)', ', local.issuer_client_environment, local.knowledge_signer_environment)'],
     ['the synthetic assessment switch written into the base environment', envLine('RATE_LIMIT_ENABLED', '"true"'), `${envLine('RATE_LIMIT_ENABLED', '"true"')}\n    ${envLine('SYNTHETIC_ASSESSMENT', '"enabled"')}`],
   ];
   for (const [name, from, to] of weakened) {

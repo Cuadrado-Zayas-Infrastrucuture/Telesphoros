@@ -722,13 +722,27 @@ describe('review signatures (audit CLIN-01)', () => {
     expect(guidelineFileSchema.safeParse(real13({ status: 'unreviewed', signatures: [signature('signer-a')] })).success).toBe(false);
   });
 
-  it('refuses an unknown algorithm, a signature that is not base64, a bad key id, an empty list and more than four', () => {
+  // An ML-DSA-65 signature is 3309 bytes: 4412 base64 characters (post-quantum plan, slice B).
+  const mlDsa = (keyId: string, over: Record<string, unknown> = {}) => ({ keyId, algorithm: 'ml-dsa-65', signature: 'A'.repeat(4411) + '=', ...over });
+
+  it('accepts ML-DSA-65 signatures beside ECDSA ones, two per signer, up to eight', () => {
+    const both = ['a', 'b', 'c', 'd'].flatMap((k) => [signature(`signer-${k}`), mlDsa(`signer-${k}`)]);
+    const parsed = guidelineFileSchema.safeParse(real13({ ...signed, signatures: both }));
+    expect(parsed.error?.issues ?? []).toEqual([]);
+    expect(parsed.data?.review).toStrictEqual({ ...signed, signatures: both });
+  });
+
+  it('refuses an unknown algorithm, a signature that is not base64, a bad key id, an empty list and more than eight', () => {
     for (const bad of [
       [signature('signer-a', { algorithm: 'rsa-sha256' })],
       [signature('signer-a', { signature: 'not base64!' })],
       [signature('Signer A')],
       [],
-      ['a', 'b', 'c', 'd', 'e'].map((k) => signature(`signer-${k}`)),
+      ['a', 'b', 'c', 'd', 'e'].flatMap((k) => [signature(`signer-${k}`), mlDsa(`signer-${k}`)]).slice(0, 9),
+      // Each algorithm has its own length: an ML-DSA entry with an ECDSA-sized signature, an ECDSA entry with an ML-DSA-sized one, one character short.
+      [mlDsa('signer-a', { signature: 'MEUCIQ' + 'A'.repeat(90) + '==' })],
+      [signature('signer-a', { signature: 'A'.repeat(4411) + '=' })],
+      [mlDsa('signer-a', { signature: 'A'.repeat(4410) + '=' })],
     ]) {
       expect(guidelineFileSchema.safeParse(real13({ ...signed, signatures: bad })).success, JSON.stringify(bad).slice(0, 80)).toBe(false);
     }

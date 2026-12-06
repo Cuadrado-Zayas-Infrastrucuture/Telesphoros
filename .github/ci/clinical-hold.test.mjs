@@ -19,6 +19,16 @@ const SWITCH = 'PGX_CLINICAL_HOLD_LIFTED';
  */
 export const READERS = ['apps/backend/src/help/clinical-hold.ts'];
 /**
+ * Files that name the switch without reading it (spec 053 C4d, founder decision C4d-D1: HELP-ON lifts the hold for the API task with Help's
+ * settings). The release check compares a Terraform plan's task settings with the ones help-model.tf writes, and its guards compare the two
+ * texts; none of them reads the process environment. READERS stays one file.
+ */
+export const NAMERS = [
+  'infrastructure/terraform/help-model.guard.test.mjs',
+  'scripts/staging/release/fence-plan.mjs',
+  'scripts/staging/release/help-plan.test.mjs',
+];
+/**
  * The model clients that exist. A new one is the change that must also add the adapter above (FR-012, spec 003). Spec 053 C4a adds bedrock.ts,
  * Help's first real client, dormant. The founder decided on 2026-12-01 that the clinical hold governs Help's model too, and that the reader arrives
  * in C4b with the first code that builds a client. Until READERS names it, no code outside apps/ai-service may build one (BUILDERS, below).
@@ -63,8 +73,12 @@ function filesNaming(root, names, folders) {
 const ROOTS = [];
 after(() => ROOTS.forEach((r) => rmSync(r, { recursive: true, force: true })));
 
-test('no code reads the clinical-hold switch except the adapter named here (today: none)', () => {
-  assert.deepEqual(readersOf(ROOT), [...READERS].sort());
+test('no code reads the clinical-hold switch except the reader named here, and only the release check and its guards name it besides', () => {
+  assert.deepEqual(readersOf(ROOT), [...READERS, ...NAMERS].sort());
+});
+
+test('the files that name the switch only compare text: none reads the process environment', () => {
+  for (const namer of NAMERS) assert.doesNotMatch(readFileSync(join(ROOT, namer), 'utf8'), /process\.env|import\.meta\.env|Deno\.env/, namer);
 });
 
 test('the one reader turns only the exact text true into a lifted hold, and its spec says so', () => {

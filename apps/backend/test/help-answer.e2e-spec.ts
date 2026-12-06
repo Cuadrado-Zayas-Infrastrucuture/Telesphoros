@@ -115,8 +115,10 @@ describe('with the switch on and a scripted model (tests only)', () => {
       for (const question of questions) expect((await ask({ question, pathname: '/workspace' })).status).toBe(200);
       const lines = logged.flatMap((spy) => spy.mock.calls.map((call) => JSON.stringify(call)));
       for (const question of questions) expect(lines.filter((line) => line.includes(question))).toEqual([]);
-      const receipts = logged[0].mock.calls.map((call) => call[0] as { event?: string; reason?: string }).filter((fields) => fields?.event === 'help-answer');
+      const receipts = logged[0].mock.calls.map((call) => call[0] as { event?: string; outcome?: string; reason?: string }).filter((fields) => fields?.event === 'help-answer');
       expect(receipts.map((r) => r.reason)).toEqual(['NO_SIGNED_ARTICLE', 'REFUSED_BY_RULE', 'NO_SIGNED_ARTICLE', 'NO_GOOD_MATCH']);
+      // The staging monitor's metric filters read `event`, `outcome` and `reason` at the top level of this line (infrastructure/terraform/help-model.tf).
+      expect(receipts.map((r) => r.outcome)).toEqual(['curated', 'curated', 'curated', 'curated']);
     } finally {
       for (const spy of logged) spy.mockRestore();
     }
