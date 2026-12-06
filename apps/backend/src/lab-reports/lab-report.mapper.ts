@@ -8,6 +8,7 @@ import {
   correctionDtoSchema,
   type DisputeDto,
   disputeDtoSchema,
+  evaluationContextDtoSchema,
   type EvaluationDto,
   evaluationDtoSchema,
   type EvaluationSummaryDto,
@@ -108,6 +109,7 @@ export function toEvaluationDto(record: Projected, context: EvaluationContext): 
   const holdCode = text(record.holdCode);
   const derived = stateFromCorrections(context.corrections);
   const binding = (record.binding ?? {}) as Record<string, unknown>;
+  const parsedContext = evaluationContextDtoSchema.safeParse(binding.evaluationContext);
   const results = (record.results as Array<Record<string, unknown>>).map((r) => ({
     id: r.id,
     ordinal: r.ordinal,
@@ -154,6 +156,7 @@ export function toEvaluationDto(record: Projected, context: EvaluationContext): 
     corrections: context.corrections.map(toCorrectionDto),
     current: context.current,
     advisory: { activeDisputes: context.activeDisputes, patientLink: context.patientLink, knowledge: knowledgeAdvisory(record, binding, context.loadedKnowledgeSetId) },
+    ...(parsedContext.success ? { evaluationContext: parsedContext.data } : {}),
     // Not approved for clinical use, so never "actionable" at this stage; also false whenever the state is not active or a dispute is open.
     actionable: false,
     createdAt: record.createdAt,
