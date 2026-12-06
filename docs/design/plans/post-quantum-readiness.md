@@ -57,6 +57,24 @@ carry a newer ICU and Unicode version. The slice must find that check and either
 - All three backend tiers, the worker suite, the image rehearsal (`infrastructure/docker/rehearsal.cjs`), and every required CI check.
 - On staging, after a release (founder-run), one handshake from the task to the KMS endpoint, with the negotiated group recorded.
 
+**As built, step 1 (2026-12-06).** The first step is a check, written as tests, because this session has no sealed sandbox and code
+may not run on the host. Two checks, neither changing the runtime:
+- `apps/backend/test/post-quantum-tls.spec.ts` (the in-memory tier, on CI's Node 22.23.5): a loopback server that accepts **only**
+  `X25519MLKEM768`. Node's default client must connect, and so must the application's own KMS provider (`createFieldKeyProvider`, in a
+  child process, fetching a data key). Defect injection: a client limited to `X25519:P-256` is refused, and the server records the
+  refusal. Control: that limited client connects to a server with Node's defaults. A separate case requires OpenSSL 3.5 or later.
+- `infrastructure/docker/pq-tls-smoke.cjs`, run by the image rehearsal inside the built image with no network: the same three
+  handshakes on the Node the image ships.
+
+If both pass, Node 22.23.5 already offers ML-KEM by default and **D1 is not needed**: slice A then ends with the staging check below. If
+they fail, slice A stops here for D1. Not covered by either: the Lambdas (`nodejs22.x` is a runtime AWS builds, not this image), and
+whether the AWS endpoints accept the group (the founder's staging check).
+
+**Result (CI, 2026-12-06, PR #584).** Both checks passed. The in-memory tier ran the spec on Node 22.23.5, and the image smoke reported
+"Node v22.23.5, OpenSSL 3.5.9 offers X25519MLKEM768 by default; a client limited to classical groups is refused, and connects to a default
+server". The OpenSSL is the one Node bundles; the runner's own `openssl` command is 3.0.13 and only made the throwaway certificates. So
+**D1 is not needed**. Slice A's remaining steps are the founder's staging handshake and the Lambda runtime's OpenSSL.
+
 ### Slice B: ML-DSA for knowledge and clinical-review signatures
 
 **Goal.** The two signatures kept as long-lived evidence move to **ML-DSA-65**:
@@ -77,6 +95,16 @@ off, so no real trust list depends on them yet.
 **Depends on.** ML-DSA verification in `node:crypto`, which slice A's runtime may provide. Otherwise a new pure-JS dependency (for example
 `@noble/post-quantum`), which is a founder decision (D2). The exact KMS signing-algorithm and message-type names are confirmed against
 AWS's KMS documentation in the slice, not assumed here.
+
+**As built, part 2 of 3 (2026-12-06): clinical reviews.** `scripts/staging/release/clinical-review.mjs`, no Terraform and no staging
+change. (Part 1, knowledge signatures, and part 3, the KMS keys, are separate pull requests.)
+- Format 2 signs `telesphoros-clinical-review/2`, the base and candidate ids, and a fourth line: the SHA-256 of a manifest listing every file
+  of the candidate by the SHA-256 of its bytes, its mode and its path. A record carries one ECDSA and one ML-DSA-65 signature by `kevin`.
+- The gate verifies the ECDSA signature itself, as in format 1, and asks **KMS `Verify`** about the ML-DSA one (decided 2026-12-06): the
+  release script runs from the repository root, which installs tools only, so it uses the `aws` CLI it already needs, not a library.
+- The cutover follows the key (D4): format 1 passes only while `alias/telesphoros-staging-knowledge-signer-kevin-ml-dsa` does not exist,
+  format 2 only once it does. A failed lookup (anything but NotFound) refuses both. Part 3 must create the key under that alias.
+- Exceptions and no-change records are unchanged: they carry no signature.
 
 **Verified by.**
 - A KMS-free test that signs with a throwaway ML-DSA key and verifies.
@@ -100,6 +128,19 @@ while both keys exist. D4: from the first release after the ML-DSA keys exist; t
 
 Part 2: clinical reviews (`telesphoros-clinical-review/2` with the SHA-256 manifest). Part 3: the `ML_DSA_65` KMS keys in Terraform, after
 the founder's `staging-status.sh` table.
+
+**As built, part 3 of 3, code only (2026-12-06).** The founder chose to merge the Terraform with its switch off, and to plan turning it on
+once the `staging-status.sh` table is in hand. So this part changes nothing in staging when merged, not even an output.
+- `knowledge_signer_ml_dsa` (off by default; refused while no signer is named) gives each signer an `ML_DSA_65` `SIGN_VERIFY` key with the
+  same one-signer key policy, alias `alias/<name>-knowledge-signer-<id>-ml-dsa`. That is the alias part 2 looks up for `kevin`.
+- With it on, `KNOWLEDGE_SIGNER_KEYS` carries `{"ecdsa-p256-sha256": PEM, "ml-dsa-65": PEM}` per signer. With it off, the value is
+  unchanged.
+- `SIGNER-KEYS-ON` (`fence-plan.mjs`) and `verify.sh` accept that form. `verify.sh` compares each key with what KMS holds.
+- No Terraform output names the ML-DSA keys: `verify.sh` and the clinical review find each by its alias. So merging adds no
+  output, and the next release need not start with an INFRA plan.
+- **Not done, founder-run, needs the table first:** turning it on ([knowledge-signing.md](../../ops/knowledge-signing.md#ml-dsa-65-keys-post-quantum)).
+  If the API already carries signer keys, `SIGNER-KEYS-OFF` comes first. Telling the signers (D4) comes before the INFRA apply, since the clinical
+  review moves to format 2 the moment Kevin's key exists.
 
 ### Slice C: MD5 cleanup in off-site backups
 
@@ -129,6 +170,17 @@ ETag, and no SHA-256 at all. Each must be refused. A strict provider refuses the
 in the docs rather than pretend otherwise.
 
 **Verified by.** `apps/backend/test/db/tls.pg-spec.ts` extended. Defect injection: a server offering AES-128 only must be refused.
+
+**As built (2026-12-06).** `DATABASE_CIPHERS` in `src/db/tls.ts` offers `TLS_AES_256_GCM_SHA384` (TLS 1.3) and the two ECDHE AES-256-GCM suites
+(TLS 1.2), so a server that stops at TLS 1.2 still connects. The API, the worker and every tool build their connection through
+`pgClientConfig`, so the one change covers them all. `test/db/tls.pg-spec.ts` covers:
+- the negotiated suite is checked;
+- a server offering AES-128 only is refused, with a control that connects without the cipher list;
+- a TLS 1.2-only AES-256 server connects.
+
+**Staging.** This changes what the API and worker offer RDS. It takes effect at the next release of an image built from it. After that release,
+the founder confirms the API answers `ready` (the release runbook's normal check); a refused handshake would show there as no database
+connection.
 
 ## Not planned: waiting on someone else
 

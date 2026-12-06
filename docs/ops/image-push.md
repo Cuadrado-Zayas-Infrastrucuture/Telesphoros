@@ -30,6 +30,10 @@ Terraform switch (3c-2). `infrastructure/docker/guard.test.mjs` fails on any oth
 copy going missing. The CI `image` job's rehearsal then runs `synthetic-knowledge-smoke.cjs` inside the built image: it loads that directory with the
 application's own loader and fails if it is absent, if it has other guidelines, or if any file does not say it is synthetic.
 
+The rehearsal also runs `pq-tls-smoke.cjs` inside the image, with no network: the image's Node must complete a TLS handshake with a loopback server
+that accepts only the hybrid post-quantum group `X25519MLKEM768`, using its default settings, and a client limited to classical groups must be
+refused ([post-quantum plan](../design/plans/post-quantum-readiness.md), slice A).
+
 ## How an image gets to ECR: CI pushes and signs
 
 On every pull request and push, the `image` job builds **one** OCI archive (the image index with its SBOM and provenance), scans that archive's own

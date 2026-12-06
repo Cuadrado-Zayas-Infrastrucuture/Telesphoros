@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/omeprazole-cyp2c19",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "omeprazole-cyp2c19",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic CYP2C19 ontology guideline for omeprazole",
+  "drug": "omeprazole",
+  "rxcui": "syn-rxcui-omeprazole",
+  "cpicLevel": "A",
+  "context": {
+    "population": "all",
+    "route": ["oral", "intravenous"]
+  },
+  "genes": ["CYP2C19"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "CYP2C19": "Ultrarapid Metabolizer" },
+      "locator": { "table": "Synthetic Table PPI-1", "row": "Ultrarapid Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Moderate",
+      "recommendationText": "Synthetic ontology (omeprazole): consider higher initial PPI dose due to rapid CYP2C19 clearance.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Rapid Metabolizer" },
+      "locator": { "table": "Synthetic Table PPI-1", "row": "Rapid Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Optional",
+      "recommendationText": "Synthetic ontology (omeprazole): monitor efficacy and consider dose increase if persistent symptoms.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table PPI-1", "row": "Normal Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (omeprazole): initiate standard recommended starting dose.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table PPI-1", "row": "Intermediate Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Optional",
+      "recommendationText": "Synthetic ontology (omeprazole): initiate standard starting dose; consider maintenance reduction after healing.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C19": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table PPI-1", "row": "Poor Metabolizer" },
+      "verification": { "state": "unverified" },
+      "strength": "Moderate",
+      "recommendationText": "SYNTHETIC_UNVERIFIED_SECRET_WORDING_DO_NOT_EXPOSE",
+      "implication": "SYNTHETIC_UNVERIFIED_IMPLICATION_DO_NOT_EXPOSE",
+      "origin": "unknown"
+    }
+  ]
+}

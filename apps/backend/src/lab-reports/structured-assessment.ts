@@ -1,4 +1,4 @@
-import type { GeneInput } from '@telesphoros/cpic-schema';
+import { alleleNameSchema, type CopyNumberSupportConfig, type GeneInput, hasAtMostTwoDecimals, parseCopyNumberAllele, splitDiplotype } from '@telesphoros/cpic-schema';
 import { reconcileStructured } from '../patient-identity/structured-reconciliation';
 import type { StoredStructuredRevision, StructuredSnapshot } from '../storage/structured-revisions.repository';
 import type { StructuredHoldCode } from './structured-hold-codes';
@@ -17,20 +17,44 @@ export type StructuredAssessmentPlan =
   | { kind: 'held'; revision: StoredStructuredRevision; holdCode: StructuredHoldCode; detail: string[] }
   | { kind: 'ready'; revision: StoredStructuredRevision; geneInputs: GeneInput[]; reviewIds: string[]; labPhenotypes: LabPhenotypeSource[] };
 
-/** What the plan reads from the loaded knowledge: a gene's map, to tell a phenotype-only map (no alleles, no method) and its canonical terms. */
+/**
+ * What the plan reads from the loaded knowledge: a gene's map, to tell a phenotype-only map (no alleles, no method),
+ * Schema 1.4 carrier/activity mapping methods, copy-number support, and canonical terms.
+ */
 export interface PlanKnowledge {
-  gene(symbol: string): { phenotypes: readonly string[]; alleles?: unknown; method?: unknown } | undefined;
+  gene(symbol: string): { phenotypes: readonly string[]; alleles?: unknown; method?: unknown; copyNumberSupport?: CopyNumberSupportConfig } | undefined;
 }
 
 const ELIGIBLE_STATUS = new Set(['final', 'amended', 'corrected']);
 
+function methodTypeOf(map: ReturnType<PlanKnowledge['gene']>): string | undefined {
+  if (!map || typeof map.method !== 'object' || map.method === null) return undefined;
+  const candidate = (map.method as { type?: unknown }).type;
+  return typeof candidate === 'string' ? candidate : undefined;
+}
+
+function supportsCopyNumberDiplotype(value: string, copyNumber: number, support?: CopyNumberSupportConfig): boolean {
+  if (!support || copyNumber < 2) return false;
+  const parts = splitDiplotype(value);
+  if (!parts) return false;
+  let totalCopies = 0;
+  for (const side of parts) {
+    const parsed = parseCopyNumberAllele(side);
+    const copies = parsed ? parsed.copies : 1;
+    if (copies < 1 || copies > support.maxCopies) return false;
+    totalCopies += copies;
+  }
+  return totalCopies === copyNumber;
+}
+
 /**
  * Decides what a stored structured revision may be assessed on. Pure: the same snapshot and knowledge give the same plan. It never infers: a finding
- * that is unreviewed, rejected, uncertain or not tested stops the whole revision. A finding's gene is read from its resolved diplotype, and the
- * laboratory's own phenotype is never used in place of the knowledge set's mapping from the diplotype. The one exception (spec 044, decision K2-D2) is a
- * gene whose loaded map is phenotype-only, so has no mapping to use: then the laboratory's phenotype is the input, and only if it is exactly one of the
- * map's terms (no translation, no case folding); anything else holds the revision. Holds are ranked: a conflict first (nothing about the sources is
- * settled), then findings no second person has accepted, then an unsupported kind of source, then findings that are uncertain.
+ * that is unreviewed, rejected, uncertain or not tested stops the whole revision. A finding's gene is read from its resolved diplotype, or (when the
+ * loaded knowledge map explicitly supports Schema 1.4 copy-number diplotypes, allele-carrier calls with an explicit carrierState, or quantitative enzyme
+ * activity measurements) from the corresponding typed call. The one phenotype exception (spec 044, decision K2-D2) is a gene whose loaded map is
+ * phenotype-only, so has no mapping to use: then the laboratory's phenotype is the input, and only if it is exactly one of the map's terms (no
+ * translation, no case folding); anything else holds the revision. Holds are ranked: a conflict first (nothing about the sources is settled), then
+ * findings no second person has accepted, then an unsupported kind of source, then findings that are uncertain.
  */
 export function planStructuredAssessment(
   tenantId: string,
@@ -66,6 +90,7 @@ export function planStructuredAssessment(
   const uncertain: string[] = [];
   for (const { finding: f, review } of decisions) {
     const map = knowledge?.gene(f.gene);
+    const methodType = methodTypeOf(map);
     if (review!.decision === 'rejected') uncertain.push(`${f.id}:rejected`);
     else if (f.coverage !== 'tested' || f.analyticalState !== 'resolved' || f.interpretationState !== 'interpretable')
       uncertain.push(`${f.id}:${f.analyticalState}/${f.interpretationState}`);
@@ -78,9 +103,38 @@ export function planStructuredAssessment(
         geneInputs.push({ gene: f.gene, state: 'canonical', phenotype, callSource: 'lab-report' });
         labPhenotypes.push({ findingId: f.id, gene: f.gene, translationVersion: interpretation.translationVersion });
       }
+    } else if (f.reportedCall?.kind === 'allele') {
+      if (methodType === 'allele-carrier' && f.reportedCall.carrierState !== undefined && alleleNameSchema.safeParse(f.reportedCall.value).success) {
+        geneInputs.push({
+          gene: f.gene,
+          state: 'carrier',
+          allele: f.reportedCall.value,
+          carrierState: f.reportedCall.carrierState,
+          callSource: 'lab-report',
+        });
+      } else {
+        unsupported.push(`${f.id}:allele`);
+      }
+    } else if (f.reportedCall?.kind === 'activity') {
+      if (methodType === 'quantitative-activity' && hasAtMostTwoDecimals(f.reportedCall.value) && f.reportedCall.unit.length <= 40) {
+        geneInputs.push({
+          gene: f.gene,
+          state: 'activity',
+          value: f.reportedCall.value,
+          unit: f.reportedCall.unit,
+          callSource: 'lab-report',
+        });
+      } else {
+        unsupported.push(`${f.id}:activity`);
+      }
     } else if (f.reportedCall?.kind !== 'diplotype') unsupported.push(`${f.id}:${f.reportedCall?.kind ?? 'none'}`);
-    else if (f.reportedCall.copyNumber !== null && f.reportedCall.copyNumber !== 2) unsupported.push(`${f.id}:copy-number`);
-    else geneInputs.push({ gene: f.gene, state: 'diplotype', diplotype: f.reportedCall.value });
+    else if (f.reportedCall.copyNumber !== null && f.reportedCall.copyNumber !== 2) {
+      if (supportsCopyNumberDiplotype(f.reportedCall.value, f.reportedCall.copyNumber, map?.copyNumberSupport)) {
+        geneInputs.push({ gene: f.gene, state: 'diplotype', diplotype: f.reportedCall.value });
+      } else {
+        unsupported.push(`${f.id}:copy-number`);
+      }
+    } else geneInputs.push({ gene: f.gene, state: 'diplotype', diplotype: f.reportedCall.value });
   }
   if (unsupported.length > 0) return { kind: 'held', revision, holdCode: 'unsupported-source', detail: unsupported };
   if (uncertain.length > 0) return { kind: 'held', revision, holdCode: 'unresolved-finding', detail: uncertain };

@@ -8,7 +8,10 @@ import {
   clinicianDecisionDtoSchema,
   clinicianDecisionHistoryDtoSchema,
 } from '@telesphoros/shared-types';
+import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
 import { LedgerVerifier } from '../src/ledger/verifier';
+import { ENV, type Env } from '../src/config/env';
+import { PipelineSwitch } from '../src/lab-reports/pipeline-switch';
 import { createTestApp, usingPostgres } from './helpers/app';
 import { createEphemeralDatabase, type EphemeralDatabase } from './helpers/database';
 import { fixturePdf, LabPipeline, type Person } from './helpers/lab-pipeline';
@@ -424,6 +427,86 @@ import { bearer } from './helpers/tokens';
       const a = (await post(s.clinician, s.result.id, accept(s, { note: 'SYN: n' })).expect(201)).body;
       const b = (await post(s.clinician, s.result.id, { ...accept(s), entryKind: 'amendment', previousEntryId: a.id }).expect(201)).body;
       await post(s.clinician, s.result.id, { ...accept(s), entryKind: 'entered-in-error', previousEntryId: b.id, response: null }).expect(201);
+      expect(await verifier.verify(lab.tenant)).toMatchObject({ status: 'ok', failures: [] });
+    });
+
+    it('opens clinician decisions, medications and linked follow-ups when SYNTHETIC_ASSESSMENT=enabled (pipeline off, even under NODE_ENV=production) and shuts when both are off', async () => {
+      const s = await evaluated();
+      const syntheticApp = await createTestApp({
+        postgresUrl: db.appUrl,
+        medicationWrites: 'enabled',
+        followupWrites: 'enabled',
+        overrides: [
+          {
+            provide: PipelineSwitch,
+            useValue: new PipelineSwitch({
+              NODE_ENV: 'production',
+              LAB_REPORT_PIPELINE: 'disabled',
+              SYNTHETIC_ASSESSMENT: 'enabled',
+              DOWNLOAD_URL_TTL_SECONDS: 120,
+            } as Env),
+          },
+        ],
+      });
+      syntheticApp.get<Env>(ENV).NODE_ENV = 'production';
+      syntheticApp.get<Env>(ENV).SYNTHETIC_ASSESSMENT = 'enabled';
+      try {
+        const synApi = new LabPipeline(syntheticApp, db.adminUrl, lab.tenant).api();
+        const decisionRes = await synApi
+          .post(`/api/v1/evaluation-results/${s.result.id}/clinician-decisions`)
+          .set(bearer(s.clinician.token))
+          .send(accept(s, { note: 'SYN: Slice 4 synthetic decision' }))
+          .expect(201);
+        expect(clinicianDecisionDtoSchema.safeParse(decisionRes.body).success).toBe(true);
+        const histRes = await synApi.get(`/api/v1/evaluation-results/${s.result.id}/clinician-decisions`).set(bearer(s.reviewer.token)).expect(200);
+        expect(clinicianDecisionHistoryDtoSchema.parse(histRes.body).currentDecisionId).toBe(decisionRes.body.id);
+
+        const medRes = await synApi
+          .post(`/api/v1/patients/${s.patientId}/medications`)
+          .set(bearer(s.clinician.token))
+          .send({
+            requestId: randomUUID(),
+            rxcui: BUNDLED_DRUG_LIST!.entries[0]!.rxcui,
+            listVersion: BUNDLED_DRUG_LIST!.version,
+            status: 'active',
+            source: 'clinician-entered',
+            startMonth: '2026-01',
+            stopMonth: null,
+          })
+          .expect(201);
+
+        const followupRes = await synApi
+          .post(`/api/v1/patients/${s.patientId}/followups`)
+          .set(bearer(s.clinician.token))
+          .send({
+            requestId: randomUUID(),
+            action: 'schedule',
+            medicationId: medRes.body.id,
+            decisionId: decisionRes.body.id,
+            assessment: null,
+            note: 'SYN: follow-up linked to synthetic decision and medication',
+            next: { date: '2099-01-01', timezone: 'America/Puerto_Rico', assignee: s.clinician.sub },
+          })
+          .expect(201);
+        expect(followupRes.body).toMatchObject({ decisionId: decisionRes.body.id, medicationId: medRes.body.id });
+      } finally {
+        await syntheticApp.close();
+      }
+
+      const closedApp = await createTestApp({ postgresUrl: db.appUrl, followupWrites: 'enabled', medicationWrites: 'enabled' });
+      try {
+        closedApp.get<Env>(ENV).NODE_ENV = 'production';
+        const closedApi = new LabPipeline(closedApp, db.adminUrl, lab.tenant).api();
+        expect(
+          (await closedApi.post(`/api/v1/evaluation-results/${s.result.id}/clinician-decisions`).set(bearer(s.clinician.token)).send(accept(s)).expect(503)).body.error.code,
+        ).toBe('PIPELINE_DISABLED');
+        expect((await closedApi.get(`/api/v1/evaluation-results/${s.result.id}/clinician-decisions`).set(bearer(s.reviewer.token)).expect(503)).body.error.code).toBe(
+          'PIPELINE_DISABLED',
+        );
+        expect((await closedApi.get('/api/v1/followups/availability').set(bearer(s.clinician.token)).expect(200)).body).toEqual({ recording: 'paused' });
+      } finally {
+        await closedApp.close();
+      }
       expect(await verifier.verify(lab.tenant)).toMatchObject({ status: 'ok', failures: [] });
     });
   });

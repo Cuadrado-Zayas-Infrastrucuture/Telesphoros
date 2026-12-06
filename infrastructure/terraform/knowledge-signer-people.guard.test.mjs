@@ -93,8 +93,12 @@ export function signerPeopleProblems({ people, signing }, allTf = [people, signi
   }
 
   if (!/condition = var\.environment != "production"/.test(p)) problems.push('signer users are refused in production (Identity Center there)');
-  if (!/resource "aws_kms_key" "knowledge_signer" \{[\s\S]*?depends_on = \[aws_iam_role\.knowledge_signer_person\]/.test(squash(code(signing)))) {
-    problems.push('the signer keys must wait for the signing roles, so a key policy never names a role that does not exist yet');
+  // Each key is checked inside its own block (up to the block's closing brace), so one key's depends_on cannot stand in for another's.
+  for (const key of ['knowledge_signer', 'knowledge_signer_ml_dsa']) {
+    const block = squash(code(signing)).match(new RegExp(`resource "aws_kms_key" "${key}" \\{[\\s\\S]*?\\n\\}`))?.[0] ?? '';
+    if (!/depends_on = \[aws_iam_role\.knowledge_signer_person\]/.test(block)) {
+      problems.push(`the signer keys must wait for the signing roles, so a key policy never names a role that does not exist yet (aws_kms_key.${key})`);
+    }
   }
   return problems;
 }
@@ -118,7 +122,8 @@ test('each rule fails on a copy that breaks it', () => {
     [{ people: people.replace('resources = [aws_iam_role.knowledge_signer_person[each.key].arn]', 'resources = ["*"]') }, 'only their own signing role'],
     [{ people: people.replace('values   = ["false"]', 'values   = ["true"]') }, 'deny everything else'],
     [{ people: people.replace('condition     = var.environment != "production"', 'condition     = true') }, 'refused in production'],
-    [{ signing: files.signing.replace('depends_on = [aws_iam_role.knowledge_signer_person]', '') }, 'wait for the signing roles'],
+    [{ signing: files.signing.replace('depends_on = [aws_iam_role.knowledge_signer_person]', '') }, 'wait for the signing roles, so a key policy never names a role that does not exist yet (aws_kms_key.knowledge_signer)'],
+    [{ signing: files.signing.replace(/(resource "aws_kms_key" "knowledge_signer_ml_dsa" \{[\s\S]*?)depends_on = \[aws_iam_role\.knowledge_signer_person\]/, '$1') }, '(aws_kms_key.knowledge_signer_ml_dsa)'],
   ];
   for (const [change, expected] of broken) {
     const copy = { ...files, ...change };

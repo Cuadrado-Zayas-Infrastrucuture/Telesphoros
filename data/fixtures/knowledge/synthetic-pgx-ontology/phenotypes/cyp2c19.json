@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/cyp2c19",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "cyp2c19",
+  "kind": "gene-phenotype-map",
+  "gene": "CYP2C19",
+  "hgncId": "syn-hgnc-cyp2c19",
+  "origin": "unknown",
+  "pharmvarVersion": "syn-pharmvar-cyp2c19-1",
+  "alleles": [
+    { "name": "*1", "function": "Normal function" },
+    { "name": "*2", "function": "No function" },
+    { "name": "*3", "function": "No function" },
+    { "name": "*17", "function": "Increased function" }
+  ],
+  "phenotypes": [
+    "Ultrarapid Metabolizer",
+    "Rapid Metabolizer",
+    "Normal Metabolizer",
+    "Intermediate Metabolizer",
+    "Poor Metabolizer"
+  ],
+  "method": {
+    "type": "function-pair",
+    "rows": [
+      { "functions": ["Increased function", "Increased function"], "phenotype": "Ultrarapid Metabolizer" },
+      { "functions": ["Normal function", "Increased function"], "phenotype": "Rapid Metabolizer" },
+      { "functions": ["Normal function", "Normal function"], "phenotype": "Normal Metabolizer" },
+      { "functions": ["Normal function", "No function"], "phenotype": "Intermediate Metabolizer" },
+      { "functions": ["Increased function", "No function"], "phenotype": "Intermediate Metabolizer" },
+      { "functions": ["No function", "No function"], "phenotype": "Poor Metabolizer" }
+    ]
+  }
+}

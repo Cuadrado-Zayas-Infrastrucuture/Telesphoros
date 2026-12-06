@@ -13,13 +13,13 @@ import { CurrentPrincipal, Roles } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ClinicianDecisionsService } from './clinician-decisions.service';
-import { RequiresPipeline } from './pipeline-switch';
+import { RequiresPipelineOrSyntheticAssessment } from './pipeline-switch';
 
 /** Only a clinician records a decision (D2); the database checks the live membership again. Entry on someone else's behalf is not supported. */
 const CAN_DECIDE = ['clinician'] as const;
 
 @Controller('evaluation-results')
-@RequiresPipeline()
+@RequiresPipelineOrSyntheticAssessment()
 export class ClinicianDecisionsController {
   constructor(private readonly decisions: ClinicianDecisionsService) {}
 

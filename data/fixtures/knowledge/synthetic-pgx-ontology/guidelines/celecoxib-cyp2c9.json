@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/celecoxib-cyp2c9",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "celecoxib-cyp2c9",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic CYP2C9 ontology guideline for celecoxib",
+  "drug": "celecoxib",
+  "rxcui": "syn-rxcui-celecoxib",
+  "cpicLevel": "A",
+  "context": {
+    "population": "adult",
+    "route": ["oral"]
+  },
+  "genes": ["CYP2C9"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "CYP2C9": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table NSAID-1", "row": "Normal Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (celecoxib): initiate lowest effective starting dose per label.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C9": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table NSAID-1", "row": "Intermediate Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Moderate",
+      "recommendationText": "Synthetic ontology (celecoxib): initiate therapy at lowest recommended dose and titrate with caution.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2C9": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table NSAID-1", "row": "Poor Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Moderate",
+      "recommendationText": "Synthetic ontology (celecoxib): initiate at 25-50% of lowest recommended starting dose or select alternative analgesic.",
+      "implication": "Synthetic implication: substantially higher celecoxib exposure.",
+      "origin": "unknown"
+    }
+  ]
+}

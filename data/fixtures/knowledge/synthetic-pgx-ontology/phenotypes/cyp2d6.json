@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/cyp2d6",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "cyp2d6",
+  "kind": "gene-phenotype-map",
+  "gene": "CYP2D6",
+  "hgncId": "syn-hgnc-cyp2d6",
+  "origin": "unknown",
+  "pharmvarVersion": "syn-pharmvar-cyp2d6-1",
+  "copyNumberSupport": {
+    "maxCopies": 4,
+    "multiplierMethod": "linear",
+    "copyableAlleles": ["*1", "*2", "*10", "*41"]
+  },
+  "alleles": [
+    { "name": "*1", "function": "Normal function", "activityValue": 1.0 },
+    { "name": "*2", "function": "Normal function", "activityValue": 1.0 },
+    { "name": "*4", "function": "No function", "activityValue": 0.0 },
+    { "name": "*10", "function": "Decreased function", "activityValue": 0.25 },
+    { "name": "*41", "function": "Decreased function", "activityValue": 0.5 }
+  ],
+  "phenotypes": [
+    "Ultrarapid Metabolizer",
+    "Normal Metabolizer",
+    "Intermediate Metabolizer",
+    "Poor Metabolizer"
+  ],
+  "method": {
+    "type": "activity-score",
+    "ranges": [
+      { "min": 0, "minInclusive": true, "max": 0, "maxInclusive": true, "phenotype": "Poor Metabolizer" },
+      { "min": 0, "minInclusive": false, "max": 1.25, "maxInclusive": false, "phenotype": "Intermediate Metabolizer" },
+      { "min": 1.25, "minInclusive": true, "max": 2.25, "maxInclusive": true, "phenotype": "Normal Metabolizer" },
+      { "min": 2.25, "minInclusive": false, "max": 100, "maxInclusive": true, "phenotype": "Ultrarapid Metabolizer" }
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { type EvaluationContext as CpicEvaluationContext, evaluationContextSchema } from '@telesphoros/cpic-schema';
 import {
   type EvaluationCreate,
   evaluationCreateSchema,
@@ -58,8 +59,12 @@ export class EvaluationsController {
 
   @Get(':id/knowledge-diff')
   @Roles(...CLINICAL_READ_ROLES)
-  knowledgeDiff(@CurrentPrincipal() principal: Principal, @Param(new ZodValidationPipe(idParamSchema)) { id }: IdParam): Promise<KnowledgeDiffDto> {
-    return this.evaluations.knowledgeDiff(principal, id);
+  knowledgeDiff(
+    @CurrentPrincipal() principal: Principal,
+    @Param(new ZodValidationPipe(idParamSchema)) { id }: IdParam,
+    @Query(new ZodValidationPipe(evaluationContextSchema)) query: CpicEvaluationContext,
+  ): Promise<KnowledgeDiffDto> {
+    return this.evaluations.knowledgeDiff(principal, id, query);
   }
 
   @Get(':id')

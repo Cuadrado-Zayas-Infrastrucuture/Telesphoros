@@ -30,7 +30,7 @@ class FollowupsService {
   ) {}
   /** One rule for the write refusal and for what the availability read reports, so the two cannot disagree. */
   recordingEnabled() {
-    return this.env.FOLLOWUP_WRITES === 'enabled' && this.env.NODE_ENV !== 'production';
+    return this.env.FOLLOWUP_WRITES === 'enabled' && (this.env.NODE_ENV !== 'production' || this.env.SYNTHETIC_ASSESSMENT === 'enabled');
   }
   async patient(principal: Principal, id: string) {
     if (!(await this.patients.findById(principal.tenantId, id))) throw AppException.notFound('Patient not found.');

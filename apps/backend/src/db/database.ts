@@ -187,6 +187,24 @@ export class Database {
     await this.pool.query('SELECT 1');
   }
 
+  /** Run a read-only transaction against global non-tenant tables (e.g. Zone K ontology projections). */
+  async withCatalog<T>(
+    fn: (client: { query<R extends Record<string, unknown> = Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<{ rows: R[] }> }) => Promise<T>,
+  ): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN READ ONLY');
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   /**
    * Records one refusal through `security_event_append`, and runs nothing else (spec 015). Unlike `withTenant` it does not refuse a request that outlived
    * its capability: the capability is bound even when expired, and the database's event writer accepts it for a grace window (migration 0059) while

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { REVIEWER_KEY_ID, REVIEWER_ML_DSA_ALIAS } from '../../scripts/staging/release/clinical-review.mjs';
 import { SIGNER_KEYS_SETTING } from '../../scripts/staging/release/fence-plan.mjs';
 import { FLAGS } from '../../scripts/staging/release/fence-vars.mjs';
 
@@ -30,8 +31,28 @@ export function knowledgeSigningProblems({ signing, compute, setting = SIGNER_KE
   if (!/length\(distinct\(values\(var\.knowledge_signers\)\)\) == length\(var\.knowledge_signers\)/.test(s)) {
     problems.push('knowledge_signers must refuse one principal holding two signers');
   }
-  if (!/KNOWLEDGE_SIGNER_KEYS = jsonencode\(\{ for id, key in data\.aws_kms_public_key\.knowledge_signer : id => key\.public_key_pem \}\)/.test(s)) {
+  if (
+    !/KNOWLEDGE_SIGNER_KEYS = local\.knowledge_signer_keys\b/.test(s) ||
+    !/: jsonencode\(\{ for id, key in data\.aws_kms_public_key\.knowledge_signer : id => key\.public_key_pem \}\)/.test(s) ||
+    !/"ecdsa-p256-sha256" = key\.public_key_pem\s*"ml-dsa-65" = data\.aws_kms_public_key\.knowledge_signer_ml_dsa\[id\]\.public_key_pem/.test(s)
+  ) {
     problems.push('KNOWLEDGE_SIGNER_KEYS must be built from the KMS public keys');
+  }
+  // Post-quantum plan, slice B: the ML-DSA-65 keys, off until the founder turns them on, with the same one-signer policy as the P-256 keys.
+  const mlDsaKey = /resource "aws_kms_key" "knowledge_signer_ml_dsa" \{[\s\S]*?\n\}/.exec(s)?.[0] ?? '';
+  if (!mlDsaKey.includes('customer_master_key_spec = "ML_DSA_65"') || !mlDsaKey.includes('key_usage = "SIGN_VERIFY"')) {
+    problems.push('each ML-DSA signer key must be an ML-DSA-65 signing key');
+  }
+  if (!mlDsaKey.includes('policy = data.aws_iam_policy_document.knowledge_signer_key[each.key].json')) {
+    problems.push('each ML-DSA signer key must have the same one-signer key policy as the P-256 key');
+  }
+  if (!mlDsaKey.includes('for_each = var.knowledge_signer_ml_dsa ? var.knowledge_signers : {}')) problems.push('the ML-DSA signer keys must exist only once knowledge_signer_ml_dsa is on');
+  if (!/variable "knowledge_signer_ml_dsa" \{[^}]*type = bool\s*default = false/.test(s)) problems.push('knowledge_signer_ml_dsa must be off by default');
+  if (!/condition = !var\.knowledge_signer_ml_dsa \|\| length\(var\.knowledge_signers\) > 0/.test(s)) {
+    problems.push('knowledge_signer_ml_dsa must refuse to turn on before the signers are named');
+  }
+  if (!s.includes('name = "alias/${local.name}-knowledge-signer-${each.key}-ml-dsa"') || REVIEWER_ML_DSA_ALIAS !== `alias/telesphoros-staging-knowledge-signer-${REVIEWER_KEY_ID}-ml-dsa`) {
+    problems.push('the ML-DSA key alias must be the one the release clinical review looks up (clinical-review.mjs)');
   }
   if (!/local\.synthetic_assessment_environment, local\.knowledge_signer_environment, local\.help_model_environment\)/.test(squash(code(compute)))) {
     problems.push('the API task must receive the knowledge signer environment');
@@ -40,7 +61,7 @@ export function knowledgeSigningProblems({ signing, compute, setting = SIGNER_KE
   // plan replaces the task definitions but never creates a key (scripts/staging/release/release-check.mjs). The switch keeps them apart, and the
   // one-flag modes SIGNER-KEYS-ON / -OFF turn it, so they must name the switch and the setting this file has.
   if (!new RegExp(`variable "${flag}" \\{`).test(s)) problems.push('the signer-keys release modes must set the switch Terraform reads (fence-vars.mjs)');
-  if (!new RegExp(`\\b${setting} = jsonencode\\(`).test(s)) {
+  if (!new RegExp(`\\b${setting} = local\\.knowledge_signer_keys\\b`).test(s)) {
     problems.push('the signer-keys release modes must check the setting Terraform writes (fence-plan.mjs SIGNER_KEYS_SETTING)');
   }
   if (!/knowledge_signer_environment = var\.knowledge_signer_keys_on_api && length\(var\.knowledge_signers\) > 0 \? \{/.test(s)) {
@@ -71,6 +92,13 @@ test('each rule fails on a copy that breaks it', () => {
     [{ flag: 'knowledge_signer_keys_on' }, 'set the switch Terraform reads'],
     [{ setting: 'KNOWLEDGE_SIGNER_KEY' }, 'check the setting Terraform writes'],
     [{ setting: 'SIGNER_KEYS' }, 'check the setting Terraform writes'],
+    [{ signing: files.signing.replace('"ml-dsa-65"         = data.aws_kms_public_key.knowledge_signer_ml_dsa[id]', '"ml-dsa-65"         = data.aws_kms_public_key.knowledge_signer[id]') }, 'built from the KMS public keys'],
+    [{ signing: files.signing.replace('customer_master_key_spec = "ML_DSA_65"', 'customer_master_key_spec = "ML_DSA_44"') }, 'ML-DSA-65 signing key'],
+    [{ signing: files.signing.replace(/(resource "aws_kms_key" "knowledge_signer_ml_dsa" \{[\s\S]*?policy\s*=\s*)data\.aws_iam_policy_document\.knowledge_signer_key\[each\.key\]\.json/, '$1"{}"') }, 'same one-signer key policy'],
+    [{ signing: files.signing.replace('var.knowledge_signer_ml_dsa ? var.knowledge_signers : {}', 'var.knowledge_signers') }, 'only once knowledge_signer_ml_dsa is on'],
+    [{ signing: files.signing.replace(/(variable "knowledge_signer_ml_dsa" \{[^}]*default\s*=\s*)false/, '$1true') }, 'knowledge_signer_ml_dsa must be off by default'],
+    [{ signing: files.signing.replace('!var.knowledge_signer_ml_dsa || length(var.knowledge_signers) > 0', 'true') }, 'knowledge_signer_ml_dsa must refuse'],
+    [{ signing: files.signing.replace('-knowledge-signer-${each.key}-ml-dsa"', '-knowledge-signer-${each.key}-pq"') }, 'the release clinical review looks up'],
   ];
   for (const [change, expected] of broken) {
     const problems = knowledgeSigningProblems({ ...files, ...change });
