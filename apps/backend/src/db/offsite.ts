@@ -55,6 +55,11 @@ export interface OffsiteSettings {
   /** Left off by default: the file is already encrypted before it leaves. Only for an AWS target that insists. */
   sse?: 'aws:kms' | 'AES256';
   kmsKeyId?: string;
+  /**
+   * Also send a SHA-256 checksum (x-amz-checksum-sha256) with every upload and require the provider to confirm it. Off by default: several
+   * S3-compatible providers refuse checksum headers, so it is turned on only for a provider known to support them. Content-MD5 is always sent.
+   */
+  sha256Checksum?: boolean;
   lockMode: LockMode;
   retainDays: number;
 }
@@ -113,12 +118,15 @@ export function loadOffsiteSettings(env: Env = process.env, overrides: Partial<P
   if (sse === 'aws:kms' && !kmsKeyId) throw new OffsiteError('BACKUP_S3_SSE=aws:kms needs BACKUP_S3_KMS_KEY_ID, the backup key, or leave both unset for the bucket default.');
   if (sse === 'aws:kms' && !KMS_KEY_ARN.test(kmsKeyId!))
     throw new OffsiteError('BACKUP_S3_KMS_KEY_ID must be the full key ARN (arn:aws:kms:<region>:<account>:key/<id>), not a key id or an alias.');
+  const sha256Setting = env.BACKUP_S3_SHA256_CHECKSUM || undefined;
+  if (sha256Setting !== undefined && sha256Setting !== 'true' && sha256Setting !== 'false') throw new OffsiteError('BACKUP_S3_SHA256_CHECKSUM must be true or false.');
   return {
     endpoint,
     region: env.BACKUP_S3_REGION || 'us-east-1',
     forcePathStyle: env.BACKUP_S3_FORCE_PATH_STYLE === 'true',
     sse,
     kmsKeyId,
+    sha256Checksum: sha256Setting === 'true',
     lockMode,
     retainDays,
   };
@@ -208,11 +216,16 @@ export function normalizeEtag(etag: string | undefined): string {
     .toLowerCase();
 }
 
-async function md5OfFile(path: string): Promise<{ hex: string; base64: string }> {
-  const hash = createHash('md5'); // an integrity check the protocol uses (Content-MD5, ETag), not a security control
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  const digest = hash.digest();
-  return { hex: digest.toString('hex'), base64: digest.toString('base64') };
+/** One read of the file: MD5 for Content-MD5 and the ETag (a protocol integrity check, not a security control), SHA-256 for x-amz-checksum-sha256. */
+async function digestsOfFile(path: string): Promise<{ md5Hex: string; md5Base64: string; sha256Base64: string }> {
+  const md5 = createHash('md5');
+  const sha256 = createHash('sha256');
+  for await (const chunk of createReadStream(path)) {
+    md5.update(chunk as Buffer);
+    sha256.update(chunk as Buffer);
+  }
+  const md5Digest = md5.digest();
+  return { md5Hex: md5Digest.toString('hex'), md5Base64: md5Digest.toString('base64'), sha256Base64: sha256.digest('base64') };
 }
 
 async function sha256OfFile(path: string): Promise<string> {
@@ -236,6 +249,8 @@ export interface UploadTarget {
   prefix: string;
   sse?: 'aws:kms' | 'AES256';
   kmsKeyId?: string;
+  /** See OffsiteSettings.sha256Checksum. */
+  sha256Checksum?: boolean;
   lockMode: LockMode;
   retainDays: number;
 }
@@ -245,6 +260,8 @@ export interface UploadResult {
   warnings: string[];
   /** False when the provider's ETag is not an MD5 (e.g. server-side encryption); Content-MD5 was still checked by the provider. */
   etagVerified: boolean;
+  /** True when every object also went up with a SHA-256 checksum that the provider confirmed. */
+  sha256Verified: boolean;
 }
 
 /**
@@ -268,7 +285,7 @@ export async function uploadBackup(dir: string, manifest: BackupManifest, target
   const put = async (file: string) => {
     const path = `${dir}/${file}`;
     const bytes = statSync(path).size;
-    const md5 = await md5OfFile(path);
+    const digests = await digestsOfFile(path);
     const Key = keyFor(target.prefix, name, file);
     const response = await withRetry(() =>
       target.client.send(
@@ -277,7 +294,9 @@ export async function uploadBackup(dir: string, manifest: BackupManifest, target
           Key,
           Body: createReadStream(path), // a fresh stream for every attempt
           ContentLength: bytes,
-          ContentMD5: md5.base64, // the provider verifies what it received
+          ContentMD5: digests.md5Base64, // the provider verifies what it received
+          // A checksum we supply ourselves goes as a plain header: the SDK adds no trailer and no aws-chunked body when one is present.
+          ...(target.sha256Checksum ? { ChecksumAlgorithm: 'SHA256' as const, ChecksumSHA256: digests.sha256Base64 } : {}),
           ObjectLockMode: target.lockMode,
           ObjectLockRetainUntilDate: retainUntil,
           ...(target.sse ? { ServerSideEncryption: target.sse as ServerSideEncryption } : {}),
@@ -287,15 +306,20 @@ export async function uploadBackup(dir: string, manifest: BackupManifest, target
     );
     const etag = normalizeEtag(response.ETag);
     if (/^[0-9a-f]{32}$/.test(etag)) {
-      if (etag !== md5.hex) throw new OffsiteError('Upload verification failed: the provider reports different content than was sent.');
+      if (etag !== digests.md5Hex) throw new OffsiteError('Upload verification failed: the provider reports different content than was sent.');
     } else {
       etagVerified = false;
+    }
+    if (target.sha256Checksum) {
+      // Turned on means the provider is expected to support it: a checksum it ignores silently is a failure, not a pass.
+      if (!response.ChecksumSHA256) throw new OffsiteError('Upload verification failed: the provider did not confirm the SHA-256 checksum (BACKUP_S3_SHA256_CHECKSUM=true).');
+      if (response.ChecksumSHA256 !== digests.sha256Base64) throw new OffsiteError('Upload verification failed: the provider reports different content than was sent (SHA-256).');
     }
     keys.push(Key);
   };
   await put(manifest.dump.file);
   await put('manifest.json');
-  return { keys, warnings, etagVerified };
+  return { keys, warnings, etagVerified, sha256Verified: target.sha256Checksum === true };
 }
 
 // ------------------------------------------------------------------------------------------ list and download
