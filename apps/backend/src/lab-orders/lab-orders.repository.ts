@@ -1,17 +1,31 @@
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { Database } from '../db/database';
-import type { IngestionReceiptRecord, LabOrderRecord, LabOrderStatus, ListLabOrdersQuery } from './lab-orders.schemas';
+import { TAT_TIER_HOURS, type IngestionReceiptRecord, type LabOrderRecord, type LabOrderStatus, type ListLabOrdersQuery } from './lab-orders.schemas';
+
+export interface TatSweepResult {
+  breachedCount: number;
+  breachedOrderIds: string[];
+}
 
 export abstract class LabOrdersRepository {
   abstract createOrder(record: LabOrderRecord): Promise<LabOrderRecord>;
   abstract findOrderById(tenantId: string, id: string): Promise<LabOrderRecord | null>;
   abstract findOrderByNumber(tenantId: string, orderNumber: string): Promise<LabOrderRecord | null>;
   abstract listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<LabOrderRecord[]>;
-  abstract markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string): Promise<LabOrderRecord | null>;
+  abstract markOrderResulted(
+    tenantId: string,
+    orderId: string,
+    fillerOrderNumber: string | null,
+    resultedAt: string,
+    linkedReportId?: string | null,
+  ): Promise<LabOrderRecord | null>;
+  abstract sweepTatBreaches(tenantId: string, nowIso: string): Promise<TatSweepResult>;
   abstract createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord>;
   abstract listReceiptsForOrder(tenantId: string, orderId: string): Promise<IngestionReceiptRecord[]>;
 }
+
+const OPEN_TAT_STATUSES = new Set<LabOrderStatus>(['submitted', 'specimen-received', 'in-progress']);
 
 @Injectable()
 export class InMemoryLabOrdersRepository extends LabOrdersRepository {
@@ -54,14 +68,33 @@ export class InMemoryLabOrdersRepository extends LabOrdersRepository {
       .map((o) => structuredClone(o));
   }
 
-  async markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string): Promise<LabOrderRecord | null> {
+  async markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string, linkedReportId?: string | null): Promise<LabOrderRecord | null> {
     const existing = this.orders.get(orderId);
     if (!existing || existing.tenantId !== tenantId) return null;
     existing.status = 'resulted';
     existing.fillerOrderNumber = fillerOrderNumber ?? existing.fillerOrderNumber;
+    existing.linkedReportId = linkedReportId ?? existing.linkedReportId;
     existing.resultedAt = resultedAt;
     existing.updatedAt = resultedAt;
     return structuredClone(existing);
+  }
+
+  async sweepTatBreaches(tenantId: string, nowIso: string): Promise<TatSweepResult> {
+    const nowMs = Date.parse(nowIso);
+    const breachedOrderIds: string[] = [];
+    for (const order of this.orders.values()) {
+      if (order.tenantId !== tenantId) continue;
+      if (!OPEN_TAT_STATUSES.has(order.status) || order.resultedAt !== null || order.tatBreachedAt !== null) continue;
+      const startMs = Date.parse(order.submittedAt ?? order.createdAt);
+      const deadlineMs = startMs + TAT_TIER_HOURS[order.tatTier] * 3_600_000;
+      if (Number.isFinite(deadlineMs) && nowMs >= deadlineMs) {
+        order.tatBreachedAt = nowIso;
+        order.updatedAt = nowIso;
+        breachedOrderIds.push(order.id);
+      }
+    }
+    breachedOrderIds.sort();
+    return { breachedCount: breachedOrderIds.length, breachedOrderIds };
   }
 
   async createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord> {
@@ -96,6 +129,8 @@ interface OrderRow {
   consent_record_id: string;
   assay_manifest_id: string | null;
   outbound_payload_sha256: string;
+  linked_report_id: string | null;
+  tat_breached_at: Date | null;
   submitted_at: Date | null;
   resulted_at: Date | null;
   created_at: Date;
@@ -139,6 +174,8 @@ function mapOrderRow(row: OrderRow): LabOrderRecord {
     consentRecordId: row.consent_record_id,
     assayManifestId: row.assay_manifest_id,
     outboundPayloadSha256: row.outbound_payload_sha256,
+    linkedReportId: row.linked_report_id ?? null,
+    tatBreachedAt: row.tat_breached_at ? row.tat_breached_at.toISOString() : null,
     submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
     resultedAt: row.resulted_at ? row.resulted_at.toISOString() : null,
     createdAt: row.created_at.toISOString(),
@@ -179,11 +216,11 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
           `INSERT INTO pgx_lab_orders (
              id, tenant_id, patient_id, created_by, order_number, filler_order_number, channel, status,
              panel_code, panel_display, target_genes, specimen_type, priority, tat_tier, consent_record_id,
-             assay_manifest_id, outbound_payload_sha256, submitted_at, resulted_at, created_at, updated_at
+             assay_manifest_id, outbound_payload_sha256, linked_report_id, tat_breached_at, submitted_at, resulted_at, created_at, updated_at
            ) VALUES (
              $1, $2, $3, $4, $5, $6, $7, $8,
              $9, $10, $11, $12, $13, $14, $15,
-             $16, $17, $18, $19, $20, $21
+             $16, $17, $18, $19, $20, $21, $22, $23
            ) RETURNING *`,
           [
             record.id,
@@ -203,6 +240,8 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
             record.consentRecordId,
             record.assayManifestId,
             record.outboundPayloadSha256,
+            record.linkedReportId,
+            record.tatBreachedAt,
             record.submittedAt,
             record.resultedAt,
             record.createdAt,
@@ -248,19 +287,45 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
     });
   }
 
-  async markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string): Promise<LabOrderRecord | null> {
+  async markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string, linkedReportId?: string | null): Promise<LabOrderRecord | null> {
     return this.db.withTenant(tenantId, async (c) => {
       const { rows } = await c.query<OrderRow>(
         `UPDATE pgx_lab_orders
             SET status = 'resulted',
                 filler_order_number = COALESCE($3, filler_order_number),
+                linked_report_id = COALESCE($5, linked_report_id),
                 resulted_at = $4,
                 updated_at = $4
           WHERE tenant_id = $1 AND id = $2
           RETURNING *`,
-        [tenantId, orderId, fillerOrderNumber, resultedAt],
+        [tenantId, orderId, fillerOrderNumber, resultedAt, linkedReportId ?? null],
       );
       return rows[0] ? mapOrderRow(rows[0]) : null;
+    });
+  }
+
+  async sweepTatBreaches(tenantId: string, nowIso: string): Promise<TatSweepResult> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const { rows } = await c.query<{ id: string }>(
+        `UPDATE pgx_lab_orders
+            SET tat_breached_at = $2::timestamptz,
+                updated_at = $2::timestamptz
+          WHERE tenant_id = $1
+            AND status IN ('submitted', 'specimen-received', 'in-progress')
+            AND resulted_at IS NULL
+            AND tat_breached_at IS NULL
+            AND COALESCE(submitted_at, created_at) + (
+              CASE tat_tier
+                WHEN 'rapid-24h' THEN interval '24 hours'
+                WHEN 'expedited-48h' THEN interval '48 hours'
+                ELSE interval '120 hours'
+              END
+            ) <= $2::timestamptz
+          RETURNING id`,
+        [tenantId, nowIso],
+      );
+      const breachedOrderIds = rows.map((r) => r.id).sort();
+      return { breachedCount: breachedOrderIds.length, breachedOrderIds };
     });
   }
 
