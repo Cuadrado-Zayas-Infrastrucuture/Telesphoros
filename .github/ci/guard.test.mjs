@@ -285,7 +285,7 @@ const terraformCommands = ['infrastructure/terraform', 'infrastructure/terraform
   `terraform -chdir=${root} test -no-color`,
 ]).concat(['node --test infrastructure/terraform-state/guard.test.mjs', 'node --test infrastructure/terraform-state/policy.test.mjs']);
 const policyEvidenceEnv = '\n        env:\n          FD7A_TEST_EVIDENCE_DIR: ${{ runner.temp }}';
-const terraformNode = '- uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: ${{ env.NODE_VERSION }}';
+const terraformNode = '- uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: ${{ env.NODE_VERSION }}';
 const terraformSetup = '- uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1\n        with:\n          terraform_version: "1.16.5"\n          terraform_wrapper: false';
 const policyRetention = '- name: Retain standalone policy producer evidence\n        if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: fd7a-policy-producer-${{ github.run_attempt }}\n          path: ${{ runner.temp }}/fd7a-policy-*/\n          retention-days: 7\n          if-no-files-found: error';
 
