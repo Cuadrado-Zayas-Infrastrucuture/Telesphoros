@@ -377,6 +377,19 @@ import { LedgerVerifier } from '../src/ledger/verifier';
         .send({ ...payload, requestId: randomUUID() })
         .expect(503);
       expect(await lab.count('patient_followups', 'patient_id=$1', [patient])).toBe(1);
+
+      // Slice 4: synthetic staging/MVP runs with NODE_ENV=production + SYNTHETIC_ASSESSMENT=enabled; paired with FOLLOWUP_WRITES=enabled it opens recording.
+      env.SYNTHETIC_ASSESSMENT = 'enabled';
+      expect((await availability()).body).toEqual({ recording: 'enabled' });
+      await requests
+        .post(`/api/v1/patients/${patient}/followups`)
+        .set(bearer(clinician.token))
+        .send({ ...payload, requestId: randomUUID() })
+        .expect(201);
+      expect(await lab.count('patient_followups', 'patient_id=$1', [patient])).toBe(2);
+
+      env.SYNTHETIC_ASSESSMENT = 'disabled';
+      expect((await availability()).body).toEqual({ recording: 'paused' });
     } finally {
       await paused.close();
     }
