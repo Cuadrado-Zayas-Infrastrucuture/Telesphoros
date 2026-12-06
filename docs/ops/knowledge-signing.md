@@ -96,10 +96,12 @@ Steps, all founder-run; an agent only prepares them:
    which the release check refuses. From then until step 4 below, the API refuses every signed real file.
 2. **Turn it on:** add `knowledge_signer_ml_dsa = true` to the variables. The plan refuses it while no signer is named.
 3. **Review the INFRA plan:** one `ML_DSA_65` key and one `-ml-dsa` alias per signer, and nothing else (no task definition or service). Apply it.
-   `terraform output knowledge_signer_ml_dsa_key_arns` lists the new keys.
+   Each new key's alias is `alias/telesphoros-staging-knowledge-signer-<id>-ml-dsa`. Terraform has no output for these keys, so merging
+   the code changed no output; `verify.sh` and the clinical review find them by alias.
 4. **Give the API both public keys:** `SIGNER-KEYS-ON`, as in step 4 above. `KNOWLEDGE_SIGNER_KEYS` then holds, per signer,
    `{ "ecdsa-p256-sha256": <PEM>, "ml-dsa-65": <PEM> }`, and `verify.sh` compares both with what KMS holds.
-5. **Sign with both:** each signer runs `knowledge:sign` twice, once with `--kms-key` set to each of their ARNs, and adds both entries. The command
+5. **Sign with both:** each signer runs `knowledge:sign` twice, once with `--kms-key` set to their P-256 ARN and once to their ML-DSA alias,
+   and adds both entries. The command
    reads the key's spec and signs with `ML_DSA_SHAKE_256` for the ML-DSA key.
 
 To turn it off again: `SIGNER-KEYS-OFF`, then `knowledge_signer_ml_dsa = false` in an INFRA plan. That schedules the ML-DSA keys for deletion, and

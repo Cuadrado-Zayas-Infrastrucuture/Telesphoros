@@ -132,7 +132,7 @@ console.log(problems.length ? problems.join("; ") : "   as expected"); process.e
 
 echo "== 7. Knowledge signer public keys in the API task definition (current.tfvars: $WANTKEYS)"
 # Switched on, each signer Terraform named must be in KNOWLEDGE_SIGNER_KEYS with exactly the public key KMS holds for that signer's key (read-only),
-# and, where Terraform made the signer an ML-DSA-65 key too (knowledge_signer_ml_dsa), exactly that one beside it.
+# and, where the signer has an ML-DSA-65 key too (knowledge_signer_ml_dsa, found by its alias), exactly that one beside it.
 KMSKEYS="$PK/signer-public-keys.json"
 printf '{}' > "$KMSKEYS"
 if [ "$WANTKEYS" = present ]; then
@@ -146,19 +146,22 @@ for (const [id, a] of Object.entries(m)) console.log(id + " " + a);'); then
       DER=$(aws kms get-public-key --key-id "$KEY_ARN" --query PublicKey --output text </dev/null) || { fail "cannot read the public key of signer $ID from KMS"; continue; }
       node -e 'const f = require("fs"), [file, id, der] = process.argv.slice(1); const m = JSON.parse(f.readFileSync(file, "utf8")); m[id] = { ecdsa: der }; f.writeFileSync(file, JSON.stringify(m));' "$KMSKEYS" "$ID" "$DER" || fail "cannot record the public key of signer $ID"
     done <<<"$PAIRS"
-    # Empty while knowledge_signer_ml_dsa is off; each id must be one of the signers above.
-    if MLARNS=$("$TERRAFORM" -chdir="$TFDIR" output -json knowledge_signer_ml_dsa_key_arns </dev/null 2>/dev/null) &&
-      MLPAIRS=$(printf '%s' "$MLARNS" | node -e '
-const m = JSON.parse(require("fs").readFileSync(0, "utf8")), ok = /^[a-z0-9][a-z0-9-]{1,62}$/, arn = /^arn:aws:kms:us-east-2:[0-9]{12}:key\/[0-9a-f-]{36}$/;
-if (!m || typeof m !== "object" || Array.isArray(m) || !Object.entries(m).every(([id, a]) => ok.test(id) && arn.test(a))) process.exit(1);
-for (const [id, a] of Object.entries(m)) console.log(id + " " + a);'); then
-      while read -r ID KEY_ARN; do
+    # A signer's ML-DSA-65 key (knowledge_signer_ml_dsa) is found by its alias, as the clinical review finds Kevin's: Terraform has no output for it,
+    # so merging the key code changed no output. No alias, no ML-DSA key: the switch is off for that signer.
+    if MLALIASES=$(aws kms list-aliases --query "Aliases[?starts_with(AliasName, 'alias/telesphoros-staging-knowledge-signer-')].AliasName" --output json </dev/null) &&
+      MLALIASES=$(printf '%s' "$MLALIASES" | node -e '
+const a = JSON.parse(require("fs").readFileSync(0, "utf8"));
+if (!Array.isArray(a) || !a.every((n) => typeof n === "string")) process.exit(1);
+console.log(a.join("\n"));'); then
+      while read -r ID _; do
         [ -n "$ID" ] || continue
-        DER=$(aws kms get-public-key --key-id "$KEY_ARN" --query PublicKey --output text </dev/null) || { fail "cannot read the ML-DSA public key of signer $ID from KMS"; continue; }
-        node -e 'const f = require("fs"), [file, id, der] = process.argv.slice(1); const m = JSON.parse(f.readFileSync(file, "utf8")); if (!m[id]) process.exit(1); m[id].mlDsa = der; f.writeFileSync(file, JSON.stringify(m));' "$KMSKEYS" "$ID" "$DER" || fail "signer $ID has an ML-DSA key but no P-256 key in Terraform"
-      done <<<"$MLPAIRS"
+        ALIAS="alias/telesphoros-staging-knowledge-signer-$ID-ml-dsa"
+        grep -qxF "$ALIAS" <<<"$MLALIASES" || continue
+        DER=$(aws kms get-public-key --key-id "$ALIAS" --query PublicKey --output text </dev/null) || { fail "cannot read the ML-DSA public key of signer $ID from KMS"; continue; }
+        node -e 'const f = require("fs"), [file, id, der] = process.argv.slice(1); const m = JSON.parse(f.readFileSync(file, "utf8")); m[id].mlDsa = der; f.writeFileSync(file, JSON.stringify(m));' "$KMSKEYS" "$ID" "$DER" || fail "cannot record the ML-DSA public key of signer $ID"
+      done <<<"$PAIRS"
     else
-      fail "cannot read knowledge_signer_ml_dsa_key_arns from Terraform"
+      fail "cannot list the KMS aliases (to find the signers' ML-DSA keys)"
     fi
   else
     fail "cannot read knowledge_signer_key_arns (two or more signers, staging KMS keys) from Terraform"

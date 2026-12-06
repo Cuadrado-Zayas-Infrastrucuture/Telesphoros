@@ -1532,7 +1532,7 @@ run "knowledge_signer_ml_dsa_off_by_default" {
   }
 
   assert {
-    condition     = length(aws_kms_key.knowledge_signer_ml_dsa) == 0 && length(aws_kms_alias.knowledge_signer_ml_dsa) == 0 && length(output.knowledge_signer_ml_dsa_key_arns) == 0
+    condition     = length(aws_kms_key.knowledge_signer_ml_dsa) == 0 && length(aws_kms_alias.knowledge_signer_ml_dsa) == 0
     error_message = "no ML-DSA signing key exists until knowledge_signer_ml_dsa is on"
   }
 }

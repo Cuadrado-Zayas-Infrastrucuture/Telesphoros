@@ -26,9 +26,8 @@ const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 // The knowledge signers' KMS keys (033-23 H1), invented: what `terraform output -json knowledge_signer_key_arns` and `aws kms get-public-key` answer.
 const KEY_JAN = `arn:aws:kms:us-east-2:${ACCOUNT}:key/11111111-1111-4111-8111-111111111111`;
 const KEY_KEVIN = `arn:aws:kms:us-east-2:${ACCOUNT}:key/22222222-2222-4222-8222-222222222222`;
-// Their ML-DSA-65 keys (post-quantum plan, slice B): `terraform output -json knowledge_signer_ml_dsa_key_arns` answers {} unless STUB_ML_ARNS says.
-const KEY_JAN_ML = `arn:aws:kms:us-east-2:${ACCOUNT}:key/33333333-3333-4333-8333-333333333333`;
-const KEY_KEVIN_ML = `arn:aws:kms:us-east-2:${ACCOUNT}:key/44444444-4444-4444-8444-444444444444`;
+// Their ML-DSA-65 keys (post-quantum plan, slice B) are found by alias: `aws kms list-aliases` lists only the P-256 aliases unless STUB_ML_ALIASES says.
+const ALIAS = (id) => `alias/telesphoros-staging-knowledge-signer-${id}`;
 const der = (pem) => pem.split('\n').filter((line) => line && !line.startsWith('-----')).join('');
 
 const stubDir = join(box, 'stub');
@@ -56,8 +55,9 @@ stub('aws', `case "$*" in
   *filter-log-events*) [ -n "\${STUB_NO_LEDGER:-}" ] && echo '[]' || echo '["{\\"event\\":\\"ledger-full-check-completed\\",\\"tenantsChecked\\":1}"]' ;;
   *"kms get-public-key --key-id ${KEY_JAN} "*) [ "\${STUB_KMS:-}" = fail ] && exit 254; echo "${der(signerPem('A'))}" ;;
   *"kms get-public-key --key-id ${KEY_KEVIN} "*) [ "\${STUB_KMS:-}" = fail ] && exit 254; echo "${der(signerPem('B'))}" ;;
-  *"kms get-public-key --key-id ${KEY_JAN_ML} "*) echo "${der(mlDsaPem('a'))}" ;;
-  *"kms get-public-key --key-id ${KEY_KEVIN_ML} "*) echo "${der(mlDsaPem('b'))}" ;;
+  *"kms list-aliases "*) case "\${STUB_ML_ALIASES:-}" in fail) exit 254 ;; both) echo '${JSON.stringify([ALIAS('jan'), `${ALIAS('jan')}-ml-dsa`, ALIAS('kevin'), `${ALIAS('kevin')}-ml-dsa`])}' ;; *) echo '${JSON.stringify([ALIAS('jan'), ALIAS('kevin')])}' ;; esac ;;
+  *"kms get-public-key --key-id ${ALIAS('jan')}-ml-dsa "*) echo "${der(mlDsaPem('a'))}" ;;
+  *"kms get-public-key --key-id ${ALIAS('kevin')}-ml-dsa "*) echo "${der(mlDsaPem('b'))}" ;;
   *"iam list-attached-role-policies --role-name telesphoros-staging-api-task "*) case "\${STUB_HELP_POLICY:-}" in fail) exit 254 ;; on) echo '["telesphoros-staging-app-runtime","telesphoros-staging-api-help-model"]' ;; *) echo '["telesphoros-staging-app-runtime"]' ;; esac ;;
   *) echo "unexpected aws $*" >&2; exit 99 ;;
 esac`);
@@ -74,7 +74,6 @@ stub('terraform', `case "$*" in
   *"output -raw cognito_app_client_id"*) printf exampleclientid ;;
   *"output -raw cognito_sign_in_domain"*) printf https://auth.example.test ;;
   *"output -raw web_distribution_id"*) printf E1EXAMPLE ;;
-  *"output -json knowledge_signer_ml_dsa_key_arns"*) case "\${STUB_ML_ARNS:-}" in fail) exit 1 ;; both) echo '${JSON.stringify({ jan: KEY_JAN_ML, kevin: KEY_KEVIN_ML })}' ;; *) echo '{}' ;; esac ;;
   *"output -json knowledge_signer_key_arns"*) [ "\${STUB_KEY_ARNS:-}" = none ] && echo '{}' || echo '${JSON.stringify({ jan: KEY_JAN, kevin: KEY_KEVIN })}' ;;
   *"state show"*) printf '  arn  = "${TD}"\\n  family = "telesphoros-staging-api"\\n' ;;
   *"state list"*) cat "$STUB/state-list" ;;
@@ -426,7 +425,7 @@ test('verify: with ML-DSA keys, SIGNER-KEYS-ON passes only when each signer carr
   setCurrent(`${OFF}knowledge_signer_keys_on_api = true\nknowledge_signer_ml_dsa = true\n`, join(op, 'ke.tfvars'));
   writeFileSync(join(op, 'ke.tfplan'), 'plan');
   writeFileSync(join(op, 'ke-apply.txt'), '== apply exit status: 0\n');
-  const both = { STUB_ML_ARNS: 'both' };
+  const both = { STUB_ML_ALIASES: 'both' };
   const pair = (ecdsa, mlDsa) => ({ 'ecdsa-p256-sha256': ecdsa, 'ml-dsa-65': mlDsa });
   for (const [why, keys, env, shows] of [
     ['only the P-256 keys', signerKeysValue(), both, /signer jan: the API task does not carry exactly the keys Terraform made \(ecdsa-p256-sha256 and ml-dsa-65\)/],
@@ -439,7 +438,7 @@ test('verify: with ML-DSA keys, SIGNER-KEYS-ON passes only when each signer carr
     ['an algorithm Terraform did not make', JSON.stringify({ jan: { ...pair(signerPem('A'), mlDsaPem('a')), 'rsa-sha256': signerPem('C') }, kevin: pair(signerPem('B'), mlDsaPem('b')) }), both,
       /signer jan: the API task does not carry exactly the keys Terraform made/],
     ['ML-DSA keys on the task that Terraform did not make', signerKeysValueBoth(), {}, /signer jan: the API task does not carry exactly the keys Terraform made \(ecdsa-p256-sha256\)/],
-    ['the ML-DSA key ARNs cannot be read', signerKeysValueBoth(), { STUB_ML_ARNS: 'fail' }, /cannot read knowledge_signer_ml_dsa_key_arns/],
+    ['the KMS aliases cannot be listed', signerKeysValueBoth(), { STUB_ML_ALIASES: 'fail' }, /cannot list the KMS aliases/],
   ]) {
     observe({ assessment: false, keys });
     const r = run('verify.sh', ['SIGNER-KEYS-ON', COMMIT, 'keys-ml-1'], env);

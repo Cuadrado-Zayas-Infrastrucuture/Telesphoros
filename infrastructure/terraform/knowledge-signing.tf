@@ -158,8 +158,3 @@ output "knowledge_signer_key_arns" {
   description = "What each signer passes to knowledge:sign --kms-key. Empty while no signer is named."
   value       = { for id, key in aws_kms_key.knowledge_signer : id => key.arn }
 }
-
-output "knowledge_signer_ml_dsa_key_arns" {
-  description = "Each signer's ML-DSA-65 key, for knowledge:sign --kms-key. Empty while knowledge_signer_ml_dsa is off."
-  value       = { for id, key in aws_kms_key.knowledge_signer_ml_dsa : id => key.arn }
-}
