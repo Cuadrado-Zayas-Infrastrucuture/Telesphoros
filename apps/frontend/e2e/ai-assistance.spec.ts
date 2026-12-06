@@ -29,12 +29,17 @@ async function ask(page: Page, question: string) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`AI assistance opens as a page in the ${colorScheme} theme: its articles, a sourced answer, no sideways scroll, no WCAG A/AA violation`, async ({ page }) => {
+  test(`AI assistance opens as a page in the ${colorScheme} theme: its questions and articles, a sourced answer, no sideways scroll, no WCAG A/AA violation`, async ({ page }) => {
     await openAssistance(page, colorScheme);
-    await expect(main(page).getByRole('button', { name: 'What the home page shows', exact: true })).toBeVisible();
+    // Spec 053 C1c section 8: the page's questions first, then its articles behind "More for this page".
+    const forThisPage = main(page).getByRole('region', { name: 'For this page', exact: true });
+    await expect(forThisPage.getByRole('button', { name: 'What does a held result mean?', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await axeViolations(page)).toEqual([]);
-    await main(page).getByRole('button', { name: 'What a held result means', exact: true }).click();
+    await forThisPage.getByRole('button', { name: 'More for this page', exact: true }).click();
+    await expect(forThisPage.getByRole('button', { name: 'What the home page shows', exact: true })).toBeFocused();
+    await forThisPage.getByRole('button', { name: 'What does a held result mean?', exact: true }).click();
+    await expect(answers(page).last().getByRole('article', { name: 'From: What a held result means' })).toBeVisible();
     await expect(answers(page).last().getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
     await expect(answers(page).last().getByText('From the reviewed help articles', { exact: true })).toBeVisible();
     await ask(page, 'zebra');

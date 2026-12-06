@@ -1,22 +1,25 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { answerFor, answerForHit, articlesFor, helpScreenOf, type HelpAnswer as Answer, type HelpHit, type HelpScreen } from '@telesphoros/help-content';
+import { ArrowUp } from 'lucide-react';
+import { answerFor, answerForHit, helpScreenOf, type HelpAnswer as Answer, type HelpHit, type HelpScreen } from '@telesphoros/help-content';
 import { useAuth } from '@/auth/AuthProvider';
 import { ASSISTANT_PATH, HELP_EXCHANGE_LIMIT, useAssistantConversation, type AssistantState } from '@/components/help/AssistantProvider';
 import { HelpAnswer } from '@/components/help/HelpAnswer';
 import { HelpModelAnswer } from '@/components/help/HelpModelAnswer';
-import { HelpHitList } from '@/components/help/HelpHitList';
+import { AssistantForThisPage } from '@/components/help/AssistantForThisPage';
+import { AssistantWelcome } from '@/components/help/AssistantWelcome';
 import { BackToHomeLink } from '@/components/layout/BackToHomeLink';
 import { PromptInput } from '@/components/prompt-kit/PromptInput';
 import { PromptInputTextarea } from '@/components/prompt-kit/PromptInputTextarea';
-import { PromptSuggestion } from '@/components/prompt-kit/PromptSuggestion';
 import { MessageContent } from '@/components/prompt-kit/MessageContent';
+import { Tooltip } from '@/components/arc/Tooltip';
 import { Button } from '@/components/ui/Button';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAppLanguage } from '@/lib/appLanguage';
 import { askHelpRoute, MODEL_LABEL, modelMayAnswer } from '@/lib/assistantModel';
-import { helpCorpusFor, helpPromptsFor } from '@/lib/helpCorpus';
+import { articlesForPage, helpCorpusFor, helpPromptsFor } from '@/lib/helpCorpus';
 import { HELP_WORDS } from '@/lib/helpWords';
+import '@/styles/one-screen.css';
 
 /** The most a question may hold: what the help lane's route accepts (`HELP_LIMITS.maxQuestionChars`, spec 053 C3b). */
 export const HELP_QUESTION_LIMIT = 500;
@@ -42,10 +45,17 @@ const focusQuestion = () => document.getElementById(QUESTION_ID)?.focus();
  * Help did: from the reviewed articles and the glossary, refusing a question about a patient before any search (`answerFor`), and it says
  * where every answer came from. It answers for the screen the person came from, which reaches it in the router's state, never the address.
  * The conversation is held by `AssistantProvider`, in memory only. It reads no patient data and takes no action.
+ *
+ * Slice C1c draws it as the home chat was drawn before spec 052 RC1b removed it (`styles/one-screen.css`): a centred column that fills the
+ * window, the welcome before anything is asked, the person's messages as bubbles on the right, the answers as plain text under their source
+ * line, and the rounded box docked at the bottom with a round send button. The box is kept compact (plan section 6): one line at rest that
+ * grows with the question, and the send button drawn as a 32 px circle inside its 44 px target. The welcome ends in one list, "For this
+ * page": the page's questions, then its articles, its own before those on every page and none that a question already opens. Three rows show
+ * at first, and "More for this page" shows the rest (plan sections 7 and 8).
  */
 export default function AssistantPage() {
   usePageTitle(HELP_WORDS.title);
-  const { roles, apiFetch } = useAuth();
+  const { roles, apiFetch, preferredName } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const opened = (location.state ?? null) as AssistantState | null;
@@ -59,11 +69,20 @@ export default function AssistantPage() {
   const focusNext = useRef<number | null>(null);
   const newest = useRef<HTMLLIElement>(null);
   const handled = useRef<string | null>(null);
-  const forThisPage = articlesFor(resolved.corpus.articles, screen, roles).map((article): HelpHit => ({ kind: 'article', article }));
-  const prompts = helpPromptsFor(screen, roles);
   const newestId = exchanges.at(-1)?.id;
   // Answers are for the screen the person came from: its articles, and on a patient's page the way back to their results.
   const answeringFor = from ?? ASSISTANT_PATH;
+  // "For this page" (plan section 8): the page's questions first, then its articles, leaving out an article one of the questions already
+  // opens, so nothing is offered twice.
+  const prompts = helpPromptsFor(screen, roles);
+  const openedByQuestions = new Set(
+    prompts
+      .map((prompt) => answerFor(prompt, resolved.corpus, answeringFor, roles))
+      .flatMap((answer) => (answer.kind === 'quote' && answer.hit.kind === 'article' ? [answer.hit.article.id] : [])),
+  );
+  const forThisPage = articlesForPage(resolved.corpus.articles, screen, roles)
+    .filter((article) => !openedByQuestions.has(article.id))
+    .map((article): HelpHit => ({ kind: 'article', article }));
 
   // The newest answer is brought into view; after a chosen article, the focus moves to its heading so it is read next.
   useEffect(() => {
@@ -119,125 +138,115 @@ export default function AssistantPage() {
     return 'en';
   };
 
-  return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      {from && screen && screen !== 'worklist' ? (
-        <Link to={from} className="inline-flex min-h-control items-center self-start text-sm text-muted-foreground underline-offset-2 hover:underline">
-          {HELP_WORDS.backTo(SCREEN_NAMES[screen])}
-        </Link>
-      ) : (
-        <div className="self-start">
-          <BackToHomeLink />
-        </div>
-      )}
-      <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">{HELP_WORDS.title}</h1>
-        <p className="text-muted-foreground">{HELP_WORDS.intro}</p>
-      </header>
-      {resolved.showingEnglishFallback && (
-        <p lang="en" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-          {HELP_WORDS.englishFallbackNote}
-        </p>
-      )}
+  const started = exchanges.length > 0;
 
-      {exchanges.length === 0 ? (
-        <div className="flex flex-col gap-6" lang={language === 'es' ? 'en' : undefined}>
-          {prompts.length > 0 && (
-            <section aria-labelledby="assistant-prompts-heading" className="flex flex-col gap-2">
-              <h2 id="assistant-prompts-heading" className="text-sm font-medium text-muted-foreground">
-                {HELP_WORDS.suggestedQuestions}
-              </h2>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {prompts.map((prompt) => (
-                  <PromptSuggestion key={prompt} type="button" onClick={() => ask(prompt)}>
-                    {prompt}
-                  </PromptSuggestion>
-                ))}
-              </div>
-            </section>
+  return (
+    <div className="chat-home">
+      <div className="one-screen-column flex flex-1 flex-col">
+        <div className="flex items-center justify-between gap-2">
+          {from && screen && screen !== 'worklist' ? (
+            <Link to={from} className="inline-flex min-h-control items-center text-sm text-muted-foreground underline-offset-2 hover:underline">
+              {HELP_WORDS.backTo(SCREEN_NAMES[screen])}
+            </Link>
+          ) : (
+            <BackToHomeLink />
           )}
-          <section aria-labelledby="assistant-list-heading" className="flex flex-col gap-2">
-            <h2 id="assistant-list-heading" className="font-medium">
-              {HELP_WORDS.forThisPage}
-            </h2>
-            {forThisPage.length === 0 ? <p className="text-sm text-muted-foreground">{HELP_WORDS.nothingForThisPage}</p> : <HelpHitList hits={forThisPage} onOpen={openHit} />}
-          </section>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {/* The page's level 2 heading for the answers' level 3 ones (the drawer's title was it before). Read by screen readers only. */}
-          <h2 className="sr-only">{HELP_WORDS.conversation}</h2>
-          <div className="flex justify-end">
+          {started && (
             <Button type="button" variant="ghost" size="sm" onClick={clearConversation}>
               {HELP_WORDS.clear}
             </Button>
-          </div>
-          <div role="log" aria-label={HELP_WORDS.conversation} className="flex flex-col gap-4">
-            <ol className="flex flex-col gap-6">
-              {exchanges.map((exchange) => (
-                <Fragment key={exchange.id}>
-                  {exchange.asked !== null && (
-                    <li aria-label={HELP_WORDS.you} className="ml-12 flex justify-end">
-                      <MessageContent className="flex flex-col gap-1 bg-primary/10">
-                        <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
-                          {HELP_WORDS.you}
-                        </span>
-                        <span>{exchange.asked}</span>
-                      </MessageContent>
-                    </li>
-                  )}
-                  <li
-                    ref={exchange.id === newestId ? newest : undefined}
-                    aria-label={HELP_WORDS.helpSays}
-                    className="mr-6 flex flex-col gap-2 rounded-lg border border-border bg-panel p-4 break-words"
-                  >
-                    <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                      <span aria-hidden="true" className="font-medium">
-                        {HELP_WORDS.helpSays}
-                      </span>
-                      {/* Every answer says where it came from (AI-D2, R4): the label only on a model answer the lane released. */}
-                      {!exchange.pending && <span>{exchange.model ? MODEL_LABEL : HELP_WORDS.source}</span>}
-                    </p>
-                    {exchange.pending ? (
-                      <p role="status">{HELP_WORDS.writing}</p>
-                    ) : exchange.model ? (
-                      <HelpModelAnswer answer={exchange.model} articles={resolved.corpus.articles} glossary={resolved.corpus.glossary} id={`help-answer-${exchange.id}`} />
-                    ) : (
-                      <HelpAnswer
-                        answer={exchange.answer}
-                        id={`help-answer-${exchange.id}`}
-                        onOpen={openHit}
-                        refusalText={resolved.refusal}
-                        contentLang={contentLangFor(exchange.answer)}
-                      />
-                    )}
-                  </li>
-                </Fragment>
-              ))}
-            </ol>
-            {exchanges.length >= HELP_EXCHANGE_LIMIT && <p className="text-sm text-muted-foreground">{HELP_WORDS.limit}</p>}
-          </div>
+          )}
         </div>
-      )}
+        {resolved.showingEnglishFallback && (
+          <p lang="en" className="mt-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+            {HELP_WORDS.englishFallbackNote}
+          </p>
+        )}
 
-      <div className="sticky bottom-0 bg-background pt-2 pb-4">
-        <PromptInput label={HELP_WORDS.composer} value={draft} onValueChange={setDraft} onSubmit={send} className="flex flex-col gap-2 shadow-panel">
-          <PromptInputTextarea
-            id={QUESTION_ID}
-            aria-label={HELP_WORDS.ask}
-            placeholder={HELP_WORDS.ask}
-            maxLength={HELP_QUESTION_LIMIT}
-            rows={2}
-            autoComplete="off"
-            spellCheck={false}
-            enterKeyHint="send"
-          />
-          <div className="flex justify-end">
-            <Button type="submit" onClick={focusQuestion}>
-              {HELP_WORDS.send}
-            </Button>
-          </div>
-        </PromptInput>
+        {!started ? (
+          <AssistantWelcome preferredName={preferredName}>
+            {/* A little more room under the intro than between the lines above it, so the list stands apart from the words (plan section 8). */}
+            <div className="mt-2" lang={language === 'es' ? 'en' : undefined}>
+              <AssistantForThisPage questions={prompts} hits={forThisPage} onAsk={ask} onOpen={openHit} />
+            </div>
+          </AssistantWelcome>
+        ) : (
+          <section aria-labelledby="assistant-conversation-heading" className="flex flex-1 flex-col gap-3 py-6">
+            {/* Once asked, the welcome's heading is kept for screen readers only, as the home chat's was (specs/024). */}
+            <h1 className="sr-only">{HELP_WORDS.title}</h1>
+            {/* The page's level 2 heading for the answers' level 3 ones. Read by screen readers only. */}
+            <h2 id="assistant-conversation-heading" className="sr-only">
+              {HELP_WORDS.conversation}
+            </h2>
+            <div role="log" aria-label={HELP_WORDS.conversation} className="flex flex-col gap-4">
+              <ol className="flex flex-col gap-5">
+                {exchanges.map((exchange) => (
+                  <Fragment key={exchange.id}>
+                    {exchange.asked !== null && (
+                      <li aria-label={HELP_WORDS.you} className="flex justify-end">
+                        <MessageContent className="one-screen-you rounded-2xl bg-surface px-4 py-2 text-base">{exchange.asked}</MessageContent>
+                      </li>
+                    )}
+                    <li ref={exchange.id === newestId ? newest : undefined} aria-label={HELP_WORDS.helpSays} className="flex flex-col gap-2 break-words">
+                      {/* Every answer says where it came from (AI-D2, R4): the label only on a model answer the lane released. */}
+                      {!exchange.pending && <p className="text-xs text-muted-foreground">{exchange.model ? MODEL_LABEL : HELP_WORDS.source}</p>}
+                      {exchange.pending ? (
+                        <p role="status">{HELP_WORDS.writing}</p>
+                      ) : exchange.model ? (
+                        <HelpModelAnswer answer={exchange.model} articles={resolved.corpus.articles} glossary={resolved.corpus.glossary} id={`help-answer-${exchange.id}`} />
+                      ) : (
+                        <HelpAnswer
+                          answer={exchange.answer}
+                          id={`help-answer-${exchange.id}`}
+                          onOpen={openHit}
+                          refusalText={resolved.refusal}
+                          contentLang={contentLangFor(exchange.answer)}
+                        />
+                      )}
+                    </li>
+                  </Fragment>
+                ))}
+              </ol>
+              {exchanges.length >= HELP_EXCHANGE_LIMIT && <p className="text-sm text-muted-foreground">{HELP_WORDS.limit}</p>}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* The home chat's box, docked at the bottom of the window (specs/024). */}
+      <div className="one-screen-column one-screen-dock sticky bg-background pt-2 pb-3">
+        <div className="one-screen-box">
+          <PromptInput label={HELP_WORDS.composer} value={draft} onValueChange={setDraft} onSubmit={send} className="border-0 bg-transparent p-0">
+            <PromptInputTextarea
+              id={QUESTION_ID}
+              aria-label={HELP_WORDS.ask}
+              placeholder={HELP_WORDS.ask}
+              maxLength={HELP_QUESTION_LIMIT}
+              rows={1}
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="send"
+              className="bg-transparent px-1 py-2.5 text-base"
+            />
+            <div className="flex justify-end">
+              <Tooltip label={HELP_WORDS.send}>
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  size="sm"
+                  className="size-11 rounded-full p-0"
+                  aria-label={HELP_WORDS.send}
+                  aria-disabled={draft.trim().length === 0}
+                  onClick={focusQuestion}
+                >
+                  <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <ArrowUp className="size-4" />
+                  </span>
+                </Button>
+              </Tooltip>
+            </div>
+          </PromptInput>
+        </div>
       </div>
     </div>
   );
