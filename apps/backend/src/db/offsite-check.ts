@@ -153,6 +153,7 @@ export async function runBackupCheck(options: CheckOptions): Promise<Finding[]> 
         prefix: canaryPrefix,
         sse: settings.sse,
         kmsKeyId: settings.kmsKeyId,
+        sha256Checksum: settings.sha256Checksum,
         lockMode: settings.lockMode,
         retainDays: options.canaryRetainDays ?? 1,
       };
@@ -160,7 +161,11 @@ export async function runBackupCheck(options: CheckOptions): Promise<Finding[]> 
       try {
         await uploadBackup(local, manifest, upload, master, name);
         uploaded = true;
-        add('upload key can upload', 'PASS', `canary written with ${upload.retainDays}-day ${settings.lockMode} retention (so the bucket honours Object Lock)`);
+        add(
+          'upload key can upload',
+          'PASS',
+          `canary written with ${upload.retainDays}-day ${settings.lockMode} retention (so the bucket honours Object Lock)${settings.sha256Checksum ? ', and the provider confirmed its SHA-256 checksum' : ''}`,
+        );
       } catch (error) {
         const e = error as { name?: string; message?: string };
         add(

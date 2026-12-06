@@ -10,7 +10,7 @@ import type { AddressInfo } from 'node:net';
  *   - strict mode: refuses the checksum headers and streaming-chunked bodies that the AWS SDK adds by default and that
  *     several S3-compatible providers reject (HTTP 400)
  *   - a full record of every request (operation, caller key id, headers), to assert what did and did NOT reach the provider
- *   - failure injection: transient 503s, a different ETag style, a corrupted ETag
+ *   - failure injection: transient 503s, a different ETag style, a corrupted ETag, a SHA-256 checksum the provider drops or reports wrongly
  *
  * It does not verify request signatures (the emulator does not either); it identifies the caller by access key id.
  */
@@ -36,6 +36,8 @@ export interface GatewayOptions {
   failFirstPuts?: number;
   /** How PUT responses present the ETag: as the emulator does, unquoted upper-case, or something that is not an MD5. */
   etag?: 'as-is' | 'upper-unquoted' | 'not-md5' | 'wrong-md5';
+  /** How PUT responses present x-amz-checksum-sha256: as the emulator does, left out (a provider that ignores it), or a different value. */
+  checksum?: 'as-is' | 'drop' | 'wrong';
 }
 
 export interface Gateway {
@@ -109,6 +111,8 @@ export async function startGateway(upstream: string, options: GatewayOptions): P
         if (options.etag === 'not-md5') outHeaders.etag = '"7d1a54127b222502f5b79b5fb0803061152a44f92b37e23c6527baf665d4da9a-1"';
         if (options.etag === 'wrong-md5') outHeaders.etag = `"${'0'.repeat(32)}"`;
       }
+      if (op === 'put' && options.checksum === 'drop') delete outHeaders['x-amz-checksum-sha256'];
+      if (op === 'put' && options.checksum === 'wrong' && outHeaders['x-amz-checksum-sha256']) outHeaders['x-amz-checksum-sha256'] = Buffer.alloc(32).toString('base64');
       res.writeHead(upRes.statusCode ?? 502, outHeaders);
       upRes.pipe(res);
     });
