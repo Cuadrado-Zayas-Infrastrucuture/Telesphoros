@@ -7,6 +7,7 @@ import { loadConfig, type WorkerConfig } from './config';
 import type { HandlerDeps } from './deps';
 import { startHealthServer } from './health';
 import { filesVerifyJobs } from './handlers/files-verify';
+import { labOrdersTatSweepJob } from './handlers/lab-orders-tat-sweep';
 import { testJobs } from './handlers/test-jobs';
 import { uploadsSweepJob } from './handlers/uploads-sweep';
 import { PgJobData, sweepCapabilities } from './job-data';
@@ -21,7 +22,7 @@ import { S3ObjectInspector, bucketIsMissing } from './storage';
  * when WORKER_TEST_JOBS=yes outside production.
  */
 function registeredJobs(config: WorkerConfig, deps: HandlerDeps): RegisteredJob[] {
-  const jobs: RegisteredJob[] = [uploadsSweepJob(deps)];
+  const jobs: RegisteredJob[] = [uploadsSweepJob(deps), labOrdersTatSweepJob(deps)];
   if (config.reportsBucket) jobs.push(...filesVerifyJobs(deps));
   else deps.log('warn', 'job-types-disabled', { reason: 'no-reports-bucket' });
   if (config.testJobs) jobs.push(...testJobs(config.testEffectDir as string));

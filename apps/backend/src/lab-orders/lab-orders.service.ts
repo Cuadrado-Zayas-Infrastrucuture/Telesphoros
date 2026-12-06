@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   buildFhirPgxOrderBundle,
   buildHl7OmlO21,
@@ -10,8 +10,9 @@ import {
   type PgxLabOrderRequest,
 } from '@telesphoros/fhir-utils';
 import { AppException } from '../common/app-exception';
+import { ReportsService } from '../reports/reports.service';
 import { PatientsRepository } from '../storage/patients.repository';
-import { LabOrdersRepository } from './lab-orders.repository';
+import { LabOrdersRepository, type TatSweepResult } from './lab-orders.repository';
 import {
   TAT_TIER_HOURS,
   type CreateLabOrderInput,
@@ -19,21 +20,53 @@ import {
   type IngestionReceiptRecord,
   type LabOrderDto,
   type LabOrderRecord,
+  type LabOrderSlaStatus,
   type ListLabOrdersQuery,
 } from './lab-orders.schemas';
 
 function toLabOrderDto(record: LabOrderRecord, nowMs = Date.now()): LabOrderDto {
+  const slaTargetHours = TAT_TIER_HOURS[record.tatTier];
   const startMs = record.submittedAt ? Date.parse(record.submittedAt) : Date.parse(record.createdAt);
   const endMs = record.resultedAt ? Date.parse(record.resultedAt) : nowMs;
   const elapsedHours = Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, Math.round(((endMs - startMs) / 3_600_000) * 100) / 100) : null;
+  const slaRemainingHours = elapsedHours !== null ? Math.round((slaTargetHours - elapsedHours) * 100) / 100 : null;
+
+  let slaStatus: LabOrderSlaStatus;
+  if (record.status === 'resulted') {
+    slaStatus = 'met';
+  } else if (record.status === 'cancelled' || record.status === 'failed') {
+    slaStatus = 'closed';
+  } else if (record.tatBreachedAt !== null || (elapsedHours !== null && elapsedHours >= slaTargetHours)) {
+    slaStatus = 'breached';
+  } else if (elapsedHours !== null && elapsedHours >= slaTargetHours * 0.75) {
+    slaStatus = 'at-risk';
+  } else {
+    slaStatus = 'on-track';
+  }
+
   return {
     ...record,
-    slaTargetHours: TAT_TIER_HOURS[record.tatTier],
+    slaTargetHours,
     elapsedHours,
+    slaRemainingHours,
+    slaStatus,
     synthetic: true,
     clinicalUse: 'not-approved',
     actionable: false,
   };
+}
+
+function safeReportFilename(orderNumber: string): string {
+  const sanitized = orderNumber.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 90);
+  return `${sanitized || 'lab-order'}.json`;
+}
+
+function deterministicUuid(seed: string): string {
+  const chars = sha256Hex(seed).slice(0, 32).split('');
+  chars[12] = '4';
+  chars[16] = ['8', '9', 'a', 'b'][Number.parseInt(chars[16]!, 16) % 4]!;
+  const h = chars.join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 
 @Injectable()
@@ -41,6 +74,7 @@ export class LabOrdersService {
   constructor(
     private readonly repository: LabOrdersRepository,
     private readonly patients: PatientsRepository,
+    @Optional() private readonly reportsService?: ReportsService,
   ) {}
 
   async createOrder(tenantId: string, actor: string, input: CreateLabOrderInput): Promise<CreateLabOrderResponse> {
@@ -73,31 +107,37 @@ export class LabOrdersService {
       clinicalUse: 'not-approved',
     };
 
+    const baseRecord: Omit<LabOrderRecord, 'channel' | 'outboundPayloadSha256'> = {
+      id,
+      tenantId,
+      patientId: input.patientId,
+      createdBy: actor,
+      orderNumber,
+      fillerOrderNumber: null,
+      status: 'submitted',
+      panelCode: input.panelCode,
+      panelDisplay: input.panelDisplay,
+      targetGenes: [...input.targetGenes],
+      specimenType: input.specimenType,
+      priority: input.priority,
+      tatTier: input.tatTier,
+      consentRecordId: input.consentRecordId,
+      assayManifestId: input.assayManifestId ?? null,
+      linkedReportId: null,
+      tatBreachedAt: null,
+      submittedAt: now,
+      resultedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
     if (input.channel === 'fhir-r4') {
       const fhirBundle = buildFhirPgxOrderBundle(adapterRequest);
       const outboundPayloadSha256 = sha256Hex(JSON.stringify(fhirBundle));
       const stored = await this.repository.createOrder({
-        id,
-        tenantId,
-        patientId: input.patientId,
-        createdBy: actor,
-        orderNumber,
-        fillerOrderNumber: null,
+        ...baseRecord,
         channel: 'fhir-r4',
-        status: 'submitted',
-        panelCode: input.panelCode,
-        panelDisplay: input.panelDisplay,
-        targetGenes: [...input.targetGenes],
-        specimenType: input.specimenType,
-        priority: input.priority,
-        tatTier: input.tatTier,
-        consentRecordId: input.consentRecordId,
-        assayManifestId: input.assayManifestId ?? null,
         outboundPayloadSha256,
-        submittedAt: now,
-        resultedAt: null,
-        createdAt: now,
-        updatedAt: now,
       });
       return {
         order: toLabOrderDto(stored),
@@ -108,27 +148,9 @@ export class LabOrdersService {
     const hl7Message = buildHl7OmlO21(adapterRequest);
     const outboundPayloadSha256 = sha256Hex(hl7Message);
     const stored = await this.repository.createOrder({
-      id,
-      tenantId,
-      patientId: input.patientId,
-      createdBy: actor,
-      orderNumber,
-      fillerOrderNumber: null,
+      ...baseRecord,
       channel: 'hl7-v2',
-      status: 'submitted',
-      panelCode: input.panelCode,
-      panelDisplay: input.panelDisplay,
-      targetGenes: [...input.targetGenes],
-      specimenType: input.specimenType,
-      priority: input.priority,
-      tatTier: input.tatTier,
-      consentRecordId: input.consentRecordId,
-      assayManifestId: input.assayManifestId ?? null,
       outboundPayloadSha256,
-      submittedAt: now,
-      resultedAt: null,
-      createdAt: now,
-      updatedAt: now,
     });
     return {
       order: toLabOrderDto(stored),
@@ -150,6 +172,10 @@ export class LabOrdersService {
     return { order: toLabOrderDto(order), receipts };
   }
 
+  async sweepTatBreaches(tenantId: string, nowIso = new Date().toISOString()): Promise<TatSweepResult> {
+    return this.repository.sweepTatBreaches(tenantId, nowIso);
+  }
+
   async ingestFhir(tenantId: string, actor: string, payload: string | Record<string, unknown>): Promise<IngestionReceiptRecord> {
     const receivedAt = new Date().toISOString();
     const parsed = parseFhirPgxDiagnosticReport(payload, { receivedAt, synthetic: true });
@@ -165,10 +191,15 @@ export class LabOrdersService {
   private async recordIngestion(tenantId: string, actor: string, parsed: PgxCanonicalIngestionResult, receivedAt: string): Promise<IngestionReceiptRecord> {
     const matchedOrder = parsed.provenance.placerOrderNumber ? await this.repository.findOrderByNumber(tenantId, parsed.provenance.placerOrderNumber) : null;
 
+    // Reject unlinked/orphan receipts before writing so clinical reports never accept unmatched lab results.
+    if (!matchedOrder) {
+      throw AppException.conflictBecause('unlinked-lab-order', 'Incoming PGx lab result could not be matched to an active lab order in this organization.');
+    }
+
     const receipt = await this.repository.createReceipt({
       id: crypto.randomUUID(),
       tenantId,
-      orderId: matchedOrder?.id ?? null,
+      orderId: matchedOrder.id,
       createdBy: actor,
       channel: parsed.channel,
       status: parsed.status,
@@ -183,9 +214,24 @@ export class LabOrdersService {
       receivedAt,
     });
 
-    // Fail-closed invariant: only advance an order to `resulted` when deterministic ingestion is `ready`.
-    if (matchedOrder && parsed.status === 'ready') {
-      await this.repository.markOrderResulted(tenantId, matchedOrder.id, parsed.provenance.fillerOrderNumber, receivedAt);
+    // Fail-closed invariant: only advance an order to `resulted` and register an unverified structured report link when ingestion is `ready`.
+    if (parsed.status === 'ready') {
+      let linkedReportId: string | null = matchedOrder.linkedReportId;
+      if (!linkedReportId && this.reportsService) {
+        const createdReport = await this.reportsService.create(
+          { sub: actor, tenantId, roles: ['clinician'] },
+          {
+            patientId: matchedOrder.patientId,
+            type: 'structured',
+            filename: safeReportFilename(matchedOrder.orderNumber),
+            sizeBytes: Math.max(1, Math.min(10_485_760, parsed.provenance.rawPayloadBytes)),
+            requestId: deterministicUuid(`${matchedOrder.id}:${parsed.provenance.rawPayloadSha256}`),
+          },
+        );
+        linkedReportId = createdReport.id;
+      }
+
+      await this.repository.markOrderResulted(tenantId, matchedOrder.id, parsed.provenance.fillerOrderNumber, receivedAt, linkedReportId);
     }
 
     return receipt;

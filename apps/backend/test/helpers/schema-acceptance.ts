@@ -115,9 +115,10 @@ const relationships: [string, string, string, string][] = [
   ['knowledge_alleles_gene_fk', 'knowledge_alleles', 'knowledge_set_id,gene', 'knowledge_genes:knowledge_set_id,gene'],
   ['knowledge_guidelines_set_fk', 'knowledge_guidelines', 'knowledge_set_id', 'knowledge_sets:id'],
   ['knowledge_recommendation_cells_guideline_fk', 'knowledge_recommendation_cells', 'knowledge_set_id,guideline_id', 'knowledge_guidelines:knowledge_set_id,guideline_id'],
-  // Spec 057 (0080): PGx lab orders, assay manifests, and ingestion receipts.
+  // Spec 057 (0080/0081): PGx lab orders, assay manifests, and ingestion receipts.
   ['pgx_lab_orders_patient_fk', 'pgx_lab_orders', 'patient_id,tenant_id', 'patients:id,tenant_id'],
   ['pgx_lab_orders_manifest_fk', 'pgx_lab_orders', 'assay_manifest_id', 'assay_manifests:id'],
+  ['pgx_lab_orders_linked_report_fk', 'pgx_lab_orders', 'linked_report_id,tenant_id', 'reports:id,tenant_id'],
   ['pgx_ingestion_receipts_order_fk', 'pgx_ingestion_receipts', 'order_id,tenant_id', 'pgx_lab_orders:id,tenant_id'],
 ];
 const primaryKeys: Record<string, string> = {

@@ -21,7 +21,10 @@ export const filesVerifyStored = defineJob({
 /** The integrity re-check: up to a bounded number of an organization's reports not checked for a long time (daily per organization). */
 export const filesVerifyStale = defineJob({ type: 'files.verify-stale', payload: z.strictObject({}), maxAttempts: 3, leaseSeconds: 60, timeoutSeconds: 1800 });
 
-export const PRODUCTION_JOBS = [uploadsSweep, filesVerifyStored, filesVerifyStale] as const;
+/** Stamps open PGx lab orders that have exceeded their SLA tier deadline (`rapid-24h`, `expedited-48h`, `standard-5d`). */
+export const labOrdersTatSweep = defineJob({ type: 'lab-orders.tat-sweep', payload: z.strictObject({}), maxAttempts: 5, leaseSeconds: 60, timeoutSeconds: 120 });
+
+export const PRODUCTION_JOBS = [uploadsSweep, filesVerifyStored, filesVerifyStale, labOrdersTatSweep] as const;
 
 /** Inactive H1 definition: not in PRODUCTION_JOBS and not registered by any worker. Exact execution policy is reviewed before H3 activation. */
 export const evaluationRequest = defineJob({

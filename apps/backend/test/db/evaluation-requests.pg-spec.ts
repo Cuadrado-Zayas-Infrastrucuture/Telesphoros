@@ -481,7 +481,7 @@ it('enforces forced RLS, immutable requests, no worker privileges, and a complet
     expect(permissions).toEqual({ requests: false, complete: false, lock: false });
     await expect(client.query('SELECT * FROM evaluation_requests')).rejects.toMatchObject({ code: '42501' });
   });
-  expect(PRODUCTION_JOBS.map((job) => job.type)).toEqual(['uploads.sweep', 'files.verify-stored', 'files.verify-stale']);
+  expect(PRODUCTION_JOBS.map((job) => job.type)).toEqual(['uploads.sweep', 'files.verify-stored', 'files.verify-stale', 'lab-orders.tat-sweep']);
   expect(evaluationRequest.payload.safeParse({ requestId: request.id, provider: 'bedrock' }).success).toBe(false);
   expect(await counts(x.principal.tenantId)).toEqual({ requests: 1, jobs: 1 });
 });

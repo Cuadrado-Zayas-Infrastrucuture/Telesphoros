@@ -33,6 +33,15 @@ export class PgJobData implements JobData {
     const r = rows[0]!;
     return { released: Number(r.released), releasedBytes: Number(r.released_bytes), objectsKept: Number(r.objects_kept) };
   }
+
+  async sweepLabOrderTat(jobId: string, workerId: string) {
+    const { rows } = await this.db.query('SELECT * FROM job_lab_orders_tat_sweep($1, $2)', [jobId, workerId]);
+    const r = rows[0]!;
+    return {
+      breachedCount: Number(r.breached_count ?? 0),
+      breachedOrderIds: Array.isArray(r.breached_order_ids) ? (r.breached_order_ids as string[]) : [],
+    };
+  }
 }
 
 /**
