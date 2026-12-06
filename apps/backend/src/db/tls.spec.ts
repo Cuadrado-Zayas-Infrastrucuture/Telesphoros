@@ -65,7 +65,11 @@ describe('the database TLS contract', () => {
   describe('the explicit setting', () => {
     it('is always explicit, so the PGSSLMODE environment variable is never consulted', () => {
       expect(pgClientConfig(CLEAN, 'disable').ssl).toBe(false);
-      expect(pgClientConfig(CLEAN, 'require').ssl).toEqual({ rejectUnauthorized: true, minVersion: 'TLSv1.2' });
+      expect(pgClientConfig(CLEAN, 'require').ssl).toEqual({
+        rejectUnauthorized: true,
+        minVersion: 'TLSv1.2',
+        ciphers: 'TLS_AES_256_GCM_SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384',
+      });
     });
 
     it('is read from DATABASE_SSL: absent means disable; only disable and require are accepted', () => {

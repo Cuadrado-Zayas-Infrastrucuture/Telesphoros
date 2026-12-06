@@ -158,6 +158,17 @@ in the docs rather than pretend otherwise.
 
 **Verified by.** `apps/backend/test/db/tls.pg-spec.ts` extended. Defect injection: a server offering AES-128 only must be refused.
 
+**As built (2026-12-06).** `DATABASE_CIPHERS` in `src/db/tls.ts` offers `TLS_AES_256_GCM_SHA384` (TLS 1.3) and the two ECDHE AES-256-GCM suites
+(TLS 1.2), so a server that stops at TLS 1.2 still connects. The API, the worker and every tool build their connection through
+`pgClientConfig`, so the one change covers them all. `test/db/tls.pg-spec.ts` covers:
+- the negotiated suite is checked;
+- a server offering AES-128 only is refused, with a control that connects without the cipher list;
+- a TLS 1.2-only AES-256 server connects.
+
+**Staging.** This changes what the API and worker offer RDS. It takes effect at the next release of an image built from it. After that release,
+the founder confirms the API answers `ready` (the release runbook's normal check); a refused handshake would show there as no database
+connection.
+
 ## Not planned: waiting on someone else
 
 Re-checked when this document is next reviewed, and at least every three months.
