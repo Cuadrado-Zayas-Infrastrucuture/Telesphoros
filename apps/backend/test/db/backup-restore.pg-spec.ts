@@ -193,7 +193,8 @@ describe('restore (the one-command procedure, actually executed)', () => {
     // (the 'request' capability purpose and the binding mode)
     // Migration 0032 seeds one more row: the 'internal' capability purpose (DATA-01 slice 3, the binding of the class (b) functions).
     // Migration 0056 seeds one more: the 'evaluation-job' capability purpose (spec 012).
-    const manifestRows = 9 + 3 + 2 + 1 + 1 + readdirSync(join(__dirname, '..', '..', 'migrations')).filter((f) => f.endsWith('.up.sql')).length;
+    // Migration 0081 seeds one more: the 'lab-orders.tat-sweep' recurring schedule row (MVP Slice 3).
+    const manifestRows = 9 + 3 + 2 + 1 + 1 + 1 + readdirSync(join(__dirname, '..', '..', 'migrations')).filter((f) => f.endsWith('.up.sql')).length;
     expect(byName(report.checks, 'row counts')!.detail).toMatch(new RegExp(`^all \\d+ tables match \\(${manifestRows} rows\\)$`));
     expect(await throwawayDatabases()).toBe(before); // the throwaway was dropped
   });
