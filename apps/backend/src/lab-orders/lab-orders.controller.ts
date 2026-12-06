@@ -32,13 +32,13 @@ export class LabOrdersController {
   }
 
   @Get()
-  @Roles('clinician')
+  @Roles('clinician', 'reviewer')
   list(@CurrentPrincipal() principal: Principal, @Query(new ZodValidationPipe(listLabOrdersQuerySchema)) query: ListLabOrdersQuery) {
     return this.service.listOrders(principal.tenantId, query);
   }
 
   @Get(':id')
-  @Roles('clinician')
+  @Roles('clinician', 'reviewer')
   getOne(@CurrentPrincipal() principal: Principal, @Param('id', new ZodValidationPipe(z.uuid())) id: string) {
     return this.service.getOrder(principal.tenantId, id);
   }

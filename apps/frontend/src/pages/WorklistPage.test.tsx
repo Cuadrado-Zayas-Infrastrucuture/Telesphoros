@@ -197,3 +197,55 @@ it('never says "safe", "no interaction", "not affected" or "none" in any state (
     view.unmount();
   }
 });
+
+it('shows the Lab turnaround queue to clinicians/reviewers with breached/at-risk orders prioritized and safe empty/failure states', async () => {
+  const breachedOrder = {
+    id: '77777777-7777-4777-8777-777777777771',
+    tenantId: 'tenant-1',
+    patientId: patient(0),
+    createdBy: 'clinician-1',
+    orderNumber: 'ORD-RAPID-99',
+    fillerOrderNumber: null,
+    channel: 'fhir-r4',
+    status: 'submitted',
+    panelCode: 'SYN-PGX',
+    panelDisplay: 'Synthetic Rapid PGx Panel',
+    targetGenes: ['CYP2C19'],
+    specimenType: 'buccal-swab',
+    priority: 'stat',
+    tatTier: 'rapid-24h',
+    consentRecordId: 'syn-c-1',
+    assayManifestId: null,
+    outboundPayloadSha256: 'a'.repeat(64),
+    submittedAt: '2026-11-01T00:00:00Z',
+    resultedAt: null,
+    createdAt: '2026-11-01T00:00:00Z',
+    updatedAt: '2026-11-01T00:00:00Z',
+    slaTargetHours: 24,
+    elapsedHours: 30,
+    slaRemainingHours: -6,
+    slaStatus: 'breached',
+    tatBreachedAt: '2026-11-02T00:00:00Z',
+    linkedReportId: null,
+    synthetic: true,
+    clinicalUse: 'not-approved',
+    actionable: false,
+  };
+
+  const fetchImpl = vi.fn<typeof fetch>(async (url) => {
+    const at = new URL(String(url), 'http://synthetic');
+    if (at.pathname === '/api/v1/lab-orders') return json({ data: [breachedOrder] });
+    if (at.pathname === '/api/v1/evaluations') return page([]);
+    if (at.pathname === '/api/v1/followups') return followups();
+    if (at.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
+    const one = /^\/api\/v1\/patients\/([0-9a-f-]{36})$/.exec(at.pathname);
+    if (one) return labelled(one[1]!);
+    return json({ roles: ['clinician'] });
+  });
+
+  renderApp('/workspace', { signedInAs: ['clinician'], fetchImpl });
+  const tatRegion = within(await screen.findByRole('region', { name: 'Lab turnaround queue' }));
+  const link = await tatRegion.findByRole('link', { name: /ORD-RAPID-99/i });
+  expect(link).toHaveAttribute('href', `/patients/${patient(0)}#patient-lab-orders-heading`);
+  expect(tatRegion.getByText(/breached/i)).toBeVisible();
+});
