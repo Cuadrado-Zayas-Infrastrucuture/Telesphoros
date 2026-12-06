@@ -46,6 +46,8 @@
   { "route": "GET /api/v1/patients/:id/pgx-ai-context", "access": ["clinician", "reader", "reviewer"], "gate": "pipeline-or-synthetic-assessment" },
   { "route": "GET /api/v1/patients/demographics-completeness", "access": ["clinician", "reader", "reviewer"], "gate": "always" },
   { "route": "GET /api/v1/pgx-ai-context/grounding", "access": ["clinician", "reader", "reviewer"], "gate": "pipeline-or-synthetic-assessment" },
+  { "route": "GET /api/v1/pgx-ontology", "access": ["clinician", "reader", "reviewer"], "gate": "always" },
+  { "route": "GET /api/v1/pgx-ontology/lookup", "access": ["clinician", "reader", "reviewer"], "gate": "always" },
   { "route": "GET /api/v1/ready", "access": "public", "gate": "always" },
   { "route": "GET /api/v1/reports", "access": ["clinician", "reader", "reviewer"], "gate": "always" },
   { "route": "GET /api/v1/reports/:id", "access": ["clinician", "reader", "reviewer"], "gate": "always" },

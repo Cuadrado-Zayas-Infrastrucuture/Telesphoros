@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/abacavir-hla-b",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "abacavir-hla-b",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic HLA-B*57:01 ontology guideline for abacavir",
+  "drug": "abacavir",
+  "rxcui": "syn-rxcui-abacavir",
+  "cpicLevel": "A",
+  "context": {
+    "population": "all",
+    "route": ["oral"]
+  },
+  "genes": ["HLA-B"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "HLA-B": "HLA-B*57:01 positive" },
+      "locator": { "table": "Synthetic Table HIV-1", "row": "HLA-B*57:01 positive" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (abacavir): abacavir is not recommended; use an alternative antiretroviral regimen.",
+      "implication": "Synthetic implication: high risk of hypersensitivity reaction in HLA-B*57:01 carriers.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "HLA-B": "HLA-B*57:01 negative" },
+      "locator": { "table": "Synthetic Table HIV-1", "row": "HLA-B*57:01 negative" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (abacavir): use abacavir per standard prescribing dosing.",
+      "origin": "unknown"
+    }
+  ]
+}

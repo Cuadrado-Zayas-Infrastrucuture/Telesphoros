@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/phenotypes/g6pd",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "g6pd",
+  "kind": "gene-phenotype-map",
+  "gene": "G6PD",
+  "hgncId": "syn-hgnc-g6pd",
+  "origin": "unknown",
+  "phenotypes": [
+    "Normal",
+    "Deficient",
+    "Variable"
+  ],
+  "method": {
+    "type": "quantitative-activity",
+    "unit": "U/g Hb",
+    "ranges": [
+      { "min": 0, "minInclusive": true, "max": 4.0, "maxInclusive": false, "phenotype": "Deficient" },
+      { "min": 4.0, "minInclusive": true, "max": 7.0, "maxInclusive": false, "phenotype": "Variable" },
+      { "min": 7.0, "minInclusive": true, "max": 1000, "maxInclusive": true, "phenotype": "Normal" }
+    ]
+  }
+}

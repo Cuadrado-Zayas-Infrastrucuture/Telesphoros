@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.4",
+  "synthetic": true,
+  "provenance": {
+    "source": "SYNTHETIC PGX ONTOLOGY FIXTURE - not CPIC content",
+    "sourceUrl": "https://example.invalid/synthetic-pgx-ontology/guidelines/codeine-cyp2d6",
+    "retrievedAt": "2026-12-06",
+    "sourceVersion": "synthetic-ontology-1",
+    "license": "proprietary",
+    "redistribution": "restricted"
+  },
+  "review": {
+    "status": "unreviewed"
+  },
+  "id": "codeine-cyp2d6",
+  "kind": "guideline",
+  "guidelineVersion": "synthetic-ontology-1",
+  "title": "Synthetic CYP2D6 ontology guideline for codeine",
+  "drug": "codeine",
+  "rxcui": "syn-rxcui-codeine",
+  "cpicLevel": "A",
+  "context": {
+    "population": "all",
+    "route": ["oral"]
+  },
+  "externalRefs": [
+    {
+      "origin": "fda",
+      "label": "Synthetic FDA codeine safety warning reference",
+      "url": "https://example.invalid/refs/fda-codeine"
+    }
+  ],
+  "genes": ["CYP2D6"],
+  "supersedes": [],
+  "recommendations": [
+    {
+      "when": { "CYP2D6": "Ultrarapid Metabolizer" },
+      "locator": { "table": "Synthetic Table Opioid-1", "row": "Ultrarapid Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (codeine): avoid codeine due to elevated morphine formation risk.",
+      "implication": "Synthetic implication: excessive O-demethylation via duplicated active CYP2D6 alleles.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2D6": "Normal Metabolizer" },
+      "locator": { "table": "Synthetic Table Opioid-1", "row": "Normal Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (codeine): use label recommended age- or weight-specific dosing.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2D6": "Intermediate Metabolizer" },
+      "locator": { "table": "Synthetic Table Opioid-1", "row": "Intermediate Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Moderate",
+      "recommendationText": "Synthetic ontology (codeine): monitor analgesia closely; consider non-tramadol/non-codeine alternative.",
+      "origin": "unknown"
+    },
+    {
+      "when": { "CYP2D6": "Poor Metabolizer" },
+      "locator": { "table": "Synthetic Table Opioid-1", "row": "Poor Metabolizer" },
+      "verification": { "state": "verified", "verifiedBy": "SYNTHETIC ONTOLOGY QA", "verifiedAt": "2026-12-06" },
+      "strength": "Strong",
+      "recommendationText": "Synthetic ontology (codeine): avoid codeine due to lack of analgesic efficacy.",
+      "origin": "unknown"
+    }
+  ]
+}

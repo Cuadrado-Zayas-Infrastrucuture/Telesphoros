@@ -32,6 +32,7 @@ import { secretsManagerStore } from './provision-secrets';
 import { restoreAndVerify } from './restore';
 import { restoreFromRemote } from './restore-remote';
 import { pgClientConfig, tlsFromEnv } from './tls';
+import { KNOWLEDGE_PROJECT_USAGE, runKnowledgeProject } from '../services/knowledge/knowledge-project-cli';
 
 const USAGE = `Usage: node dist/db/cli.js <command>
 
@@ -49,7 +50,7 @@ const USAGE = `Usage: node dist/db/cli.js <command>
 
 ${MEMBERSHIP_USAGE}
 ${TENANT_USAGE}
-${SECURITY_EVENTS_USAGE}${UPLOADS_USAGE}${JOBS_USAGE}${CONNECTION_LIMITS_USAGE}
+${SECURITY_EVENTS_USAGE}${UPLOADS_USAGE}${JOBS_USAGE}${CONNECTION_LIMITS_USAGE}${KNOWLEDGE_PROJECT_USAGE}
   keygen  --out FILE            create a new random backup key (64 hex characters, owner-only; never overwrites).
                                 KEEP COPIES OFFLINE: without this key no backup made with it can ever be restored.
 
@@ -259,6 +260,22 @@ async function main(argv: string[]) {
       process.exitCode = await runSecurityEvents(
         client,
         [sub, ...rest].filter((a): a is string => a !== undefined),
+        out,
+      );
+    } finally {
+      await client.end();
+    }
+    return;
+  }
+
+  if (command === 'knowledge-project') {
+    const client = new Client(pgClientConfig(required('DATABASE_MIGRATOR_URL')));
+    await client.connect();
+    try {
+      process.exitCode = await runKnowledgeProject(
+        client,
+        [sub, ...rest].filter((a): a is string => a !== undefined),
+        process.env,
         out,
       );
     } finally {
