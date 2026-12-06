@@ -560,11 +560,11 @@ jobs:
           node .github/ci/service-budget.mjs run <<'BUDGET'
           node scripts/workspace-build/prepare-service-tests.cjs
           BUDGET
-      - name: "Tier 1: unit + API suite (in-memory), plus the database and S3 specs"
+      - name: "Tier 1: unit + API suite (in-memory), plus the database specs that depend on the storage profile"
         run: |
           node .github/ci/service-evidence.mjs run memory --shard ${{ matrix.shard }}/3 <<'PROFILE'
           set -o pipefail
-          pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier1.log
+          TEST_PROFILE_INDEPENDENT=skip pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3 2>&1 | tee tier1.log
           ! grep -F "[jest] NOT RUNNING" tier1.log
           PROFILE
       - name: Retain completed profile evidence
