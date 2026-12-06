@@ -7,6 +7,7 @@ This runbook creates one KMS key per signer and gives the API their public keys.
 ## What it creates (`infrastructure/terraform/knowledge-signing.tf`)
 
 - **Keys:** one asymmetric KMS key per named signer: `ECC_NIST_P256`, `SIGN_VERIFY`, alias `alias/<name>-knowledge-signer-<id>`.
+- **Post-quantum (not yet created):** the loader and `knowledge:sign` already accept ML-DSA-65 keys and signatures, and require both signatures from a signer who has both keys ([post-quantum plan](../design/plans/post-quantum-readiness.md), slice B). The `ML_DSA_65` KMS keys come in a later change, after the founder's `staging-status.sh` table.
 - **Who can sign:** the key policy denies `kms:Sign` to every principal except that signer's role or user. Account administration stays with the account root, as for every key here.
 - **What the API gets:** `KNOWLEDGE_SIGNER_KEYS` on the API task, built from the keys' public halves, once `knowledge_signer_keys_on_api` is on. It is not a secret.
 - **Two plans, not one:** an INFRA plan may create the keys but never changes a task definition, and an IMAGE plan replaces the task definitions but never creates a key or turns on the switch: its variables may differ from `current.tfvars` by the two image lines only (`scripts/staging/release/release-check.mjs`). So the keys go out first with the switch off, and then the one-flag release mode `SIGNER-KEYS-ON` turns the switch on, on the running image (step 4).

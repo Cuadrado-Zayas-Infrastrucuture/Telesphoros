@@ -99,20 +99,28 @@ export type Provenance = z.infer<typeof provenanceSchema>;
  * (everything except this block). Change the content afterwards and the hash no longer matches, so
  * the file is rejected until someone reviews it again.
  */
-/** The one signature algorithm: ECDSA over NIST P-256 with SHA-256, the signature DER-encoded (what a KMS `ECC_NIST_P256` key produces). */
+/** ECDSA over NIST P-256 with SHA-256, the signature DER-encoded (what a KMS `ECC_NIST_P256` key produces). */
 export const KNOWLEDGE_SIGNATURE_ALGORITHM = 'ecdsa-p256-sha256';
 /**
- * Schema 1.3: a signer's signature over the file's id and `contentSha256` (the message is built in the backend's signatures module). It sits in
- * the review block, outside the hash it signs. Which signers count, and with which public keys, is configured where the loader runs, never here.
+ * ML-DSA-65 (FIPS 204), the post-quantum signature: pure, with an empty context, which is what a KMS `ML_DSA_65` key produces with
+ * `ML_DSA_SHAKE_256` over a RAW message (docs/design/plans/post-quantum-readiness.md, slice B).
  */
-const signatureSchema = z.strictObject({
-  keyId: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/, 'A short lower-case key id: letters, digits and dashes.'),
-  algorithm: z.literal(KNOWLEDGE_SIGNATURE_ALGORITHM),
-  signature: z
-    .string()
-    .max(200)
-    .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Base64.'),
-});
+export const KNOWLEDGE_ML_DSA_ALGORITHM = 'ml-dsa-65';
+export const KNOWLEDGE_SIGNATURE_ALGORITHMS = [KNOWLEDGE_SIGNATURE_ALGORITHM, KNOWLEDGE_ML_DSA_ALGORITHM] as const;
+export type KnowledgeSignatureAlgorithm = (typeof KNOWLEDGE_SIGNATURE_ALGORITHMS)[number];
+/** An ML-DSA-65 signature is always 3309 bytes, so its base64 is always 4412 characters. */
+const ML_DSA_65_SIGNATURE_BASE64 = 4412;
+const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/, 'A short lower-case key id: letters, digits and dashes.');
+const base64 = z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Base64.');
+/**
+ * Schema 1.3: a signer's signature over the file's id and `contentSha256` (the message is built in the backend's signatures module). It sits in
+ * the review block, outside the hash it signs, so adding the ML-DSA algorithm changes no file's hash. Which signers count, with which public keys
+ * and which algorithms, is configured where the loader runs, never here.
+ */
+const signatureSchema = z.discriminatedUnion('algorithm', [
+  z.strictObject({ keyId: keyIdSchema, algorithm: z.literal(KNOWLEDGE_SIGNATURE_ALGORITHM), signature: base64.max(200) }),
+  z.strictObject({ keyId: keyIdSchema, algorithm: z.literal(KNOWLEDGE_ML_DSA_ALGORITHM), signature: base64.length(ML_DSA_65_SIGNATURE_BASE64) }),
+]);
 export type KnowledgeSignature = z.infer<typeof signatureSchema>;
 
 const reviewSchema = z.discriminatedUnion('status', [
@@ -122,7 +130,8 @@ const reviewSchema = z.discriminatedUnion('status', [
     reviewedBy: label(100),
     reviewedAt: z.iso.date(),
     contentSha256: sha256Hex,
-    signatures: z.array(signatureSchema).min(1).max(4).optional(),
+    // Up to four signers, each with an ECDSA and an ML-DSA signature while both are required (decision D3 of the post-quantum plan).
+    signatures: z.array(signatureSchema).min(1).max(8).optional(),
   }),
 ]);
 export type Review = z.infer<typeof reviewSchema>;
