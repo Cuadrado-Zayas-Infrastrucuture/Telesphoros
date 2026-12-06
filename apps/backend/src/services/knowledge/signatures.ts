@@ -54,7 +54,10 @@ const asSet = (key: SignerKey): SignerKeySet => (key instanceof KeyObject ? { ec
 
 /** The algorithms a signer must sign with: every one they have a key for. */
 function algorithmsOf(set: SignerKeySet): KnowledgeSignatureAlgorithm[] {
-  return [...(set.ecdsa ? [KNOWLEDGE_SIGNATURE_ALGORITHM] : []), ...(set.mlDsa ? [KNOWLEDGE_ML_DSA_ALGORITHM] : [])];
+  const algorithms: KnowledgeSignatureAlgorithm[] = [];
+  if (set.ecdsa) algorithms.push(KNOWLEDGE_SIGNATURE_ALGORITHM);
+  if (set.mlDsa) algorithms.push(KNOWLEDGE_ML_DSA_ALGORITHM);
+  return algorithms;
 }
 
 function identityFor(set: SignerKeySet, algorithm: KnowledgeSignatureAlgorithm): string | undefined {
