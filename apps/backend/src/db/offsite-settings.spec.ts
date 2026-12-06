@@ -44,3 +44,17 @@ describe('the off-site KMS key settings', () => {
     }
   });
 });
+
+describe('the off-site SHA-256 checksum setting', () => {
+  it('is off unless BACKUP_S3_SHA256_CHECKSUM is exactly true (several providers refuse checksum headers)', () => {
+    expect(loadOffsiteSettings({}).sha256Checksum).toBe(false);
+    expect(loadOffsiteSettings({ BACKUP_S3_SHA256_CHECKSUM: '' }).sha256Checksum).toBe(false);
+    expect(loadOffsiteSettings({ BACKUP_S3_SHA256_CHECKSUM: 'false' }).sha256Checksum).toBe(false);
+    expect(loadOffsiteSettings({ BACKUP_S3_SHA256_CHECKSUM: 'true' }).sha256Checksum).toBe(true);
+  });
+
+  it.each(['yes', 'TRUE', '1', 'sha256'])('refuses %s rather than guessing', (value) => {
+    expect(() => loadOffsiteSettings({ BACKUP_S3_SHA256_CHECKSUM: value })).toThrow(OffsiteError);
+    expect(() => loadOffsiteSettings({ BACKUP_S3_SHA256_CHECKSUM: value })).toThrow(/BACKUP_S3_SHA256_CHECKSUM must be true or false/);
+  });
+});

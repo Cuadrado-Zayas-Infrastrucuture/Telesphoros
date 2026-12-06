@@ -124,14 +124,15 @@ function uploadTarget(remote: string, f: ReturnType<typeof flags>): UploadTarget
     prefix: location.prefix,
     sse: settings.sse,
     kmsKeyId: settings.kmsKeyId,
+    sha256Checksum: settings.sha256Checksum,
     lockMode: settings.lockMode,
     retainDays: settings.retainDays,
   };
 }
 
-function printUpload(upload: { keys: string[]; warnings: string[]; etagVerified: boolean }, remote: string) {
+function printUpload(upload: { keys: string[]; warnings: string[]; etagVerified: boolean; sha256Verified: boolean }, remote: string) {
   out(
-    `  uploaded ${upload.keys.length} objects to ${remote} (Object Lock on each${upload.etagVerified ? '' : '; the provider\u2019s ETag is not an MD5, so only Content-MD5 was checked'})`,
+    `  uploaded ${upload.keys.length} objects to ${remote} (Object Lock on each${upload.etagVerified ? '' : '; the provider\u2019s ETag is not an MD5, so only Content-MD5 was checked'}${upload.sha256Verified ? '; SHA-256 checksum confirmed by the provider' : ''})`,
   );
   for (const warning of upload.warnings) out(`  WARNING: ${warning}`);
 }
