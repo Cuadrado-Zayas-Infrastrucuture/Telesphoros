@@ -124,7 +124,7 @@ for (const [name, mode, make, pass] of cases) {
 }
 
 test('release-check refuses an unknown mode and two equal images', () => {
-  assert.deepEqual(problems('FOLD', image(), OLD, NEW), ['mode must be MIGRATE, IMAGE, INFRA, FENCE-CLOSE, FENCE-OPEN, ASSESSMENT-ON, ASSESSMENT-OFF, SIGNER-KEYS-ON or SIGNER-KEYS-OFF']);
+  assert.deepEqual(problems('FOLD', image(), OLD, NEW), ['mode must be MIGRATE, IMAGE, INFRA, FENCE-CLOSE, FENCE-OPEN, ASSESSMENT-ON, ASSESSMENT-OFF, SIGNER-KEYS-ON, SIGNER-KEYS-OFF, HELP-ON or HELP-OFF']);
   assert.ok(problems('IMAGE', image(), NEW, NEW).length > 0);
   assert.ok(problems('INFRA', infra(), OLD, OLD).length === 0, 'INFRA needs only the running image, given twice');
 });
