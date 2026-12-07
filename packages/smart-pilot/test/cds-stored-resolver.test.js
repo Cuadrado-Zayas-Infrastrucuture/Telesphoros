@@ -240,6 +240,70 @@ describe('createStoredCdsGuidanceResolver + createCdsHooksRouter end-to-end synt
     api.get('/api/v1/pgx-ontology/lookup', (req, res) => {
       if (req.query.rxcui === 'syn-rxcui-clopidogrel') return res.json(ZONE_K_CLOPIDOGREL_LOOKUP);
       if (req.query.rxcui === 'syn-rxcui-omeprazole') return res.json(ZONE_K_OMEPRAZOLE_UNVERIFIED);
+      if (req.query.rxcui === 'syn-rxcui-codeine') {
+        return res.json({
+          source: 'zone-k-postgres',
+          knowledgeSetId: 'k'.repeat(64),
+          query: req.query,
+          therapeuticClasses: [],
+          genes: [],
+          modifiers: [],
+          guidelines: [
+            {
+              id: 'codeine-cyp2d6',
+              title: 'Synthetic codeine guideline',
+              drug: 'codeine',
+              rxcui: 'syn-rxcui-codeine',
+              guidelineVersion: 'synthetic-ontology-1',
+              cpicLevel: 'A',
+              context: null,
+              genes: ['CYP2D6'],
+              supersedes: [],
+              externalRefs: [{ origin: 'cpic', label: 'Synthetic CPIC Codeine', url: 'https://example.invalid/cpic/codeine' }],
+              verifiedCellCount: 1,
+              heldCellCount: 0,
+              recommendations: [
+                {
+                  when: { CYP2D6: 'Normal Metabolizer' },
+                  locator: { table: 'Table Codeine-1', row: 'Normal Metabolizer' },
+                  verificationState: 'verified',
+                  verifiedBy: 'SYN-QA',
+                  verifiedAt: '2026-12-06',
+                  disputeNote: null,
+                  strength: 'Optional',
+                  recommendationText: 'Synthetic Zone K: standard codeine dosing for CYP2D6 Normal Metabolizer.',
+                  implication: null,
+                  origin: 'unknown',
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if (req.query.rxcui === '4493') {
+        return res.json({
+          source: 'zone-k-postgres',
+          knowledgeSetId: 'k'.repeat(64),
+          query: req.query,
+          therapeuticClasses: [],
+          genes: [],
+          guidelines: [],
+          modifiers: [
+            {
+              listId: 'syn-mod-list',
+              ingredient: 'fluoxetine',
+              rxcui: '4493',
+              gene: 'CYP2D6',
+              hgncId: 'syn-hgnc-cyp2d6',
+              effect: 'inhibitor',
+              strength: 'strong',
+              source: 'FDA',
+              sourceUrl: 'https://example.invalid/fda-modifiers',
+              sourceVersion: '1',
+            },
+          ],
+        });
+      }
       return res.json({ source: 'zone-k-postgres', knowledgeSetId: 'k'.repeat(64), query: req.query, therapeuticClasses: [], genes: [], guidelines: [], modifiers: [] });
     });
     apiServer = await new Promise((resolve) => {
@@ -350,5 +414,80 @@ describe('createStoredCdsGuidanceResolver + createCdsHooksRouter end-to-end synt
       .set('Host', HOST)
       .send(makeOrderSelectBody({ conditionSystem: 'http://snomed.info/sct', conditionCode: '415070008' }))
       .expect(503, { error: 'cds_guidance_unavailable' });
+  });
+
+  it('serves POST /cds-services/telesphoros-pgx-order-sign with Zone K phenoconversion notices and refuses cross-patient active medications', async () => {
+    currentEvaluation = makeEvaluationDto({
+      geneStates: [
+        {
+          gene: 'CYP2D6',
+          state: 'canonical',
+          phenotype: 'Normal Metabolizer',
+          diplotype: '*1/*1',
+          activityScore: '2',
+          reasonCode: null,
+        },
+      ],
+    });
+    const app = makeRouterApp();
+
+    const orderSignBody = {
+      hook: 'order-sign',
+      hookInstance: '77777777-7777-4777-8777-777777777777',
+      context: {
+        userId: 'Practitioner/syn-doc-1',
+        patientId: 'ehr-patient-1',
+        draftOrders: {
+          resourceType: 'Bundle',
+          type: 'collection',
+          entry: [
+            {
+              resource: {
+                resourceType: 'MedicationRequest',
+                id: 'draft-codeine-1',
+                status: 'draft',
+                intent: 'order',
+                subject: { reference: 'Patient/ehr-patient-1' },
+                medicationCodeableConcept: {
+                  coding: [{ system: 'https://telesphoros.app/synthetic-rxcui', code: 'syn-rxcui-codeine' }],
+                },
+              },
+            },
+          ],
+        },
+      },
+      prefetch: {
+        patient: { resourceType: 'Patient', id: 'ehr-patient-1', birthDate: '1970-01-01' },
+        medications: {
+          resourceType: 'Bundle',
+          type: 'searchset',
+          entry: [
+            {
+              resource: {
+                resourceType: 'MedicationRequest',
+                id: 'active-fluoxetine-1',
+                status: 'active',
+                intent: 'order',
+                subject: { reference: 'Patient/ehr-patient-1' },
+                medicationCodeableConcept: {
+                  coding: [{ system: 'http://www.nlm.nih.gov/research/umls/rxnorm', code: '4493' }],
+                },
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    const res = await request(app).post('/cds-services/telesphoros-pgx-order-sign').set('Host', HOST).send(orderSignBody).expect(200);
+    expect(res.body.cards).toHaveLength(1);
+    expect(res.body.cards[0].indicator).toBe('warning');
+    expect(res.body.cards[0].detail).toContain('Synthetic Zone K: standard codeine dosing for CYP2D6 Normal Metabolizer.');
+    expect(res.body.cards[0].detail).toContain('Phenoconversion notice: active medication fluoxetine (RxCUI 4493) is a strong CYP2D6 inhibitor');
+
+    // Cross-patient active medication in prefetch.medications -> 422
+    const crossPatientBody = structuredClone(orderSignBody);
+    crossPatientBody.prefetch.medications.entry[0].resource.subject.reference = 'Patient/ehr-patient-OTHER';
+    await request(app).post('/cds-services/telesphoros-pgx-order-sign').set('Host', HOST).send(crossPatientBody).expect(422, { error: 'patient_mismatch' });
   });
 });
