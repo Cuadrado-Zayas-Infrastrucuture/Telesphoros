@@ -34,3 +34,23 @@ export const evaluationRequest = defineJob({
   leaseSeconds: 60,
   timeoutSeconds: 120,
 });
+
+const SHA256_HEX = /^[a-f0-9]{64}$/;
+
+/**
+ * Inactive definition: not in PRODUCTION_JOBS and not registered by any worker until a reviewed migration
+ * and clinical sign-off activate background retroactive PGx re-interpretation on guideline/manifest updates.
+ */
+export const pgxRetroactiveReinterpret = defineJob({
+  type: 'pgx.retroactive-reinterpret',
+  payload: z.strictObject({
+    targetKnowledgeSetId: z.string().regex(SHA256_HEX),
+    targetCpicVersion: z.string().min(1).max(32),
+    targetManifestSha256: z.string().regex(SHA256_HEX).optional(),
+    targetModifierSetHash: z.string().regex(SHA256_HEX).optional(),
+    dryRun: z.boolean().default(true),
+  }),
+  maxAttempts: 3,
+  leaseSeconds: 120,
+  timeoutSeconds: 600,
+});
