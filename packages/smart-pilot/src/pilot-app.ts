@@ -27,6 +27,7 @@ export function createPilotApp({
   storedReader?: StoredPgxReader;
   cdsResolver?: CdsGuidanceResolver;
 }) {
+  const indexHtml = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   const app = express();
   app.disable('x-powered-by');
   if (cdsResolver) {
@@ -36,7 +37,7 @@ export function createPilotApp({
   app.get('/', (_req, res) =>
     res.type('html').send('<h1>Synthetic SMART pilot</h1><p>Read-only. No clinical recommendations. Launch from the isolated OpenEMR patient chart.</p>'),
   );
-  app.get('/smart/evidence', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  app.get('/smart/evidence', (_req, res) => res.type('html').send(indexHtml));
   app.use(express.static(dist, { index: false }));
   return app;
 }
