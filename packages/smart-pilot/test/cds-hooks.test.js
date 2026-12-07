@@ -211,4 +211,94 @@ describe('synthetic CDS Hooks 2.0 router (isolated smart-pilot)', () => {
       .expect(503, { error: 'cds_guidance_unavailable' });
     expect(JSON.stringify(failed.body)).not.toContain('SECRET_INTERNAL_STACK');
   });
+
+  it('exposes optional patient-view pre-test LCD gatekeeper endpoint with fail-closed controls', async () => {
+    // Without resolvePatientView, patient-view stays 404
+    const baseApp = makeApp();
+    await request(baseApp).post('/cds-services/telesphoros-pgx-patient-view').set('Host', HOST).send({}).expect(404, { error: 'unknown_cds_service' });
+
+    const lcdRule = {
+      ruleId: 'moldx-cardio-clopidogrel-cyp2c19',
+      lcdPolicyId: 'cms-moldx-pgx-2026-v1',
+      clinicalDomain: 'cardiology-antiplatelet',
+      requiredGenes: ['CYP2C19'],
+      triggerMedicationRxcuis: ['32968'],
+      qualifyingIcd10Prefixes: ['I21.'],
+      cptCodes: ['81225'],
+      panelCode: 'TF-OA158-ACUTE-PGX',
+      panelDisplay: 'Synthetic Acute PGx Panel (CYP2C19)',
+      tatTier: 'expedited-48h',
+      attestationTemplate: 'Active diagnosis {icd10} with active RxCUI {rxcui} requires {genes} genotyping per MolDX LCD.',
+    };
+
+    const pvApp = express();
+    pvApp.disable('x-powered-by');
+    pvApp.use(
+      createCdsHooksRouter({
+        origin: ORIGIN,
+        now: FIXED_NOW,
+        resolveGuidance: async () => SYNTHETIC_GUIDANCE,
+        resolvePatientView: async (parsed) => ({
+          lcdRules: [lcdRule],
+          existingTestedGenes: parsed.patientId === 'syn-tested-1' ? ['CYP2C19'] : [],
+        }),
+      }),
+    );
+
+    const disc = await request(pvApp).get('/cds-services').set('Host', HOST).expect(200);
+    expect(disc.body.services.map((s) => s.id)).toContain('telesphoros-pgx-patient-view');
+
+    const pvBody = (patientId = 'syn-untested-1', condSubject = `Patient/${patientId}`) => ({
+      hook: 'patient-view',
+      hookInstance: '33333333-3333-4333-8333-333333333333',
+      context: { userId: 'Practitioner/syn-doc-1', patientId },
+      prefetch: {
+        patient: { resourceType: 'Patient', id: patientId },
+        conditions: {
+          resourceType: 'Bundle',
+          entry: [
+            {
+              resource: {
+                resourceType: 'Condition',
+                clinicalStatus: { coding: [{ code: 'active' }] },
+                subject: { reference: condSubject },
+                code: { coding: [{ system: 'http://hl7.org/fhir/sid/icd-10-cm', code: 'I21.9' }] },
+              },
+            },
+          ],
+        },
+        medications: {
+          resourceType: 'Bundle',
+          entry: [
+            {
+              resource: {
+                resourceType: 'MedicationRequest',
+                status: 'active',
+                subject: { reference: `Patient/${patientId}` },
+                medicationCodeableConcept: {
+                  coding: [{ system: 'http://www.nlm.nih.gov/research/umls/rxnorm', code: '32968' }],
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const eligible = await request(pvApp).post('/cds-services/telesphoros-pgx-patient-view').set('Host', HOST).send(pvBody('syn-untested-1')).expect(200);
+    expect(eligible.body.cards).toHaveLength(1);
+    expect(eligible.body.cards[0].indicator).toBe('info');
+    expect(eligible.body.cards[0].suggestions[0].actions[0].resource.resourceType).toBe('ServiceRequest');
+
+    // Already tested -> silent
+    const tested = await request(pvApp).post('/cds-services/telesphoros-pgx-patient-view').set('Host', HOST).send(pvBody('syn-tested-1')).expect(200);
+    expect(tested.body).toEqual({ cards: [] });
+
+    // Cross-patient prefetch -> 422
+    await request(pvApp)
+      .post('/cds-services/telesphoros-pgx-patient-view')
+      .set('Host', HOST)
+      .send(pvBody('syn-untested-1', 'Patient/syn-OTHER'))
+      .expect(422, { error: 'patient_mismatch' });
+  });
 });
