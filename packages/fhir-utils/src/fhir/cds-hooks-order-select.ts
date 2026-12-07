@@ -26,6 +26,19 @@ export const CDS_HOOKS_ORDER_SELECT_SERVICE = {
   },
 } as const;
 
+/** CDS Hooks 2.0 discovery descriptor for `order-sign` PGx decision support with active-medication phenoconversion prefetch. */
+export const CDS_HOOKS_ORDER_SIGN_SERVICE = {
+  hook: 'order-sign',
+  id: 'telesphoros-pgx-order-sign',
+  title: 'Telesphoros PGx Order-Sign Decision Support (Synthetic)',
+  description: 'Deterministic, fail-closed pharmacogenomic and phenoconversion guidance before signing draft medication orders. Synthetic only; not approved for clinical use.',
+  prefetch: {
+    patient: 'Patient/{{context.patientId}}',
+    conditions: 'Condition?patient={{context.patientId}}&clinical-status=active',
+    medications: 'MedicationRequest?patient={{context.patientId}}&status=active',
+  },
+} as const;
+
 const codingSchema = z.object({
   system: z.string().min(1).max(256).optional(),
   code: z.string().min(1).max(64).optional(),
@@ -71,6 +84,14 @@ const bundleSchema = z.object({
   entry: z.array(bundleEntrySchema).max(50).optional(),
 });
 
+const prefetchSchema = z
+  .object({
+    patient: patientPrefetchSchema.optional(),
+    conditions: bundleSchema.optional(),
+    medications: bundleSchema.optional(),
+  })
+  .optional();
+
 const orderSelectRequestSchema = z.object({
   hook: z.literal('order-select'),
   hookInstance: z.string().min(1).max(128),
@@ -80,12 +101,18 @@ const orderSelectRequestSchema = z.object({
     selections: z.array(z.string().min(1).max(128)).min(1).max(50),
     draftOrders: bundleSchema,
   }),
-  prefetch: z
-    .object({
-      patient: patientPrefetchSchema.optional(),
-      conditions: bundleSchema.optional(),
-    })
-    .optional(),
+  prefetch: prefetchSchema,
+});
+
+const orderSignRequestSchema = z.object({
+  hook: z.literal('order-sign'),
+  hookInstance: z.string().min(1).max(128),
+  context: z.object({
+    userId: z.string().min(1).max(128),
+    patientId: z.string().regex(FHIR_ID),
+    draftOrders: bundleSchema,
+  }),
+  prefetch: prefetchSchema,
 });
 
 export interface CdsParsedOrder {
@@ -106,10 +133,20 @@ export interface CdsParsedOrderSelect {
   readonly orders: readonly CdsParsedOrder[];
   readonly unmappedOrderIds: readonly string[];
   readonly indications: readonly CdsParsedIndication[];
+  readonly activeMedicationRxcuis: readonly string[];
 }
 
 export type CdsOrderSelectParseResult =
   { readonly ok: true; readonly value: CdsParsedOrderSelect } | { readonly ok: false; readonly reason: 'invalid-request' | 'patient-mismatch' };
+
+/** Verified FDA strong/moderate inhibitor or inducer entry used for non-inferential phenoconversion notices. */
+export interface CdsGeneModifierInput {
+  readonly rxcui: string;
+  readonly ingredient: string;
+  readonly gene: string;
+  readonly effect: 'inhibitor' | 'inducer';
+  readonly strength: 'strong' | 'moderate';
+}
 
 export interface CdsPgxCitation {
   readonly guidelineId: string;
@@ -212,29 +249,29 @@ function derivePopulation(birthDate: string | undefined, asOfDate: string | unde
   return age < 18 ? 'pediatric' : 'adult';
 }
 
-/**
- * Pure, fail-closed parser for a CDS Hooks 2.0 `order-select` request.
- * Enforces exact patient-subject alignment across `draftOrders` and `prefetch`,
- * extracts exact RxNorm codes (never guessing from free text), and extracts active SNOMED/ICD-10 indications.
- */
-export function parseCdsHooksOrderSelectRequest(raw: unknown, options: { asOfDate?: string } = {}): CdsOrderSelectParseResult {
-  const parsed = orderSelectRequestSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, reason: 'invalid-request' };
+function parseHookBody(
+  hookInstance: string,
+  userId: string,
+  patientId: string,
+  draftOrders: z.infer<typeof bundleSchema>,
+  selectionSet: Set<string> | null,
+  prefetch: z.infer<typeof prefetchSchema>,
+  asOfDate: string | undefined,
+): CdsOrderSelectParseResult {
+  const expectedPatientRef = `Patient/${patientId}`;
 
-  const { hookInstance, context, prefetch } = parsed.data;
-  const expectedPatientRef = `Patient/${context.patientId}`;
-
-  if (prefetch?.patient?.id !== undefined && prefetch.patient.id !== context.patientId) {
+  if (prefetch?.patient?.id !== undefined && prefetch.patient.id !== patientId) {
     return { ok: false, reason: 'patient-mismatch' };
   }
 
-  const selectionSet = new Set(context.selections);
   const orders: CdsParsedOrder[] = [];
   const unmappedOrderIds: string[] = [];
   const indications: CdsParsedIndication[] = [];
   const seenIndications = new Set<string>();
+  const activeMedicationRxcuis: string[] = [];
+  const seenActiveMeds = new Set<string>();
 
-  for (const entry of context.draftOrders.entry ?? []) {
+  for (const entry of draftOrders.entry ?? []) {
     const med = medicationRequestSchema.safeParse(entry.resource);
     if (!med.success) continue;
     const req = med.data;
@@ -243,8 +280,10 @@ export function parseCdsHooksOrderSelectRequest(raw: unknown, options: { asOfDat
     }
     const orderId = req.id ?? '';
     const ref = orderId ? `MedicationRequest/${orderId}` : '';
-    const isSelected = (ref !== '' && selectionSet.has(ref)) || (entry.fullUrl !== undefined && selectionSet.has(entry.fullUrl));
-    if (!isSelected) continue;
+    if (selectionSet !== null) {
+      const isSelected = (ref !== '' && selectionSet.has(ref)) || (entry.fullUrl !== undefined && selectionSet.has(entry.fullUrl));
+      if (!isSelected) continue;
+    }
 
     for (const reason of req.reasonCode ?? []) {
       extractIndicationsFromConcept(reason, indications, seenIndications);
@@ -268,20 +307,59 @@ export function parseCdsHooksOrderSelectRequest(raw: unknown, options: { asOfDat
     extractIndicationsFromConcept(cond.data.code, indications, seenIndications);
   }
 
-  const population = derivePopulation(prefetch?.patient?.birthDate, options.asOfDate);
+  for (const entry of prefetch?.medications?.entry ?? []) {
+    const med = medicationRequestSchema.safeParse(entry.resource);
+    if (!med.success) continue;
+    if (med.data.subject?.reference !== undefined && med.data.subject.reference !== expectedPatientRef) {
+      return { ok: false, reason: 'patient-mismatch' };
+    }
+    if (med.data.status !== undefined && med.data.status !== 'active') continue;
+    const rxcui = extractRxcui(med.data.medicationCodeableConcept);
+    if (rxcui && !seenActiveMeds.has(rxcui)) {
+      seenActiveMeds.add(rxcui);
+      activeMedicationRxcuis.push(rxcui);
+    }
+  }
+
+  const population = derivePopulation(prefetch?.patient?.birthDate, asOfDate);
 
   return {
     ok: true,
     value: {
       hookInstance,
-      userId: context.userId,
-      patientId: context.patientId,
+      userId,
+      patientId,
       population,
       orders,
       unmappedOrderIds,
       indications,
+      activeMedicationRxcuis,
     },
   };
+}
+
+/**
+ * Pure, fail-closed parser for a CDS Hooks 2.0 `order-select` request.
+ * Enforces exact patient-subject alignment across `draftOrders` and `prefetch`,
+ * extracts exact RxNorm codes (never guessing from free text), and extracts active SNOMED/ICD-10 indications.
+ */
+export function parseCdsHooksOrderSelectRequest(raw: unknown, options: { asOfDate?: string } = {}): CdsOrderSelectParseResult {
+  const parsed = orderSelectRequestSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, reason: 'invalid-request' };
+  const { hookInstance, context, prefetch } = parsed.data;
+  return parseHookBody(hookInstance, context.userId, context.patientId, context.draftOrders, new Set(context.selections), prefetch, options.asOfDate);
+}
+
+/**
+ * Pure, fail-closed parser for a CDS Hooks 2.0 `order-sign` request.
+ * Evaluates all `MedicationRequest` resources in `context.draftOrders` and extracts active concomitant medications
+ * from `prefetch.medications` for phenoconversion modifier notices.
+ */
+export function parseCdsHooksOrderSignRequest(raw: unknown, options: { asOfDate?: string } = {}): CdsOrderSelectParseResult {
+  const parsed = orderSignRequestSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, reason: 'invalid-request' };
+  const { hookInstance, context, prefetch } = parsed.data;
+  return parseHookBody(hookInstance, context.userId, context.patientId, context.draftOrders, null, prefetch, options.asOfDate);
 }
 
 function matchesGuidanceContext(guidance: CdsPgxGuidanceInput, parsed: CdsParsedOrderSelect): boolean {
@@ -303,15 +381,42 @@ function formatCitation(citation: CdsPgxCitation | null): string {
   return `Citation: ${citation.guidelineId} (${citation.guidelineVersion}), ${citation.locator.table} / ${citation.locator.row}${col}.`;
 }
 
+function matchingPhenoconversionNotices(genes: readonly string[], activeRxcuis: readonly string[], geneModifiers: readonly CdsGeneModifierInput[] | undefined): string[] {
+  if (!geneModifiers || geneModifiers.length === 0 || activeRxcuis.length === 0) return [];
+  const geneSet = new Set(genes.map((g) => g.toUpperCase()));
+  const activeSet = new Set(activeRxcuis);
+  const seen = new Set<string>();
+  const matched: CdsGeneModifierInput[] = [];
+  for (const mod of geneModifiers) {
+    if (!activeSet.has(mod.rxcui) || !geneSet.has(mod.gene.toUpperCase())) continue;
+    const key = `${mod.gene.toUpperCase()}:${mod.rxcui}:${mod.effect}:${mod.strength}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      matched.push(mod);
+    }
+  }
+  matched.sort((a, b) => a.gene.localeCompare(b.gene) || a.ingredient.localeCompare(b.ingredient));
+  return matched.map(
+    (m) =>
+      `Phenoconversion notice: active medication ${m.ingredient} (RxCUI ${m.rxcui}) is a ${m.strength} ${m.gene} ${m.effect}; effective phenotype may differ from genotype — do not assume genotype alone predicts response.`,
+  );
+}
+
+export interface CdsHooksResponseOptions {
+  readonly smartAppUrl?: string;
+  readonly geneModifiers?: readonly CdsGeneModifierInput[];
+}
+
 /**
- * Pure, deterministic builder turning a parsed CDS Hooks `order-select` request and PGx guidance inputs into CDS Hooks 2.0 `Card[]`.
- * - Silent (`{ cards: [] }`) when no selected order's RxCUI matches a PGx guideline (zero alert fatigue).
+ * Pure, deterministic builder turning a parsed CDS Hooks `order-select` or `order-sign` request and PGx guidance inputs into CDS Hooks 2.0 `Card[]`.
+ * - Silent (`{ cards: [] }`) when no order's RxCUI matches a PGx guideline (zero alert fatigue).
  * - Fails closed with an explicit hold card (never leaking wording) when context is missing/ambiguous or the result is held/disputed.
+ * - Appends non-inferential phenoconversion notices when active concomitant medications match verified strong/moderate gene modifiers.
  */
 export function buildCdsHooksOrderSelectResponse(
   parsed: CdsParsedOrderSelect,
   guidanceList: readonly CdsPgxGuidanceInput[],
-  options: { smartAppUrl?: string } = {},
+  options: CdsHooksResponseOptions = {},
 ): CdsHooksResponse {
   const cards: CdsHooksCard[] = [];
   const links: readonly CdsHooksLink[] | undefined = options.smartAppUrl ? [{ label: 'Inspect PGx evidence in Telesphoros', url: options.smartAppUrl, type: 'smart' }] : undefined;
@@ -331,13 +436,16 @@ export function buildCdsHooksOrderSelectResponse(
         selected = matched[0]!;
       } else {
         const drugLabel = candidates[0]!.drug;
-        const genesLabel = [...new Set(candidates.flatMap((c) => c.genes))].sort().join(', ');
+        const candidateGenes = [...new Set(candidates.flatMap((c) => c.genes))].sort();
+        const genesLabel = candidateGenes.join(', ');
+        const phenoNotices = matchingPhenoconversionNotices(candidateGenes, parsed.activeMedicationRxcuis, options.geneModifiers);
         cards.push({
           uuid: deterministicUuid(`${parsed.hookInstance}:${order.orderId}:${order.rxcui}:held:knowledge-gap`),
           summary: `PGx guidance held for ${drugLabel} (${genesLabel}) — clinical context required`,
           detail: [
             `Reason code: knowledge-gap. Multiple or context-scoped guidelines exist for ${drugLabel}, and the active encounter context did not uniquely resolve one guideline.`,
             'Review the patient PGx evidence and clinical indication before prescribing.',
+            ...phenoNotices,
             NON_CLINICAL_DISCLOSURE,
           ].join(' '),
           indicator: 'warning',
@@ -351,12 +459,14 @@ export function buildCdsHooksOrderSelectResponse(
     if (selected.outcome === 'no-guideline' || selected.outcome === 'abstained') continue;
 
     const genesLabel = selected.genes.join(', ');
+    const phenoNotices = matchingPhenoconversionNotices(selected.genes, parsed.activeMedicationRxcuis, options.geneModifiers);
 
     if (selected.outcome === 'held') {
       const reason = selected.reasonCode ?? 'held';
       const detailParts = [
         `PGx guidance is held for ${selected.drug} (${genesLabel}). Reason code: ${reason}.`,
         'No recommendation wording is shown while this result is held.',
+        ...phenoNotices,
         formatCitation(selected.citation),
         NON_CLINICAL_DISCLOSURE,
       ].filter(Boolean);
@@ -375,10 +485,12 @@ export function buildCdsHooksOrderSelectResponse(
     }
 
     if (selected.outcome === 'shown' || selected.outcome === 'no-published-recommendation') {
-      const indicator: CdsHooksCard['indicator'] = selected.outcome === 'shown' && (selected.strength === 'Strong' || selected.strength === 'Moderate') ? 'warning' : 'info';
+      const baseWarning = selected.outcome === 'shown' && (selected.strength === 'Strong' || selected.strength === 'Moderate');
+      const indicator: CdsHooksCard['indicator'] = baseWarning || phenoNotices.length > 0 ? 'warning' : 'info';
       const detailParts = [
         selected.recommendationText ?? `No published recommendation for ${selected.drug} (${genesLabel}).`,
         selected.implication ?? '',
+        ...phenoNotices,
         formatCitation(selected.citation),
         NON_CLINICAL_DISCLOSURE,
       ].filter(Boolean);
@@ -398,3 +510,6 @@ export function buildCdsHooksOrderSelectResponse(
 
   return { cards };
 }
+
+/** Alias of `buildCdsHooksOrderSelectResponse` for `order-sign` hook invocations. */
+export const buildCdsHooksOrderSignResponse = buildCdsHooksOrderSelectResponse;
