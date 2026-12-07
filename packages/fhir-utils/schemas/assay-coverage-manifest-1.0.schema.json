@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telesphoros.dev/schemas/assay-coverage-manifest-1.0.schema.json",
+  "title": "Telesphoros Assay Coverage Manifest (ACM) v1.0",
+  "description": "Vendor-agnostic public schema mapping commercial PGx kit versions to targeted rsIDs, GRCh38/GRCh37 coordinates, CYP2D6 CNV probe regions, structural hybrid capabilities, reference-call semantics, and ancestry-stratified residual false-negative risk.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "manifestId",
+    "manifestSha256",
+    "vendor",
+    "platform",
+    "kitName",
+    "kitVersion",
+    "callerSoftware",
+    "referenceAssembly",
+    "pharmVarVersion",
+    "genes",
+    "signature"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "acm-1.0" },
+    "manifestId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,95}$" },
+    "manifestSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "vendor": { "enum": ["thermo-fisher", "illumina", "agenabio", "other"] },
+    "platform": {
+      "enum": [
+        "taqman-openarray-quantstudio",
+        "pharmacoscan-microarray",
+        "illumina-dragen-wgs",
+        "illumina-dragen-targeted-ngs",
+        "illumina-infinium-gda-pgx"
+      ]
+    },
+    "kitName": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "kitVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "callerSoftware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "auxiliaryCallers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version", "purpose"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "purpose": { "enum": ["cnv", "structural-hybrid", "phasing", "hla"] }
+            }
+          }
+        }
+      }
+    },
+    "referenceAssembly": { "enum": ["GRCh38", "GRCh37"] },
+    "pharmVarVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "genes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/geneCoverage" }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signedBy", "signedAt", "algorithm", "sig"],
+      "properties": {
+        "signedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "signedAt": { "type": "string", "format": "date-time" },
+        "algorithm": { "const": "ed25519" },
+        "sig": { "type": "string", "minLength": 64, "maxLength": 512 }
+      }
+    }
+  },
+  "$defs": {
+    "geneCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gene",
+        "hgncId",
+        "coverageMode",
+        "referenceCallSemantics",
+        "interrogatedLoci",
+        "callableStarAlleles",
+        "untestedClinicallyActionableAlleles",
+        "residualFalseNegativeRisk"
+      ],
+      "properties": {
+        "gene": { "type": "string", "pattern": "^[A-Z0-9-]+$" },
+        "hgncId": { "type": "string", "pattern": "^HGNC:\\d+$" },
+        "coverageMode": {
+          "enum": ["targeted-snp-panel", "targeted-amplicon-ngs", "wgs-continuous", "microarray"]
+        },
+        "referenceCallSemantics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["defaultReferenceAllele", "confirmedReferenceCriteria", "unassayedClassification"],
+          "properties": {
+            "defaultReferenceAllele": { "type": "string", "default": "*1" },
+            "confirmedReferenceCriteria": {
+              "enum": [
+                "full-coding-and-splice-coverage-min-20x",
+                "targeted-panel-all-tier1-and-tier2-amp-loci-called",
+                "targeted-panel-subset-only"
+              ]
+            },
+            "unassayedClassification": {
+              "enum": ["assumed-reference-not-assayed", "hold-unassayed"]
+            },
+            "ampTier1Complete": { "type": "boolean" },
+            "ampTier2Complete": { "type": "boolean" }
+          }
+        },
+        "interrogatedLoci": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rsId", "chrom", "posGrch38", "ref", "alt", "definingAlleles"],
+            "properties": {
+              "rsId": { "type": "string", "pattern": "^rs\\d+$" },
+              "chrom": { "type": "string", "pattern": "^chr([1-9]|1[0-9]|2[0-2]|X|Y|M)$" },
+              "posGrch38": { "type": "integer", "minimum": 1 },
+              "ref": { "type": "string", "pattern": "^[ACGTN]+$" },
+              "alt": { "type": "array", "items": { "type": "string", "pattern": "^[ACGTN]+$" }, "minItems": 1 },
+              "taqManAssayId": { "type": "string", "pattern": "^C__\\d+_[A-Z0-9]+$" },
+              "minDepth": { "type": "integer", "minimum": 1 },
+              "ampTier": { "enum": ["Tier 1", "Tier 2", "Beyond Tier 2"] },
+              "definingAlleles": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+            }
+          }
+        },
+        "callableStarAlleles": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "untestedClinicallyActionableAlleles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["allele", "cpicFunction", "ampTier"],
+            "properties": {
+              "allele": { "type": "string", "minLength": 1 },
+              "cpicFunction": { "enum": ["No function", "Decreased function", "Increased function", "Uncertain function"] },
+              "ampTier": { "enum": ["Tier 1", "Tier 2", "Beyond Tier 2"] }
+            }
+          }
+        },
+        "cnvAndStructural": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["supported", "method", "probeRegions", "structuralHybrids"],
+          "properties": {
+            "supported": { "type": "boolean" },
+            "method": { "enum": ["taqman-copycaller-ddct", "dragen-cyrius-depth-phasing", "none"] },
+            "probeRegions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["regionName", "chrom", "startGrch38", "endGrch38"],
+                "properties": {
+                  "regionName": { "enum": ["intron-2", "intron-6", "exon-9", "5-prime-flank", "3-prime-flank", "whole-gene"] },
+                  "taqManCnvAssayId": { "type": "string" },
+                  "chrom": { "type": "string" },
+                  "startGrch38": { "type": "integer", "minimum": 1 },
+                  "endGrch38": { "type": "integer", "minimum": 1 }
+                }
+              }
+            },
+            "structuralHybrids": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "canDetectWholeGeneDeletionStar5",
+                "canDetectDuplication",
+                "canPhaseDuplicatedAllele",
+                "resolvableHybrids",
+                "unresolvableHybridPolicy"
+              ],
+              "properties": {
+                "canDetectWholeGeneDeletionStar5": { "type": "boolean" },
+                "canDetectDuplication": { "type": "boolean" },
+                "canPhaseDuplicatedAllele": { "type": "boolean" },
+                "resolvableHybrids": {
+                  "type": "array",
+                  "items": { "enum": ["*36+*10", "*68+*4", "*13", "*83", "*4N", "*36x2"] }
+                },
+                "unresolvableHybridPolicy": { "enum": ["hold-structural-ambiguity", "emit-multi-candidate-set"] }
+              }
+            }
+          }
+        },
+        "residualFalseNegativeRisk": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["modelVersion", "byBiogeographicalGroup"],
+          "properties": {
+            "modelVersion": { "type": "string", "minLength": 1 },
+            "byBiogeographicalGroup": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["group", "missedActionableAlleleFreqSum", "residualRiskBand", "topMissedAlleles"],
+                "properties": {
+                  "group": {
+                    "enum": [
+                      "African American/Afro-Caribbean",
+                      "Sub-Saharan African",
+                      "Central/South Asian",
+                      "East Asian",
+                      "European",
+                      "Latino",
+                      "Near Eastern",
+                      "Oceanian",
+                      "Unknown/Not-Disclosed"
+                    ]
+                  },
+                  "missedActionableAlleleFreqSum": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "residualRiskBand": { "enum": ["low", "moderate", "elevated"] },
+                  "topMissedAlleles": { "type": "array", "items": { "type": "string" }, "maxItems": 5 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
