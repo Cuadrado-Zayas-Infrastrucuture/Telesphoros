@@ -1,5 +1,6 @@
 export * from './terminology';
 export * from './contracts';
+export * from './partner-concordance';
 export * from './assay-coverage-manifest';
 export * from './call-parser';
 export * from './fhir/order-builder';
