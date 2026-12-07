@@ -127,10 +127,14 @@ describe('synthetic CDS Hooks 2.0 router (isolated smart-pilot)', () => {
     const res = await request(app).get('/cds-services').set('Host', HOST).expect(200);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.headers['x-frame-options']).toBe('DENY');
-    expect(res.body.services).toHaveLength(1);
+    expect(res.body.services.map((s) => s.id)).toEqual(['telesphoros-pgx-order-select', 'telesphoros-pgx-order-sign']);
     expect(res.body.services[0]).toMatchObject({
       hook: 'order-select',
       id: 'telesphoros-pgx-order-select',
+    });
+    expect(res.body.services[1]).toMatchObject({
+      hook: 'order-sign',
+      id: 'telesphoros-pgx-order-sign',
     });
   });
 
