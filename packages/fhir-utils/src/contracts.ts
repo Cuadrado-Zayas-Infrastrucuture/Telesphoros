@@ -161,3 +161,64 @@ export interface ParseOptions {
   /** Marks the parsed envelope as synthetic (default true while clinical hold is active). */
   synthetic?: boolean;
 }
+
+export const PGX_INGESTION_V1_1_SCHEMA_VERSION = 'pgx-ingestion-1.1' as const;
+
+export const PGX_REFERENCE_CERTAINTIES = ['confirmed-reference', 'assumed-reference-not-assayed', 'confirmed-variant', 'confirmed-variant-unphased-cnv', 'no-call'] as const;
+export const pgxReferenceCertaintySchema = z.enum(PGX_REFERENCE_CERTAINTIES);
+export type PgxReferenceCertainty = z.infer<typeof pgxReferenceCertaintySchema>;
+
+export const pgxCnvRegionCountsSchema = z.strictObject({
+  intron2: z.number().int().min(0).max(20).nullable().optional(),
+  intron6: z.number().int().min(0).max(20).nullable().optional(),
+  exon9: z.number().int().min(0).max(20).nullable().optional(),
+});
+export type PgxCnvRegionCounts = z.infer<typeof pgxCnvRegionCountsSchema>;
+
+export const pgxCanonicalFindingV11Schema = pgxCanonicalFindingSchema.extend({
+  referenceCertainty: pgxReferenceCertaintySchema,
+  cnvRegionCounts: pgxCnvRegionCountsSchema.nullable().optional(),
+  hybridDetectionDegraded: z.boolean().optional(),
+  residualRisk: z
+    .strictObject({
+      group: z.string().min(1).max(64),
+      missedActionableAlleleFreqSum: z.number().min(0).max(1),
+      residualRiskBand: z.enum(['low', 'moderate', 'elevated']),
+      topMissedAlleles: z.array(nonBlank(40)).max(5),
+    })
+    .nullable()
+    .optional(),
+});
+export type PgxCanonicalFindingV11 = z.infer<typeof pgxCanonicalFindingV11Schema>;
+
+export const pgxCanonicalIngestionResultV11Schema = z.strictObject({
+  schemaVersion: z.literal(PGX_INGESTION_V1_1_SCHEMA_VERSION),
+  channel: z.enum(['fhir-r4-genomics-3.0.0', 'hl7-v2-oru-r01']),
+  status: z.enum(['ready', 'held']),
+  holdReasons: z.array(pgxHoldReasonSchema),
+  synthetic: z.boolean(),
+  clinicalUse: z.literal('not-approved'),
+  actionable: z.literal(false),
+  provenance: pgxIngestionProvenanceSchema,
+  patientReference: nonBlank(120).nullable(),
+  assay: z.strictObject({
+    provided: z.boolean(),
+    manifestId: z.string().regex(/^[a-z0-9][a-z0-9._-]{2,95}$/),
+    manifestSha256: sha256Hex,
+    method: nonBlank(200).nullable(),
+    referenceAssembly: nonBlank(80).nullable(),
+    nomenclatureVersion: nonBlank(80).nullable(),
+    limitations: z.array(nonBlank(300)).max(30),
+  }),
+  findings: z.array(pgxCanonicalFindingV11Schema),
+  auditAttachments: z.array(pgxAuditAttachmentSchema),
+});
+export type PgxCanonicalIngestionResultV11 = z.infer<typeof pgxCanonicalIngestionResultV11Schema>;
+
+export interface BindAssayManifestOptions {
+  readonly biogeographicalGroup?: import('./assay-coverage-manifest').BiogeographicalGroup;
+  /** Map of gene symbol -> failed rsIDs (QC dropout) from upstream caller. */
+  readonly failedLociByGene?: Readonly<Record<string, readonly string[]>>;
+  /** Map of gene symbol -> per-region CNV probe counts (e.g., CopyCaller Intron 2/6/Exon 9). */
+  readonly cnvRegionCountsByGene?: Readonly<Record<string, PgxCnvRegionCounts>>;
+}
