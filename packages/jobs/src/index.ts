@@ -8,3 +8,4 @@ export * from './log';
 export * from './pool-limits';
 export * from './runner';
 export * from './shutdown';
+export * from './reinterpretation';

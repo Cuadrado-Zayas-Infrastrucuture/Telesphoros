@@ -110,6 +110,10 @@ export const HOLD_REASON_CODES = [
   'unallowlisted-obx-code',
   'invalid-diplotype-format',
   'no-pgx-findings',
+  'assay-manifest-mismatch',
+  'assay-manifest-tampered',
+  'assay-tier1-locus-dropout',
+  'assay-structural-hybrid-unresolvable',
 ] as const;
 
 export type HoldReasonCode = (typeof HOLD_REASON_CODES)[number];

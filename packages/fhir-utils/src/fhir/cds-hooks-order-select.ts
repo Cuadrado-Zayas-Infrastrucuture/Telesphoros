@@ -167,6 +167,31 @@ export interface CdsPgxGuidanceContext {
   readonly population?: 'adult' | 'pediatric' | 'all';
 }
 
+/** FDA 2026 Criterion 4 independent review basis metadata surfaced on CDS Hooks cards. */
+export interface CdsPgxReviewBasis {
+  readonly diplotype?: string;
+  readonly phenotype?: string;
+  readonly assayMethod?: string;
+  readonly referenceCertainty?: 'confirmed-reference' | 'assumed-reference-not-assayed' | 'confirmed-variant' | 'confirmed-variant-unphased-cnv' | 'no-call';
+  readonly manifestSha256?: string;
+  readonly ontologyHash?: string;
+  readonly clinicalExclusions?: string;
+}
+
+/** Alternative medication option for non-directive CDS Hooks 2.0 order replacement suggestions. */
+export interface CdsPgxAlternativeOption {
+  readonly rxcui: string;
+  readonly display: string;
+  readonly dosageText?: string;
+  readonly clinicalNote?: string;
+}
+
+export interface CdsHooksOverrideReason {
+  readonly code: string;
+  readonly system: string;
+  readonly display: string;
+}
+
 export interface CdsPgxGuidanceInput {
   readonly rxcui: string;
   readonly drug: string;
@@ -178,12 +203,29 @@ export interface CdsPgxGuidanceInput {
   readonly reasonCode: string | null;
   readonly citation: CdsPgxCitation | null;
   readonly context?: CdsPgxGuidanceContext;
+  readonly reviewBasis?: CdsPgxReviewBasis;
+  readonly alternatives?: readonly CdsPgxAlternativeOption[];
+  readonly overrideReasons?: readonly CdsHooksOverrideReason[];
 }
 
 export interface CdsHooksLink {
   readonly label: string;
   readonly url: string;
   readonly type: 'smart' | 'absolute';
+}
+
+export interface CdsHooksSuggestionAction {
+  readonly type: 'create' | 'update' | 'delete';
+  readonly description: string;
+  readonly resourceId?: string;
+  readonly resource?: Readonly<Record<string, unknown>>;
+}
+
+export interface CdsHooksSuggestion {
+  readonly label: string;
+  readonly uuid: string;
+  readonly isRecommended?: boolean;
+  readonly actions: readonly CdsHooksSuggestionAction[];
 }
 
 export interface CdsHooksCard {
@@ -195,6 +237,9 @@ export interface CdsHooksCard {
     readonly label: string;
     readonly url?: string;
   };
+  readonly selectionBehavior?: 'at-most-one' | 'any';
+  readonly suggestions?: readonly CdsHooksSuggestion[];
+  readonly overrideReasons?: readonly CdsHooksOverrideReason[];
   readonly links?: readonly CdsHooksLink[];
 }
 
@@ -487,13 +532,22 @@ export function buildCdsHooksOrderSelectResponse(
     if (selected.outcome === 'shown' || selected.outcome === 'no-published-recommendation') {
       const baseWarning = selected.outcome === 'shown' && (selected.strength === 'Strong' || selected.strength === 'Moderate');
       const indicator: CdsHooksCard['indicator'] = baseWarning || phenoNotices.length > 0 ? 'warning' : 'info';
+      const basisLines = formatReviewBasis(selected.reviewBasis);
       const detailParts = [
         selected.recommendationText ?? `No published recommendation for ${selected.drug} (${genesLabel}).`,
         selected.implication ?? '',
+        ...basisLines,
         ...phenoNotices,
         formatCitation(selected.citation),
         NON_CLINICAL_DISCLOSURE,
       ].filter(Boolean);
+
+      const suggestions =
+        selected.outcome === 'shown' && selected.alternatives && selected.alternatives.length > 0
+          ? buildReplacementSuggestions(parsed.hookInstance, parsed.patientId, order, selected.drug, selected.alternatives)
+          : undefined;
+      const overrideReasons = selected.outcome === 'shown' && selected.overrideReasons && selected.overrideReasons.length > 0 ? selected.overrideReasons : undefined;
+
       cards.push({
         uuid: deterministicUuid(`${parsed.hookInstance}:${order.orderId}:${order.rxcui}:${selected.outcome}:${selected.citation?.guidelineId ?? 'none'}`),
         summary: `PGx guidance (${selected.strength ?? 'Notice'}): ${selected.drug} / ${genesLabel}`,
@@ -503,12 +557,76 @@ export function buildCdsHooksOrderSelectResponse(
           label: CDS_SOURCE_LABEL,
           ...(selected.citation?.sourceUrl ? { url: selected.citation.sourceUrl } : {}),
         },
+        ...(suggestions ? { selectionBehavior: 'at-most-one' as const, suggestions } : {}),
+        ...(overrideReasons ? { overrideReasons } : {}),
         ...(links ? { links } : {}),
       });
     }
   }
 
   return { cards };
+}
+
+function formatReviewBasis(basis: CdsPgxReviewBasis | undefined): string[] {
+  if (!basis) return [];
+  const lines: string[] = [];
+  if (basis.diplotype || basis.phenotype) {
+    const parts = [basis.diplotype ? `diplotype ${basis.diplotype}` : '', basis.phenotype ? `phenotype ${basis.phenotype}` : ''].filter(Boolean);
+    lines.push(`Clinical basis: ${parts.join(' / ')}.`);
+  }
+  if (basis.assayMethod || basis.referenceCertainty) {
+    const parts = [basis.assayMethod ?? '', basis.referenceCertainty ? `certainty: ${basis.referenceCertainty}` : ''].filter(Boolean);
+    lines.push(`Assay coverage: ${parts.join(' (')}${basis.assayMethod && basis.referenceCertainty ? ')' : ''}.`);
+  }
+  if (basis.ontologyHash || basis.manifestSha256) {
+    const parts = [basis.ontologyHash ? `Ontology:${basis.ontologyHash.slice(0, 12)}` : '', basis.manifestSha256 ? `ACM:${basis.manifestSha256.slice(0, 12)}` : ''].filter(Boolean);
+    lines.push(`Provenance: ${parts.join(' | ')}.`);
+  }
+  if (basis.clinicalExclusions) {
+    lines.push(`Limitations: ${basis.clinicalExclusions}`);
+  }
+  return lines;
+}
+
+function buildReplacementSuggestions(
+  hookInstance: string,
+  patientId: string,
+  order: CdsParsedOrder,
+  originalDrug: string,
+  alternatives: readonly CdsPgxAlternativeOption[],
+): CdsHooksSuggestion[] {
+  const deleteRef = order.orderId.startsWith('MedicationRequest/') ? order.orderId : `MedicationRequest/${order.orderId}`;
+  return alternatives.map((alt, index) => {
+    const note = alt.clinicalNote ? ` (${alt.clinicalNote})` : '';
+    const resource: Record<string, unknown> = {
+      resourceType: 'MedicationRequest',
+      status: 'draft',
+      intent: 'order',
+      subject: { reference: `Patient/${patientId}` },
+      medicationCodeableConcept: {
+        coding: [{ system: RXNORM_SYSTEM, code: alt.rxcui, display: alt.display }],
+        text: alt.display,
+      },
+      ...(alt.dosageText ? { dosageInstruction: [{ text: alt.dosageText }] } : {}),
+    };
+    return {
+      label: `Option ${index + 1}: Consider replacing ${originalDrug} with ${alt.display}${note}`,
+      uuid: deterministicUuid(`${hookInstance}:${order.orderId}:replace:${alt.rxcui}:${index}`),
+      isRecommended: false,
+      actions: [
+        {
+          type: 'delete',
+          description: `Remove draft ${originalDrug} order`,
+          resourceId: deleteRef,
+        },
+        {
+          type: 'create',
+          description: `Create draft ${alt.display} order`,
+          resource,
+        },
+      ],
+    };
+  });
 }
 
 /** Alias of `buildCdsHooksOrderSelectResponse` for `order-sign` hook invocations. */
