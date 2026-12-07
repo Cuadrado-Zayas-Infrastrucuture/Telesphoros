@@ -69,3 +69,11 @@ The terminology slice adds explicit Genomics Reporting 3.0.0 profiles to genotyp
 The existing local extensions now have draft experimental StructureDefinitions for offline validation. The official pinned HL7 validator runs on synthetic positive and negative examples in CI, alongside core-schema and finite-terminology tests. See the [validation contract and limitations](../packages/smart-pilot/test/fhir-ig/README.md). This supersedes earlier core-schema-only validation descriptions; it does not claim complete terminology or clinical conformance.
 
 A mapping revision changes IDs for genotype, phenotype, report and provenance because their representations changed. Phenotype references change with genotype IDs. Source, Patient and Device identities remain unchanged when their content is unchanged. Patient/tenant-scoped business identifiers are preserved.
+
+## Synthetic CDS Hooks 2.0 rehearsal boundary
+
+The isolated `packages/smart-pilot` harness also includes an opt-in, loopback-only **synthetic CDS Hooks 2.0** router (`GET /cds-services` and `POST /cds-services/telesphoros-pgx-order-select`), backed by the pure parser/card builder in `packages/fhir-utils` (`src/fhir/cds-hooks-order-select.ts`) and `createStoredCdsGuidanceResolver` (`packages/smart-pilot/src/cds-stored-resolver.ts`):
+
+- **Opt-in & isolated:** Mounted in `packages/smart-pilot/src/start.ts` only when `openemr/.runtime/cds-resolver.json` exists with private (`0o600`) file permissions. Refused when `NODE_ENV=production` or given a non-loopback origin; never imported or mounted by `apps/backend`. Existing `/auth/fhir/pilot/*` routes remain strictly `GET`-only (`405 read_only_pilot`).
+- **Deterministic & fail-closed:** Matches draft `MedicationRequest` orders strictly by exact RxNorm (`rxcui`) against Zone K (`GET /api/v1/pgx-ontology/lookup?rxcui=...`) and verified stored `EvaluationDto` (`GET /api/v1/evaluations/:id`). Non-PGx orders return `{ cards: [] }` (silent); cross-patient subject mismatches return `422`; unverified/disputed cells, disputed/unverified evaluations, or missing clinical context return explicit `warning` hold cards with zero leaked wording and a `type: "smart"` deep link to `/smart/evidence`. Every card carries the fixed `Synthetic / Not approved for clinical use. This does not mean it is safe.` disclosure.
+
