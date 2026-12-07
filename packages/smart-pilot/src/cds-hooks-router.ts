@@ -1,14 +1,21 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   buildCdsHooksOrderSelectResponse,
+  buildCdsHooksOrderSignResponse,
   CDS_HOOKS_ORDER_SELECT_SERVICE,
+  CDS_HOOKS_ORDER_SIGN_SERVICE,
   parseCdsHooksOrderSelectRequest,
+  parseCdsHooksOrderSignRequest,
+  type CdsGeneModifierInput,
   type CdsParsedOrderSelect,
   type CdsPgxGuidanceInput,
 } from '@telesphoros/fhir-utils';
 import { fail, loopbackUrl } from './client.js';
 
-export type CdsGuidanceResolver = (parsed: CdsParsedOrderSelect) => Promise<readonly CdsPgxGuidanceInput[]> | readonly CdsPgxGuidanceInput[];
+export type CdsGuidanceResolverResult =
+  readonly CdsPgxGuidanceInput[] | { readonly guidance: readonly CdsPgxGuidanceInput[]; readonly geneModifiers?: readonly CdsGeneModifierInput[] };
+
+export type CdsGuidanceResolver = (parsed: CdsParsedOrderSelect) => Promise<CdsGuidanceResolverResult> | CdsGuidanceResolverResult;
 
 export interface CdsHooksRouterOptions {
   origin: string;
@@ -17,7 +24,8 @@ export interface CdsHooksRouterOptions {
 }
 
 /**
- * Isolated synthetic CDS Hooks 2.0 router (`GET /cds-services` and `POST /cds-services/telesphoros-pgx-order-select`).
+ * Isolated synthetic CDS Hooks 2.0 router (`GET /cds-services`, `POST /cds-services/telesphoros-pgx-order-select`,
+ * and `POST /cds-services/telesphoros-pgx-order-sign`).
  * Loopback-only and refused in production; never imported or mounted by the production Nest API.
  */
 export function createCdsHooksRouter({ origin, resolveGuidance, now = Date.now }: CdsHooksRouterOptions) {
@@ -41,7 +49,7 @@ export function createCdsHooksRouter({ origin, resolveGuidance, now = Date.now }
   router.use('/cds-services', securityAndHost);
 
   router.get('/cds-services', (_req, res) => {
-    return res.status(200).json({ services: [CDS_HOOKS_ORDER_SELECT_SERVICE] });
+    return res.status(200).json({ services: [CDS_HOOKS_ORDER_SELECT_SERVICE, CDS_HOOKS_ORDER_SIGN_SERVICE] });
   });
 
   router.all('/cds-services', (_req, res) => {
@@ -49,19 +57,25 @@ export function createCdsHooksRouter({ origin, resolveGuidance, now = Date.now }
   });
 
   router.post('/cds-services/:serviceId', express.json({ limit: '128kb', strict: true }), async (req, res) => {
-    if (req.params.serviceId !== CDS_HOOKS_ORDER_SELECT_SERVICE.id) {
+    const isOrderSelect = req.params.serviceId === CDS_HOOKS_ORDER_SELECT_SERVICE.id;
+    const isOrderSign = req.params.serviceId === CDS_HOOKS_ORDER_SIGN_SERVICE.id;
+    if (!isOrderSelect && !isOrderSign) {
       return res.status(404).json({ error: 'unknown_cds_service' });
     }
     const asOfDate = new Date(now()).toISOString().slice(0, 10);
-    const parsed = parseCdsHooksOrderSelectRequest(req.body, { asOfDate });
+    const parsed = isOrderSelect ? parseCdsHooksOrderSelectRequest(req.body, { asOfDate }) : parseCdsHooksOrderSignRequest(req.body, { asOfDate });
     if (!parsed.ok) {
       return res.status(parsed.reason === 'patient-mismatch' ? 422 : 400).json({
         error: parsed.reason === 'patient-mismatch' ? 'patient_mismatch' : 'invalid_cds_request',
       });
     }
     try {
-      const guidance = await resolveGuidance(parsed.value);
-      const response = buildCdsHooksOrderSelectResponse(parsed.value, guidance, { smartAppUrl });
+      const resolved = await resolveGuidance(parsed.value);
+      const isBundle = !Array.isArray(resolved) && 'guidance' in resolved;
+      const guidance = isBundle ? resolved.guidance : resolved;
+      const geneModifiers = isBundle ? resolved.geneModifiers : undefined;
+      const build = isOrderSelect ? buildCdsHooksOrderSelectResponse : buildCdsHooksOrderSignResponse;
+      const response = build(parsed.value, guidance, { smartAppUrl, ...(geneModifiers ? { geneModifiers } : {}) });
       return res.status(200).json(response);
     } catch {
       return res.status(503).json({ error: 'cds_guidance_unavailable' });
