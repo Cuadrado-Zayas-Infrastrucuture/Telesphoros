@@ -526,6 +526,9 @@ importers:
 
   packages/smart-pilot:
     dependencies:
+      '@telesphoros/fhir-utils':
+        specifier: workspace:*
+        version: link:../fhir-utils
       '@telesphoros/shared-types':
         specifier: workspace:*
         version: link:../shared-types

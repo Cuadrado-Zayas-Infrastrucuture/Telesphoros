@@ -5,12 +5,12 @@
   "description": "LOCAL SYNTHETIC ONLY: isolated OpenEMR SMART integration rehearsal",
   "type": "module",
   "scripts": {
-    "pretypecheck": "node ../../scripts/workspace-build/workspace.cjs prepare shared-types",
+    "pretypecheck": "node ../../scripts/workspace-build/workspace.cjs prepare shared-types fhir-utils",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "pretest": "node ../../scripts/workspace-build/workspace.cjs prepare shared-types",
+    "pretest": "node ../../scripts/workspace-build/workspace.cjs prepare shared-types fhir-utils",
     "test": "vitest run",
-    "prebuild": "node ../../scripts/workspace-build/workspace.cjs prepare shared-types",
+    "prebuild": "node ../../scripts/workspace-build/workspace.cjs prepare shared-types fhir-utils",
     "build": "tsc -p tsconfig.build.json && vite build",
     "start": "node dist/start.js",
     "ehr:start": "node openemr/start.cjs",
@@ -21,6 +21,7 @@
     "test:workflow": "node openemr/verify-workflow.cjs"
   },
   "dependencies": {
+    "@telesphoros/fhir-utils": "workspace:*",
     "@telesphoros/shared-types": "workspace:*",
     "axios": "^1.22.0",
     "express": "^5.3.0",
