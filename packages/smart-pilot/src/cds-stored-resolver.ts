@@ -1,8 +1,8 @@
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { evaluationDtoSchema, tenantFromGroups, tenantIdSchema } from '@telesphoros/shared-types';
-import type { CdsParsedOrderSelect, CdsPgxGuidanceInput } from '@telesphoros/fhir-utils';
-import type { CdsGuidanceResolver } from './cds-hooks-router.js';
+import type { CdsGeneModifierInput, CdsParsedOrderSelect, CdsPgxGuidanceInput } from '@telesphoros/fhir-utils';
+import type { CdsGuidanceResolver, CdsGuidanceResolverResult } from './cds-hooks-router.js';
 import { fail, loopbackUrl, requestJson } from './client.js';
 
 const configSchema = z.strictObject({
@@ -67,8 +67,17 @@ const zoneKGuidelineSchema = z.object({
   recommendations: z.array(zoneKRecommendationSchema),
 });
 
+const zoneKModifierSchema = z.object({
+  rxcui: z.string().min(1),
+  ingredient: z.string().min(1),
+  gene: z.string().min(1),
+  effect: z.enum(['inhibitor', 'inducer']),
+  strength: z.enum(['strong', 'moderate']),
+});
+
 const zoneKLookupResponseSchema = z.object({
   guidelines: z.array(zoneKGuidelineSchema),
+  modifiers: z.array(zoneKModifierSchema).optional(),
 });
 
 /**
@@ -85,7 +94,7 @@ export function createStoredCdsGuidanceResolver(value: unknown, now = Date.now):
   if (new Set(config.readers.map((r) => r.clinician)).size !== config.readers.length) fail('ambiguous_stored_reader');
   if (new Set(config.patientBindings.map((b) => b.ehrPatientId)).size !== config.patientBindings.length) fail('ambiguous_patient_binding');
 
-  return async (parsed: CdsParsedOrderSelect): Promise<readonly CdsPgxGuidanceInput[]> => {
+  return async (parsed: CdsParsedOrderSelect): Promise<CdsGuidanceResolverResult> => {
     const binding = config.patientBindings.find((b) => b.ehrPatientId === parsed.patientId);
     if (!binding) return [];
 
@@ -246,7 +255,23 @@ export function createStoredCdsGuidanceResolver(value: unknown, now = Date.now):
       }
     }
 
+    const geneModifiers: CdsGeneModifierInput[] = [];
+    for (const activeRxcui of parsed.activeMedicationRxcuis) {
+      const modLookup = zoneKLookupResponseSchema.parse(await get(`/pgx-ontology/lookup?rxcui=${encodeURIComponent(activeRxcui)}`));
+      for (const mod of modLookup.modifiers ?? []) {
+        if (mod.rxcui === activeRxcui) {
+          geneModifiers.push({
+            rxcui: mod.rxcui,
+            ingredient: mod.ingredient,
+            gene: mod.gene,
+            effect: mod.effect,
+            strength: mod.strength,
+          });
+        }
+      }
+    }
+
     if (claims.exp * 1000 <= now()) fail('stored_token_expired');
-    return guidanceOut;
+    return geneModifiers.length > 0 ? { guidance: guidanceOut, geneModifiers } : guidanceOut;
   };
 }
