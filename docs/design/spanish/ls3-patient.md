@@ -42,6 +42,8 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | `patient-page.loading` | Loading patient record… |  |
 | `patient-page.patientsBreadcrumb` | Patients |  |
 | `patient-page.syntheticAdded` | Synthetic patient · Added {1} |  |
+| `patient-page.syntheticBannerLead` | Synthetic data only. |  |
+| `patient-page.syntheticBannerRest` | Clinical use not approved. |  |
 
 ### `patient-banner` (interface — one founder check)
 
