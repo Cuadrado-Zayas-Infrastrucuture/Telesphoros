@@ -47,13 +47,23 @@ export class LabOrdersController {
   @Roles('clinician')
   @HttpCode(HttpStatus.CREATED)
   ingestFhir(@CurrentPrincipal() principal: Principal, @Body(new ZodValidationPipe(ingestFhirBodySchema)) body: IngestFhirBody) {
-    return this.service.ingestFhir(principal.tenantId, principal.sub, body.payload);
+    return this.service.ingestFhir(principal.tenantId, principal.sub, body.payload, {
+      ...(body.assayManifest ? { assayManifest: body.assayManifest } : {}),
+      ...(body.biogeographicalGroup ? { biogeographicalGroup: body.biogeographicalGroup } : {}),
+      ...(body.failedLociByGene ? { failedLociByGene: body.failedLociByGene } : {}),
+      ...(body.cnvRegionCountsByGene ? { cnvRegionCountsByGene: body.cnvRegionCountsByGene } : {}),
+    });
   }
 
   @Post('ingest/hl7')
   @Roles('clinician')
   @HttpCode(HttpStatus.CREATED)
   ingestHl7(@CurrentPrincipal() principal: Principal, @Body(new ZodValidationPipe(ingestHl7BodySchema)) body: IngestHl7Body) {
-    return this.service.ingestHl7(principal.tenantId, principal.sub, body.message);
+    return this.service.ingestHl7(principal.tenantId, principal.sub, body.message, {
+      ...(body.assayManifest ? { assayManifest: body.assayManifest } : {}),
+      ...(body.biogeographicalGroup ? { biogeographicalGroup: body.biogeographicalGroup } : {}),
+      ...(body.failedLociByGene ? { failedLociByGene: body.failedLociByGene } : {}),
+      ...(body.cnvRegionCountsByGene ? { cnvRegionCountsByGene: body.cnvRegionCountsByGene } : {}),
+    });
   }
 }

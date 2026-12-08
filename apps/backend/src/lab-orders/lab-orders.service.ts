@@ -1,12 +1,14 @@
 import crypto from 'node:crypto';
 import { Injectable, Optional } from '@nestjs/common';
 import {
+  bindIngestionResultToAssayManifest,
   buildFhirPgxOrderBundle,
   buildHl7OmlO21,
   parseFhirPgxDiagnosticReport,
   parseHl7OruR01,
   sha256Hex,
   type PgxCanonicalIngestionResult,
+  type PgxCanonicalIngestionResultV11,
   type PgxLabOrderRequest,
 } from '@telesphoros/fhir-utils';
 import { AppException } from '../common/app-exception';
@@ -17,6 +19,7 @@ import {
   TAT_TIER_HOURS,
   type CreateLabOrderInput,
   type CreateLabOrderResponse,
+  type IngestAssayBindingOptions,
   type IngestionReceiptRecord,
   type LabOrderDto,
   type LabOrderRecord,
@@ -176,19 +179,25 @@ export class LabOrdersService {
     return this.repository.sweepTatBreaches(tenantId, nowIso);
   }
 
-  async ingestFhir(tenantId: string, actor: string, payload: string | Record<string, unknown>): Promise<IngestionReceiptRecord> {
+  async ingestFhir(tenantId: string, actor: string, payload: string | Record<string, unknown>, options: IngestAssayBindingOptions = {}): Promise<IngestionReceiptRecord> {
     const receivedAt = new Date().toISOString();
     const parsed = parseFhirPgxDiagnosticReport(payload, { receivedAt, synthetic: true });
-    return this.recordIngestion(tenantId, actor, parsed, receivedAt);
+    return this.recordIngestion(tenantId, actor, parsed, receivedAt, options);
   }
 
-  async ingestHl7(tenantId: string, actor: string, rawMessage: string): Promise<IngestionReceiptRecord> {
+  async ingestHl7(tenantId: string, actor: string, rawMessage: string, options: IngestAssayBindingOptions = {}): Promise<IngestionReceiptRecord> {
     const receivedAt = new Date().toISOString();
     const parsed = parseHl7OruR01(rawMessage, { receivedAt, synthetic: true });
-    return this.recordIngestion(tenantId, actor, parsed, receivedAt);
+    return this.recordIngestion(tenantId, actor, parsed, receivedAt, options);
   }
 
-  private async recordIngestion(tenantId: string, actor: string, parsed: PgxCanonicalIngestionResult, receivedAt: string): Promise<IngestionReceiptRecord> {
+  private async recordIngestion(
+    tenantId: string,
+    actor: string,
+    parsed: PgxCanonicalIngestionResult,
+    receivedAt: string,
+    options: IngestAssayBindingOptions = {},
+  ): Promise<IngestionReceiptRecord> {
     const matchedOrder = parsed.provenance.placerOrderNumber ? await this.repository.findOrderByNumber(tenantId, parsed.provenance.placerOrderNumber) : null;
 
     // Reject unlinked/orphan receipts before writing so clinical reports never accept unmatched lab results.
@@ -196,26 +205,51 @@ export class LabOrdersService {
       throw AppException.conflictBecause('unlinked-lab-order', 'Incoming PGx lab result could not be matched to an active lab order in this organization.');
     }
 
+    let canonical: PgxCanonicalIngestionResult | PgxCanonicalIngestionResultV11 = parsed;
+    if (options.assayManifest) {
+      const bound = bindIngestionResultToAssayManifest(parsed, options.assayManifest, {
+        ...(options.biogeographicalGroup ? { biogeographicalGroup: options.biogeographicalGroup } : {}),
+        ...(options.failedLociByGene ? { failedLociByGene: options.failedLociByGene } : {}),
+        ...(options.cnvRegionCountsByGene ? { cnvRegionCountsByGene: options.cnvRegionCountsByGene } : {}),
+      });
+      if (matchedOrder.assayManifestId && matchedOrder.assayManifestId !== options.assayManifest.manifestId) {
+        canonical = {
+          ...bound,
+          status: 'held',
+          holdReasons: [
+            ...bound.holdReasons,
+            {
+              code: 'assay-manifest-mismatch',
+              message: `Order ${matchedOrder.orderNumber} pins assayManifestId ${matchedOrder.assayManifestId}, but received ${options.assayManifest.manifestId}.`,
+              path: 'assay.manifestId',
+            },
+          ],
+        };
+      } else {
+        canonical = bound;
+      }
+    }
+
     const receipt = await this.repository.createReceipt({
       id: crypto.randomUUID(),
       tenantId,
       orderId: matchedOrder.id,
       createdBy: actor,
-      channel: parsed.channel,
-      status: parsed.status,
-      rawPayloadSha256: parsed.provenance.rawPayloadSha256,
-      rawPayloadBytes: parsed.provenance.rawPayloadBytes,
-      sourceReportId: parsed.provenance.sourceReportId,
-      placerOrderNumber: parsed.provenance.placerOrderNumber,
-      fillerOrderNumber: parsed.provenance.fillerOrderNumber,
-      holdReasons: parsed.holdReasons,
-      canonicalResult: parsed,
-      auditAttachments: parsed.auditAttachments,
+      channel: canonical.channel,
+      status: canonical.status,
+      rawPayloadSha256: canonical.provenance.rawPayloadSha256,
+      rawPayloadBytes: canonical.provenance.rawPayloadBytes,
+      sourceReportId: canonical.provenance.sourceReportId,
+      placerOrderNumber: canonical.provenance.placerOrderNumber,
+      fillerOrderNumber: canonical.provenance.fillerOrderNumber,
+      holdReasons: canonical.holdReasons,
+      canonicalResult: canonical,
+      auditAttachments: canonical.auditAttachments,
       receivedAt,
     });
 
     // Fail-closed invariant: only advance an order to `resulted` and register an unverified structured report link when ingestion is `ready`.
-    if (parsed.status === 'ready') {
+    if (canonical.status === 'ready') {
       let linkedReportId: string | null = matchedOrder.linkedReportId;
       if (!linkedReportId && this.reportsService) {
         const createdReport = await this.reportsService.create(
@@ -224,14 +258,14 @@ export class LabOrdersService {
             patientId: matchedOrder.patientId,
             type: 'structured',
             filename: safeReportFilename(matchedOrder.orderNumber),
-            sizeBytes: Math.max(1, Math.min(10_485_760, parsed.provenance.rawPayloadBytes)),
-            requestId: deterministicUuid(`${matchedOrder.id}:${parsed.provenance.rawPayloadSha256}`),
+            sizeBytes: Math.max(1, Math.min(10_485_760, canonical.provenance.rawPayloadBytes)),
+            requestId: deterministicUuid(`${matchedOrder.id}:${canonical.provenance.rawPayloadSha256}`),
           },
         );
         linkedReportId = createdReport.id;
       }
 
-      await this.repository.markOrderResulted(tenantId, matchedOrder.id, parsed.provenance.fillerOrderNumber, receivedAt, linkedReportId);
+      await this.repository.markOrderResulted(tenantId, matchedOrder.id, canonical.provenance.fillerOrderNumber, receivedAt, linkedReportId);
     }
 
     return receipt;

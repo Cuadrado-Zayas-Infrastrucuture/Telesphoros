@@ -1,4 +1,17 @@
-import { ALLOWLISTED_PGX_GENES, type FhirOrderBundle, type PgxAuditAttachment, type PgxCanonicalIngestionResult, type PgxHoldReason } from '@telesphoros/fhir-utils';
+import {
+  ALLOWLISTED_PGX_GENES,
+  assayCoverageManifestSchema,
+  biogeographicalGroupSchema,
+  pgxCnvRegionCountsSchema,
+  type AssayCoverageManifest,
+  type BiogeographicalGroup,
+  type FhirOrderBundle,
+  type PgxAuditAttachment,
+  type PgxCanonicalIngestionResult,
+  type PgxCanonicalIngestionResultV11,
+  type PgxCnvRegionCounts,
+  type PgxHoldReason,
+} from '@telesphoros/fhir-utils';
 import { z } from 'zod';
 
 const allowlistedGeneSymbol = z.enum(ALLOWLISTED_PGX_GENES.map((g) => g.symbol) as [string, ...string[]]);
@@ -54,13 +67,29 @@ export const listLabOrdersQuerySchema = z.strictObject({
 });
 export type ListLabOrdersQuery = z.infer<typeof listLabOrdersQuerySchema>;
 
+const acmBindingFields = {
+  assayManifest: assayCoverageManifestSchema.optional(),
+  biogeographicalGroup: biogeographicalGroupSchema.optional(),
+  failedLociByGene: z.record(z.string(), z.array(z.string().min(1).max(40)).max(50)).optional(),
+  cnvRegionCountsByGene: z.record(z.string(), pgxCnvRegionCountsSchema).optional(),
+};
+
+export interface IngestAssayBindingOptions {
+  readonly assayManifest?: AssayCoverageManifest;
+  readonly biogeographicalGroup?: BiogeographicalGroup;
+  readonly failedLociByGene?: Readonly<Record<string, readonly string[]>>;
+  readonly cnvRegionCountsByGene?: Readonly<Record<string, PgxCnvRegionCounts>>;
+}
+
 export const ingestFhirBodySchema = z.strictObject({
   payload: z.union([z.string().min(1), z.record(z.string(), z.unknown())]),
+  ...acmBindingFields,
 });
 export type IngestFhirBody = z.infer<typeof ingestFhirBodySchema>;
 
 export const ingestHl7BodySchema = z.strictObject({
   message: z.string().min(1),
+  ...acmBindingFields,
 });
 export type IngestHl7Body = z.infer<typeof ingestHl7BodySchema>;
 
@@ -125,7 +154,7 @@ export interface IngestionReceiptRecord {
   placerOrderNumber: string | null;
   fillerOrderNumber: string | null;
   holdReasons: PgxHoldReason[];
-  canonicalResult: PgxCanonicalIngestionResult;
+  canonicalResult: PgxCanonicalIngestionResult | PgxCanonicalIngestionResultV11;
   auditAttachments: PgxAuditAttachment[];
   receivedAt: string;
 }
