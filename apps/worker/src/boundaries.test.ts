@@ -21,7 +21,8 @@ const sourceFiles = (dir: string): string[] =>
   );
 
 describe('what a job handler may import', () => {
-  const handlers = sourceFiles(join(here, 'handlers'));
+  // The test-only handler moved out of src/handlers/ (audit D7); it is still a job handler and still checked here.
+  const handlers = [...sourceFiles(join(here, 'handlers')), resolve(here, '../test/test-jobs.ts')];
   it('has handlers to check', () => {
     expect(handlers.length).toBeGreaterThan(0);
   });
@@ -93,20 +94,20 @@ describe('the worker ends on a process fault with one safe line', () => {
 
 describe('the worker writes no files', () => {
   // The task runs with a read-only root filesystem and no volume (infrastructure/terraform/worker.guard.test.mjs), so a file write would fail on Fargate
-  // and pass in every test on a writable disk. The test-only handler writes marker files by design; a production worker refuses to register it.
-  const TEST_ONLY = 'handlers/test-jobs.ts';
+  // and pass in every test on a writable disk. The test-only handler writes marker files by design; it lives in test/, outside the production source tree
+  // (audit D7), and a production worker refuses to register it. There is no exception inside src/ anymore.
   const FILE_MODULES = new Set(['node:fs', 'node:fs/promises', 'fs', 'fs/promises', 'node:os', 'os', 'node:child_process', 'child_process']);
   const all = sourceFiles(here);
-  const production = all.filter((f) => f.slice(here.length + 1) !== TEST_ONLY);
+  const production = all;
   const code = (file: string) =>
     readFileSync(file, 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '')
       .replace(/\s\/\/ .*$/gm, '');
 
-  it('has files to check, and the test-only handler is the one exception', () => {
-    expect(production.length).toBeGreaterThan(5);
-    expect(all.length - production.length).toBe(1);
+  it('has files to check, and the test-only handler lives outside src/', () => {
+    expect(all.length).toBeGreaterThan(5);
+    expect(readFileSync(join(here, '../test/test-jobs.ts'), 'utf8')).toMatch(/testOnly: true/);
   });
   it.each(production.map((f) => [f.slice(here.length + 1), f]))('%s imports no file, operating-system or child-process module', (_name, file) => {
     for (const spec of importsOf(file as string)) expect(FILE_MODULES.has(spec), `${spec} is not allowed in production worker code`).toBe(false);
@@ -121,7 +122,7 @@ describe('the worker writes no files', () => {
     expect(code(file as string)).not.toMatch(/\b(tmpdir|mkdtemp\w*|writeFile\w*|appendFile\w*|createWriteStream|mkdir\w*)\s*\(/);
   });
   it('reaches the test-only handler from main.ts only, and only behind the test-jobs switch', () => {
-    const importers = all.filter((f) => importsOf(f).some((s) => /(^|\/)handlers\/test-jobs$/.test(s))).map((f) => f.slice(here.length + 1));
+    const importers = all.filter((f) => importsOf(f).some((s) => /(^|\/)test\/test-jobs$/.test(s))).map((f) => f.slice(here.length + 1));
     expect(importers).toEqual(['main.ts']);
     expect(code(join(here, 'main.ts'))).toMatch(/if \(config\.testJobs\) jobs\.push\(\.\.\.testJobs\(/);
   });

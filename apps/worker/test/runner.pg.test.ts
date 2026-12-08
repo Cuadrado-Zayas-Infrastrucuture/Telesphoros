@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { JobQueue, jsonLogger, Runner } from '@telesphoros/jobs';
-import { testJobs } from '../src/handlers/test-jobs';
+import { testJobs } from './test-jobs';
 import { PERSON, TENANT_A, TENANT_B, attemptsOf, createFixture, effectDir, enqueueAs, heldBy, jobRow, until, type Fixture } from './support';
 
 let f: Fixture;
