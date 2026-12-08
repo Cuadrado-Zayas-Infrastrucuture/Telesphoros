@@ -57,6 +57,8 @@ RUN rm -rf /output/src /output/test /output/scripts /output/*.mjs /output/jest.c
 # image as `node worker/main.js` and needs only modules the API already ships (pg, zod, the AWS SDK).
 COPY apps/worker/tsconfig.json apps/worker/tsup.config.ts apps/worker/
 COPY apps/worker/src apps/worker/src
+# The worker's main.ts imports test/test-jobs.ts behind the WORKER_TEST_JOBS switch (audit D7), so the test directory is a build input; the jobs are never registered in production.
+COPY apps/worker/test apps/worker/test
 RUN pnpm --filter @telesphoros/worker build
 RUN mkdir /output/worker && cp apps/worker/dist/main.js /output/worker/main.js
 # The finished application must carry no native code: Node's reviewed library closure (runtime_files) is all the runtime has.
