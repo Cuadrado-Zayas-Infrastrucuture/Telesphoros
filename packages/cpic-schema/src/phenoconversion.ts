@@ -115,7 +115,7 @@ function mapScoreToPhenotype(score: number, ranges: readonly ActivityScorePhenot
 /**
  * Pure, dormant Step-2 deterministic phenoconversion engine.
  *
- * Not wired into the live recommendation engine or Spec 057 Step-1 notices;
+ * Not wired into the live recommendation engine or Spec 064 Step-1 notices;
  * gated behind future clinical & regulatory sign-off.
  *
  * Guarantees:

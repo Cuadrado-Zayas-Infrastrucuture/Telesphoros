@@ -8,7 +8,7 @@ import { formatWhatIfBasis } from '@/lib/pgxBasisText';
 const COPY_FEEDBACK_MS = 1800;
 
 /**
- * Spec 057 Slice 2: Before -> In-Scenario modifier notice diff panel for the phenoconversion what-if sandbox. Shows introduced notices in
+ * Spec 064 Slice 2: Before -> In-Scenario modifier notice diff panel for the phenoconversion what-if sandbox. Shows introduced notices in
  * warning amber, removed notices in neutral styling (never green/reassuring), and remaining active notices so clinicians never miss a
  * second active inhibitor or inducer.
  */

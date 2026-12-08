@@ -14,7 +14,7 @@ const MAX_ADDED_CANDIDATES = 5;
 type SimAnswer = { simulation: GenomicSimulation; modifiersLoaded: boolean } | 'unavailable' | 'failed';
 
 /**
- * Spec 057 Slice 2: read-only, ephemeral Phenoconversion What-If Sandbox (`What-if sandbox` tab). Lets clinicians toggle simulated stops on
+ * Spec 064 Slice 2: read-only, ephemeral Phenoconversion What-If Sandbox (`What-if sandbox` tab). Lets clinicians toggle simulated stops on
  * current medications and add up to 5 candidate drugs via `DrugPicker`, fetching Before -> In-Scenario modifier notice diffs without saving.
  */
 export function GenomicWhatIfSandbox({ profile, patientId }: { profile: GenomicProfileDto; patientId: string }) {

@@ -28,7 +28,7 @@ export async function readGenomicProfile(apiFetch: ApiFetch, patient: string, rx
 }
 
 /**
- * Spec 057 Slice 2: read-only phenoconversion what-if scenario via `GET /patients/:id/genomic-profile?addRxcui=...&stopRxcui=...`.
+ * Spec 064 Slice 2: read-only phenoconversion what-if scenario via `GET /patients/:id/genomic-profile?addRxcui=...&stopRxcui=...`.
  * Nothing is saved and baseline profile fields remain unchanged.
  */
 export async function readGenomicProfileSimulation(

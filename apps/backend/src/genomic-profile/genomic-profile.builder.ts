@@ -65,7 +65,7 @@ export interface ProfileInput {
   modifiersOf?: ModifierLookup;
   /** Spec 056 Slice 1: therapeutic class groupings; defaults to `BUNDLED_THERAPEUTIC_CLASSES`. */
   therapeuticClasses?: readonly TherapeuticClass[];
-  /** Spec 057 Slice 1: optional hypothetical RxCUIs to add or stop in a read-only what-if scenario. */
+  /** Spec 064 Slice 1: optional hypothetical RxCUIs to add or stop in a read-only what-if scenario. */
   simulateAddRxcuis?: readonly string[];
   simulateStopRxcuis?: readonly string[];
   /** Optional display name lookup for simulated RxCUIs (pure; defaults to returning null). */

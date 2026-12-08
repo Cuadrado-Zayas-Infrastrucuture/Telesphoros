@@ -63,7 +63,7 @@ describe('GenomicProfileService', () => {
     expect(await without.read(principal, PATIENT, {})).toMatchObject({ modifierLists: { loaded: false } });
   });
 
-  it('forwards addRxcui and stopRxcui to buildGenomicProfile with no extra store reads or writes (spec 057)', async () => {
+  it('forwards addRxcui and stopRxcui to buildGenomicProfile with no extra store reads or writes (spec 064)', async () => {
     const items = [{ rxcui: '32937', name: 'paroxetine', status: 'active', current: true, startMonth: '2026-01' }];
     const { service, medications, evaluations } = stubs([], false, undefined, items);
     const result = await service.read(principal, PATIENT, { addRxcui: ['42355'], stopRxcui: ['32937'] });

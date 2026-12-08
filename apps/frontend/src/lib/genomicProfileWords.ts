@@ -311,7 +311,7 @@ export const CLASS_MATRIX_WORDS = {
 } as const;
 
 /**
- * Spec 057 Slice 2: Interactive Phenoconversion What-If Sandbox wording (**draft wording, awaiting founder G3 review**; zero reassurance terms).
+ * Spec 064 Slice 2: Interactive Phenoconversion What-If Sandbox wording (**draft wording, awaiting founder G3 review**; zero reassurance terms).
  */
 export const WHAT_IF_WORDS = {
   heading: 'Phenoconversion what-if sandbox',
