@@ -48,12 +48,17 @@ describe('ledger append guard', () => {
     expect(source).not.toMatch(/\bredact_event_note\s*\(/);
   });
 
-  it("appendEvent is called from one place only (the Postgres ledger repository), and every call passes the ledger watch's gate first", () => {
-    expect(callers(/\bawait appendEvent\(/)).toEqual(['storage/postgres/ledger-records.repository.ts']);
+  it('appendEvent is called only from the Postgres ledger repository and the Spec 020 E2 operator CLI, and every call passes a gate first', () => {
+    expect(callers(/\bawait appendEvent\(/)).toEqual(['storage/postgres/ledger-records.repository.ts', 'use-eligibility/pg-tenant-use-terms-admin.ts']);
     const source = readFileSync(join(SRC, 'storage/postgres/ledger-records.repository.ts'), 'utf8');
     const calls = source.match(/appendEvent\(/g) ?? [];
     expect(calls.length).toBeGreaterThan(0);
     expect(source.match(/appendEvent\(this\.ledger, tenantId, /g) ?? []).toHaveLength(calls.length);
+
+    const cliSource = readFileSync(join(SRC, 'use-eligibility/pg-tenant-use-terms-admin.ts'), 'utf8');
+    const cliCalls = cliSource.match(/appendEvent\(/g) ?? [];
+    expect(cliCalls).toHaveLength(1);
+    expect(cliSource).toMatch(/appendEvent\(CLI_LEDGER_GATE, input\.tenantId, this\.client, 'tenant_use_terms', /);
   });
 
   it('detects a call of each guarded function and ignores a mention (controls)', () => {

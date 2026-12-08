@@ -39,6 +39,7 @@ export interface CdsHooksRouterOptions {
 /**
  * Isolated synthetic CDS Hooks 2.0 router (`GET /cds-services`, `POST /cds-services/telesphoros-pgx-order-select`,
  * `POST /cds-services/telesphoros-pgx-order-sign`, and opt-in `POST /cds-services/telesphoros-pgx-patient-view`).
+ * `POST /cds-services/telesphoros-pgx-order-sign`, and optional `POST /cds-services/telesphoros-pgx-patient-view`).
  * Loopback-only and refused in production; never imported or mounted by the production Nest API.
  */
 export function createCdsHooksRouter({ origin, resolveGuidance, resolvePatientView, now = Date.now }: CdsHooksRouterOptions) {
@@ -92,6 +93,22 @@ export function createCdsHooksRouter({ origin, resolveGuidance, resolvePatientVi
         const response = buildCdsHooksPatientViewResponse(parsed.value, lcdRules, {
           smartAppUrl,
           ...(existingTestedGenes ? { existingTestedGenes } : {}),
+    const isPatientView = Boolean(resolvePatientView) && req.params.serviceId === CDS_HOOKS_PATIENT_VIEW_SERVICE.id;
+    if (!isOrderSelect && !isOrderSign && !isPatientView) {
+      return res.status(404).json({ error: 'unknown_cds_service' });
+    }
+    if (isPatientView && resolvePatientView) {
+      const parsedPv = parseCdsHooksPatientViewRequest(req.body);
+      if (!parsedPv.ok) {
+        return res.status(parsedPv.reason === 'patient-mismatch' ? 422 : 400).json({
+          error: parsedPv.reason === 'patient-mismatch' ? 'patient_mismatch' : 'invalid_cds_request',
+        });
+      }
+      try {
+        const resolved = await resolvePatientView(parsedPv.value);
+        const response = buildCdsHooksPatientViewResponse(parsedPv.value, resolved.lcdRules, {
+          existingTestedGenes: resolved.existingTestedGenes,
+          smartAppUrl,
         });
         return res.status(200).json(response);
       } catch {
