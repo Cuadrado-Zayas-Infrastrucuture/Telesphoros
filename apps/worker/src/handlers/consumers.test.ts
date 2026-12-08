@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { JobError, type ClaimedJob, silentLogger, type HandlerContext, type RegisteredJob } from '@telesphoros/jobs';
-import type { HandlerDeps, InspectedFile, JobData, ObjectInspector, VerifyOutcome, VerifyTarget } from '../deps';
+import type { HandlerDeps, InspectedFile, JobData, ObjectInspector, ReinterpretationCandidate, VerifyOutcome, VerifyTarget } from '../deps';
 import { filesVerifyJobs } from './files-verify';
 import { labOrdersTatSweepJob } from './lab-orders-tat-sweep';
+import { pgxRetroactiveReinterpretDryRunJob } from './pgx-retroactive-reinterpret';
 import { uploadsSweepJob } from './uploads-sweep';
 
 const SHA = 'a'.repeat(64);
@@ -202,5 +203,87 @@ describe('lab-orders.tat-sweep', () => {
     const data = new FakeData();
     await run([labOrdersTatSweepJob({ data, inspector: inspector(ok), log: silentLogger })], 'lab-orders.tat-sweep');
     expect(data.tatSwept).toEqual([job('x').id]);
+  });
+});
+
+describe('pgx.retroactive-reinterpret (dormant dry-run)', () => {
+  const TARGET_HASH = 'b'.repeat(64);
+  const MANIFEST_HASH = 'c'.repeat(64);
+  const candidates: ReinterpretationCandidate[] = [
+    {
+      recordId: '11111111-1111-4111-8111-111111111111',
+      patientRef: 'Patient/SYN-PAT-1',
+      drug: 'clopidogrel',
+      genes: ['CYP2C19'],
+      manifestHash: MANIFEST_HASH,
+      priorSnapshot: { outcome: 'shown', strength: 'Moderate', canonicalActionCode: 'MONITOR', cellSha256: '1'.repeat(64) },
+      reEvaluatedSnapshot: { outcome: 'shown', strength: 'Strong', canonicalActionCode: 'AVOID_USE_ALTERNATIVE', cellSha256: '2'.repeat(64) },
+    },
+    {
+      recordId: '22222222-2222-4222-8222-222222222222',
+      patientRef: 'Patient/SYN-PAT-2',
+      drug: 'codeine',
+      genes: ['CYP2D6'],
+      manifestHash: MANIFEST_HASH,
+      priorSnapshot: { outcome: 'held', strength: null, canonicalActionCode: null, cellSha256: null },
+      reEvaluatedSnapshot: { outcome: 'shown', strength: 'Strong', canonicalActionCode: 'AVOID', cellSha256: '3'.repeat(64) },
+    },
+    {
+      recordId: '33333333-3333-4333-8333-333333333333',
+      patientRef: 'Patient/SYN-PAT-3',
+      drug: 'warfarin',
+      genes: ['CYP2C9'],
+      manifestHash: MANIFEST_HASH,
+      priorSnapshot: { outcome: 'shown', strength: 'Strong', canonicalActionCode: 'USE_ALGORITHM', cellSha256: '4'.repeat(64) },
+      reEvaluatedSnapshot: { outcome: 'shown', strength: 'Strong', canonicalActionCode: 'USE_ALGORITHM', cellSha256: '4'.repeat(64) },
+    },
+  ];
+
+  it('counts materially changed alerts with zero noise on unchanged records and logs PHI-safe summary', async () => {
+    const data = new FakeData();
+    (data as JobData).loadReinterpretationCandidates = async () => candidates;
+    logged.length = 0;
+    const handler = pgxRetroactiveReinterpretDryRunJob({ data, inspector: inspector(ok), log: capture }).handler;
+    await handler({
+      job: { ...job('pgx.retroactive-reinterpret'), payload: { targetKnowledgeSetId: TARGET_HASH, targetCpicVersion: '2026.1', dryRun: true } },
+      actor: 'system:pgx.retroactive-reinterpret',
+      workerId: 'w1',
+      signal: new AbortController().signal,
+    } as HandlerContext);
+
+    const summary = logged.find((l) => l.event === 'pgx-retroactive-reinterpret-dry-run')?.fields as Record<string, unknown>;
+    expect(summary).toMatchObject({ count: 2, outcome: 'dry-run' });
+  });
+
+  it('refuses dryRun: false with a non-retryable dry-run-only JobError', async () => {
+    const data = new FakeData();
+    (data as JobData).loadReinterpretationCandidates = async () => candidates;
+    const handler = pgxRetroactiveReinterpretDryRunJob({ data, inspector: inspector(ok), log: silentLogger }).handler;
+    const error = await rejection(
+      handler({
+        job: { ...job('pgx.retroactive-reinterpret'), payload: { targetKnowledgeSetId: TARGET_HASH, targetCpicVersion: '2026.1', dryRun: false } },
+        actor: 'system:pgx.retroactive-reinterpret',
+        workerId: 'w1',
+        signal: new AbortController().signal,
+      } as HandlerContext),
+    );
+    expect(error).toMatchObject({ code: 'dry-run-only', retryable: false });
+  });
+
+  it('stops retryably when signal is aborted mid-batch', async () => {
+    const data = new FakeData();
+    (data as JobData).loadReinterpretationCandidates = async () => candidates;
+    const abort = new AbortController();
+    abort.abort();
+    const handler = pgxRetroactiveReinterpretDryRunJob({ data, inspector: inspector(ok), log: silentLogger }).handler;
+    const error = await rejection(
+      handler({
+        job: { ...job('pgx.retroactive-reinterpret'), payload: { targetKnowledgeSetId: TARGET_HASH, targetCpicVersion: '2026.1', dryRun: true } },
+        actor: 'system:pgx.retroactive-reinterpret',
+        workerId: 'w1',
+        signal: abort.signal,
+      } as HandlerContext),
+    );
+    expect(error).toMatchObject({ code: 'handler-aborted', retryable: true });
   });
 });
