@@ -124,4 +124,4 @@ The earlier 3–7 working-day estimate is a planning range for packaging and reh
 
 ## Evidence
 
-The [chat-first package verification](verification/chat-first-demo-package.md) records the last rehearsal and media checks, of the app before the chat was retired; it is historical until a new backup is recorded. The [earlier investor rehearsal](verification/investor-demo-2026-11-02.md) and [2026-10-26 browser evidence](verification/fixture-product-demo.md) remain historical records.
+The last rehearsal and media checks, of the app before the chat was retired, are historical until a new backup is recorded. The [earlier investor rehearsal](verification/investor-demo-2026-11-02.md) and [2026-10-26 browser evidence](verification/fixture-product-demo.md) remain historical records.
