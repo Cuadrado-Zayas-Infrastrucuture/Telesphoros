@@ -1,13 +1,10 @@
-import { Fragment, useRef } from 'react';
-import { MascotWelcome } from '@/components/MascotWelcome';
+import { Fragment } from 'react';
 import { LandingActions } from './LandingActions';
-import { LandingParticles } from './LandingParticles';
 import { PatientLinkFragment } from './PatientLinkFragment';
 import { FileStatusFragment } from './FileStatusFragment';
 import { AssistantFragment } from './AssistantFragment';
 import { HeroBackdrop } from './HeroBackdrop';
 import { HeroReportCard } from './HeroReportCard';
-import { useLandingMotion } from '@/hooks/useLandingMotion';
 import { useLandingLanguage } from '@/lib/landing/landing-language';
 import '@/styles/landing.css';
 import '@/styles/landing-motion.css';
@@ -22,17 +19,14 @@ const lines = (parts: readonly string[]) =>
   ));
 
 export function ProductLanding({ canUpload, signedIn }: { canUpload: boolean; signedIn: boolean }) {
-  const root = useRef<HTMLDivElement>(null);
-  useLandingMotion(root);
   // The landing's language also sets <html lang>, in AppFrame, the one place that does (spec 050 LS1-D1).
   const { copy } = useLandingLanguage();
   const { hero, purpose, capabilities, questions, closing } = copy;
   return (
-    <div ref={root} className="product-landing">
+    <div className="product-landing">
       <section className="landing-hero" aria-labelledby="home-title">
         <HeroBackdrop />
         <div className="landing-hero-shade" aria-hidden="true"></div>
-        <LandingParticles placement="hero" />
         <div className="landing-wrap landing-hero-content">
           <div className="landing-hero-text">
             <p className="landing-eyebrow" data-reveal="1">
@@ -133,20 +127,17 @@ export function ProductLanding({ canUpload, signedIn }: { canUpload: boolean; si
       </section>
 
       <section className="landing-closing" aria-labelledby="closing-title">
-        <LandingParticles placement="closing" />
         <div className="landing-wrap">
-          <MascotWelcome context="landing" alt={closing.mascotAlt}>
-            <p className="landing-eyebrow" data-reveal="1">
-              {closing.eyebrow}
-            </p>
-            <h2 id="closing-title" data-reveal="1">
-              {closing.title}
-            </h2>
-            <p data-reveal="2">{closing.text}</p>
-            <p className="landing-closing-note" data-reveal="3">
-              {closing.note}
-            </p>
-          </MascotWelcome>
+          <p className="landing-eyebrow" data-reveal="1">
+            {closing.eyebrow}
+          </p>
+          <h2 id="closing-title" data-reveal="1">
+            {closing.title}
+          </h2>
+          <p data-reveal="2">{closing.text}</p>
+          <p className="landing-closing-note" data-reveal="3">
+            {closing.note}
+          </p>
         </div>
       </section>
     </div>

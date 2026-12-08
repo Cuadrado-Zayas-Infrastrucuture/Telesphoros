@@ -36,7 +36,6 @@ test('choosing Spanish changes the whole landing, passes axe and fits the viewpo
   await expect(page.getByRole('link', { name: 'Iniciar sesión en Telesphoros' }).first()).toBeVisible();
   await expect(page.getByText('Prototipo. Solo datos sintéticos.').first()).toBeVisible();
   await expect(page.getByText('Solo datos sintéticos', { exact: false }).first()).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Mascota de Telesphoros con una capa verde azulada' })).toHaveCount(1);
   await expect(page.locator('footer')).toContainText('No apto para uso clínico');
   // The chat sample follows the language too.
   await expect(page.locator('.landing-fragment-answer')).toHaveText('La interpretación aún no está disponible en el prototipo.');

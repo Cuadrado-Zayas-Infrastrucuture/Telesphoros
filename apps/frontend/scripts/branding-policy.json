@@ -294,8 +294,7 @@
   ],
   "references": {
     "apps/frontend/src/components/layout/SiteHeader.tsx": "@/assets/telesphoros-shield-rx.png",
-    "apps/frontend/src/components/layout/SiteFooter.tsx": "@/assets/company-symbol.svg",
-    "apps/frontend/src/components/MascotWelcome.tsx": "@/assets/telesphoros-mascot.png"
+    "apps/frontend/src/components/layout/SiteFooter.tsx": "@/assets/company-symbol.svg"
   },
   "retiredAssets": {
     "particle-dna-reference.png": "2e4c1dcfdd618cf63c9b5699108695b2665c43867efde375b4ba26d380a0c8c8"
