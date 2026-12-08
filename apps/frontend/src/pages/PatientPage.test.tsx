@@ -64,8 +64,11 @@ describe('the patient page (spec 025 T303, PD-5)', () => {
   it('states the synthetic status in a persistent banner above the record', async () => {
     await openPage(['reader']);
     // The frame's loading region is also a status role, and the page has its own loading
-    // status regions, so match the banner by its text, not by role alone.
-    const banner = within(screen.getByRole('main')).getByRole('status', { name: 'Synthetic data only. Clinical use not approved.' });
+    // status regions, so match the banner by its text, not by role alone. A status
+    // region's accessible name is empty, so getByRole with a name cannot match it;
+    // the banner's own wording ('Clinical use not approved.') is its direct text.
+    const banner = within(screen.getByRole('main')).getByText('Clinical use not approved.');
+    expect(banner).toHaveAttribute('role', 'status');
     expect(banner).toHaveTextContent('Synthetic data only. Clinical use not approved.');
     expect(banner).toBeVisible();
   });
