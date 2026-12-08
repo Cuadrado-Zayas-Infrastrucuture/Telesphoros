@@ -139,6 +139,12 @@ export default function PatientPage() {
     <PatientLabelContext.Provider value={patient.label}>
       <RecordingHeldContext.Provider value={held}>
         <div className="patient-section-anchors flex max-w-5xl flex-col gap-6">
+          {/* Persistent, non-dismissible: the decision surface must state its synthetic status before anything that can be acted on, including
+              the genomic medication check below. Reuses the Reports page wording; the sidebar's small "Synthetic environment" line is not a
+              banner and a deep link can land here without passing it. */}
+          <p role="status" className="rounded-lg border border-warning bg-warning-surface px-4 py-3 text-sm text-warning">
+            <strong>{pageWords.syntheticBannerLead}</strong> {pageWords.syntheticBannerRest}
+          </p>
           <div className="flex max-w-3xl flex-col gap-6">
             <div className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center justify-between gap-x-4">

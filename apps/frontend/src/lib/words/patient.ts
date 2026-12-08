@@ -24,6 +24,8 @@ export const PATIENT_PAGE_WORDS = defineWords({
     loading: 'Loading patient record…',
     patientsBreadcrumb: 'Patients',
     syntheticAdded: (addedAt: string) => `Synthetic patient · Added ${addedAt}`,
+    syntheticBannerLead: 'Synthetic data only.',
+    syntheticBannerRest: 'Clinical use not approved.',
   },
 });
 
