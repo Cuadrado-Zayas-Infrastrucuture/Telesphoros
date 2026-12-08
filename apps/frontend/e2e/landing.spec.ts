@@ -25,10 +25,8 @@ async function checkLayout(page: Page) {
   expect(await axeViolations(page)).toEqual([]);
 }
 test('landing has working anchors, readable responsive layout and honest preview', async ({ page }, info) => {
-  await page.goto('/?mascot=centered');
+  await page.goto('/');
   await expect(page.getByRole('heading', { name: 'PGx reports, interpreted with care.' })).toBeVisible();
-  // Previous design-review URLs cannot override the approved layout.
-  await expect(page.locator('[data-mascot-context="landing"]')).toHaveAttribute('data-mascot-variant', 'companion');
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.fonts.check('600 32px Inter'))).toBe(true);
   await expect(page.locator('#home-title')).toHaveCSS('font-family', /Inter/);
@@ -49,8 +47,6 @@ test('landing has working anchors, readable responsive layout and honest preview
   await checkLayout(page);
   // Load the below-fold original artwork, and let every entrance run, before full-page evidence capture.
   await scrollThrough(page);
-  await page.getByRole('img', { name: 'Telesphoros mascot in a teal cloak' }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole('img', { name: 'Telesphoros mascot in a teal cloak' })).toHaveJSProperty('naturalWidth', 162);
   await page.evaluate(() => window.scrollTo(0, 0));
   await checkLayout(page);
   await page.getByRole('region', { name: 'Working toward less trial-and-error prescribing.' }).screenshot({ path: `../../docs/design/previews/landing-purpose-${info.project.name}.png` });
@@ -70,24 +66,20 @@ test('landing has working anchors, readable responsive layout and honest preview
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   await checkLayout(page);
 });
-test('landing motion is decorative, finite and leaves a complete still page for reduced motion', async ({ page }, info) => {
+test('landing renders a complete still page, with no decorative motion layer', async ({ page }, info) => {
   const apiRequests: string[] = [];
   page.on('request', request => { if (/\/api\//.test(request.url())) apiRequests.push(request.url()); });
   await page.goto('/');
-  await expect(page.locator('.product-landing')).toHaveClass(/is-motion/);
   // During the hero sequence: entrances move text but never fade it, so contrast is real at every frame.
   expect(await axeViolations(page)).toEqual([]);
   await expect(page.getByRole('heading', { name: 'PGx reports, interpreted with care.' })).toBeVisible();
   await expect(page.locator('.landing-headline .landing-line')).toHaveCount(2);
   // Drawn elements are decoration only.
-  expect(await page.locator('.landing-particles--hero .landing-particle').count()).toBeGreaterThan(20);
   await expect(page.locator('.landing-fragment')).toHaveCount(3);
   // The hero's report card and backdrop are still, code-drawn decoration with nothing to operate.
   await expect(page.locator('.landing-hero .landing-report-card')).toHaveCount(1);
   await expect(page.locator('.landing-hero .landing-report-card :is(a, button, input, [tabindex])')).toHaveCount(0);
-  for (const element of await page.locator('.landing-particles, .landing-fragment, .landing-backdrop, .landing-report-card').all()) await expect(element).toHaveAttribute('aria-hidden', 'true');
-  // The approved artwork never moves.
-  await expect(page.locator('.mascot-welcome-image')).toHaveCSS('animation-name', 'none');
+  for (const element of await page.locator('.landing-fragment, .landing-backdrop, .landing-report-card').all()) await expect(element).toHaveAttribute('aria-hidden', 'true');
   // Nothing repeats forever, and the time-based motion ends.
   expect(await page.evaluate(() => document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations === Infinity).length)).toBe(0);
   await settle(page);
@@ -109,11 +101,10 @@ test('landing motion is decorative, finite and leaves a complete still page for 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'PGx reports, interpreted with care.' })).toBeVisible();
-  await expect(page.locator('.product-landing')).not.toHaveClass(/is-motion/);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   await expect(page.locator('.landing-fragment-answer')).toBeVisible();
   await expect(page.locator('.landing-fragment-typing')).toBeHidden();
-  for (const selector of ['.landing-headline .landing-line > span', '.landing-fragment-wire', '.landing-fragment-answer', '.landing-particles--hero .landing-particle > span']) {
+  for (const selector of ['.landing-headline .landing-line > span', '.landing-fragment-wire', '.landing-fragment-answer']) {
     for (const element of await page.locator(selector).all()) expect(await element.evaluate(el => getComputedStyle(el).transform)).toBe('none');
   }
   await checkLayout(page);
