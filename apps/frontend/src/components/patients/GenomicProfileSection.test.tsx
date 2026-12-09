@@ -114,12 +114,12 @@ it('leads with a summary that counts only guidance to review, and the notice for
 
 it('gives each medication its word and the sentence the word always carries (G3 draft)', async () => {
   await show();
-  expect(within(row('simvastatin')).getByText('Guidance to review')).toBeInTheDocument();
+  expect(within(row('simvastatin')).getByText('Recommendation')).toBeInTheDocument();
   const held = within(row('sertraline'));
-  expect(held.getByText('Held')).toBeInTheDocument();
+  expect(held.getByText('On hold: needs review')).toBeInTheDocument();
   expect(held.getByText(`${REASON_MESSAGES[HELD_REASON]} ${REVIEWER_ACTIONS[HELD_REASON]}`)).toBeInTheDocument();
   const none = within(row('clopidogrel'));
-  expect(none.getByText('No guideline loaded')).toBeInTheDocument();
+  expect(none.getByText('No guideline for this drug')).toBeInTheDocument();
   expect(none.getByText('The loaded guidelines do not cover this drug. This does not mean it is safe.')).toBeInTheDocument();
 });
 
@@ -395,8 +395,36 @@ const withGlossaryPhenotype: GenomicProfileDto = {
 };
 
 it('opens a word on the row in the glossary drawer, says the entry is a draft, and returns focus to the word when closed', async () => {
-  await show();
-  const word = within(row('simvastatin')).getByRole('button', { name: 'Guidance to review' });
+  // The check row's word is now the outcome badge (C2/C3/M3), so the glossary word on a row is the class peer's word.
+  const withClassProfile: GenomicProfileDto = {
+    ...profile,
+    classComparisons: [
+      {
+        id: 'statins',
+        label: 'Statins (HMG-CoA reductase inhibitors)',
+        atcPrefix: 'C10AA',
+        sourceCitation: 'WHO ATC C10AA',
+        activeMedicationRxcuis: [SIMVASTATIN],
+        peers: [
+          {
+            rxcui: SIMVASTATIN,
+            name: 'simvastatin',
+            displayName: 'simvastatin',
+            isActiveMedication: true,
+            evaluatedInStoredReports: true,
+            check: reviewCheck,
+            genes: ['GENEA'],
+          },
+        ],
+      },
+    ],
+  };
+  serve(withClassProfile);
+  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  await screen.findByText('1 of 4 current medications has guidance to review');
+  await userEvent.click(screen.getByRole('tab', { name: 'By clinical class' }));
+  const peer = within(screen.getByRole('article', { name: 'simvastatin' }));
+  const word = peer.getByRole('button', { name: 'Recommendation' });
   // the drawer's text is in the page only while it is open
   expect(screen.queryByText(entryOf('guidance-to-review').body)).not.toBeInTheDocument();
   await userEvent.click(word);
@@ -604,7 +632,7 @@ it('copies a deterministic verified PGx basis summary with inline Copied confirm
   expect(writeText).toHaveBeenCalledTimes(1);
   const copied = writeText.mock.calls[0][0] as string;
   expect(copied).toContain('simvastatin');
-  expect(copied).toContain('Guidance to review');
+  expect(copied).toContain('Recommendation');
   expect(copied).toContain('GENEA: Synthetic Poor');
   expect(copied).toContain('[Synthetic recommendation text]');
   expect(copied).toContain('Not approved for clinical use.');
@@ -624,8 +652,10 @@ it('dispatches contextual Help articles from Learn why triggers and Glossary han
     await userEvent.click(screen.getAllByRole('button', { name: "Learn why another medication can change a gene's effect" })[0]);
 
     // Glossary -> AI assistance handoff closes the glossary drawer and requests the related help article.
-    await userEvent.click(within(row('sertraline')).getByRole('button', { name: 'Held' }));
-    const glossary = screen.getByRole('dialog', { name: 'Held' });
+    // The check row's word is now the outcome badge (C2/C3/M3), so the held entry is opened from the glossary list.
+    await userEvent.click(screen.getByRole('button', { name: GLOSSARY_WORDS.listTitle }));
+    await userEvent.click(drawer().getByRole('button', { name: 'On hold: needs review' }));
+    const glossary = screen.getByRole('dialog', { name: 'On hold: needs review' });
     await userEvent.click(within(glossary).getByRole('button', { name: 'Ask AI assistance about this' }));
     expect(document.getElementById('genomic-glossary')).not.toHaveAttribute('open');
 
@@ -704,13 +734,13 @@ it('switches between Medications & checks and By gene & panel coverage with keyb
 
   // GENEA shows active medication simvastatin and evaluated class peer atorvastatin.
   const geneA = within(coverage.getByRole('region', { name: 'GENEA' }));
-  expect(geneA.getByText('simvastatin — Guidance to review')).toBeInTheDocument();
-  expect(geneA.getByText('atorvastatin — No recommendation')).toBeInTheDocument();
+  expect(geneA.getByText('simvastatin — Recommendation')).toBeInTheDocument();
+  expect(geneA.getByText('atorvastatin — Could not be evaluated')).toBeInTheDocument();
 
   // GENEC is Not tested and shows sertraline relying on it.
   const geneC = within(coverage.getByRole('region', { name: 'GENEC' }));
   expect(geneC.getByRole('button', { name: 'Not tested' })).toBeInTheDocument();
-  expect(geneC.getByText('sertraline — Held')).toBeInTheDocument();
+  expect(geneC.getByText('sertraline — On hold: needs review')).toBeInTheDocument();
 
   const text = document.body.textContent!.split(NOT_SAFE_SENTENCE).join(' ');
   expect(text).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best)\b/i);
@@ -734,8 +764,8 @@ it('handles a realistic 20-medication profile cleanly in By gene & panel coverag
   await screen.findByText('7 of 20 current medications have guidance to review');
   await userEvent.click(screen.getByRole('tab', { name: 'By gene & panel coverage' }));
   const geneA = within(screen.getByRole('region', { name: 'GENEA' }));
-  expect(geneA.getByText('syn-drug-01 — Guidance to review')).toBeInTheDocument();
-  expect(geneA.getByText('syn-drug-20 — Held')).toBeInTheDocument();
+  expect(geneA.getByText('syn-drug-01 — Recommendation')).toBeInTheDocument();
+  expect(geneA.getByText('syn-drug-20 — On hold: needs review')).toBeInTheDocument();
 });
 
 it('renders the empty-gene state cleanly in By gene & panel coverage', async () => {
@@ -814,10 +844,10 @@ it('renders By clinical class comparison matrix with active meds, unevaluated pe
   expect(matrix.getByText('Compare medications by clinical class')).toBeInTheDocument();
   expect(matrix.getByText(/WHO ATC C10AA/)).toBeInTheDocument();
 
-  // Active peer row: simvastatin with Current medication badge, Guidance to review, and Copy verified PGx basis.
+  // Active peer row: simvastatin with Current medication badge, Recommendation, and Copy verified PGx basis.
   const simvastatinPeer = within(matrix.getByRole('article', { name: 'simvastatin' }));
   expect(simvastatinPeer.getByText('Current medication')).toBeInTheDocument();
-  expect(simvastatinPeer.getByText('Guidance to review')).toBeInTheDocument();
+  expect(simvastatinPeer.getByText('Recommendation')).toBeInTheDocument();
   await userEvent.click(simvastatinPeer.getByRole('button', { name: 'Copy verified PGx basis' }));
   expect(writeText).toHaveBeenCalledTimes(1);
   expect(writeText.mock.calls[0][0]).toContain('simvastatin');

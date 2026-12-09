@@ -48,9 +48,9 @@ Also author `refusal` in `help.es.json` (fixed sentence shown when a question is
 | `decreased-function` | Decreased Function | Pending founder Spanish |
 | `poor-function` | Poor Function | Pending founder Spanish |
 | `increased-function` | Increased Function | Pending founder Spanish |
-| `guidance-to-review` | Guidance to review | Pending founder Spanish |
-| `held` | Held | Pending founder Spanish |
-| `no-guideline-loaded` | No guideline loaded | Pending founder Spanish |
-| `no-recommendation` | No recommendation | Pending founder Spanish |
+| `guidance-to-review` | Recommendation | Pending founder Spanish |
+| `held` | On hold: needs review | Pending founder Spanish |
+| `no-guideline-loaded` | No guideline for this drug | Pending founder Spanish |
+| `no-recommendation` | The guideline gives no recommendation for this case | Pending founder Spanish |
 | `not-tested` | Not tested | Pending founder Spanish |
 | `phenoconversion` | Phenoconversion | Pending founder Spanish |

@@ -8,7 +8,9 @@ import type { CandidateNotice, ContextNotice, GenomicCheck, GenomicCheckResult, 
  * not machine translated, and until it exists the screen is English like the rest of the app.
  *
  * The server sends a word, never wording; these functions turn it into words. None of them ever says "safe", "no interaction", "normal
- * response" or "OK" except in the one sentence that says the opposite ("This does not mean it is safe.").
+ * response" or "OK" except in the one sentence that says the opposite ("This does not mean it is safe."). The outcome wording itself
+ * lives in `resultStatus.ts`, the one outcome vocabulary (C2/C3): `checkWordLabel` for a drug check, `wordLabel` where only the word
+ * is carried. Nothing here keeps a second copy of those words.
  */
 export const PROFILE_WORDS = {
   heading: 'Genomic profile and medication check',
@@ -38,14 +40,6 @@ export const PROFILE_WORDS = {
   combination: 'Combination product: checked only as the combination. Its ingredients are not checked separately.',
   capped: 'Not every report is included here. Open Reports for the rest.',
 } as const;
-
-/** The word on screen for each API word (plan-slice-b.md section 5). */
-export const WORD_LABELS: Readonly<Record<GenomicCheckWord, string>> = {
-  review: 'Guidance to review',
-  held: 'Held',
-  'no-recommendation': 'No recommendation',
-  'no-guideline-loaded': 'No guideline loaded',
-};
 
 const FIXED_SENTENCES: Readonly<Partial<Record<GenomicCheckWord, string>>> = {
   'no-recommendation': 'CPIC publishes no recommendation for this result.',

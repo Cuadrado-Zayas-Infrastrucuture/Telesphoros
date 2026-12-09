@@ -140,12 +140,12 @@ describe('pgxExportText (Spec 060)', () => {
     expect(text).toContain('CYP2C19: Poor Metabolizer (*2/*2)');
     expect(text).toContain('CYP2D6: Conflict between confirmed reports (requires clinician review)');
     expect(text).toContain('A — Assessment (Active medications & modifiers)');
-    expect(text).toContain('clopidogrel — Guidance to review');
+    expect(text).toContain('clopidogrel — Recommendation');
     expect(text).toContain('[Synthetic verbatim CPIC guidance for clopidogrel]');
     expect(text).toContain('cpic-clopidogrel v2022 — Table 2, Poor Metabolizer');
     expect(text).toContain('Guidelines changed since this result was made.');
     expect(text).toContain('Omeprazole, which this patient takes, strongly lowers CYP2C19 activity.');
-    expect(text).toContain('amitriptyline — Held');
+    expect(text).toContain('amitriptyline — On hold: needs review');
     expect(text).toContain('R — Next steps');
     expect(text).toContain('Not approved for clinical use.');
 

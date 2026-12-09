@@ -9,6 +9,9 @@ import { GENE_COVERAGE_WORDS, geneValue, PROFILE_WORDS } from '@/lib/genomicProf
 const CHIP_ACCENT: Readonly<Partial<Record<GenomicCheckWord, string>>> = {
   review: 'border-l-4 border-l-primary',
   held: 'border-l-4 border-l-warning',
+  // C2: a chip with no guidance gets the same border treatment in a neutral tone, not no border.
+  'no-recommendation': 'border-l-4 border-l-border',
+  'no-guideline-loaded': 'border-l-4 border-l-border',
 };
 
 function chipTone(word: GenomicCheckWord | null): string {

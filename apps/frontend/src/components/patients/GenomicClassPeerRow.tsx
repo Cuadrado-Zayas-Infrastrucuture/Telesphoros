@@ -9,11 +9,11 @@ import { GenomicResultLayers } from '@/components/patients/GenomicResultLayers';
 import { GlossaryTerm } from '@/components/patients/GlossaryTerm';
 import { SIGNED_ASSESSMENT_SCOPE, SignedKnowledgeLabel, usesSignedKnowledge } from '@/components/SignedKnowledgeLabel';
 import { Button } from '@/components/ui/Button';
-import { checkSentence, CLASS_MATRIX_WORDS, conflictLine, geneValue, noticeEvidenceOf, PROFILE_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { checkSentence, CLASS_MATRIX_WORDS, conflictLine, geneValue, noticeEvidenceOf, PROFILE_WORDS } from '@/lib/genomicProfileWords';
 import { requestOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';
 import { formatCheckBasis } from '@/lib/pgxBasisText';
-import { showsWording } from '@/lib/resultStatus';
+import { checkWordLabel, showsWording } from '@/lib/resultStatus';
 
 const WORD_TONE: Readonly<Record<GenomicCheckWord, string>> = {
   review: 'text-primary',
@@ -45,7 +45,8 @@ export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: Ge
   const sentence = check ? checkSentence(check) : null;
   const conflict = check ? conflictLine(check, genes) : null;
   const signed = check ? check.results.some((result) => usesSignedKnowledge({ scope: result.scope ?? null })) : false;
-  const accent = check?.word === 'review' ? 'border-l-4 border-l-primary' : check?.word === 'held' ? 'border-l-4 border-l-warning' : '';
+  // C2: a peer with no guidance gets the same border treatment in a neutral tone, not no border.
+  const accent = check?.word === 'review' ? 'border-l-4 border-l-primary' : check?.word === 'held' ? 'border-l-4 border-l-warning' : check ? 'border-l-4 border-l-border' : '';
   const notices = check ? noticeEvidenceOf({ contextNotices: check.contextNotices, candidateNotices: peer.candidateNotices }, peer.displayName) : [];
   const hasModifierNotice = Boolean(check?.contextNotices?.length || peer.candidateNotices?.length);
 
@@ -89,7 +90,7 @@ export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: Ge
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className={`font-semibold ${WORD_TONE[check.word]}`}>
-                    <GlossaryTerm text={WORD_LABELS[check.word]} />
+                    <GlossaryTerm text={checkWordLabel(check)} />
                   </p>
                   {check.word === 'held' && (
                     <button

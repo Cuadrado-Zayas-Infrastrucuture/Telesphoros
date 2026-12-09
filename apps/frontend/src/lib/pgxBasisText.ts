@@ -1,7 +1,7 @@
 import { drugPresentation, type EvaluationSummaryDto, type GenomicCheck, type GenomicGene, type GenomicSimulation } from '@telesphoros/shared-types';
 import { citationView } from '@/lib/citationView';
-import { checkSentence, geneValue, noticeSentence, noticeSourceLine, noticeTerm, WORD_LABELS } from '@/lib/genomicProfileWords';
-import { outcomeLabel, showsWording } from '@/lib/resultStatus';
+import { checkSentence, geneValue, noticeSentence, noticeSourceLine, noticeTerm } from '@/lib/genomicProfileWords';
+import { checkWordLabel, outcomeLabel, showsWording, wordLabel } from '@/lib/resultStatus';
 
 const NOT_APPROVED = 'Not approved for clinical use.';
 const MAX_DECISION_BASIS_CHARS = 700;
@@ -22,7 +22,7 @@ function formatCitationBrief(citation: unknown): string | null {
  * Never rewords guidance, never lifts holds, and never uses reassuring phrases.
  */
 export function formatCheckBasis(check: GenomicCheck, name: string, genes: readonly GenomicGene[]): string {
-  const lines: string[] = [`PGx basis — ${name}: ${WORD_LABELS[check.word]}`];
+  const lines: string[] = [`PGx basis — ${name}: ${checkWordLabel(check)}`];
 
   const usedGeneNames = [...new Set(check.results.flatMap((result) => result.genes))];
   const geneSummaries = usedGeneNames
@@ -108,7 +108,7 @@ export function formatWhatIfBasis(simulation: GenomicSimulation, modifiersLoaded
 
   for (const med of simulation.medicationDiffs) {
     if (med.scenarioState === 'simulated-add') {
-      lines.push(`Simulated addition — ${med.name ?? med.rxcui}: ${WORD_LABELS[med.word]}`);
+      lines.push(`Simulated addition — ${med.name ?? med.rxcui}: ${wordLabel(med.word)}`);
     } else if (med.scenarioState === 'simulated-stop') {
       lines.push(`Simulated stop — ${med.name ?? med.rxcui}`);
     }

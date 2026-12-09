@@ -10,8 +10,9 @@ import { GenomicWhatIfSandbox } from '@/components/patients/GenomicWhatIfSandbox
 import { Button } from '@/components/ui/Button';
 import { InfoButton } from '@/components/ui/InfoButton';
 import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
-import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS } from '@/lib/genomicProfileWords';
 import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
+import { wordLabel } from '@/lib/resultStatus';
 
 type MedicationFilter = 'all' | 'review' | 'held' | 'other';
 type ProfileView = 'medications' | 'classes' | 'genes' | 'what-if';
@@ -48,8 +49,8 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
   const visible = profile.medications.filter((check) => matchesFilter(check, filter));
   const filterChoices: { key: MedicationFilter; label: string }[] = [
     { key: 'all', label: `All (${total})` },
-    { key: 'review', label: `${WORD_LABELS.review} (${reviewCount})` },
-    { key: 'held', label: `${WORD_LABELS.held} (${heldCount})` },
+    { key: 'review', label: `${wordLabel('review')} (${reviewCount})` },
+    { key: 'held', label: `${wordLabel('held')} (${heldCount})` },
     { key: 'other', label: `Other (${otherCount})` },
   ];
 

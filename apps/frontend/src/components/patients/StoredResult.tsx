@@ -2,10 +2,11 @@ import { useId, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { drugPresentation, type EvaluationSummaryDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
+import { OutcomeBadge } from '@/components/OutcomeBadge';
 import { ResultDetails } from '@/components/ResultDetails';
 import { RecommendationSummaryRegion } from '@/components/renders/RecommendationSummaryRegion';
 import { decisionStanding, type DecisionLink } from '@/lib/clinicianDecisions';
-import { evaluationStanding, outcomeLabel } from '@/lib/resultStatus';
+import { evaluationStanding, isNoGuidanceOutcome, NO_GUIDANCE_MARKER, outcomeLabel } from '@/lib/resultStatus';
 import { DecisionPanel } from './DecisionPanel';
 import { KnowledgeDiffPanel } from './KnowledgeDiffPanel';
 import { ResultEvidence } from './ResultEvidence';
@@ -54,11 +55,12 @@ export function StoredResult({
       return state?.phenotype ? `${gene}: ${state.phenotype}` : gene;
     })
     .join(' · ');
-  const tone = fold ? 'text-muted-foreground' : result.outcome === 'held' ? 'text-warning' : result.outcome === 'shown' ? '' : 'text-muted-foreground';
   const summary = (
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-left">
       <span className="font-medium wrap-anywhere">{drug.displayName}</span>
-      <span className={`text-sm ${tone}`}>{fold ? `Not current · ${outcome}` : outcome}</span>
+      {fold && <span className="text-sm text-muted-foreground">Not current ·</span>}
+      <OutcomeBadge outcome={result.outcome} />
+      {isNoGuidanceOutcome(result.outcome) && <span className="text-sm font-medium text-foreground">{NO_GUIDANCE_MARKER}</span>}
       {phenotypes && <span className="text-sm text-muted-foreground wrap-anywhere">{phenotypes}</span>}
     </span>
   );

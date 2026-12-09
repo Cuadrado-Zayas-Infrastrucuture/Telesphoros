@@ -1,8 +1,10 @@
 import { OUTCOMES, REASON_MESSAGES, RETIRED_REASON_CODES, type Outcome, type ReasonCode } from '@telesphoros/cpic-schema/vocabulary';
-import type { EvaluationDto } from '@telesphoros/shared-types';
+import type { EvaluationDto, GenomicCheckWord } from '@telesphoros/shared-types';
 
 // Plain words for what a stored result is and what to do with it. The wording was approved by the founder as pharmacist (audit T5:
-// UXT-02, UXT-06, UXT-18, CLIN-06); the raw codes stay in each result's provenance disclosure.
+// UXT-02, UXT-06, UXT-18, CLIN-06); the raw codes stay in each result's provenance disclosure. This file also owns the one outcome
+// vocabulary (C2/C3): the drug check's word and a stored result's outcome are the same guidance in different shapes, so they read in
+// the same words everywhere they appear.
 
 type Evaluation = Pick<EvaluationDto, 'state' | 'current' | 'advisory'>;
 type Result = Pick<EvaluationDto['results'][number], 'outcome' | 'reasonCode'>;
@@ -92,6 +94,74 @@ export function outcomeLabel(outcome: string): string {
  */
 export const showsWording = (result: Result) => result.outcome === 'shown' || result.outcome === 'no-published-recommendation';
 const hasRecommendation = (result: Result) => result.outcome === 'shown';
+
+/**
+ * One outcome vocabulary (C2/C3). The backend's `wordOf` (apps/backend/src/genomic-profile/genomic-profile.builder.ts, Rule 4, founder
+ * decision P1) derives a drug check's word from its results with precedence Review before Held before No recommendation; these functions
+ * read the same results back, so a check and its stored results can never disagree on screen.
+ */
+
+/**
+ * The stored-result outcome a drug-check word stands for when the check carries no results to disambiguate it. `no-recommendation`
+ * reads as `no-published-recommendation`: the word's primary meaning, and the one the check's fixed sentence states. A check whose
+ * results show it was abstained reads as `abstained` instead; see `checkOutcome`.
+ */
+export function wordOutcome(word: GenomicCheckWord): Outcome {
+  switch (word) {
+    case 'review':
+      return 'shown';
+    case 'held':
+      return 'held';
+    case 'no-recommendation':
+      return 'no-published-recommendation';
+    case 'no-guideline-loaded':
+      return 'no-guideline';
+    default:
+      return unreachable(word);
+  }
+}
+
+/** The stored-result words for a drug-check word, for a surface that has the word but not the check's results (the what-if diff). */
+export function wordLabel(word: GenomicCheckWord): string {
+  return outcomeLabel(wordOutcome(word));
+}
+
+/**
+ * The stored-result outcome behind a drug check. Its results decide, with the server's `wordOf` precedence (shown, held,
+ * no-published-recommendation, abstained, no-guideline); a check with no matching results falls back to its word. That disambiguates
+ * the word `no-recommendation`, which covers both an abstained evaluation and a guideline that publishes no recommendation.
+ */
+export function checkOutcome(check: { word: GenomicCheckWord; results: readonly { outcome: string }[] }): Outcome {
+  const outcomes = check.results.map((result) => result.outcome);
+  if (outcomes.includes('shown')) return 'shown';
+  if (outcomes.includes('held')) return 'held';
+  if (outcomes.includes('no-published-recommendation')) return 'no-published-recommendation';
+  if (outcomes.includes('abstained')) return 'abstained';
+  if (outcomes.includes('no-guideline')) return 'no-guideline';
+  return wordOutcome(check.word);
+}
+
+/** The stored-result words for a drug check: the same string its stored results show for the same guidance. */
+export function checkWordLabel(check: { word: GenomicCheckWord; results: readonly { outcome: string }[] }): string {
+  return outcomeLabel(checkOutcome(check));
+}
+
+/** The outcome a string names, or `abstained` when it names none: an unknown outcome displays as "Could not be evaluated", never as a recommendation. */
+export function knownOutcome(outcome: string): Outcome {
+  return isOutcome(outcome) ? outcome : 'abstained';
+}
+
+/** Whether an outcome means there is no guidance to act on: `abstained`, `no-published-recommendation`, `no-guideline`, or an unknown outcome (which reads as "Could not be evaluated"). */
+export function isNoGuidanceOutcome(outcome: string): boolean {
+  const known = knownOutcome(outcome);
+  return known === 'abstained' || known === 'no-published-recommendation' || known === 'no-guideline';
+}
+
+/**
+ * The marker every no-guidance outcome carries, so it never reads as "nothing to see": the absence of guidance is itself the thing to
+ * notice. Shown wherever the outcome is shown; kept here with the vocabulary, not in a word table, so it needs no LS3 row.
+ */
+export const NO_GUIDANCE_MARKER = 'No guidance — do not infer';
 
 /** Why a held or abstained result has nothing to show, in plain words; null when the outcome label already says it all. */
 export function reasonMessage(result: Result): string | null {

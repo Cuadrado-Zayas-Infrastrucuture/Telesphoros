@@ -144,8 +144,9 @@
     },
     {
       "id": "guidance-to-review",
-      "term": "Guidance to review",
+      "term": "Recommendation",
       "aliases": [
+        "Recommendation",
         "Guidance to review"
       ],
       "body": "CPIC has a recommendation for this medication and this patient's genetic result. Read it, and how strong it is, before prescribing or dispensing.",
@@ -154,8 +155,9 @@
     },
     {
       "id": "held",
-      "term": "Held",
+      "term": "On hold: needs review",
       "aliases": [
+        "On hold: needs review",
         "Held"
       ],
       "body": "A result is held when it cannot be used as it stands, for example when a report lists a gene twice with different values. The row says why and what a reviewer can do. Nothing from a held result is used for guidance.",
@@ -164,8 +166,9 @@
     },
     {
       "id": "no-guideline-loaded",
-      "term": "No guideline loaded",
+      "term": "No guideline for this drug",
       "aliases": [
+        "No guideline for this drug",
         "No guideline loaded"
       ],
       "body": "The guidelines loaded in this app do not cover this medication. That does not mean genes do not matter for it: a guideline may not exist yet, or may not be loaded here.",
@@ -174,8 +177,9 @@
     },
     {
       "id": "no-recommendation",
-      "term": "No recommendation",
+      "term": "The guideline gives no recommendation for this case",
       "aliases": [
+        "The guideline gives no recommendation for this case",
         "No recommendation"
       ],
       "body": "The loaded guideline covers this medication and this genetic result, but publishes no recommendation for it. The row gives the guideline's own reason. It does not mean the genetic result has no effect.",

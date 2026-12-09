@@ -1,6 +1,7 @@
 import type { GenomicCheckWord, GenomicGene, GenomicProfileDto } from '@telesphoros/shared-types';
 import { drugName } from '@/lib/genomicProfileDrugs';
-import { GENE_COVERAGE_WORDS, untestedGenes, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { GENE_COVERAGE_WORDS, untestedGenes } from '@/lib/genomicProfileWords';
+import { checkWordLabel } from '@/lib/resultStatus';
 
 export interface GeneDrugReference {
   rxcui: string;
@@ -57,7 +58,7 @@ export function buildGeneCoverage(profile: GenomicProfileDto): GeneCoverageSumma
       .map((check) => ({
         rxcui: check.rxcui,
         displayName: check.name ?? drugName(check.rxcui) ?? check.rxcui,
-        label: WORD_LABELS[check.word],
+        label: checkWordLabel(check),
         word: check.word,
       }))
       .sort((a, b) => byText(a.displayName, b.displayName) || byText(a.rxcui, b.rxcui));
@@ -73,7 +74,7 @@ export function buildGeneCoverage(profile: GenomicProfileDto): GeneCoverageSumma
         peerByRxcui.set(peer.rxcui, {
           rxcui: peer.rxcui,
           displayName: peer.displayName,
-          label: peer.check ? WORD_LABELS[peer.check.word] : GENE_COVERAGE_WORDS.notEvaluated,
+          label: peer.check ? checkWordLabel(peer.check) : GENE_COVERAGE_WORDS.notEvaluated,
           word: peer.check?.word ?? null,
         });
       }
