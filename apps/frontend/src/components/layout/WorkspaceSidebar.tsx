@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChartColumn, ChevronsUpDown, FileText, House, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
+import { ArrowUpFromLine, ChartColumn, ChevronsUpDown, FileText, House, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
 import productMark from '@/assets/telesphoros-shield-rx.png';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { ADMIN_ROLES, CLINICAL_READ_ROLES, primaryRole } from '@/auth/roles';
+import { ADMIN_ROLES, CLINICAL_READ_ROLES, WRITER_ROLES, primaryRole } from '@/auth/roles';
 import { LazyTooltip } from '@/components/arc/LazyTooltip';
 import { SidebarLink } from '@/components/layout/SidebarLink';
 import { CommandBarButton } from '@/components/layout/CommandBarButton';
@@ -25,7 +25,7 @@ import { useWords } from '@/lib/words/screens';
 type PanelItem = { kind: 'link'; to: string; panel: string; label: string; icon: typeof FileText; show: boolean } | { kind: 'followups'; show: boolean };
 
 /**
- * The frame of every signed-in page (specs/018-unified-sidebar), laid out as specs/034: Home (the worklist, spec 049), AI assistance (spec 053 C1b), a short block
+ * The frame of every signed-in page (specs/018-unified-sidebar), laid out as specs/034: Home (the worklist, spec 049), Help (spec 053 C1b), a short block
  * of destinations, one Recents list that takes the remaining height, and the account pinned at the bottom. On desktop it collapses to icons,
  * remembered in this browser; the layout narrows its column through `.workspace-layout:has(.is-collapsed)`. On small screens it is a
  * disclosure menu instead.
@@ -122,6 +122,7 @@ export function WorkspaceSidebar() {
   const everything: PanelItem[] = [
     { kind: 'link', to: '/patients', panel: 'Patients', label: words.patients, icon: Users, show: canRead },
     { kind: 'link', to: '/reports', panel: 'Reports', label: words.reports, icon: FileText, show: canRead },
+    { kind: 'link', to: '/reports/upload', panel: 'Attach a report', label: 'Attach a report', icon: ArrowUpFromLine, show: roles.some((role) => WRITER_ROLES.includes(role)) },
     { kind: 'followups', show: followups },
     { kind: 'link', to: '/usage', panel: 'Usage', label: words.usage, icon: ChartColumn, show: roles.some((role) => ADMIN_ROLES.includes(role)) },
   ];
@@ -259,7 +260,7 @@ export function WorkspaceSidebar() {
                   <CommandBarButton iconsOnly={iconsOnly} onKeyDown={dismiss} />
                 </li>
                 <li>
-                  {/* Spec 053 C1b (AI-D1): Help is now the AI assistance page. It is told the page the person is on, never in the address. */}
+                  {/* Spec 053 C1b (AI-D1): Help is the assistance page, named Help while no model is live. It is told the page the person is on, never in the address. */}
                   <LazyTooltip label={iconsOnly ? HELP_WORDS.button : undefined} side="right">
                     <SidebarLink
                       to={ASSISTANT_PATH}

@@ -36,6 +36,7 @@ import { useInterruptedUpload } from '@/hooks/useInterruptedUpload';
 import { usePatientPages } from '@/hooks/usePatientPages';
 import { INCOMPLETE_PROMPT } from '@/components/patients/IncompleteWord';
 import { describeSize } from '@/lib/describeSize';
+import { cn } from '@/lib/utils';
 import { incompleteness } from '@/lib/demographicsDraft';
 import { SubmitError, submitReport, type UploadProgress } from '@/lib/api';
 import { productUploadSchema, type ProductUploadValues } from '@/lib/productUploadSchema';
@@ -89,6 +90,10 @@ export default function UploadReportPage() {
   const [notice, setNotice] = useState<string | null>(null);
   // Changing the key remounts the file input, the only way to clear a native file control.
   const [formKey, setFormKey] = useState(0);
+  // Drag-and-drop for the report file. The depth counts nested dragenter/dragleave events, so the highlight does not flicker over the field's children.
+  const [fileDragOver, setFileDragOver] = useState(false);
+  const fileDragDepth = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [guided, setGuided] = useState(false);
   const form = useForm<ProductUploadValues>({
@@ -375,7 +380,39 @@ export default function UploadReportPage() {
                       />
                     </div>
 
-                    <div hidden={guided && step !== 1} className={guided && step !== 1 ? 'hidden' : 'flex flex-col gap-6'}>
+                    <div
+                      hidden={guided && step !== 1}
+                      className={cn(guided && step !== 1 ? 'hidden' : 'flex flex-col gap-6', fileDragOver && 'rounded-lg outline-2 outline-dashed outline-ring')}
+                      onDragEnter={(event) => {
+                        event.preventDefault();
+                        fileDragDepth.current += 1;
+                        setFileDragOver(true);
+                      }}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDragLeave={() => {
+                        fileDragDepth.current = Math.max(0, fileDragDepth.current - 1);
+                        if (fileDragDepth.current === 0) setFileDragOver(false);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        fileDragDepth.current = 0;
+                        setFileDragOver(false);
+                        if (isSubmitting || cancelling) return;
+                        const file = event.dataTransfer.files?.[0];
+                        if (!file) return;
+                        // Show the dropped file in the native control too, where the browser allows it; the form value below is what submits.
+                        try {
+                          if (typeof DataTransfer !== 'undefined' && fileInputRef.current) {
+                            const transfer = new DataTransfer();
+                            transfer.items.add(file);
+                            fileInputRef.current.files = transfer.files;
+                          }
+                        } catch {
+                          // The form value below is what submits; the native control showing the name is only a convenience.
+                        }
+                        form.setValue('file', file, { shouldValidate: true, shouldTouch: true });
+                      }}
+                    >
                       <FormField
                         control={form.control}
                         name="reportType"
@@ -408,12 +445,15 @@ export default function UploadReportPage() {
                                 type="file"
                                 accept={owned ? '.json,.pdf' : '.json'}
                                 name={name}
-                                ref={ref}
+                                ref={(element) => {
+                                  ref(element);
+                                  fileInputRef.current = element;
+                                }}
                                 onBlur={onBlur}
                                 onChange={(event) => onChange(event.target.files?.[0])}
                               />
                             </FormControl>
-                            <FormDescription>{owned ? '.pdf or .json, up to 10 MiB.' : '.json, up to 10 MB.'}</FormDescription>
+                            <FormDescription>{owned ? '.pdf or .json' : '.json'}, up to 10 MiB. You can also drop a file here.</FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}

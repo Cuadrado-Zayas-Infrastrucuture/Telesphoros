@@ -87,7 +87,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
     expect(within(dialog).queryAllByRole('option')).toHaveLength(0);
   });
 
-  it('jumps from a matching Help article directly to AI assistance with that article open (spec 053 C1b)', async () => {
+  it('jumps from a matching Help article directly to Help with that article open (spec 053 C1b)', async () => {
     const user = userEvent.setup();
     openApp(['clinician']);
     await screen.findByRole('button', { name: /Quick jump/ });
@@ -99,7 +99,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
     await user.click(article);
 
     const page = await screen.findByRole('main');
-    expect(await within(page).findByRole('heading', { level: 1, name: 'AI assistance' })).toBeVisible();
+    expect(await within(page).findByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
     expect(await within(page).findByRole('article', { name: 'From: What a held result means' })).toBeVisible();
   });
 });

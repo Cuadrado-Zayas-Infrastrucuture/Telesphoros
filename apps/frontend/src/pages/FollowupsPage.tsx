@@ -8,7 +8,7 @@ export default function FollowupsPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
-        <h1 className="text-2xl font-semibold">Follow-ups</h1>
+        <h1 className="text-3xl font-semibold">Follow-ups</h1>
         <BackToHomeLink />
       </div>
       <FollowupInbox />

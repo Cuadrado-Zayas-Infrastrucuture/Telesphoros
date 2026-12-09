@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { answerForHit, HELP_EN, type HelpAnswer, type HelpArticle } from '@telesphoros/help-content';
 import { askHelpRoute, MODEL_LABEL, modelMayAnswer } from './assistantModel';
 
-// Spec 053 slice C4c (plan-slice-c4.md section 6): when AI assistance asks the server's help lane, and how it reads the reply. Hand-written
+// Spec 053 slice C4c (plan-slice-c4.md section 6): when Help asks the server's help lane, and how it reads the reply. Hand-written
 // expectations from help-lane.md section 2 (the lane's own rule) and FR-H6 (the label).
 const draft = HELP_EN.articles.find((article) => article.id === 'held-results')!;
 const signer = (name: string) => ({ name, role: 'pharmacist', date: '2026-12-01' });

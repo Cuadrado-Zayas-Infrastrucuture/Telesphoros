@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import type { ModelAnswer } from '@/lib/assistantModel';
 import { onOpenHelp } from '@/lib/helpEvents';
 
-/** The page AI assistance lives on (spec 053 slice C1b, AI-D1). Not `/chat`, which still goes to the home (spec 052 RC-D2). */
+/** The page Help lives on (spec 053 slice C1b, AI-D1). Not `/chat`, which still goes to the home (spec 052 RC-D2). */
 export const ASSISTANT_PATH = '/assistant';
 
 /** The exchanges kept on screen; the oldest goes first (plan C1-D2). */
@@ -32,7 +32,7 @@ export interface AssistantState {
   articleId?: string;
 }
 
-/** Where a link to AI assistance says the person came from: the page they are on, or, on AI assistance itself, the page it was opened from. */
+/** Where a link to Help says the person came from: the page they are on, or, on Help itself, the page it was opened from. */
 export function assistantFrom(pathname: string, state: unknown): string | undefined {
   return pathname === ASSISTANT_PATH ? (state as AssistantState | null)?.from : pathname;
 }
@@ -49,7 +49,7 @@ interface Conversation {
 const ConversationContext = createContext<Conversation | null>(null);
 
 /**
- * Spec 053 slice C1b: AI assistance's conversation, held above the pages so it stays while the person moves around the app, as UI slice 3
+ * Spec 053 slice C1b: Help's conversation, held above the pages so it stays while the person moves around the app, as UI slice 3
  * kept it across closing and reopening the drawer. It lives in memory only: "Clear conversation" empties it, and signing out or reloading
  * ends it. Nothing typed is sent, stored or put in the address. It also turns every request to open Help at an article into a visit to the
  * page, carrying the page the person came from.

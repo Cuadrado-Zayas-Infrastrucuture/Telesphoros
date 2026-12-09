@@ -150,7 +150,7 @@ export default function LocalUploadReportPage() {
                       <FormControl>
                         <Input type="file" accept=".json" name={name} ref={ref} onBlur={onBlur} onChange={(event) => onChange(event.target.files?.[0])} />
                       </FormControl>
-                      <FormDescription>.json, up to 10 MB.</FormDescription>
+                      <FormDescription>.json, up to 10 MiB.</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

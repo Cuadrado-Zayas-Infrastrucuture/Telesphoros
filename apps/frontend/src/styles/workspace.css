@@ -79,7 +79,6 @@
   .workspace-navigation.is-collapsed :is(.workspace-brand-text, .workspace-group-label) { display: none; }
   .workspace-navigation.is-collapsed .workspace-link-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .workspace-navigation.is-collapsed :is(nav a, nav button, .workspace-account-toggle) { justify-content: center; padding-inline: 0; }
-  .workspace-navigation.is-collapsed .workspace-recents { display: none; }
 }
 @media (max-width: 63.99rem) {
   .workspace-layout { display: block; }

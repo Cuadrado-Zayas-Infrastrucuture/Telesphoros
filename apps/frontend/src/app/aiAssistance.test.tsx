@@ -8,7 +8,7 @@ import { HELP_WORDS } from '@/lib/helpWords';
 import { preferenceStorage } from '@/lib/storageConsent';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
 
-// Spec 053 slice C1b in the whole app: the sidebar's AI assistance opens the page for the page the person is on, an article asked for opens it
+// Spec 053 slice C1b in the whole app: the sidebar's Help opens the page for the page the person is on, an article asked for opens it
 // at that article, and nothing typed is sent, stored or put in the address. Carried over from the drawer's cases (spec 053 C1, UI slice 3).
 const titleOf = (id: string) => HELP_EN.articles.find((item) => item.id === id)!.title;
 const EMPTY_COUNTS = { overdue: 0, today: 0, upcoming: 0, unassigned: 0 };
