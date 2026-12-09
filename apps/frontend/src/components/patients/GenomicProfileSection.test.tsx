@@ -80,7 +80,7 @@ const profile: GenomicProfileDto = {
       results: [result('55555555-5555-4555-8555-555555555552', 'held', ['GENEB', 'GENEC'], { reasonCode: HELD_REASON })],
     },
     { rxcui: CLOPIDOGREL, name: 'clopidogrel', word: 'no-guideline-loaded', knowledgeChanged: false, conflict: false, results: [] },
-    { rxcui: COMBINATION, name: '5-hydroxytryptophan / melatonin', word: 'no-guideline-loaded', knowledgeChanged: false, conflict: false, results: [] },
+    { rxcui: COMBINATION, name: '5-hydroxytryptophan / melatonin', word: 'no-guideline-loaded', knowledgeChanged: false, conflict: false, combination: true, results: [] },
   ],
   check: null,
 };
@@ -337,6 +337,19 @@ it('links a source only over https, and still names it otherwise', async () => {
 
 it('says the same in the drug checked before prescribing', async () => {
   auth.apiFetch.mockImplementation(async (path: string) => {
+    // The picker reads the drug search from the server, as in serve() above; without these branches its search would read the profile.
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    const resolved = path.match(/\/medications\/drugs\/([0-9]+)$/);
+    if (resolved) {
+      const item = Object.values(DRUG_SEARCH)
+        .flat()
+        .find((candidate) => candidate.rxcui === resolved[1]);
+      return item ? json({ list: DRUG_LIST, item }) : json({ message: 'Drug not found in the verified list.' }, 404);
+    }
+    if (path.endsWith('/medications/drugs')) return json({ list: DRUG_LIST });
     const rxcui = new URL(path, 'http://synthetic').searchParams.get('rxcui');
     if (rxcui === null) return json(profile);
     return json({ ...profile, modifierLists: { loaded: true }, check: { ...reviewCheck, rxcui, name: null, contextNotices: [sertralineLowers] } });

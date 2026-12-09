@@ -105,12 +105,16 @@ describe('patient medication capture', () => {
     const input = region.getByRole('combobox', { name: 'Drug' });
     await userEvent.type(input, 'hydralaz');
     expect(input).toHaveAttribute('aria-expanded', 'true');
+    // The search is debounced, so wait for its answer before driving the keyboard flow.
+    await region.findByRole('option', { name: 'hydralazine' });
     await userEvent.keyboard('{Enter}');
     expect(posts).toHaveLength(0);
     await userEvent.click(region.getByRole('button', { name: 'Save medication' }));
     expect(await region.findByRole('alert')).toHaveTextContent('Choose a drug');
-    await region.findByRole('option', { name: 'hydralazine' });
+    // The failed save moves focus off the field, so the list closes; choosing again starts from the field, where the answered search is still
+    // the current one.
     await userEvent.click(input);
+    await region.findByRole('option', { name: 'hydralazine' });
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(input).toHaveValue('hydrALAZINE');
     expect(input).toHaveAttribute('aria-expanded', 'false');
