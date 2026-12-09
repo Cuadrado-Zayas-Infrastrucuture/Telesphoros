@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
@@ -72,7 +72,10 @@ it('lists held results oldest first, each with the hold in its fixed words and t
   expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(['Open held result for SYN-HELD-1', 'Open held result for SYN-HELD-0']);
   expect(links[0]).toHaveAttribute('href', `/patients/${patient(1)}#patient-results`);
   expect(screen.getByText('A needed gene result is missing. Ask the laboratory for it.')).toBeVisible();
-  expect(screen.getByText(/This stored laboratory report is not a kind this assessment can read\./)).toBeVisible();
+  // The same wording also names the filter option, so check it inside the held row itself.
+  const unsupportedRow = screen.getByRole('link', { name: 'Open held result for SYN-HELD-1' }).closest('li');
+  expect(unsupportedRow).not.toBeNull();
+  expect(within(unsupportedRow as HTMLElement).getByText(/This stored laboratory report is not a kind this assessment can read\./)).toBeVisible();
   expect(screen.getByText('2 held results in all.')).toBeVisible();
   expect(await axe(container)).toHaveNoViolations();
 });
