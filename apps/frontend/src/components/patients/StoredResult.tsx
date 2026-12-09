@@ -55,6 +55,11 @@ export function StoredResult({
       return state?.phenotype ? `${gene}: ${state.phenotype}` : gene;
     })
     .join(' · ');
+  // The one-line recommendation a closed row shows, so a long list scans without opening each result (UI review #5): the first line
+  // of the stored recommendation, plus its strength. Only for a current result whose outcome carries a recommendation: a folded result
+  // never reads as current guidance, an open row already shows the full wording in its detail, and a no-guidance outcome has no
+  // recommendation to show. The citation stays in the detail; it does not fit a one-line row.
+  const recommendationLine = !fold && !selected && result.outcome === 'shown' ? result.recommendationText?.split('\n').find((line) => line.trim() !== '') : undefined;
   const summary = (
     <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-left">
       <span className="font-medium wrap-anywhere">{drug.displayName}</span>
@@ -62,6 +67,12 @@ export function StoredResult({
       <OutcomeBadge outcome={result.outcome} />
       {isNoGuidanceOutcome(result.outcome) && <span className="text-sm font-medium text-foreground">{NO_GUIDANCE_MARKER}</span>}
       {phenotypes && <span className="text-sm text-muted-foreground wrap-anywhere">{phenotypes}</span>}
+      {recommendationLine && (
+        <span className="min-w-0 basis-full truncate text-sm text-muted-foreground">
+          {recommendationLine}
+          {result.strength ? ` · ${result.strength}` : ''}
+        </span>
+      )}
     </span>
   );
   const panel = <DecisionPanel evaluation={evaluation} result={result} followupBusy={followupBusy} onFollowup={onFollowup} onStale={onStale} />;
