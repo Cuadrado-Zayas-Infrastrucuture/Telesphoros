@@ -24,26 +24,27 @@ const THREAD_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const ENTRY_ID = '88888888-8888-4888-8888-888888888888';
 
 const patient = { id: PATIENT_ID, label: 'SYN-004', createdAt: '2026-10-28T12:00:00.000Z', updatedAt: '2026-10-28T12:00:00.000Z', mergedInto: null } as unknown as PatientDto;
+const demographicsValue = {
+  patientId: PATIENT_ID,
+  version: 2,
+  current: true,
+  givenName: 'Zzyzx-Needle',
+  familyName: 'Núñez-Testcase',
+  dateOfBirth: '1980-02-29',
+  sex: 'female',
+  birthYear: 1980,
+  ageYears: 46,
+  ethnicity: ['asian'],
+  createdAt: '2026-10-31T12:00:00.000Z',
+  createdBy: 'person-1',
+  versions: [
+    { version: 1, createdAt: '2026-10-30T12:00:00.000Z', createdBy: 'person-1', sex: null, birthYear: 1980, ethnicity: null },
+    { version: 2, createdAt: '2026-10-31T12:00:00.000Z', createdBy: 'person-1', sex: 'female', birthYear: 1980, ethnicity: ['asian'] },
+  ],
+};
 const demographics = {
   kind: 'found',
-  value: {
-    patientId: PATIENT_ID,
-    version: 2,
-    current: true,
-    givenName: 'Zzyzx-Needle',
-    familyName: 'Núñez-Testcase',
-    dateOfBirth: '1980-02-29',
-    sex: 'female',
-    birthYear: 1980,
-    ageYears: 46,
-    ethnicity: ['asian'],
-    createdAt: '2026-10-31T12:00:00.000Z',
-    createdBy: 'person-1',
-    versions: [
-      { version: 1, createdAt: '2026-10-30T12:00:00.000Z', createdBy: 'person-1', sex: null, birthYear: 1980, ethnicity: null },
-      { version: 2, createdAt: '2026-10-31T12:00:00.000Z', createdBy: 'person-1', sex: 'female', birthYear: 1980, ethnicity: ['asian'] },
-    ],
-  },
+  value: demographicsValue,
 } as unknown as DemographicsRead;
 
 const report = (createdAt: string, type = 'structured', id = REPORT_ID) =>
@@ -225,7 +226,7 @@ describe('the patient timeline assembly (workflow item #11)', () => {
         medicationVersions: [],
         demographics: {
           kind: 'found',
-          value: { ...demographics.value, versions: [{ version: 1, createdAt: at, createdBy: 'person-1', sex: null, birthYear: 1980, ethnicity: null }] },
+          value: { ...demographicsValue, versions: [{ version: 1, createdAt: at, createdBy: 'person-1', sex: null, birthYear: 1980, ethnicity: null }] },
         } as unknown as DemographicsRead,
       }),
       words,

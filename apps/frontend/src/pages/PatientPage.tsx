@@ -170,8 +170,9 @@ export default function PatientPage() {
             {roles.includes('clinician') && <PatientLabOrdersSection key={`lab-orders-${id}`} patientId={id} canWrite={!held} />}
             {/* The timeline sits beside the sections, above the wide clinical sections: one chronological list of what happened to this
                 patient, each row linking to the section and entry it came from. It reads the patient and demographics the page already
-                loaded, never again itself. `read.kind !== 'unknown'` is the same condition as `!held`, stated so the type narrows. */}
-            {canReadClinical && !held && read.kind !== 'unknown' && <PatientTimeline key={`timeline-${id}`} patient={patient} read={read} />}
+                loaded, never again itself. `!held` already narrows `read` to a DemographicsRead (the identity is known), so the timeline
+                can take it. */}
+            {canReadClinical && !held && <PatientTimeline key={`timeline-${id}`} patient={patient} read={read} />}
           </div>
           {/* Wider than the record above it, so a result's evidence can sit beside the result (specs/038 D7). */}
           {(roles.includes('clinician') || roles.includes('reviewer')) && clinical}
