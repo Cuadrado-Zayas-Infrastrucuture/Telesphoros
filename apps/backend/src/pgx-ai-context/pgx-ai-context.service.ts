@@ -17,7 +17,7 @@ import type {
 } from './pgx-ai-context.schemas';
 
 /**
- * Spec 061: Backend PGx AI Context Wiring.
+ * Spec 065: Backend PGx AI Context Wiring.
  *
  * Bridges the backend's read-only `GenomicProfileService` (preserving the MD-6 boundary) and loaded
  * Zone K knowledge sets to `@telesphoros/ai-service`'s deterministic `projectAiPgxContext`, `P1`-`P5`

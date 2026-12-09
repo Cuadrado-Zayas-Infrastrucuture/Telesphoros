@@ -1,4 +1,4 @@
-# Spec 061 — Backend PGx AI Context Wiring (`apps/backend/src/pgx-ai-context/`)
+# Spec 065 — Backend PGx AI Context Wiring (`apps/backend/src/pgx-ai-context/`)
 
 Status: Implemented (synthetic / read-only, clinical hold intact)
 Date: 2026-12-02

@@ -568,7 +568,7 @@ describe('spec 056 slice 1: classComparisons from stored evaluations only (no en
   });
 });
 
-describe('spec 057 slice 1: phenoconversion what-if simulation (read-only, baseline immutable, no phenotype shifting)', () => {
+describe('spec 064 slice 1: phenoconversion what-if simulation (read-only, baseline immutable, no phenotype shifting)', () => {
   const TARGET = '32968';
   const MOD_A = '32937';
   const MOD_B = '4493';

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { axeViolations, openPatients, signInAs } from '../e2e/helpers';
+import { axeViolations, openPatients, signInAs } from './helpers';
 
 test('paused recording retains the compact form, creates no entry and leaves reads available', async ({ page }, info) => {
   await signInAs(page, 'alice', '/workspace');

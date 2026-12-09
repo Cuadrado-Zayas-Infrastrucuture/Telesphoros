@@ -186,7 +186,7 @@ describe('the genomic profile with both evaluation switches off (the default)', 
     const checked = await lab.api().get(`/api/v1/patients/${s.patientId}/genomic-profile?rxcui=5470`).set(bearer(reader.token)).expect(200);
     expect(genomicProfileDtoSchema.parse(checked.body).check!.candidateNotices).toEqual([]);
 
-    // Spec 057: simulating stopping the active modifier removes its notice in simulation.geneDiffs while leaving baseline genes unchanged.
+    // Spec 064: simulating stopping the active modifier removes its notice in simulation.geneDiffs while leaving baseline genes unchanged.
     const simulated = await lab.api().get(`/api/v1/patients/${s.patientId}/genomic-profile?stopRxcui=5470&addRxcui=42355`).set(bearer(reader.token)).expect(200);
     const simBody = genomicProfileDtoSchema.parse(simulated.body);
     expect(simBody.genes.find((gene) => gene.gene === 'GENEA')!.contextNotices).toHaveLength(1);

@@ -22,7 +22,7 @@ import {
 import { PgxAiContextService } from './pgx-ai-context.service';
 
 /**
- * Spec 061: Deterministic PGx AI Context assembly, P1-P5 draft verification, and zero-PHI Zone K grounding lookup.
+ * Spec 065: Deterministic PGx AI Context assembly, P1-P5 draft verification, and zero-PHI Zone K grounding lookup.
  * Read-only, gated by the same pipeline/synthetic-assessment switch and clinical read roles as GenomicProfileController.
  */
 @Controller()

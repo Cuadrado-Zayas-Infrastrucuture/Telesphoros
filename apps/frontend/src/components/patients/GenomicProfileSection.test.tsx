@@ -840,7 +840,7 @@ it('renders By clinical class comparison matrix with active meds, unevaluated pe
   expect(await axe(container)).toHaveNoViolations();
 });
 
-it('simulates stopping and adding modifiers in the What-if sandbox tab, renders before/after diffs, copies hypothetical summary, and passes safety wording and axe checks (Spec 057 Slice 2)', async () => {
+it('simulates stopping and adding modifiers in the What-if sandbox tab, renders before/after diffs, copies hypothetical summary, and passes safety wording and axe checks (Spec 064 Slice 2)', async () => {
   const { axe } = await import('vitest-axe');
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });

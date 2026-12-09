@@ -6,7 +6,8 @@ The separate process that runs queued jobs: it claims them from the PostgreSQL q
 | --- | --- |
 | [`src/main.ts`](src/main.ts) | Start-up: configuration, database pool, the registered consumers (one reviewed line per job type), the health server, shutdown |
 | [`../../packages/jobs/src/runner.ts`](../../packages/jobs/src/runner.ts), [`src/scheduler.ts`](src/scheduler.ts) | Claiming and running jobs; the tickers that enqueue the recurring ones |
-| [`src/handlers/`](src/handlers) | The consumers: `uploads-sweep.ts`, `files-verify.ts`, and `test-jobs.ts` (registered only with `WORKER_TEST_JOBS=yes`, never in production) |
+| [`src/handlers/`](src/handlers) | The consumers: `uploads-sweep.ts` and `files-verify.ts` |
+| [`test/test-jobs.ts`](test/test-jobs.ts) | The test-only jobs (`test.echo`, `test.slow`, `test.fail`, `test.hang`, `test.throw`), registered only with `WORKER_TEST_JOBS=yes`, never in production |
 | [`src/config.ts`](src/config.ts) | Every environment setting and its validation |
 | [`../../packages/jobs`](../../packages/jobs) | The queue, backoff and runner primitives the API and the worker share |
 

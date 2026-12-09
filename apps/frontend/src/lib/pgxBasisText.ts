@@ -85,7 +85,7 @@ export function formatStoredResultBasis(evaluation: EvaluationSummaryDto, result
 }
 
 /**
- * Deterministic, paste-ready summary for a Spec 057 phenoconversion what-if scenario. Always stamped as hypothetical and unsaved;
+ * Deterministic, paste-ready summary for a Spec 064 phenoconversion what-if scenario. Always stamped as hypothetical and unsaved;
  * quotes only factual FDA strong/moderate modifier entries and stored CPIC words.
  */
 export function formatWhatIfBasis(simulation: GenomicSimulation, modifiersLoaded: boolean): string {

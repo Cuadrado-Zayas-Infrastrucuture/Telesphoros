@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
-import { openWorkspaceNavigation, selectReportsPatient, signInWithPatient } from '../e2e/helpers';
+import { openWorkspaceNavigation, selectReportsPatient, signInWithPatient } from './helpers';
 const require = createRequire(import.meta.url);
 async function accessible(page: Page) {
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });

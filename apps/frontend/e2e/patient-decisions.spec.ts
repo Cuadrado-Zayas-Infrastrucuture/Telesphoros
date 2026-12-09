@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { signInAs, axeViolations } from '../e2e/helpers';
+import { signInAs, axeViolations } from './helpers';
 const fixtures = JSON.parse(readFileSync(process.env.DECISION_FIXTURES!, 'utf8')) as Record<
   string,
   { patient: string; evaluation: string; result: string; drug: string; medication: string }

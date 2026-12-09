@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { genomicProfileQuerySchema, genomicSimulationSchema } from './genomic-profile';
 
-describe('genomicProfileQuerySchema (Spec 044 + Spec 057 what-if simulation)', () => {
+describe('genomicProfileQuerySchema (Spec 044 + Spec 064 what-if simulation)', () => {
   it('parses optional addRxcui (1..5) and stopRxcui (1..10) comma-separated RxNorm ids into arrays', () => {
     expect(genomicProfileQuerySchema.parse({})).toEqual({});
     expect(genomicProfileQuerySchema.parse({ addRxcui: '42355,7646', stopRxcui: '32937' })).toEqual({

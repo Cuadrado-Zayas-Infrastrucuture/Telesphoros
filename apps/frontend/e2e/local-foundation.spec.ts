@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
-import { signInAs } from '../e2e/helpers';
+import { signInAs } from './helpers';
 const require = createRequire(import.meta.url);
 const id = '11111111-1111-4111-8111-111111111111';
 

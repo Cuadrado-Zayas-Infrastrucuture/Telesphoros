@@ -8,7 +8,7 @@ import type { HandlerDeps } from './deps';
 import { startHealthServer } from './health';
 import { filesVerifyJobs } from './handlers/files-verify';
 import { labOrdersTatSweepJob } from './handlers/lab-orders-tat-sweep';
-import { testJobs } from './handlers/test-jobs';
+import { testJobs } from '../test/test-jobs';
 import { uploadsSweepJob } from './handlers/uploads-sweep';
 import { PgJobData, sweepCapabilities } from './job-data';
 import { installProcessFaultHandlers } from './process-faults';
@@ -19,7 +19,7 @@ import { S3ObjectInspector, bucketIsMissing } from './storage';
 /**
  * Production consumers are registered here, one reviewed line per job type. The upload sweep needs only the database; the stored-file re-check also needs the
  * bucket (read-only) and is not registered without one (a production worker refuses to start without it, config.ts). The test job types are registered only
- * when WORKER_TEST_JOBS=yes outside production.
+ * when WORKER_TEST_JOBS=yes outside production; their handler lives in test/test-jobs.ts, outside the production source tree (audit D7).
  */
 function registeredJobs(config: WorkerConfig, deps: HandlerDeps): RegisteredJob[] {
   const jobs: RegisteredJob[] = [uploadsSweepJob(deps), labOrdersTatSweepJob(deps)];

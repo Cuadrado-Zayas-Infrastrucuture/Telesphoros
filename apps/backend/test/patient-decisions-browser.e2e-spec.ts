@@ -70,10 +70,10 @@ import { LedgerVerifier } from '../src/ledger/verifier';
       }
       const file = join(directory, 'fixtures.json');
       await writeFile(file, JSON.stringify(fixtures), { mode: 0o600 });
-      const args = ['exec', 'playwright', 'test', '--config', 'playwright.decisions.config.ts'];
+      const args = ['exec', 'playwright', 'test'];
       if (process.env.DECISION_BROWSER_GREP) args.push('--grep', process.env.DECISION_BROWSER_GREP);
       const api = await app.getUrl();
-      const browserEnv: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'production', DECISION_FIXTURES: file, VITE_API_BASE_URL: api };
+      const browserEnv: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'production', PLAYWRIGHT_PROFILE: 'decisions', DECISION_FIXTURES: file, VITE_API_BASE_URL: api };
       delete browserEnv.JEST_WORKER_ID;
       const code = await new Promise<number | null>((done, reject) => {
         const child = spawn('pnpm', args, { cwd: resolve(__dirname, '../../frontend'), env: browserEnv, stdio: 'inherit', detached: true, timeout: 180_000 });

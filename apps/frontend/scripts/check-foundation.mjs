@@ -83,12 +83,12 @@ console.log(
 const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
 assert.ok(
   scripts.e2e.includes(
-    '&& playwright test --config playwright.local.config.ts',
+    '&& PLAYWRIGHT_PROFILE=local playwright test',
   ),
   'local browser suite is not required by e2e',
 );
 assert.ok(
-  scripts.e2e.includes('&& playwright test --config playwright.owned-local.config.ts'),
+  scripts.e2e.includes('&& PLAYWRIGHT_PROFILE=owned-local playwright test'),
   'owned-storage report/chat browser suite is not required by e2e',
 );
 

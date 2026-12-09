@@ -1,11 +1,11 @@
-# Spec 057 — Interactive Phenoconversion What-If Simulator
+# Spec 064 — Interactive Phenoconversion What-If Simulator
 
 Status: Approved slice plan (`Slice 1` merged via PR #544; `Slice 2` What-if sandbox tab UI in review)
 Date: 2026-12-01
 
 ## 1. Purpose
 
-In polypharmacy pharmacogenomics consults, clinicians frequently need to evaluate combined regimen changes — stopping one or more active inhibitor/inducer medications and/or starting one or more candidate medications — before making a recommendation. Spec 057 adds a strictly read-only, ephemeral **What-If Modifier Sandbox** built directly on Spec 044 (`GET /patients/:id/genomic-profile`) and Spec 045 (`GENE_MODIFIERS`):
+In polypharmacy pharmacogenomics consults, clinicians frequently need to evaluate combined regimen changes — stopping one or more active inhibitor/inducer medications and/or starting one or more candidate medications — before making a recommendation. Spec 064 adds a strictly read-only, ephemeral **What-If Modifier Sandbox** built directly on Spec 044 (`GET /patients/:id/genomic-profile`) and Spec 045 (`GENE_MODIFIERS`):
 
 1. Bounded, RxCUI-only read-only query parameters (`?addRxcui=...&stopRxcui=...`) on `GET /patients/:id/genomic-profile`.
 2. A pure `simulation` diff projection inside `buildGenomicProfile()` comparing baseline vs. hypothetical modifier notices (`addedNotices`, `removedNotices`, `remainingNotices`) per gene and per medication without mutating baseline profile fields.
@@ -22,5 +22,5 @@ In polypharmacy pharmacogenomics consults, clinicians frequently need to evaluat
 
 ## 3. Slice Breakdown
 
-- **Slice 1 (this branch):** `specs/057-phenoconversion-what-if/spec.md`, `genomicProfileQuerySchema` (`addRxcui` / `stopRxcui`) and `genomicSimulationSchema` in `@telesphoros/shared-types`, pure `simulationOf(...)` in `buildGenomicProfile()`, service wiring, and unit + route tests.
+- **Slice 1 (this branch):** `specs/064-phenoconversion-what-if/spec.md`, `genomicProfileQuerySchema` (`addRxcui` / `stopRxcui`) and `genomicSimulationSchema` in `@telesphoros/shared-types`, pure `simulationOf(...)` in `buildGenomicProfile()`, service wiring, and unit + route tests.
 - **Slice 2:** 4th tab (`What-if sandbox`) in `GenomicProfileBody`, `GenomicWhatIfSandbox.tsx`, `GenomicWhatIfDiff.tsx`, deterministic `formatWhatIfBasis` clipboard copy, Vitest + `vitest-axe` + wording guards, and Playwright browser coverage.

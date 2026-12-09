@@ -1,4 +1,4 @@
-# Spec 055 — Tier-0 (T0) Grounded Clinical Documentation Assist
+# Spec 063 — Tier-0 (T0) Grounded Clinical Documentation Assist
 
 Status: Draft specification (not implemented; gated on AWS BAA execution, `ai-service` grounding harness, and two-pharmacist clinical sign-off)
 Date: 2026-11-30

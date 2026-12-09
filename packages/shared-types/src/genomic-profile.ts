@@ -29,7 +29,7 @@ function rxcuiListParam(max: number) {
 
 /**
  * `?rxcui=`: the same form a recorded medication's RxCUI takes (`patient-medications.ts`), so a synthetic `syn-rxcui-` id cannot be asked for.
- * Spec 057 adds optional bounded `addRxcui` (1..5) and `stopRxcui` (1..10) comma-separated RxCUI lists for read-only what-if simulation.
+ * Spec 064 adds optional bounded `addRxcui` (1..5) and `stopRxcui` (1..10) comma-separated RxCUI lists for read-only what-if simulation.
  */
 export const genomicProfileQuerySchema = z.strictObject({
   rxcui: rxcuiParamSchema.optional(),
@@ -192,7 +192,7 @@ export const genomicMedicationSimulationDiffSchema = z.strictObject({
 export type GenomicMedicationSimulationDiff = z.infer<typeof genomicMedicationSimulationDiffSchema>;
 
 /**
- * Spec 057: read-only, ephemeral phenoconversion what-if diff projection. Never shifts genotypes/phenotypes, never runs the engine,
+ * Spec 064: read-only, ephemeral phenoconversion what-if diff projection. Never shifts genotypes/phenotypes, never runs the engine,
  * and never alters baseline `genes`, `medications`, or `classComparisons`.
  */
 export const genomicSimulationSchema = z.strictObject({
@@ -219,7 +219,7 @@ export const genomicProfileDtoSchema = z.strictObject({
   modifierLists: z.strictObject({ loaded: z.boolean() }).optional(),
   /** Spec 056 Slice 1: read-only peer comparisons grouped by therapeutic class, built solely from stored usable evaluations. */
   classComparisons: z.array(genomicClassComparisonSchema).optional(),
-  /** Spec 057 Slice 1: read-only hypothetical modifier notice diff when `addRxcui` or `stopRxcui` is supplied. */
+  /** Spec 064 Slice 1: read-only hypothetical modifier notice diff when `addRxcui` or `stopRxcui` is supplied. */
   simulation: genomicSimulationSchema.optional(),
 });
 export type GenomicProfileDto = z.infer<typeof genomicProfileDtoSchema>;
