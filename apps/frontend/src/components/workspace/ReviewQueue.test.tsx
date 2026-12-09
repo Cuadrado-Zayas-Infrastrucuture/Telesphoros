@@ -400,7 +400,7 @@ describe('the review queue', () => {
     expect(await screen.findByText('GENEA')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Matches source' }));
     expect(await screen.findByText('Finding review recorded.')).toBeInTheDocument();
-    expect(screen.getByText('Matches its source')).toBeInTheDocument();
+    expect(screen.getByText('Matches its source · Matches source')).toBeInTheDocument();
     expect(postBody('/structured-preview/review')).toMatchObject({
       findingId: 'syn-finding-1',
       decision: 'accepted-as-evidence',
