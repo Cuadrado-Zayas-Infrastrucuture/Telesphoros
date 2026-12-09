@@ -96,9 +96,11 @@ interface Stub {
   /** What each follow-up POST answers, in order; `stored` once exhausted. */
   followupReplies: Array<Response | 'stored'>;
   recording: 'enabled' | 'paused';
+  /** The history read answers empty, so a wanted second step never starts. */
+  historyEmpty: boolean;
 }
 function server(options: Partial<Stub> = {}) {
-  const stub: Stub = { decisionReplies: [], followupReplies: [], recording: 'enabled', ...options };
+  const stub: Stub = { decisionReplies: [], followupReplies: [], recording: 'enabled', historyEmpty: false, ...options };
   const decisions: Array<Record<string, unknown>> = [];
   const posts = { decision: [] as Array<Record<string, unknown>>, followup: [] as Array<Record<string, unknown>> };
   const followups: Array<Record<string, unknown>> = [];
@@ -139,7 +141,7 @@ function server(options: Partial<Stub> = {}) {
         if (reply === 'lost') throw new TypeError('synthetic lost reply');
         return json(dto(stored), 201);
       }
-      const entries = decisions.map(dto);
+      const entries = stub.historyEmpty ? [] : decisions.map(dto);
       return json({
         resultId: RESULT,
         evaluationId: EVALUATION,
@@ -294,6 +296,55 @@ it('control: a decision saved without asking for a follow-up opens no second ste
   expect(screen.queryByRole('form', { name: 'Schedule follow-up' })).not.toBeInTheDocument();
   expect(screen.queryByText(/^Decision saved\. (Follow-up saved|No follow-up)/)).not.toBeInTheDocument();
   expect(stub.posts.followup).toHaveLength(0);
+});
+
+it('a saved decision shows one checklist: decision saved, follow-up not requested, with the follow-up action inline', async () => {
+  const stub = server();
+  const result = await openResult(stub);
+  await deferDecision(result, { followup: false });
+  const checklist = within(await result.findByRole('list', { name: 'Decision and follow-up' }));
+  expect(checklist.getByText('Decision saved.')).toBeVisible();
+  expect(checklist.getByText('Follow-up: not requested.')).toBeVisible();
+  expect(checklist.getByRole('button', { name: 'Schedule linked follow-up' })).toBeEnabled();
+  // One such button on the page: the checklist carries the action, the row below does not repeat it.
+  expect(screen.getAllByRole('button', { name: 'Schedule linked follow-up' })).toHaveLength(1);
+});
+
+it('a guided follow-up step shows as started in the checklist, and its result is reported below', async () => {
+  const stub = server();
+  const result = await openResult(stub);
+  await deferDecision(result, { followup: true });
+  const followup = await followupForm();
+  const checklist = within(await result.findByRole('list', { name: 'Decision and follow-up' }));
+  expect(checklist.getByText('Decision saved.')).toBeVisible();
+  expect(checklist.getByText('Follow-up: scheduling started. Its result is reported below.')).toBeVisible();
+  // The form is open, so the inline action waits with it.
+  expect(checklist.getByRole('button', { name: 'Schedule linked follow-up' })).toBeDisabled();
+  expect(followup.getByText(/Step 2 of 2\. The decision is already saved\./)).toBeVisible();
+});
+
+it('where follow-up recording is paused, the checklist says the follow-up is not available here', async () => {
+  const stub = server({ recording: 'paused' });
+  const result = await openResult(stub);
+  await userEvent.click(await result.findByRole('button', { name: 'Record decision' }));
+  const form = within(result.getByRole('form', { name: 'Record decision' }));
+  await userEvent.selectOptions(form.getByRole('combobox', { name: 'Decision' }), 'accepted');
+  await userEvent.click(form.getByRole('button', { name: 'Save decision' }));
+  const checklist = within(await result.findByRole('list', { name: 'Decision and follow-up' }));
+  expect(checklist.getByText('Decision saved.')).toBeVisible();
+  expect(checklist.getByText('Follow-up: not available here. Follow-ups cannot be recorded in this environment.')).toBeVisible();
+  // A paused environment offers no follow-up action anywhere on the page.
+  expect(screen.queryByRole('button', { name: 'Schedule linked follow-up' })).not.toBeInTheDocument();
+});
+
+it('a wanted second step that never starts is a visible miss, not a quiet line', async () => {
+  const stub = server({ historyEmpty: true });
+  const result = await openResult(stub);
+  await deferDecision(result, { followup: true });
+  const checklist = within(await result.findByRole('list', { name: 'Decision and follow-up' }));
+  expect(checklist.getByText('Decision saved.')).toBeVisible();
+  expect(checklist.getByText('Follow-up: not yet scheduled. Refresh the decision history to try again.')).toBeVisible();
+  expect(screen.queryByRole('form', { name: 'Schedule follow-up' })).not.toBeInTheDocument();
 });
 
 it('a lost decision reply starts no follow-up; the retry is the same request, stores one decision, and only then opens step 2', async () => {

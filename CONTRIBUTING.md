@@ -30,6 +30,15 @@ pnpm test:infra && pnpm test:ci-config && pnpm check:workflows
 
 The database and S3 test tiers: the [verification matrix](docs/database.md#verification-matrix) says which command needs which service, what it skips and what CI runs on a pull request versus nightly; the exact local sequence is in [docs/STATUS.md](docs/STATUS.md#running-things-locally). A green run without them proves nothing about the schema.
 
+Run one test file while iterating, instead of the whole suite:
+
+```bash
+pnpm --filter @telesphoros/frontend exec vitest run src/pages/WorklistPage.test.tsx
+pnpm --filter @telesphoros/backend exec jest src/<path-to-test>.test.ts
+```
+
+This runs only that file's runner; the script tests in the frontend's `pnpm test` still run in CI.
+
 What you can do with the repository alone, and what access only the founder holds today (AWS, the private release folder, DNS): [docs/ops/team-access.md](docs/ops/team-access.md).
 
 ## Reporting bugs and proposing changes
@@ -40,6 +49,14 @@ Use the issue forms. Do not put patient data, real reports, identifiers or crede
 
 - Each pull request states one intention. Describe what was verified by hand, and say whether an AI tool produced any part of it.
 - Required checks are listed in [docs/ops/ci-cd.md](docs/ops/ci-cd.md). Changes to them, or to the ruleset, are maintainer decisions.
+
+### First pull request
+
+Before opening your first PR, check the three guards that fail silently for newcomers:
+
+- A new string in a word table (`apps/frontend/src/lib/words/*.ts`) needs a matching row in `docs/design/spanish/ls3-*.md`, or the LS3 list test fails.
+- Deleting or renaming a component may need an edit to `apps/frontend/scripts/branding-policy.json`, which lists the files the branding guard checks.
+- Every PR adds one status fragment, `docs/status/YYYY-MM-DD-slug.md` (see "Status entries are fragments" above).
 
 ## Code of conduct
 

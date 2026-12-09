@@ -80,7 +80,7 @@ export function DrugPicker({ value, disabled, onChange }: { value: string; disab
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
         {/* The rest (a brand finds its ingredient, the record keeps the ingredient, search stays on this device) is in Drug list information
             below the form (specs/041 D9). */}
-        At least two letters.
+        At least two letters. This check covers the bundled drug list only.
       </p>
       {open && (
         <>
@@ -115,7 +115,7 @@ export function DrugPicker({ value, disabled, onChange }: { value: string; disab
             {needle.length < 2
               ? 'Type two or more letters for suggestions.'
               : matches.length === 0
-                ? 'No matching drugs. Try another name.'
+                ? 'No matching drugs in the checked list — this check covers the bundled drug list.'
                 : `${suggestions.length} suggestion${suggestions.length === 1 ? '' : 's'}${matches.length > SHOWN ? '. Type more letters to narrow the list' : ''}.`}
           </p>
         </>

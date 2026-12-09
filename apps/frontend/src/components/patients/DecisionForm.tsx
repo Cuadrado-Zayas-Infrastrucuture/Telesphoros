@@ -192,7 +192,7 @@ export function DecisionForm({
               Then schedule a linked follow-up (optional)
             </label>
             <span className="text-xs text-muted-foreground">
-              The decision is saved first. The follow-up is a second step with its own save, and it is what creates the in-app reminder.
+              Step 1 saves the decision. Step 2 — the follow-up — has its own save, and it is what creates the in-app reminder.
             </span>
           </div>
         )}
