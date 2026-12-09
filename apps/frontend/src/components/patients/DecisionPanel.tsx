@@ -2,15 +2,18 @@ import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { useEffect, useRef, useState } from 'react';
 import type { ClinicianDecisionCreate, ClinicianDecisionHistoryDto, EvaluationSummaryDto } from '@telesphoros/shared-types';
 import { CDR_CODE_LABELS, drugPresentation } from '@telesphoros/shared-types';
+import { Check, Copy } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { currentDecisionEntry, decisionLabels, decisionStanding, readDecisionHistory, type DecisionLink } from '@/lib/clinicianDecisions';
 import { readFollowupAssignees } from '@/lib/patientFollowups';
 import { useFollowupRecording } from '@/hooks/useFollowupRecording';
 import { DecisionForm } from './DecisionForm';
-import { DecisionNote } from './DecisionNote';
+import { DecisionNote, useDecisionNote } from './DecisionNote';
 import { clinicianLabel } from '@/lib/clinicianLabel';
-import { formatStoredResultBasis } from '@/lib/pgxBasisText';
+import { formatDecisionRecord, formatStoredResultBasis } from '@/lib/pgxBasisText';
+
+const COPY_FEEDBACK_MS = 1800;
 
 export function DecisionPanel({
   evaluation,
@@ -41,6 +44,20 @@ export function DecisionPanel({
   // The guided second step did start for the decision just saved. The panel cannot tell whether the follow-up form that opened was then
   // saved or cancelled; the outcome is reported below the results, where the form closes.
   const [guidedStarted, setGuidedStarted] = useState(false);
+  const [noteAttempt, setNoteAttempt] = useState(0);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
+  // The current decision and its note, read once here: the copy record is built from them, and the history list below
+  // shows the same note read instead of fetching it again. Null while the history is still loading.
+  const current = read ? currentDecisionEntry(read.history) : null;
+  const noteLoad = useDecisionNote(current?.note ?? null, noteAttempt);
+  const recordText = read ? formatDecisionRecord(evaluation, result, read.history, read.actor, noteLoad) : null;
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([readDecisionHistory(apiFetch, result.id, evaluation.id, evaluation.patientId, controller.signal), readFollowupAssignees(apiFetch, controller.signal)]).then(
@@ -76,18 +93,34 @@ export function DecisionPanel({
     setGuidedStarted(false);
     setAttempt((value) => value + 1);
   }
+  async function handleCopyRecord() {
+    if (!recordText) return;
+    try {
+      await navigator.clipboard.writeText(recordText);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setCopyState('idle'), COPY_FEEDBACK_MS);
+  }
   if (error)
     return (
       <div>
         <p role="alert">Decision history could not be loaded. No decision is inferred.</p>
-        <Button variant="outline" onClick={() => reload()}>
-          Retry decision history
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => reload()}>
+            Retry decision history
+          </Button>
+          <Button size="sm" variant="outline" disabled>
+            Copy decision record
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground">Copy decision record is unavailable while the decision history cannot be loaded.</p>
       </div>
     );
   if (!read) return <ContentSkeleton label="Loading decision history…" variant="list" />;
   const { history, actor } = read;
-  const current = currentDecisionEntry(history);
   const head = history.entries.find((entry) => entry.id === history.headEntryId);
   const eligible = decisionStanding(evaluation, result).open && history.basis.length === 1 && history.basis[0] === 'active';
   const canWrite = roles.includes('clinician') && eligible;
@@ -159,33 +192,43 @@ export function DecisionPanel({
           onStale={onStale}
         />
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {canWrite && (
-            <Button
-              size="sm"
-              onClick={() => {
-                setSaved(false);
-                setEditing('decision');
-              }}
-            >
-              Record decision
+        <>
+          <div className="flex flex-wrap gap-2">
+            {canWrite && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setSaved(false);
+                  setEditing('decision');
+                }}
+              >
+                Record decision
+              </Button>
+            )}
+            {canWrite && author && (
+              <>
+                <Button size="sm" variant="outline" onClick={() => setEditing('amendment')}>
+                  Correct decision
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditing('entered-in-error')}>
+                  Withdraw entry
+                </Button>
+              </>
+            )}
+            {!showChecklist && scheduleFollowup}
+            <Button size="sm" variant="ghost" onClick={() => reload()}>
+              Refresh decision history
             </Button>
-          )}
-          {canWrite && author && (
-            <>
-              <Button size="sm" variant="outline" onClick={() => setEditing('amendment')}>
-                Correct decision
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setEditing('entered-in-error')}>
-                Withdraw entry
-              </Button>
-            </>
-          )}
-          {!showChecklist && scheduleFollowup}
-          <Button size="sm" variant="ghost" onClick={() => reload()}>
-            Refresh decision history
-          </Button>
-        </div>
+            <Button type="button" size="sm" variant="outline" disabled={!recordText} onClick={() => void handleCopyRecord()}>
+              {copyState === 'copied' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy decision record'}
+            </Button>
+            <span role="status" className="sr-only">
+              {copyState === 'copied' ? 'Decision record copied.' : copyState === 'failed' ? 'Decision record could not be copied.' : ''}
+            </span>
+          </div>
+          {!recordText && <p className="text-sm text-muted-foreground">Decision note is loading.</p>}
+        </>
       )}
       {history.entries.length > 0 && (
         <>
@@ -204,7 +247,7 @@ export function DecisionPanel({
                   <p className="wrap-anywhere">
                     Recorded {new Date(entry.createdAt).toLocaleString()} · {clinicianLabel(entry.createdBy, actor, 'You')}
                   </p>
-                  {entry.note && <DecisionNote note={entry.note} />}
+                  {entry.note && <DecisionNote note={entry.note} {...(entry.id === current?.id ? { load: noteLoad, onRetry: () => setNoteAttempt((n) => n + 1) } : {})} />}
                 </li>
               ))}
             </ol>
