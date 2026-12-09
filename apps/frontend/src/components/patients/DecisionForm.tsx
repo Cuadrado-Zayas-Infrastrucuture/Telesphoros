@@ -66,7 +66,8 @@ export function DecisionForm({
   /** Appends a fixed snippet to the note, after the text already there; the note is capped at 1000 characters. */
   const insert = (text: string) =>
     setNote((current) => {
-      const trimmed = current.trimEnd();
+      // Strip only trailing line breaks, not trailing spaces: the fixed outlines end each label with a space ("Watch for: "), and that space is where the clinician types.
+      const trimmed = current.replace(/[\r\n]+$/, '');
       const next = trimmed.length === 0 ? text : `${trimmed}\n\n${text}`;
       return next.slice(0, 1000);
     });

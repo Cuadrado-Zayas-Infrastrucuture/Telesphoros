@@ -58,10 +58,15 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
 
   // "Your open work" is read only while the palette is open, from the same reads the worklist uses; a role that reads neither makes no
   // request at all. A failed read shows one line and no group, never stale items.
+  // The previous load's items are cleared when the palette opens or closes, adjusted during render: state must not be set inside the effect, and a stale list must never show while the new load is in flight.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setOpenWork(null);
+  }
   useEffect(() => {
     if (!open || (!canRead && !canFollowUp)) return;
     const controller = new AbortController();
-    setOpenWork(null);
     Promise.all([
       canFollowUp ? readFollowups(apiFetch, undefined, 1, undefined, controller.signal, { assignment: 'mine', status: 'overdue' }) : Promise.resolve(null),
       canRead ? readHeldResults(apiFetch, controller.signal) : Promise.resolve(null),

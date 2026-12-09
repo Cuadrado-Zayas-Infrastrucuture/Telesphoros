@@ -124,7 +124,8 @@ export function FollowupInbox() {
                       variant="outline"
                       className="self-start"
                       aria-expanded={documenting === entry.id}
-                      aria-label={`Document follow-up for ${entry.patientLabel}`}
+                      // The name follows the visible text: a fixed label would still read "Document follow-up" after the button turns into "Close document form".
+                      aria-label={documenting === entry.id ? 'Close document form' : `Document follow-up for ${entry.patientLabel}`}
                       onClick={() => setDocumenting(documenting === entry.id ? null : entry.id)}
                     >
                       {documenting === entry.id ? 'Close document form' : 'Document follow-up'}
