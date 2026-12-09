@@ -1,63 +1,14 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpFromLine, Search, UserPlus } from 'lucide-react';
-import { useState } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
 import { CLINICAL_READ_ROLES, FOLLOWUP_READ_ROLES, WRITER_ROLES } from '@/auth/roles';
 import { Button } from '@/components/ui/Button';
+import { FirstPatientChecklist } from '@/components/workspace/FirstPatientChecklist';
 import { HomeFollowups } from '@/components/workspace/HomeFollowups';
 import { HomeHeldResults } from '@/components/workspace/HomeHeldResults';
 import { HomeKnowledgeUpdates } from '@/components/workspace/HomeKnowledgeUpdates';
 import { HomeLabOrders } from '@/components/workspace/HomeLabOrders';
 import { usePageTitle } from '@/hooks/usePageTitle';
-import { useWorkspacePatients } from '@/hooks/useWorkspacePatients';
-import { readWorklistChecklistDismissed, writeWorklistChecklistDismissed } from '@/lib/worklistChecklistPreference';
-
-/**
- * Four steps, in order, for an account with no patients yet. Each step links to the page where it happens; the last two happen on a
- * patient's page, once a patient is added. Dismissed once, it stays dismissed in this browser, like the sidebar state.
- */
-function FirstPatientChecklist({ canWrite }: { canWrite: boolean }) {
-  const { patients, loading, error, hasMore } = useWorkspacePatients();
-  const [dismissed, setDismissed] = useState(() => readWorklistChecklistDismissed());
-  if (dismissed || loading || error || patients === null || patients.length > 0 || hasMore) return null;
-  const step = (to: string, label: string, needsWriter: boolean) =>
-    canWrite || !needsWriter ? (
-      <Link className="font-medium text-primary underline-offset-2 hover:underline" to={to}>
-        {label}
-      </Link>
-    ) : (
-      <span>
-        {label} <span className="text-muted-foreground">(a clinician adds the patient)</span>
-      </span>
-    );
-  return (
-    <section aria-labelledby="first-patient-checklist-heading" className="flex flex-col gap-2 rounded-lg border border-divider bg-panel px-4 py-4">
-      <div className="flex items-start justify-between gap-2">
-        <h2 id="first-patient-checklist-heading" className="font-medium">
-          Get started with your first patient
-        </h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Dismiss the first-patient checklist"
-          onClick={() => {
-            writeWorklistChecklistDismissed(true);
-            setDismissed(true);
-          }}
-        >
-          Dismiss
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">Four steps, in order. The last two happen on a patient’s page, once a patient is added.</p>
-      <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
-        <li>{step('/patients/new', 'Add your first patient', true)}</li>
-        <li>{step('/reports/upload', 'Attach a report', true)}</li>
-        <li>{step('/patients', 'Run a drug check', false)}</li>
-        <li>{step('/patients', 'Record a decision', false)}</li>
-      </ol>
-    </section>
-  );
-}
 
 /**
  * The signed-in home (spec 049, direction plan A1; spec 061 slice 2): what needs a person, in a fixed order, each section only for the roles that may read it
