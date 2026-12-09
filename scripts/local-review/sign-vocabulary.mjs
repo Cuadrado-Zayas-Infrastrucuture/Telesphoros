@@ -510,7 +510,8 @@ export function createSigningServer(repoRoot = DEFAULT_REPO_ROOT) {
       }
       sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
-      sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+      console.error('Signing server request failed:', err);
+      sendJson(res, 400, { error: 'Request failed.' });
     }
   });
 }
