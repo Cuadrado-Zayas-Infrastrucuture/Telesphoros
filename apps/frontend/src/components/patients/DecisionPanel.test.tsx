@@ -117,6 +117,10 @@ function installApi(history: ClinicianDecisionHistoryDto | 'fail', note: NoteBeh
     // Fail loudly with the received value and the caller frames, so a miss names its call site as well as its cause:
     // the check-run summary shows only the message, not the thrown error's own stack.
     if (typeof path !== 'string') {
+      // Diagnostic only (temporary): the caller frames embedded in the thrown message did not survive into the
+      // CI log, so print the full stack to the console — which the log keeps — before throwing. Remove once
+      // the caller is identified and fixed.
+      console.log('DecisionPanel.test apiFetch called without a string path:', String(path), new Error().stack);
       const caller = new Error().stack?.split('\n').slice(2, 7).join('\n') ?? '';
       throw new Error(`unexpected apiFetch call without a string path: ${String(path)}\n${caller}`);
     }
