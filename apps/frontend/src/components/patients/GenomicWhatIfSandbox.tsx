@@ -16,11 +16,23 @@ type SimAnswer = { simulation: GenomicSimulation; modifiersLoaded: boolean } | '
 /**
  * Spec 064 Slice 2: read-only, ephemeral Phenoconversion What-If Sandbox (`What-if sandbox` tab). Lets clinicians toggle simulated stops on
  * current medications and add up to 5 candidate drugs via `DrugPicker`, fetching Before -> In-Scenario modifier notice diffs without saving.
+ * A medication row or a drug check can open the tab with a stop or an add already in the scenario (`initialStop` / `initialAdd`); the
+ * sandbox itself is unchanged — the scenario is still read-only, never saved, and reset by the clinician.
  */
-export function GenomicWhatIfSandbox({ profile, patientId }: { profile: GenomicProfileDto; patientId: string }) {
+export function GenomicWhatIfSandbox({
+  profile,
+  patientId,
+  initialStop = [],
+  initialAdd = [],
+}: {
+  profile: GenomicProfileDto;
+  patientId: string;
+  initialStop?: string[];
+  initialAdd?: string[];
+}) {
   const { apiFetch } = useAuth();
-  const [stoppedRxcuis, setStoppedRxcuis] = useState<string[]>([]);
-  const [addedRxcuis, setAddedRxcuis] = useState<string[]>([]);
+  const [stoppedRxcuis, setStoppedRxcuis] = useState<string[]>(initialStop);
+  const [addedRxcuis, setAddedRxcuis] = useState<string[]>(initialAdd);
   const [pickerKey, setPickerKey] = useState(0);
   const [answer, setAnswer] = useState<{ key: string; value: SimAnswer } | null>(null);
 

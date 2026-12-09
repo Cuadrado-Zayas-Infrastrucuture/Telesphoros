@@ -3,6 +3,7 @@ import { ArrowUpFromLine, Search, UserPlus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { CLINICAL_READ_ROLES, FOLLOWUP_READ_ROLES, WRITER_ROLES } from '@/auth/roles';
 import { Button } from '@/components/ui/Button';
+import { FirstPatientChecklist } from '@/components/workspace/FirstPatientChecklist';
 import { HomeFollowups } from '@/components/workspace/HomeFollowups';
 import { HomeHeldResults } from '@/components/workspace/HomeHeldResults';
 import { HomeKnowledgeUpdates } from '@/components/workspace/HomeKnowledgeUpdates';
@@ -55,6 +56,7 @@ export default function WorklistPage() {
         </div>
       )}
       {canFollowUp && <HomeFollowups />}
+      {canRead && <FirstPatientChecklist canWrite={canWrite} />}
       {canRead && (
         <>
           <HomeHeldResults />

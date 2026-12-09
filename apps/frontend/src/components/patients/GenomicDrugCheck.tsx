@@ -3,6 +3,7 @@ import type { GenomicCheck, GenomicGene } from '@telesphoros/shared-types';
 import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { DrugPicker } from '@/components/patients/DrugPicker';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
+import { Button } from '@/components/ui/Button';
 import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { readGenomicProfile } from '@/lib/genomicProfile';
 import { PROFILE_WORDS } from '@/lib/genomicProfileWords';
@@ -10,7 +11,7 @@ import { PROFILE_WORDS } from '@/lib/genomicProfileWords';
 type CheckAnswer = { check: GenomicCheck; genes: GenomicGene[] } | 'unavailable' | 'failed';
 
 /** A drug checked before it is prescribed: the same row as a medication's, read with `?rxcui=`. Nothing is saved. */
-export function GenomicDrugCheck({ patientId }: { patientId: string }) {
+export function GenomicDrugCheck({ patientId, onTryAdding }: { patientId: string; onTryAdding?: (rxcui: string) => void }) {
   const { apiFetch } = useAuth();
   const [rxcui, setRxcui] = useState('');
   // Each answer is kept with the drug it is for, so an answer for an earlier choice is never shown for the drug chosen now.
@@ -46,7 +47,21 @@ export function GenomicDrugCheck({ patientId }: { patientId: string }) {
         </p>
       )}
       {result !== null && typeof result === 'object' && (
-        <GenomicCheckRow check={result.check} name={drugName(rxcui) ?? rxcui} genes={result.genes} combination={isCombination(rxcui)} />
+        <>
+          <GenomicCheckRow check={result.check} name={drugName(rxcui) ?? rxcui} genes={result.genes} combination={isCombination(rxcui)} />
+          {onTryAdding && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="self-start"
+              aria-label={`Try adding ${drugName(rxcui) ?? rxcui} in the what-if sandbox`}
+              onClick={() => onTryAdding(rxcui)}
+            >
+              Try adding in sandbox
+            </Button>
+          )}
+        </>
       )}
     </div>
   );

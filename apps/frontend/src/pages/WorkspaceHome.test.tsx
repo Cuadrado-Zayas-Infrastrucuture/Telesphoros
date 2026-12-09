@@ -59,7 +59,7 @@ it('lists the follow-ups assigned to the clinician: patient, medication, when it
   const { container, fetchImpl } = open(['clinician'], () => json(list(items)));
   const home = await section();
   const first = await home.findByRole('link', { name: `Open follow-up for SYN-HOME-0, ${TALL.toLowerCase()}` });
-  expect(first).toHaveAttribute('href', `/patients/${items[0]!.patientId}?followup=${items[0]!.threadId}#followups`);
+  expect(first).toHaveAttribute('href', `/patients/${items[0]!.patientId}?followup=${items[0]!.threadId}&fromFollowups=assignment%3Dmine%26status%3Dall#followups`);
   expect(first).toHaveTextContent(`SYN-HOME-0 · ${TALL}`); // a look-alike name is shown in its Tall Man form
   expect(home.getByText('Overdue · 2026-11-01 (America/Puerto_Rico)')).toHaveClass('text-warning');
   expect(home.getByText('Due today · 2026-11-12 (America/Puerto_Rico)')).not.toHaveClass('text-warning');
@@ -102,4 +102,16 @@ it('a reviewer sees the same section; a reader and a member with no role do not,
     expect(view.fetchImpl.mock.calls.some(([url]) => String(url).includes('assignment=mine'))).toBe(false);
     view.unmount();
   }
+});
+
+it('shows the first-patient checklist when the account has no patients yet, and dismiss hides it', async () => {
+  const { container } = open(['clinician'], () => json(list([])));
+  const checklist = await screen.findByRole('region', { name: 'Get started with your first patient' });
+  expect(within(checklist).getByRole('link', { name: 'Add your first patient' })).toHaveAttribute('href', '/patients/new');
+  expect(within(checklist).getByRole('link', { name: 'Attach a report' })).toHaveAttribute('href', '/reports/upload');
+  expect(within(checklist).getByRole('link', { name: 'Run a drug check' })).toHaveAttribute('href', '/patients');
+  expect(within(checklist).getByRole('link', { name: 'Record a decision' })).toHaveAttribute('href', '/patients');
+  expect(await axe(container)).toHaveNoViolations();
+  await userEvent.click(within(checklist).getByRole('button', { name: 'Dismiss the first-patient checklist' }));
+  expect(screen.queryByRole('region', { name: 'Get started with your first patient' })).not.toBeInTheDocument();
 });
