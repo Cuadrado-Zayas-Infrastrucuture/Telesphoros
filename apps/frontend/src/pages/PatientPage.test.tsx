@@ -447,7 +447,8 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
     expect(await screen.findByRole('group', { name: 'Patient identity' })).toHaveTextContent(NAME);
     const simvastatin = within(await screen.findByRole('article', { name: 'simvastatin' }));
     await userEvent.click(simvastatin.getByRole('button', { name: 'Why, and the evidence' }));
-    expect(simvastatin.getByRole('link', { name: DECISION_WORDS.recordHere })).toBeInTheDocument();
+    // Layer 1 and the evidence each offer it.
+    expect(simvastatin.getAllByRole('link', { name: DECISION_WORDS.recordHere })).toHaveLength(2);
   });
 
   it('control: with none recorded, the page says so and offers the first version, and shows no warning', async () => {

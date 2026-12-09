@@ -59,6 +59,11 @@ export const routes: RouteObject[] = [
                 element: <RequireRole anyOf={FOLLOWUP_READ_ROLES} />,
                 children: [{ path: 'follow-ups', lazy: async () => ({ Component: (await import('@/pages/FollowupsPage')).default }) }],
               },
+              // The clinic's held results as a queue page, for the roles that read them, like the follow-ups page.
+              {
+                element: <RequireRole anyOf={CLINICAL_READ_ROLES} />,
+                children: [{ path: 'held-results', lazy: async () => ({ Component: (await import('@/pages/HeldResultsPage')).default }) }],
+              },
               {
                 element: <RequireRole anyOf={WRITER_ROLES} />,
                 children: [

@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { KNOWLEDGE_DIFF_WORDS } from '@/lib/knowledgeDiffWords';
 import { readKnowledgeUpdates, type KnowledgeUpdates } from '@/lib/knowledgeUpdates';
+import { KnowledgeUpdateHeadline } from './KnowledgeUpdateHeadline';
 
 /**
  * Spec 061 Slice 2: worklist section below Held results showing current evaluations made under earlier guidelines
@@ -58,7 +59,7 @@ export function HomeKnowledgeUpdates() {
                 >
                   <span className={row.label ? 'slashed-zero' : 'font-mono text-xs'}>{row.label ?? row.patientId}</span>
                 </Link>
-                <p className="text-muted-foreground">{KNOWLEDGE_DIFF_WORDS.worklistRowDetail}</p>
+                <KnowledgeUpdateHeadline evaluationId={row.evaluationId} />
               </li>
             ))}
           </ul>

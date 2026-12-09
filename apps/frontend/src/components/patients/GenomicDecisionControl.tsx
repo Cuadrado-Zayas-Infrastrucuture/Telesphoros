@@ -46,6 +46,6 @@ export function GenomicDecisionControl({ resultId }: { resultId: string }) {
 }
 
 // The results list opens the named result when it is read again; bring it into view.
-function showResults() {
+export function showResults() {
   requestAnimationFrame(() => document.getElementById('patient-results')?.scrollIntoView?.({ block: 'start' }));
 }

@@ -6,7 +6,7 @@ import { AlertTitle } from '@/components/ui/AlertTitle';
 import { Button } from '@/components/ui/Button';
 
 /** The result that replaces the upload form. The form, and the Submit button that had focus, are gone: focus moves to the heading to say where the person is. */
-export function UploadReceived({ reference, busy, onStartOver }: { reference: string; busy: boolean; onStartOver: () => void }) {
+export function UploadReceived({ reference, busy, onStartOver, patientId }: { reference: string; busy: boolean; onStartOver: () => void; patientId?: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -30,6 +30,11 @@ export function UploadReceived({ reference, busy, onStartOver }: { reference: st
         <Button asChild variant="outline">
           <Link to="/reports">View reports</Link>
         </Button>
+        {patientId && (
+          <Button asChild variant="outline">
+            <Link to={`/patients/${patientId}`}>Open patient</Link>
+          </Button>
+        )}
       </div>
     </div>
   );

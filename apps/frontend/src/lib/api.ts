@@ -1,4 +1,4 @@
-import { paginatedSchema, patientCreateSchema, patientDtoSchema, patientLabelSearchSchema } from '@telesphoros/shared-types';
+import { evaluationSummaryDtoSchema, paginatedSchema, patientCreateSchema, patientDtoSchema, patientLabelSearchSchema } from '@telesphoros/shared-types';
 import { SessionEndedError, NotSignedInError } from '@/auth/AuthProvider';
 import { productUploadSchema, type ProductUploadValues } from './productUploadSchema';
 
@@ -93,6 +93,19 @@ function patientRefusal(status: number): SubmitError {
   if (status === 400 || status === 422) return new SubmitError('That label was not accepted. Use letters, numbers and hyphens only.', status);
   if (status === 429) return new SubmitError('Too many requests. Wait a moment, then retry.', status);
   return new SubmitError('The patient could not be added. Please retry.', status);
+}
+
+/**
+ * The current evaluation of one report, if the report has been evaluated: the report detail's "Open results" link. The reverse
+ * mapping needs no new endpoint — the evaluations list already filters by report (`reportId` in the list query). Null when the
+ * report has no current evaluation.
+ */
+export async function readCurrentEvaluationForReport(apiFetch: ApiFetch, reportId: string, signal?: AbortSignal) {
+  const response = await apiFetch(`/api/v1/evaluations?reportId=${encodeURIComponent(reportId)}&current=true&page=1&pageSize=1`, { signal });
+  if (!response.ok) throw new SubmitError('The evaluation for this report could not be loaded.', response.status);
+  const result = paginatedSchema(evaluationSummaryDtoSchema).parse(await response.json());
+  if (result.meta.page !== 1 || result.meta.pageSize !== 1) throw new SubmitError('The evaluation for this report could not be loaded.');
+  return result.data[0] ?? null;
 }
 
 /**

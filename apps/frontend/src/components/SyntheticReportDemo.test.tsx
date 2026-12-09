@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
+import { MemoryRouter } from 'react-router-dom';
 import type { ReportDto } from '@telesphoros/shared-types';
 import { ReportDetails } from './ReportDetails';
 
@@ -20,7 +21,11 @@ const report: ReportDto = {
   updatedAt: date,
 };
 const held = 'ae0da40e71aeef9ef9b1b8ca306e7d0a24aecd77ed1ea974d0695e431e8c7289';
-const view = (value: ReportDto = report) => <ReportDetails report={value} patientLabel="SYN-DEMO" canDownload={false} downloading={null} onDownload={vi.fn()} />;
+const view = (value: ReportDto = report) => (
+  <MemoryRouter>
+    <ReportDetails report={value} patientLabel="SYN-DEMO" canDownload={false} downloading={null} onDownload={vi.fn()} />
+  </MemoryRouter>
+);
 beforeEach(() => {
   vi.stubEnv('VITE_SYNTHETIC_PGX_DEMO', 'true');
   vi.stubEnv('VITE_LOCAL_STORAGE_INTAKE', 'true');
