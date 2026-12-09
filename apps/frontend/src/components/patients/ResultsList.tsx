@@ -9,6 +9,7 @@ import { evaluationStanding } from '@/lib/resultStatus';
 import { syntheticStagingMode } from '@/lib/storageMode';
 import { StandingNotices } from '@/components/StandingNotices';
 import { SignedKnowledgeLabel } from '@/components/SignedKnowledgeLabel';
+import { DecisionsNeeded } from './DecisionsNeeded';
 import { StoredResult } from './StoredResult';
 
 /** The result opened when a page is first read: the one a link named if it is there, else the first result the API marks current. */
@@ -95,6 +96,7 @@ export function ResultsList({
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">Stored synthetic results. Clinical use is not approved.{decisions ? ' Decisions below document intent only.' : ''}</p>
       <p className="text-sm text-muted-foreground">Updated {data.readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+      <DecisionsNeeded patientId={patientId} evaluations={data.list.data} decisions={decisions} />
       {data.list.data.length === 0 && <p>No stored evaluations for this patient.</p>}
       {data.list.data.map((evaluation) => {
         const standing = evaluationStanding(evaluation);

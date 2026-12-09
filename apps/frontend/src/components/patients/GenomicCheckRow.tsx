@@ -4,6 +4,7 @@ import type { GenomicCheck, GenomicGene } from '@telesphoros/shared-types';
 import { OutcomeBadge } from '@/components/OutcomeBadge';
 import { GenomicCandidateNotices } from '@/components/patients/GenomicCandidateNotices';
 import { GenomicCheckLayerOne } from '@/components/patients/GenomicCheckLayerOne';
+import { GenomicDecisionControl } from '@/components/patients/GenomicDecisionControl';
 import { GenomicContextNotices } from '@/components/patients/GenomicContextNotices';
 import { GenomicNoticeEvidence } from '@/components/patients/GenomicNoticeEvidence';
 import { GenomicResultLayers } from '@/components/patients/GenomicResultLayers';
@@ -39,6 +40,9 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
   const signed = check.results.some((result) => usesSignedKnowledge({ scope: result.scope ?? null }));
   const outcome = checkOutcome(check);
   const noGuidance = isNoGuidanceOutcome(outcome);
+  // Layer 1 offers the decision on the first shown result, beside "Copy verified PGx basis", so recording one does not wait for
+  // the evidence to open; the layers below still offer it per result.
+  const firstShown = check.results.find((result) => result.outcome === 'shown');
   const accent = check.word === 'review' ? 'border-l-4 border-l-primary' : check.word === 'held' ? 'border-l-4 border-l-warning' : 'border-l-4 border-l-border';
 
   useEffect(
@@ -116,6 +120,7 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
               </>
             )}
           </Button>
+          {firstShown && <GenomicDecisionControl resultId={firstShown.resultId} />}
           {copyState !== 'idle' && (
             <span role="status" className="sr-only">
               {copyState === 'copied' ? 'Verified PGx basis copied.' : 'Could not copy to clipboard.'}

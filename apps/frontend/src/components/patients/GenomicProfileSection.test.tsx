@@ -493,9 +493,10 @@ const withSignedSimvastatin: GenomicProfileDto = {
 it('offers "Record a decision" under the evidence, as a link to the result in the results list where decisions are on', async () => {
   await show();
   const simvastatin = within(row('simvastatin'));
-  expect(simvastatin.queryByRole('link', { name: DECISION_WORDS.recordHere })).not.toBeInTheDocument();
-  await userEvent.click(simvastatin.getByRole('button', { name: 'Why, and the evidence' }));
+  // Layer 1 offers it beside "Copy verified PGx basis", before the evidence is opened; the layers offer it again, per result.
   expect(simvastatin.getByRole('link', { name: DECISION_WORDS.recordHere })).toHaveAttribute('href', '/?result=55555555-5555-4555-8555-555555555551');
+  await userEvent.click(simvastatin.getByRole('button', { name: 'Why, and the evidence' }));
+  expect(simvastatin.getAllByRole('link', { name: DECISION_WORDS.recordHere })).toHaveLength(2);
   // nothing is written from the profile
   const calls = auth.apiFetch.mock.calls as [string, RequestInit | undefined][];
   expect(calls.every(([, init]) => init?.method === undefined || init.method === 'GET')).toBe(true);
@@ -506,8 +507,11 @@ it('shows it disabled in the synthetic staging, with its sentence beside it in p
   await show();
   const simvastatin = within(row('simvastatin'));
   await userEvent.click(simvastatin.getByRole('button', { name: 'Why, and the evidence' }));
-  expect(simvastatin.getByRole('button', { name: DECISION_WORDS.record })).toBeDisabled();
-  expect(simvastatin.getByText(DECISION_WORDS.off)).toBeInTheDocument();
+  // Layer 1 and the evidence each show it disabled, with the sentence beside it.
+  const controls = simvastatin.getAllByRole('button', { name: DECISION_WORDS.record });
+  expect(controls).toHaveLength(2);
+  controls.forEach((control) => expect(control).toBeDisabled());
+  expect(simvastatin.getAllByText(DECISION_WORDS.off)).toHaveLength(2);
   expect(simvastatin.queryByRole('link', { name: DECISION_WORDS.recordHere })).not.toBeInTheDocument();
 });
 

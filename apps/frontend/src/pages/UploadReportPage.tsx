@@ -227,7 +227,7 @@ export default function UploadReportPage() {
     setFormKey((key) => key + 1);
   }
 
-  if (reference) return <UploadReceived reference={reference} busy={isSubmitting || cancelling} onStartOver={startOver} />;
+  if (reference) return <UploadReceived reference={reference} busy={isSubmitting || cancelling} onStartOver={startOver} patientId={chosenPatientId || undefined} />;
 
   return (
     <div className="flex flex-col gap-6">

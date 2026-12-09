@@ -1,7 +1,11 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { ReportDto } from '@telesphoros/shared-types';
+import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { StructuredReportPreview } from '@/components/StructuredReportPreview';
 import { SyntheticReportDemo } from '@/components/SyntheticReportDemo';
 import { Button } from '@/components/ui/Button';
+import { readCurrentEvaluationForReport } from '@/lib/api';
 import { REPORT_TYPE_LABELS } from '@/types/report';
 import { Check, Download, FileText, Minus } from 'lucide-react';
 
@@ -22,6 +26,27 @@ export function ReportDetails({
   onDownload: (report: ReportDto) => void;
   compact?: boolean;
 }) {
+  const { apiFetch } = useAuth();
+  // The report's current evaluation, if it has been evaluated: the "Open results" link below. A read that fails hides the link;
+  // the report itself stays readable, and the patient link never depends on it.
+  const [evaluationId, setEvaluationId] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!report) {
+      setEvaluationId(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    setEvaluationId(undefined);
+    readCurrentEvaluationForReport(apiFetch, report.id, controller.signal).then(
+      (evaluation) => {
+        if (!controller.signal.aborted) setEvaluationId(evaluation?.id ?? null);
+      },
+      (caught: unknown) => {
+        if (!controller.signal.aborted && !(caught instanceof SessionEndedError)) setEvaluationId(null);
+      },
+    );
+    return () => controller.abort();
+  }, [apiFetch, report?.id]);
   if (!report)
     return (
       <div className={compact ? 'flex items-center gap-3 p-3' : 'flex flex-col items-start gap-4 p-6'}>
@@ -86,6 +111,16 @@ export function ReportDetails({
           <dd className={report.fileUploaded ? 'mt-1 text-success' : 'mt-1 text-primary'}>{report.fileUploaded ? 'Yes — server verified' : 'No — not complete'}</dd>
         </div>
       </dl>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link className="inline-flex min-h-control items-center font-medium text-primary underline-offset-2 hover:underline" to={`/patients/${report.patientId}`}>
+          Open patient
+        </Link>
+        {evaluationId && (
+          <Link className="inline-flex min-h-control items-center font-medium text-primary underline-offset-2 hover:underline" to={`/patients/${report.patientId}#patient-results`}>
+            Open results
+          </Link>
+        )}
+      </div>
       {!compact && downloadAction}
       {!compact && import.meta.env.VITE_SYNTHETIC_PGX_DEMO === 'true' && <SyntheticReportDemo key={`${report.id}:${report.sha256}`} report={report} />}
       <StructuredReportPreview report={report} />

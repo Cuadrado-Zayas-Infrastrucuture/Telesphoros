@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { evaluationSummaryDtoSchema } from '@telesphoros/shared-types';
+import { clinicianDecisionHistoryDtoSchema, evaluationSummaryDtoSchema, type ClinicianDecisionHistoryDto } from '@telesphoros/shared-types';
 import { ResultsList } from './ResultsList';
 
 const auth = vi.hoisted(() => ({ apiFetch: vi.fn(), roles: ['clinician'] as string[] }));
@@ -459,4 +460,64 @@ it('does not label a result made with the synthetic knowledge (control)', async 
   show();
   expect(await screen.findByText('Z normal-low.')).toBeVisible();
   expect(screen.queryByText(/Real CPIC guideline wording/)).not.toBeInTheDocument();
+});
+
+// Workflow review #2: the results section lists the results a decision can be recorded on and none is recorded on yet,
+// each linking straight to its decision form.
+it('lists the results with no decision recorded yet at the top, each linking to its decision form', async () => {
+  const two = {
+    ...evaluation,
+    results: [evaluation.results[0]!, other(1, 'drugsecond', 'shown', null, 'Second drug text.')],
+  };
+  const historyFor = (resultId: string, decided: boolean): ClinicianDecisionHistoryDto => ({
+    resultId,
+    evaluationId: evaluation.id,
+    patientId,
+    basis: ['active'],
+    headEntryId: decided ? '77777777-7777-4777-8777-777777777777' : null,
+    currentDecisionId: decided ? '77777777-7777-4777-8777-777777777777' : null,
+    entries: decided
+      ? [
+          {
+            id: '77777777-7777-4777-8777-777777777777',
+            resultId,
+            evaluationId: evaluation.id,
+            patientId,
+            entryKind: 'decision',
+            previousEntryId: null,
+            response: 'accepted',
+            detailCodes: [],
+            reviewBy: null,
+            vocabularyVersion: 'cdr-v1',
+            eligibilityPolicy: 'cdr-eligibility-v1',
+            note: null,
+            occurredAt: '2026-11-05T00:00:00Z',
+            occurredAtSource: 'recorded',
+            createdAt: '2026-11-05T00:00:00Z',
+            createdBy: 'person-1',
+            authorRoles: ['clinician'],
+          },
+        ]
+      : [],
+    clinicalUse: 'not-approved',
+    actionable: false,
+  });
+  expect(() => clinicianDecisionHistoryDtoSchema.parse(historyFor(evaluation.results[0]!.id, true))).not.toThrow();
+  expect(() => clinicianDecisionHistoryDtoSchema.parse(historyFor(other(1, 'drugsecond', 'shown', null).id, false))).not.toThrow();
+  auth.apiFetch.mockImplementation(async (input) => {
+    const at = String(input);
+    if (at.includes('/clinician-decisions')) {
+      const resultId = at.split('/evaluation-results/')[1]!.split('/')[0]!;
+      return new Response(JSON.stringify(historyFor(resultId, resultId === evaluation.results[0]!.id)), { status: 200 });
+    }
+    return page(two as never);
+  });
+  render(
+    <MemoryRouter>
+      <ResultsList patientId={patientId} followupBusy={false} onFollowup={() => undefined} />
+    </MemoryRouter>,
+  );
+  const queue = within(await screen.findByRole('region', { name: 'Decisions needed' }));
+  expect(queue.getByRole('link', { name: 'Record a decision on drugsecond' })).toHaveAttribute('href', '/?result=55555555-5555-4555-8555-555555555601');
+  expect(queue.queryByText(/drugz/)).not.toBeInTheDocument();
 });

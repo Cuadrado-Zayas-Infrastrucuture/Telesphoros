@@ -1,0 +1,111 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
+import { evaluationSummaryDtoSchema, type Role } from '@telesphoros/shared-types';
+import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
+
+// Workflow review #3: the held results queue. Hand-written expectations; invented labels and held evaluations the shared schema accepts.
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const patient = (index: number) => `cccccccc-cccc-4ccc-8ccc-ccccccccccc${index}`;
+const held = (index: number, createdAt: string, holdCode: string, message: string, action: string) => ({
+  id: `66666666-6666-4666-8666-66666666666${index}`,
+  reportId: `11111111-1111-4111-8111-11111111111${index}`,
+  patientId: patient(index),
+  captureId: null,
+  acceptance: null,
+  disposition: 'held',
+  holdCode,
+  hold: { message, reviewerAction: action },
+  knowledgeSetId: 'a'.repeat(64),
+  engineVersion: 'sha256-abcdef012345',
+  scope: 'synthetic-structured-assessment',
+  clinicalUse: 'not-approved',
+  state: 'active',
+  supersededBy: null,
+  results: [],
+  geneStates: [],
+  corrections: [],
+  current: true,
+  advisory: { activeDisputes: 0, patientLink: 'verified', knowledge: { evaluatedWith: 'set', loadedNow: 'set', status: 'same' } },
+  actionable: false,
+  createdAt,
+});
+const geneAbsent = held(0, '2026-11-04T00:00:00Z', 'gene-absent', 'A needed gene result is missing.', 'Ask the laboratory for it.');
+const unsupported = held(
+  1,
+  '2026-11-02T00:00:00Z',
+  'unsupported-source',
+  'This stored laboratory report is not a kind this assessment can read.',
+  'Use a final report whose findings are resolved diplotypes from a provided assay.',
+);
+const page = (data: unknown[], total = data.length) => json({ data, meta: { page: 1, pageSize: 20, total, totalPages: Math.ceil(total / 20) } });
+const labelled = (id: string) => json({ id, label: `SYN-HELD-${id.slice(-1)}`, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', mergedInto: null });
+
+function open(roles: Role[], answers: { evaluations?: () => Response; patient?: (id: string) => Response } = {}) {
+  const fetchImpl = vi.fn<typeof fetch>(async (url) => {
+    const at = new URL(String(url), 'http://synthetic');
+    if (at.pathname === '/api/v1/evaluations') return (answers.evaluations ?? (() => page([])))();
+    if (at.pathname === '/api/v1/followups') return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
+    if (at.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
+    const one = /^\/api\/v1\/patients\/([0-9a-f-]{36})$/.exec(at.pathname);
+    if (one) return (answers.patient ?? labelled)(one[1]!);
+    if (at.pathname.includes('/patients') || at.pathname.includes('/reports')) return json({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
+    return json({ roles });
+  });
+  const view = renderApp('/held-results', { signedInAs: roles, fetchImpl });
+  return { ...view, fetchImpl };
+}
+
+it('the held fixtures are valid evaluation summaries', () => {
+  expect(() => evaluationSummaryDtoSchema.parse(geneAbsent)).not.toThrow();
+  expect(() => evaluationSummaryDtoSchema.parse(unsupported)).not.toThrow();
+});
+
+it('lists held results oldest first, each with the hold in its fixed words and the way to the patient’s results', async () => {
+  const { container } = open(['clinician'], { evaluations: () => page([geneAbsent, unsupported]) });
+  expect(await screen.findByRole('heading', { level: 1, name: 'Held results' })).toBeVisible();
+  const links = screen.getAllByRole('link', { name: /Open held result for/ });
+  expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(['Open held result for SYN-HELD-1', 'Open held result for SYN-HELD-0']);
+  expect(links[0]).toHaveAttribute('href', `/patients/${patient(1)}#patient-results`);
+  expect(screen.getByText('A needed gene result is missing. Ask the laboratory for it.')).toBeVisible();
+  expect(screen.getByText(/This stored laboratory report is not a kind this assessment can read\./)).toBeVisible();
+  expect(screen.getByText('2 held results in all.')).toBeVisible();
+  expect(await axe(container)).toHaveNoViolations();
+});
+
+it('filters by hold reason, and clearing the filter shows every row again', async () => {
+  open(['clinician'], { evaluations: () => page([geneAbsent, unsupported]) });
+  await screen.findByRole('link', { name: 'Open held result for SYN-HELD-0' });
+  const reason = screen.getByLabelText('Hold reason');
+  await userEvent.selectOptions(reason, 'This stored laboratory report is not a kind this assessment can read.');
+  expect(screen.queryByRole('link', { name: 'Open held result for SYN-HELD-0' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open held result for SYN-HELD-1' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+  expect(screen.getByRole('link', { name: 'Open held result for SYN-HELD-0' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Open held result for SYN-HELD-1' })).toBeVisible();
+});
+
+it('says so when no results are held', async () => {
+  open(['clinician']);
+  expect(await screen.findByText('No results are held.')).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Open held result for/ })).not.toBeInTheDocument();
+});
+
+it('a failed read says so, never looks empty, and its Retry reads held results again', async () => {
+  let down = true;
+  open(['clinician'], { evaluations: () => (down ? json({ error: { code: 'INTERNAL' } }, 500) : page([geneAbsent])) });
+  expect(await screen.findByText('Held results could not be loaded.')).toBeVisible();
+  expect(screen.queryByText('No results are held.')).not.toBeInTheDocument();
+  down = false;
+  await userEvent.click(screen.getByRole('button', { name: 'Retry held results' }));
+  expect(await screen.findByRole('link', { name: 'Open held result for SYN-HELD-0' })).toBeVisible();
+});
+
+it('a route switched off in this environment is a state, with no retry and no empty sentence', async () => {
+  open(['clinician'], { evaluations: () => json({ error: { code: 'PIPELINE_DISABLED', message: 'Lab report processing is switched off.' } }, 503) });
+  expect(await screen.findByText('Held results are not available in this environment.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Retry held results' })).not.toBeInTheDocument();
+  expect(screen.queryByText('No results are held.')).not.toBeInTheDocument();
+});

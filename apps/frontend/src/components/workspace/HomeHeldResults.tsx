@@ -62,6 +62,9 @@ export function HomeHeldResults() {
             ))}
           </ul>
           {held.total > held.rows.length && <p className="text-muted-foreground">{held.total} held results in all. Each patient’s page lists their own.</p>}
+          <Link className="inline-flex min-h-control items-center self-start font-medium text-primary underline-offset-2 hover:underline" to="/held-results">
+            View all held results
+          </Link>
           <p className="text-xs text-muted-foreground">A held result shows no guidance yet. Each line says why.</p>
         </>
       )}
