@@ -1,4 +1,4 @@
-import { act, render as renderBare, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -185,6 +185,21 @@ describe('UploadReportPage', () => {
 
     finish({ reference: 'SYN-TEST1234' });
     expect(await screen.findByText(/SYN-TEST1234/)).toBeInTheDocument();
+  });
+
+  it('accepts a file dropped on the file step and submits it', async () => {
+    const user = userEvent.setup();
+    render(<UploadReportPage />);
+    await screen.findByRole('option', { name: 'SYN-0001' });
+    await user.selectOptions(screen.getByLabelText(/synthetic patient \(required\)/i), patientId);
+    await user.selectOptions(screen.getByLabelText(/report type/i), 'structured');
+    const file = new File(['{"synthetic":true}'], 'dropped.json', { type: 'application/json' });
+    fireEvent.drop(screen.getByText(/You can also drop a file here\./), { dataTransfer: { files: [file] } });
+    await user.click(screen.getByLabelText(/synthetic data only/i));
+    submitMock.mockResolvedValue({ reference: 'SYN-DROPPED' });
+    await user.click(screen.getByRole('button', { name: 'Upload report' }));
+    expect(await screen.findByText(/SYN-DROPPED/)).toBeInTheDocument();
+    expect((submitMock.mock.calls[0]?.[0] as { file?: File } | undefined)?.file?.name).toBe('dropped.json');
   });
 
   it('offers to finish or cancel an upload that a reload interrupted, showing its size but not its name, and says nothing when there is none', async () => {

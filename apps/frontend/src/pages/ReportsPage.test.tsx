@@ -455,6 +455,13 @@ describe('report stages', () => {
     await waitFor(() => expect(stageCalls(api)).toHaveLength(3));
   });
 
+  it('disables Refresh while the reports are loading, instead of only marking it aria-disabled', async () => {
+    const api = fetcher(['reviewer'], () => new Promise<Response>(() => {}));
+    renderApp('/reports', { signedInAs: ['reviewer'], fetchImpl: api });
+    await heading();
+    expect(screen.getByRole('button', { name: 'Refresh reports' })).toBeDisabled();
+  });
+
   it('says when a count fails, without the server message, and retries on request', async () => {
     vi.stubGlobal('location', { hostname: '127.0.0.1' });
     let attempts = 0;

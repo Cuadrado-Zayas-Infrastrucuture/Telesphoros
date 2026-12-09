@@ -53,7 +53,7 @@ export function AppFrame() {
 
   return (
     <ThemeProvider pathname={pathname}>
-      {/* Spec 053 C1b: AI assistance's conversation stays while the person moves between pages, and ends at sign-out. */}
+      {/* Spec 053 C1b: Help's conversation stays while the person moves between pages, and ends at sign-out. */}
       <AssistantProvider>
         <ScreenLanguageContext.Provider value={shell}>
           <div

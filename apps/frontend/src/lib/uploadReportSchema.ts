@@ -16,7 +16,7 @@ export const uploadReportSchema = z.object({
   file: z
     .custom<File>((value) => value instanceof File, { error: 'Choose a report file.' })
     .refine((file) => !(file instanceof File) || file.size <= MAX_REPORT_BYTES, {
-      error: 'The file is larger than 10 MB.',
+      error: 'The file is larger than 10 MiB.',
     })
     .refine((file) => !(file instanceof File) || ALLOWED_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext)), { error: 'Only .json files are accepted.' }),
   syntheticConfirmed: z.boolean().refine((value) => value, {
