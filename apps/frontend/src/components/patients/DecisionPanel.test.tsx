@@ -13,7 +13,10 @@ import { DecisionPanel } from '@/components/patients/DecisionPanel';
 import { formatDecisionRecord } from '@/lib/pgxBasisText';
 
 const auth = vi.hoisted(() => ({ apiFetch: vi.fn(), roles: ['clinician'] }));
-vi.mock('@/auth/AuthProvider', () => ({ useAuth: () => auth }));
+// Keep the real module's other exports (notably SessionEndedError / NotSignedInError, which the follow-up readers
+// test with `instanceof` in their catch blocks): a factory that returns only `useAuth` leaves those undefined, and
+// any failed read then throws a second TypeError out of the catch instead of reporting the failure.
+vi.mock('@/auth/AuthProvider', async (original) => ({ ...(await original<typeof import('@/auth/AuthProvider')>()), useAuth: () => auth }));
 
 const SHA = 'a'.repeat(64);
 const ACTOR = 'actor-1';
@@ -109,7 +112,10 @@ function jsonResponse(body: unknown, status = 200) {
 type NoteBehaviour = 'ready' | 'failed' | 'pending';
 
 function installApi(history: ClinicianDecisionHistoryDto | 'fail', note: NoteBehaviour, onNoteRequest?: (resolve: (response: Response) => void) => void) {
-  auth.apiFetch.mockImplementation(async (path: string) => {
+  auth.apiFetch.mockImplementation(async (path: unknown) => {
+    // Every reader passes a string path; a call without one is a wiring bug, not a route this mock can answer.
+    // Fail loudly with the received value instead of the bare `.includes` TypeError, so a miss names its cause.
+    if (typeof path !== 'string') throw new Error(`unexpected apiFetch call without a string path: ${String(path)}`);
     if (path.includes('/clinician-decisions')) return history === 'fail' ? new Response(null, { status: 500 }) : jsonResponse(history);
     if (path === '/api/v1/followups/assignees') return jsonResponse({ currentActor: ACTOR, items: [] });
     if (path === '/api/v1/followups/availability') return jsonResponse({ recording: 'paused' });

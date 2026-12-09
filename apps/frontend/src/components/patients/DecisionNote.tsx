@@ -12,32 +12,35 @@ import { readDecisionNote, type DecisionNoteLoad } from '@/lib/clinicianDecision
  */
 export function useDecisionNote(note: { id: string; bodySha256: string } | null | undefined, attempt: number): DecisionNoteLoad {
   const { apiFetch } = useAuth();
-  const [value, setValue] = useState<NoteDto | null>(null);
-  const [error, setError] = useState(false);
+  const [state, setState] = useState<{ value: NoteDto | null; error: boolean; noteId: string | null; attempt: number }>(() => ({
+    value: null,
+    error: false,
+    noteId: note?.id ?? null,
+    attempt,
+  }));
+  const noteId = note?.id ?? null;
+  // The load belongs to the note on screen: when the note or the retry attempt changes, its answer goes back to
+  // "not read yet" during render, so no state is set inside the effect below.
+  if (state.noteId !== noteId || state.attempt !== attempt) {
+    setState({ value: null, error: false, noteId, attempt });
+  }
   useEffect(() => {
-    if (!note) {
-      setValue(null);
-      setError(false);
-      return;
-    }
+    if (!note) return;
     const controller = new AbortController();
     readDecisionNote(apiFetch, note, controller.signal).then(
       (loaded) => {
-        if (!controller.signal.aborted) {
-          setValue(loaded);
-          setError(false);
-        }
+        if (!controller.signal.aborted) setState({ value: loaded, error: false, noteId: note.id, attempt });
       },
       () => {
-        if (!controller.signal.aborted) setError(true);
+        if (!controller.signal.aborted) setState((previous) => ({ ...previous, error: true }));
       },
     );
     return () => controller.abort();
   }, [apiFetch, note, attempt]);
   if (!note) return { status: 'none' };
-  if (error) return { status: 'failed' };
-  if (!value) return { status: 'loading' };
-  return { status: 'ready', body: value.body, redacted: value.redacted };
+  if (state.error) return { status: 'failed' };
+  if (!state.value) return { status: 'loading' };
+  return { status: 'ready', body: state.value.body, redacted: state.value.redacted };
 }
 
 export function DecisionNote({ note, load, onRetry }: { note: { id: string; bodySha256: string }; load?: DecisionNoteLoad; onRetry?: () => void }) {
