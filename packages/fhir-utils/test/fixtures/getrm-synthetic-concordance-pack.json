@@ -1,0 +1,237 @@
+{
+  "packVersion": "syn-getrm-pack-1.0",
+  "synthetic": true,
+  "clinicalUse": "not-approved",
+  "description": "Synthetic Coriell GeT-RM pharmacogenomic archetype reference cases and simulated Thermo Fisher OpenArray 158 (3-probe CNV) and Illumina DRAGEN PGx WGS observations for CI concordance testing.",
+  "referenceCases": [
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-HYBRID-36-10",
+      "gene": "CYP2D6",
+      "consensusDiplotype": "*36+*10/*10",
+      "expectedCopyNumber": 3,
+      "structuralHybridTag": "*36+*10",
+      "ampTier": "Tier 1"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-HYBRID-68-4",
+      "gene": "CYP2D6",
+      "consensusDiplotype": "*68+*4/*1",
+      "expectedCopyNumber": 3,
+      "structuralHybridTag": "*68+*4",
+      "ampTier": "Tier 1"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-DEL-5",
+      "gene": "CYP2D6",
+      "consensusDiplotype": "*4/*5",
+      "expectedCopyNumber": 1,
+      "structuralHybridTag": "*5",
+      "ampTier": "Tier 1"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-DUP",
+      "gene": "CYP2D6",
+      "consensusDiplotype": "*1x2/*4",
+      "expectedCopyNumber": 3,
+      "structuralHybridTag": "duplication",
+      "ampTier": "Tier 1"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2C19-MIXED",
+      "gene": "CYP2C19",
+      "consensusDiplotype": "*2/*17",
+      "expectedCopyNumber": 2,
+      "structuralHybridTag": "none",
+      "ampTier": "Tier 1"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2C9-AFR",
+      "gene": "CYP2C9",
+      "consensusDiplotype": "*1/*8",
+      "expectedCopyNumber": 2,
+      "structuralHybridTag": "none",
+      "ampTier": "Tier 1"
+    },
+    {
+      "sampleId": "SYN-GETRM-SLCO1B1",
+      "gene": "SLCO1B1",
+      "consensusDiplotype": "*5/*15",
+      "expectedCopyNumber": 2,
+      "structuralHybridTag": "none",
+      "ampTier": "Tier 1"
+    },
+    {
+      "sampleId": "SYN-GETRM-DPYD",
+      "gene": "DPYD",
+      "consensusDiplotype": "*1/c.1905+1G>A",
+      "expectedCopyNumber": 2,
+      "structuralHybridTag": "none",
+      "ampTier": "Tier 1"
+    }
+  ],
+  "illuminaDragenObservations": [
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-HYBRID-36-10",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "CYP2D6",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*36+*10/*10",
+      "copyNumber": 3,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-HYBRID-68-4",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "CYP2D6",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*68+*4/*1",
+      "copyNumber": 3,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-DEL-5",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "CYP2D6",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*4/*5",
+      "copyNumber": 1,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-DUP",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "CYP2D6",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*1x2/*4",
+      "copyNumber": 3,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2C19-MIXED",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "CYP2C19",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*2/*17",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2C9-AFR",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "CYP2C9",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*1/*8",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-SLCO1B1",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "SLCO1B1",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*5/*15",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-DPYD",
+      "vendor": "illumina",
+      "platform": "illumina-dragen-wgs",
+      "gene": "DPYD",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*1/c.1905+1G>A",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    }
+  ],
+  "thermoOpenArray3ProbeObservations": [
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-HYBRID-36-10",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "CYP2D6",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*36+*10/*10",
+      "copyNumber": 3,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-HYBRID-68-4",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "CYP2D6",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*68+*4/*1",
+      "copyNumber": 3,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-DEL-5",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "CYP2D6",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*4/*5",
+      "copyNumber": 1,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2D6-DUP",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "CYP2D6",
+      "analyticalState": "ambiguous",
+      "calledDiplotype": null,
+      "candidateDiplotypes": ["*1x2/*4", "*1/*4x2"],
+      "copyNumber": 3,
+      "referenceCertainty": "confirmed-variant-unphased-cnv"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2C19-MIXED",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "CYP2C19",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*2/*17",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-CYP2C9-AFR",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "CYP2C9",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*1/*8",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-SLCO1B1",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "SLCO1B1",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*5/*15",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    },
+    {
+      "sampleId": "SYN-GETRM-DPYD",
+      "vendor": "thermo-fisher",
+      "platform": "taqman-openarray-quantstudio",
+      "gene": "DPYD",
+      "analyticalState": "resolved",
+      "calledDiplotype": "*1/c.1905+1G>A",
+      "copyNumber": 2,
+      "referenceCertainty": "confirmed-variant"
+    }
+  ]
+}
