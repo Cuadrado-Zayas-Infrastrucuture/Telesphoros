@@ -1,0 +1,12 @@
+# Copy decision record (workflow #13 first slice)
+
+Date: 2026-12-09
+
+## Summary
+
+Workflow review item #13: decisions had no export equivalent to the SBAR / wallet card. A stored result's detail now offers a per-result "Copy decision record" button among the decision actions, copying a deterministic record of the panel's current decision plus the verified PGx basis. The full handover (spec §3–§4) is not built here.
+
+- **Formatter (`apps/frontend/src/lib/pgxBasisText.ts`):** `formatDecisionRecord(evaluation, result, history, actor, note)` beside `formatStoredResultBasis`: `Decision record — {drug} — {outcome}.`, the current decision (response label, reason codes, review-by where present, recorded time and actor in the panel's `clinicianLabel` form), the note text (or `Note could not be loaded.` where the read failed, `Note redacted.` where redacted), the `formatStoredResultBasis` text, and `Not approved for clinical use.` — the basis footer appears once, as the record's last line. Where no decision is recorded: `No decision recorded.` in place of the decision lines, and the button still copies. A withdrawn decision never appears as current (the surviving head, via `currentDecisionEntry`). Returns null while the note is still loading, so the panel cannot copy an incomplete record.
+- **Panel (`apps/frontend/src/components/patients/DecisionPanel.tsx`):** the button lives inside the panel's render, reusing its read state — the same copy pattern as the SBAR button (clipboard write, copied/failed feedback, `sr-only` announcement). Disabled while the note loads, with its reason in plain text, and disabled with its reason where the history read failed. No new reads, no new endpoint.
+- **Note read (`apps/frontend/src/components/patients/DecisionNote.tsx`):** the note read is now a shared `useDecisionNote` hook: the panel reads the current entry's note once for the copy record and passes the load down to the history list, so a note is read once even with the disclosure open. Every other entry still reads its own note; behaviour and retry are unchanged.
+- **Tests:** new `pgxBasisText.test.ts` (formatter: exact record, codes + review-by + actor label, amendment, withdrawal, no decision, note loading/redacted/failed) and new `DecisionPanel.test.tsx` (button copies exactly the panel state, note read once, no-decision and note-failed copies, withdrawn decision, disabled while loading, disabled where history failed, clipboard failure). No clinical logic changed; every line is quoted from stored fields or the product's fixed words.

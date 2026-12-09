@@ -1,5 +1,15 @@
-import { drugPresentation, type EvaluationSummaryDto, type GenomicCheck, type GenomicGene, type GenomicSimulation } from '@telesphoros/shared-types';
+import {
+  CDR_CODE_LABELS,
+  drugPresentation,
+  type ClinicianDecisionHistoryDto,
+  type EvaluationSummaryDto,
+  type GenomicCheck,
+  type GenomicGene,
+  type GenomicSimulation,
+} from '@telesphoros/shared-types';
 import { citationView } from '@/lib/citationView';
+import { currentDecisionEntry, decisionLabels, type DecisionNoteLoad } from '@/lib/clinicianDecisions';
+import { clinicianLabel } from '@/lib/clinicianLabel';
 import { checkSentence, geneValue, noticeSentence, noticeSourceLine, noticeTerm } from '@/lib/genomicProfileWords';
 import { checkWordLabel, outcomeLabel, showsWording, wordLabel } from '@/lib/resultStatus';
 
@@ -82,6 +92,44 @@ export function formatStoredResultBasis(evaluation: EvaluationSummaryDto, result
 
   const combined = parts.join(' ');
   return combined.length <= MAX_DECISION_BASIS_CHARS ? combined : `${combined.slice(0, MAX_DECISION_BASIS_CHARS - 1)}…`;
+}
+
+/**
+ * Deterministic, paste-ready decision record for one stored result (workflow #13 first slice).
+ * Quotes only stored fields and the product's fixed words: the current decision (the surviving head — a withdrawn
+ * entry never appears as current), the note the panel already read, and the verified PGx basis.
+ * Returns null while the note is still loading: the record would be incomplete, so the panel disables the copy
+ * button until it is ready.
+ */
+export function formatDecisionRecord(
+  evaluation: EvaluationSummaryDto,
+  result: EvaluationSummaryDto['results'][number],
+  history: ClinicianDecisionHistoryDto,
+  actor: string,
+  note: DecisionNoteLoad,
+): string | null {
+  if (note.status === 'loading') return null;
+  const drug = drugPresentation({ name: result.drug }).displayName;
+  const lines: string[] = [`Decision record — ${drug} — ${outcomeLabel(result.outcome)}.`];
+  const current = currentDecisionEntry(history);
+  if (!current?.response) {
+    lines.push('No decision recorded.');
+  } else {
+    lines.push(`Current decision: ${decisionLabels[current.response]}.`);
+    const codes = current.detailCodes.map((code) => CDR_CODE_LABELS[code]).join(' · ');
+    const second = [codes, current.reviewBy ? `Review by ${current.reviewBy}` : ''].filter(Boolean).join(' · ');
+    if (second) lines.push(`${second}.`);
+    lines.push(`Recorded ${new Date(current.createdAt).toLocaleString()} · ${clinicianLabel(current.createdBy, actor, 'You')}.`);
+    if (current.note) {
+      if (note.status === 'failed') lines.push('Note could not be loaded.');
+      else if (note.status === 'ready') lines.push(note.redacted ? 'Note redacted.' : `Note: ${note.body}`);
+    }
+  }
+  // The basis already ends with the footer; strip it there so the record carries it once, as its own last line.
+  const basis = formatStoredResultBasis(evaluation, result);
+  lines.push(basis.endsWith(` ${NOT_APPROVED}`) ? basis.slice(0, -(NOT_APPROVED.length + 1)) : basis);
+  lines.push(NOT_APPROVED);
+  return lines.join('\n');
 }
 
 /**

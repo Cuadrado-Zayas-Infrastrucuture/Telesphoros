@@ -20,6 +20,12 @@ export const decisionLabels: Record<CdrResponse, string> = {
   'clarification-requested': 'Clarification requested',
 };
 /**
+ * The state of one decision note read, shared by the DecisionPanel and the history list so a note is read once:
+ * `none` where the current decision carries no note, `loading` while the read is in flight, `ready` with the body
+ * (or the redaction tombstone), `failed` where the read failed.
+ */
+export type DecisionNoteLoad = { status: 'none' } | { status: 'loading' } | { status: 'ready'; body: string; redacted: boolean } | { status: 'failed' };
+/**
  * A saved decision a follow-up is being scheduled for. `guided` marks the second step of recording a decision with its follow-up
  * (specs/038 D14): the decision is already saved by then, and `due` is the review-by date it recorded, offered as the follow-up's date.
  */
