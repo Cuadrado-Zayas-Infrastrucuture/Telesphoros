@@ -23,6 +23,7 @@ import { PatientBanner } from '@/components/patients/PatientBanner';
 import { PatientAtAGlance } from '@/components/patients/PatientAtAGlance';
 import { PatientLabOrdersSection } from '@/components/patients/PatientLabOrdersSection';
 import { PatientStickyBar } from '@/components/patients/PatientStickyBar';
+import { PatientTimeline } from '@/components/patients/PatientTimeline';
 import { PatientLabelContext } from '@/lib/patientLabel';
 
 /** What the page knows about one patient's identity. `unknown`: it could not be read now (docs/design/plans/patient-page-identity-outage.md). */
@@ -167,6 +168,11 @@ export default function PatientPage() {
             <DemographicsSection patientId={id} read={read} version={version} canWrite={canWrite} onViewVersion={view} onSaved={reload} />
             <MedicationsSection key={id} patientId={id} canWrite={roles.includes('clinician') && !held} />
             {roles.includes('clinician') && <PatientLabOrdersSection key={`lab-orders-${id}`} patientId={id} canWrite={!held} />}
+            {/* The timeline sits beside the sections, above the wide clinical sections: one chronological list of what happened to this
+                patient, each row linking to the section and entry it came from. It reads the patient and demographics the page already
+                loaded, never again itself. `!held` already narrows `read` to a DemographicsRead (the identity is known), so the timeline
+                can take it. */}
+            {canReadClinical && !held && <PatientTimeline key={`timeline-${id}`} patient={patient} read={read} />}
           </div>
           {/* Wider than the record above it, so a result's evidence can sit beside the result (specs/038 D7). */}
           {(roles.includes('clinician') || roles.includes('reviewer')) && clinical}

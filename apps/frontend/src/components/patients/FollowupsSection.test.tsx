@@ -22,6 +22,8 @@ async function open(availability: Response | 'missing', path = `/patients/${ID}`
     if (at.pathname === `/api/v1/patients/${ID}`) return json({ id: ID, label: 'SYN-FOLLOWUP', createdAt: NOW, updatedAt: NOW, mergedInto: null });
     if (at.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
     if (at.pathname.includes('/patients') || at.pathname.includes('/reports')) return json({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
+    // The timeline's read, served empty: the stored results it lists beside the sections.
+    if (at.pathname === '/api/v1/evaluations') return json({ data: [], meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 } });
     return json({ roles: ['clinician'] });
   });
   renderApp(path, { signedInAs: ['clinician'], fetchImpl });

@@ -6,7 +6,7 @@ import { defineWords } from './defineWords';
  * (names, dates of birth), drug names, gene symbols and synthetic labels are data and never live here (R9, R12); placeholders carry only the
  * runtime value.
  *
- * Clinical and patient-safety tables (`DEMOGRAPHICS_WORDS`, `MEDICATIONS_WORDS`, `RESULTS_WORDS`, alongside `IDENTITY_TABLE` in
+ * Clinical and patient-safety tables (`DEMOGRAPHICS_WORDS`, `MEDICATIONS_WORDS`, `RESULTS_WORDS`, `TIMELINE_WORDS`, alongside `IDENTITY_TABLE` in
  * `lib/patientIdentity.ts`) require two named, dated pharmacist signers before Spanish can ship (R7). Interface tables (`PATIENT_PAGE_WORDS`,
  * `PATIENT_BANNER_WORDS`) are checked by one founder (LS-D4).
  */
@@ -99,5 +99,51 @@ export const RESULTS_WORDS = defineWords({
     followupWaiting: 'Decision saved. Its follow-up step opens when the follow-up form that is open now is closed. Until then no reminder exists for it.',
     decisionFollowupSaved: 'Decision saved. Follow-up saved.',
     decisionNoFollowup: 'Decision saved. No follow-up was scheduled, so no reminder was created.',
+  },
+});
+
+/**
+ * The patient timeline (workflow item #11): one chronological list of what happened to this patient, each row quoting the record it came
+ * from. A row's date is the record's own date, formatted where the row is built; a follow-up row shows its assessment date, and the date
+ * it was recorded. Data vocabularies stay in their own label maps (`decisionLabels`, `CDR_CODE_LABELS`), never here.
+ */
+export const TIMELINE_WORDS = defineWords({
+  id: 'patient-timeline',
+  clinical: true,
+  en: {
+    heading: 'Timeline',
+    loading: 'Loading timeline…',
+    updated: (time: string) => `Updated ${time}`,
+    more: 'More events',
+    retry: 'Retry timeline',
+    patientAdded: (date: string) => `Patient added · ${date}`,
+    reportAttached: (type: string, date: string) => `Report attached: ${type} · ${date}`,
+    reportLinkVerified: (date: string) => `Report confirmed as this patient's · ${date}`,
+    evaluationRecorded: (disposition: string, knowledgeSetId: string, date: string) => `Evaluation recorded · ${disposition} · Knowledge set ${knowledgeSetId} · ${date}`,
+    evaluationHeld: (knowledgeSetId: string, message: string, date: string) => `Evaluation recorded · held · Knowledge set ${knowledgeSetId} · Held: ${message} · ${date}`,
+    decisionRecorded: (response: string, codes: string, date: string) =>
+      codes ? `Decision recorded: ${response} · ${codes} · ${date}` : `Decision recorded: ${response} · ${date}`,
+    decisionCorrected: (response: string, date: string) => `Decision corrected: ${response} · ${date}`,
+    decisionWithdrawn: (date: string) => `Entry withdrawn · ${date}`,
+    followupDocumented: (response: string, assessmentDate: string, recorded: string) => {
+      const responsePart = response === '' ? '' : response === 'not-assessed' ? 'Response not assessed' : `Response: ${response}`;
+      return ['Follow-up documented', responsePart, assessmentDate, `Recorded ${recorded}`].filter((part) => part !== '').join(' · ');
+    },
+    followupScheduled: (nextDate: string, timezone: string, recorded: string) =>
+      nextDate ? `Follow-up scheduled · Next follow-up: ${nextDate} (${timezone}) · Recorded ${recorded}` : `Follow-up scheduled · Recorded ${recorded}`,
+    followupRescheduled: (nextDate: string, timezone: string, recorded: string) =>
+      nextDate ? `Follow-up rescheduled · Next follow-up: ${nextDate} (${timezone}) · Recorded ${recorded}` : `Follow-up rescheduled · Recorded ${recorded}`,
+    followupDismissed: (recorded: string) => `Follow-up dismissed · Recorded ${recorded}`,
+    followupCorrected: (response: string, assessmentDate: string, recorded: string) => {
+      const responsePart = response === '' ? '' : response === 'not-assessed' ? 'Response not assessed' : `Response: ${response}`;
+      return ['Follow-up corrected', responsePart, assessmentDate, `Recorded ${recorded}`].filter((part) => part !== '').join(' · ');
+    },
+    medicationAdded: (name: string, date: string) => `Medication added · ${name} · ${date}`,
+    medicationCorrected: (name: string, date: string) => `Medication corrected · ${name} · ${date}`,
+    medicationStopped: (name: string, date: string) => `Medication stopped · ${name} · ${date}`,
+    demographicsRecorded: (version: string, date: string) => `Demographics recorded · Version ${version} · ${date}`,
+    failed: (source: string) => `Timeline: ${source} could not be loaded.`,
+    partial: (source: string) => `Timeline: only the first page of ${source} is shown.`,
+    capped: (source: string) => `Timeline: ${source} reads stopped at the limit, so some events are missing.`,
   },
 });
