@@ -54,6 +54,8 @@ Setup creates its own database, local bucket, organizations and fake-user member
 
 To demonstrate follow-up, add a recorded medication on the patient page, choose **Schedule follow-up**, and save a goal, date, timezone and responsible clinician. The home lists it under **Follow-ups assigned to you**. **Open follow-up** there, or on the **Follow-ups** page in the sidebar, opens its documentation form. Save a response, note and explicit next-date choice. Reminders remain inside the app; they do not send email or push notifications. Avoid refreshing during the presentation: sign-in is intentionally held in memory and a refresh requires signing in again.
 
+To walk the clinical path instead — fixed PGx result and held screens, still with clinical processing disabled — follow the [fixture-backed product walkthrough](fixture-product-demo.md), which builds on this storage demo. The full report-review flow (`demo:review`) is not runnable from the public checkout: it needs reader captures that are not in this repository.
+
 Use only repository fixtures and fictional labels. The fake identity provider is a local test component. Its users have different roles and organizations; use Alice for this walkthrough.
 
 ## 4. Stop and start fresh

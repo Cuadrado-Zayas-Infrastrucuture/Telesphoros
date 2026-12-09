@@ -249,3 +249,16 @@ it('shows the Lab turnaround queue to clinicians/reviewers with breached/at-risk
   expect(link).toHaveAttribute('href', `/patients/${patient(0)}#patient-lab-orders-heading`);
   expect(tatRegion.getByText(/breached/i)).toBeVisible();
 });
+
+it('held results are in place from the start and do not wait for follow-ups to settle (M2)', async () => {
+  // A follow-ups read that never answers: the old page hid Held results until it settled, or 8 seconds passed.
+  const hanging = () => new Promise<Response>(() => {}) as unknown as Response;
+  open(['clinician'], { followups: hanging, evaluations: () => page([held(0)]) });
+  await screen.findByRole('heading', { level: 1, name: 'Your worklist' });
+  // Held results are already there, with their loading line, while follow-ups are still loading.
+  const section = within(screen.getByRole('region', { name: 'Held results' }));
+  expect(screen.getByRole('region', { name: 'Follow-ups assigned to you' })).toBeVisible();
+  expect(section.getByText('Loading held results…')).toBeVisible();
+  // And the held rows land even though follow-ups never answer.
+  expect(await section.findByRole('link', { name: 'Open held result for SYN-HELD-0' })).toBeVisible();
+});
