@@ -31,7 +31,7 @@ describe('uploadReportSchema', () => {
 
   it('rejects oversize files and wrong extensions', () => {
     const big = new File([new Uint8Array(MAX_REPORT_BYTES + 1)], 'big.json');
-    expect(messages({ ...valid, file: big })).toContain('The file is larger than 10 MB.');
+    expect(messages({ ...valid, file: big })).toContain('The file is larger than 10 MiB.');
     expect(messages({ ...valid, file: new File(['x'], 'report.exe') })).toContain('Only .json files are accepted.');
   });
 

@@ -362,7 +362,7 @@ it('changes nothing else on the screen: without the notice texts, the page reads
   const noticeTexts = [
     NOTICE_WORDS.lead,
     GLOSSARY_WORDS.phenoconversion,
-    'Read more in AI assistance',
+    'Read more in Help',
     sertralineOnRow,
     simvastatinOnRow,
     sertralineOnCard,
@@ -651,12 +651,12 @@ it('dispatches contextual Help articles from Learn why triggers and Glossary han
     await userEvent.click(screen.getByRole('button', { name: 'Learn why this result is held' }));
     await userEvent.click(screen.getAllByRole('button', { name: "Learn why another medication can change a gene's effect" })[0]);
 
-    // Glossary -> AI assistance handoff closes the glossary drawer and requests the related help article.
+    // Glossary -> Help handoff closes the glossary drawer and requests the related help article.
     // The check row's word is now the outcome badge (C2/C3/M3), so the held entry is opened from the glossary list.
     await userEvent.click(screen.getByRole('button', { name: GLOSSARY_WORDS.listTitle }));
     await userEvent.click(drawer().getByRole('button', { name: 'On hold: needs review' }));
     const glossary = screen.getByRole('dialog', { name: 'On hold: needs review' });
-    await userEvent.click(within(glossary).getByRole('button', { name: 'Ask AI assistance about this' }));
+    await userEvent.click(within(glossary).getByRole('button', { name: 'Ask for help about this' }));
     expect(document.getElementById('genomic-glossary')).not.toHaveAttribute('open');
 
     expect(requested).toEqual(['held-results', 'phenoconversion-notice', 'held-results']);

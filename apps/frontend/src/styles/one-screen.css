@@ -1,5 +1,5 @@
-/* The home chat's look (specs/016, 023, 024, 043), restored for AI assistance by spec 053 slice C1c. Tokens only. Only the classes the
-   AI assistance page uses came back; the backdrop, attachment and avatar rules stayed with the removed chat (`b1c7202b^`). */
+/* The home chat's look (specs/016, 023, 024, 043), restored for Help by spec 053 slice C1c. Tokens only. Only the classes the
+   Help page uses came back; the backdrop, attachment and avatar rules stayed with the removed chat (`b1c7202b^`). */
 .one-screen-column {
   width: 100%;
   max-width: 42rem;

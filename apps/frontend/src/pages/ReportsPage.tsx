@@ -132,9 +132,8 @@ export default function ReportsPage() {
               variant="outline"
               size="sm"
               aria-label="Refresh reports"
-              aria-disabled={reportsLoading}
+              disabled={reportsLoading}
               onClick={() => {
-                if (reportsLoading) return;
                 setStagesRefresh((current) => current + 1);
                 loadReports(reports && reports.data.length === 0 ? 1 : request.page);
               }}

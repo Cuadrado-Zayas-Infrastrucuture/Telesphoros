@@ -10,7 +10,7 @@ export const productUploadSchema = uploadReportSchema
     reportType: z.enum(['structured', 'lab-pdf'], { error: 'Choose a report type.' }),
     file: z
       .custom<File>((value) => value instanceof File, { error: 'Choose a report file.' })
-      .refine((file) => !(file instanceof File) || file.size <= MAX_REPORT_BYTES, { error: 'The file is larger than 10 MB.' }),
+      .refine((file) => !(file instanceof File) || file.size <= MAX_REPORT_BYTES, { error: 'The file is larger than 10 MiB.' }),
     patientId: z.uuid({ error: 'Choose an existing patient.' }),
   })
   .superRefine((values, ctx) => {
