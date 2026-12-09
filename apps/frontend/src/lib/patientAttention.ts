@@ -1,5 +1,5 @@
 import { evaluationSummaryDtoSchema, paginatedSchema } from '@telesphoros/shared-types';
-import type { ApiFetch } from '@/auth/AuthProvider';
+import type { ApiFetch } from '@/lib/api';
 import { readFollowups } from '@/lib/patientFollowups';
 
 /** Per-patient counts of work that needs a person: held results and overdue follow-ups. Counts only, never a summary of a patient. */

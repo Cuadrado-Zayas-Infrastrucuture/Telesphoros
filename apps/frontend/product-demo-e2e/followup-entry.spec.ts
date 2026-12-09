@@ -60,7 +60,7 @@ async function openTarget(page: Page, patient: string, thread: string, label: st
   await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups', exact: true })).toBeVisible();
   const panel = page.getByRole('main');
   await expect(panel.getByText('Loading follow-ups…', { exact: true })).toHaveCount(0);
-  const target = panel.getByRole('link', { name: `Open follow-up for ${label}`, exact: true }).and(page.locator(`[href="/patients/${patient}?followup=${thread}#followups"]`));
+  const target = panel.getByRole('link', { name: `Open follow-up for ${label}`, exact: true }).and(page.locator(`[href^="/patients/${patient}?followup=${thread}&"]`));
   for (let index = 0; index < 10 && !(await target.count()); index++) {
     const next = panel.getByRole('button', { name: 'More follow-ups', exact: true });
     if (!(await next.count()) || !(await next.isEnabled())) break;

@@ -45,6 +45,8 @@ export function FollowupsSection({
     setSaved(wasSaved);
     const next = new URLSearchParams(location.search);
     next.delete('followup');
+    // The way back served its purpose once the entry closes; a stale filter pair must not linger in the URL.
+    next.delete('fromFollowups');
     void navigate({ pathname: location.pathname, search: next.toString(), hash: '#followups' }, { replace: true });
   }
   if (decision && !paused)

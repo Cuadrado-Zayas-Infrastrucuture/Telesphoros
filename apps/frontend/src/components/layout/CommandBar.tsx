@@ -22,7 +22,7 @@ type CommandItem =
   | { kind: 'open-work'; id: string; label: string; group: 'Your open work'; run: () => void; icon: typeof House };
 
 /** The open work behind the ⌘K group: the clinician's overdue follow-ups and the clinic's held results, as loaded. */
-type OpenWork = { kind: 'loaded'; overdue: FollowupList | null; heldRows: HeldRow[]; heldTotal: number; heldFailed: boolean } | { kind: 'failed' };
+type OpenWork = { kind: 'loaded'; overdue: FollowupList | null; heldRows: HeldRow[]; heldTotal: number } | { kind: 'failed' };
 
 const OPEN_WORK_SHOWN = 3;
 
@@ -73,7 +73,6 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
           overdue,
           heldRows: held?.state === 'listed' ? held.rows : [],
           heldTotal: held?.state === 'listed' ? held.total : 0,
-          heldFailed: held?.state === 'failed',
         });
       })
       .catch(() => {
@@ -374,7 +373,7 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
                       {openWork.overdue
                         ? `${openWork.overdue.items.length}${openWork.overdue.hasMore ? '+' : ''} overdue follow-up${openWork.overdue.items.length === 1 && !openWork.overdue.hasMore ? '' : 's'} assigned to you`
                         : 'Overdue follow-ups unavailable'}{' '}
-                      · {openWork.heldFailed ? 'Held results could not be loaded' : `${openWork.heldTotal} held result${openWork.heldTotal === 1 ? '' : 's'}`}
+                      · {`${openWork.heldTotal} held result${openWork.heldTotal === 1 ? '' : 's'}`}
                     </p>
                   )}
                   {groupItems.map((item) => {
