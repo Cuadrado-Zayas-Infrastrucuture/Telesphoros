@@ -11,7 +11,21 @@ import { useWorkspacePatients } from '@/hooks/useWorkspacePatients';
 import { Input } from '@/components/ui/Input';
 import { getCompleteness } from '@/lib/patientDemographics';
 import { onPatientAdded } from '@/lib/workspaceEvents';
+import { onFollowupsChanged } from '@/lib/patientFollowups';
+import { readPatientAttention, type PatientAttention } from '@/lib/patientAttention';
 import { patientSummary } from '@/lib/patientSummary';
+
+/** Held results (n) and overdue follow-ups (n) beside one roster row; nothing when the read failed or the patient has none. */
+function AttentionMarks({ attention, patientId }: { attention: PatientAttention | null; patientId: string }) {
+  const marks = attention?.[patientId];
+  if (!marks) return null;
+  return (
+    <>
+      {marks.held > 0 && <span className="shrink-0 py-1 text-warning">Held ({marks.held})</span>}
+      {marks.overdue > 0 && <span className="shrink-0 py-1 text-warning">Overdue follow-up ({marks.overdue})</span>}
+    </>
+  );
+}
 
 /** The sentence under the field: how far the list below has been searched. Only a 200 from the server says "all" while pages remain. */
 function scopeSentence(loaded: number, hasMore: boolean, matches: number | null) {
@@ -34,6 +48,8 @@ export function PatientRoster() {
   const { state: search, search: searchAll, more: moreMatches, reset: resetSearch } = usePatientSearch();
   // undefined: not answered yet. null: no counts to show.
   const [counts, setCounts] = useState<DemographicsCompleteness | null | undefined>(undefined);
+  // null: not answered yet, or the read failed (the badges are then left out, with no alert); a capped read also leaves them out.
+  const [attention, setAttention] = useState<PatientAttention | null>(null);
 
   // The line is an extra: when the counts cannot be read (the in-memory store has none), it is left out, with no alert.
   const loadCounts = useCallback(
@@ -42,6 +58,16 @@ export function PatientRoster() {
         .then(setCounts)
         .catch(() => {
           if (!signal?.aborted) setCounts(null);
+        });
+    },
+    [apiFetch],
+  );
+  const loadAttention = useCallback(
+    (signal?: AbortSignal) => {
+      readPatientAttention(apiFetch, signal)
+        .then((read) => setAttention(read.capped ? null : read.byPatient))
+        .catch(() => {
+          if (!signal?.aborted) setAttention(null);
         });
     },
     [apiFetch],
@@ -55,6 +81,15 @@ export function PatientRoster() {
       stop();
     };
   }, [loadCounts]);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadAttention(controller.signal);
+    const stop = onFollowupsChanged(() => loadAttention(controller.signal));
+    return () => {
+      controller.abort();
+      stop();
+    };
+  }, [loadAttention]);
   const text = filter.trim();
   const found = search.status === 'found' ? search : null;
   const visible = found ? found.patients : patients?.filter((patient) => patient.label.toLowerCase().includes(text.toLowerCase()));
@@ -99,7 +134,7 @@ export function PatientRoster() {
               }}
               autoComplete="off"
               spellCheck={false}
-              placeholder="Patient code"
+              placeholder="Search loaded patients…"
             />
             {hasMore && (
               <Button type="submit" variant="outline" className="min-h-control" pending={search.status === 'searching'} pendingLabel="Searching all patients…">
@@ -159,6 +194,7 @@ export function PatientRoster() {
                 </Link>
                 {/* Beside the link, not inside it: the link's name stays the code that tests and tools find a patient by. */}
                 {patientSummary(patient) && <span className="shrink-0 py-1 text-muted-foreground">{patientSummary(patient)}</span>}
+                <AttentionMarks attention={attention} patientId={patient.id} />
                 <IncompleteWord patient={patient} className="shrink-0 py-1" />
               </li>
             ))}

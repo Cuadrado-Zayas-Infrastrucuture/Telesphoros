@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { useFollowups } from '@/hooks/useFollowups';
 
 const MINE: FollowupInboxFilters = { assignment: 'mine', status: 'all' };
+/** The filters this section's links carry back to the inbox, so the way back keeps them. */
+const FROM_FOLLOWUPS = encodeURIComponent(new URLSearchParams({ assignment: 'mine', status: 'all' }).toString());
 /** A home is a starting point, not the list: the full inbox, with its filters, is in the sidebar. */
 const SHOWN = 3;
 const DUE_WORDS = { overdue: 'Overdue', today: 'Due today', upcoming: 'Upcoming', closed: 'Closed' } as const;
@@ -46,7 +48,7 @@ export function HomeFollowups({ onSettled }: { onSettled?: () => void }) {
                 <li key={entry.id} className="flex flex-col py-1">
                   <Link
                     className="inline-flex min-h-control items-center font-medium underline-offset-2 wrap-anywhere hover:underline"
-                    to={`/patients/${entry.patientId}?followup=${entry.threadId}#followups`}
+                    to={`/patients/${entry.patientId}?followup=${entry.threadId}&fromFollowups=${FROM_FOLLOWUPS}#followups`}
                     aria-label={`Open follow-up for ${entry.patientLabel}, ${drug.ariaLabel}`}
                   >
                     {/* One element: a flex container drops the space at the start of a bare text run, which printed "CODE· drug". */}

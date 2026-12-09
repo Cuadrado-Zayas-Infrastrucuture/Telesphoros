@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PatientDto } from '@telesphoros/shared-types';
+import { evaluationSummaryDtoSchema, followupListSchema, type PatientDto } from '@telesphoros/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { preferenceStorage } from '@/lib/storageConsent';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
@@ -179,5 +179,84 @@ describe('a newer search always wins (spec 040 PS-12)', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(field).toHaveAccessibleDescription('Searched all patients: 1 match.');
     expect(roster.queryByRole('link', { name: 'SYN-40' })).not.toBeInTheDocument();
+  });
+});
+
+describe('attention badges (workflow review #8)', () => {
+  /** One held evaluation on SYN-20, one overdue follow-up on SYN-19; both fixtures are schema-valid. */
+  const heldEvaluation = {
+    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee0',
+    reportId: 'ffffffff-ffff-4fff-8fff-fffffffffff0',
+    patientId: patient(20).id,
+    captureId: null,
+    acceptance: null,
+    disposition: 'held',
+    holdCode: null,
+    hold: { message: 'On hold.', reviewerAction: 'Review the report.' },
+    knowledgeSetId: 'ks-1',
+    engineVersion: '1',
+    scope: null,
+    clinicalUse: 'not-approved',
+    state: 'active',
+    supersededBy: null,
+    results: [],
+    geneStates: [],
+    corrections: [],
+    current: true,
+    advisory: { activeDisputes: 0, patientLink: 'verified' },
+    actionable: false,
+    createdAt: '2026-11-01T12:00:00.000Z',
+  };
+  const overdueFollowup = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+    threadId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
+    patientId: patient(19).id,
+    patientLabel: 'SYN-19',
+    medicationId: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1',
+    medicationName: 'drug1',
+    decisionId: null,
+    version: 1,
+    action: 'schedule',
+    assessment: null,
+    note: 'Synthetic reminder.',
+    noteRedacted: false,
+    next: { date: '2026-11-01', timezone: 'America/Puerto_Rico', assignee: 'person-1' },
+    createdAt: '2026-11-01T12:00:00.000Z',
+    createdBy: 'person-1',
+    current: true,
+    dueState: 'overdue',
+    needsReassignment: false,
+  };
+
+  it('marks each row with its held results and overdue follow-ups, and the field says what it searches', async () => {
+    expect(() => evaluationSummaryDtoSchema.parse(heldEvaluation)).not.toThrow();
+    expect(() =>
+      followupListSchema.parse({ currentActor: 'person-1', items: [overdueFollowup], page: 1, hasMore: false, counts: { overdue: 1, today: 0, upcoming: 0, unassigned: 0 } }),
+    ).not.toThrow();
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
+      if (url.pathname === '/api/v1/me') return json({ roles: ['clinician'] });
+      if (url.pathname === '/api/v1/evaluations') return json({ data: [heldEvaluation], meta: { page: 1, pageSize: 100, total: 1, totalPages: 1 } });
+      if (url.pathname === '/api/v1/followups')
+        return json({ currentActor: 'person-1', items: [overdueFollowup], page: 1, hasMore: false, counts: { overdue: 1, today: 0, upcoming: 0, unassigned: 0 } });
+      if (url.pathname === '/api/v1/patients') {
+        const loaded = Array.from({ length: 20 }, (_, index) => patient(20 - index));
+        return json(pageOf(loaded, 1, 20));
+      }
+      return json({}, 404);
+    });
+    const { roster, field } = await openRoster(fetchImpl);
+    expect(field).toHaveAttribute('placeholder', 'Search loaded patients…');
+    expect(await roster.findByText('Held (1)')).toBeVisible();
+    expect(roster.getByText('Overdue follow-up (1)')).toBeVisible();
+    expect(roster.queryByText('Held (2)')).not.toBeInTheDocument();
+  });
+
+  it('shows no badges when the summary read fails, and the roster still works', async () => {
+    const { roster } = await openRoster(api(() => json(pageOf([patient(42)], 1, 1))));
+    expect(await roster.findByRole('link', { name: 'SYN-20' })).toBeVisible();
+    expect(roster.queryByText(/Held \(/)).not.toBeInTheDocument();
+    expect(roster.queryByText(/Overdue follow-up \(/)).not.toBeInTheDocument();
   });
 });

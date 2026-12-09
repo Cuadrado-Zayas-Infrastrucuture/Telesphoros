@@ -1,17 +1,29 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
+import { FollowupForm } from '@/components/patients/FollowupForm';
 import { FollowupResponseSummary } from './FollowupResponseSummary';
 import { FollowupClosureNotices } from './FollowupClosureNotices';
 import { useFollowups } from '@/hooks/useFollowups';
-import { drugPresentation, type FollowupInboxFilters } from '@telesphoros/shared-types';
+import { drugPresentation, followupInboxFiltersSchema, type FollowupInboxFilters } from '@telesphoros/shared-types';
 import { clinicianLabel } from '@/lib/clinicianLabel';
 const allFilters: FollowupInboxFilters = { assignment: 'all', status: 'all' };
 /** The clinic's follow-ups: filters, totals, recorded responses and the list. The body of the Follow-ups page (specs/041 C2). */
 export function FollowupInbox() {
+  const location = useLocation();
+  const { roles } = useAuth();
+  // The filters the link back here carried, if they parse; otherwise the whole clinic, unfiltered.
+  const initialFilters = useMemo(() => {
+    const parsed = followupInboxFiltersSchema.safeParse(Object.fromEntries(new URLSearchParams(location.search)));
+    return parsed.success ? parsed.data : allFilters;
+  }, [location.search]);
   const [showSummary, setShowSummary] = useState(false);
-  const [filters, setFilters] = useState(allFilters);
+  const [filters, setFilters] = useState(initialFilters);
+  const [documenting, setDocumenting] = useState<string | null>(null);
+  const canDocument = roles.includes('clinician');
+  const fromFollowups = new URLSearchParams({ assignment: filters.assignment, status: filters.status }).toString();
   const { data, error, loading, reload, page, go } = useFollowups(undefined, undefined, filters);
   const filtered = filters.assignment !== 'all' || filters.status !== 'all';
   const select = (next: FollowupInboxFilters) => {
@@ -98,10 +110,38 @@ export function FollowupInbox() {
                     </span>
                   </Link>
                   <Button asChild size="sm" variant="outline" className="self-start">
-                    <Link to={`/patients/${entry.patientId}?followup=${entry.threadId}#followups`} aria-label={`Open follow-up for ${entry.patientLabel}`}>
+                    <Link
+                      to={`/patients/${entry.patientId}?followup=${entry.threadId}&fromFollowups=${encodeURIComponent(fromFollowups)}#followups`}
+                      aria-label={`Open follow-up for ${entry.patientLabel}`}
+                    >
                       Open follow-up
                     </Link>
                   </Button>
+                  {canDocument && entry.next && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="self-start"
+                      aria-expanded={documenting === entry.id}
+                      aria-label={`Document follow-up for ${entry.patientLabel}`}
+                      onClick={() => setDocumenting(documenting === entry.id ? null : entry.id)}
+                    >
+                      {documenting === entry.id ? 'Close document form' : 'Document follow-up'}
+                    </Button>
+                  )}
+                  {documenting === entry.id && (
+                    <FollowupForm
+                      patientId={entry.patientId}
+                      action="document"
+                      entry={entry}
+                      onClose={() => setDocumenting(null)}
+                      onSaved={() => {
+                        setDocumenting(null);
+                        reload();
+                      }}
+                    />
+                  )}
                   <p className={entry.dueState === 'overdue' ? 'text-sm text-warning' : 'text-sm'}>
                     {entry.dueState === 'today' ? 'Due today' : entry.dueState === 'overdue' ? 'Overdue' : 'Upcoming'} · {entry.next?.date} ({entry.next?.timezone})
                   </p>

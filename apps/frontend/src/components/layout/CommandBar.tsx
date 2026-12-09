@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpFromLine, CalendarClock, ChartColumn, CircleHelp, FileText, House, Search, Settings, UserPlus, Users, X } from 'lucide-react';
-import type { Role } from '@telesphoros/shared-types';
+import { ArrowUpFromLine, CalendarClock, ChartColumn, CircleHelp, FileText, House, Pause, Search, Settings, UserPlus, Users, X } from 'lucide-react';
+import { drugPresentation, type FollowupList, type Role } from '@telesphoros/shared-types';
 import { HELP_EN, helpScreenOf, isPatientQuestion, searchHelp } from '@telesphoros/help-content';
 import { ADMIN_ROLES, CLINICAL_READ_ROLES, WRITER_ROLES } from '@/auth/roles';
+import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { usePatientSearch } from '@/hooks/usePatientSearch';
+import { readFollowups } from '@/lib/patientFollowups';
+import { readHeldResults, type HeldRow } from '@/lib/heldResults';
 import { requestOpenHelp } from '@/lib/helpEvents';
 import { WORKSPACE_PATH } from '@/lib/localWorkspace';
 import { cn } from '@/lib/utils';
@@ -15,7 +18,13 @@ type ActionCommandItem = { kind: 'action'; id: string; label: string; group: 'Ac
 type CommandItem =
   | ActionCommandItem
   | { kind: 'patient'; id: string; label: string; group: 'Patients'; run: () => void }
-  | { kind: 'help'; id: string; label: string; group: 'Help articles'; run: () => void };
+  | { kind: 'help'; id: string; label: string; group: 'Help articles'; run: () => void }
+  | { kind: 'open-work'; id: string; label: string; group: 'Your open work'; run: () => void; icon: typeof House };
+
+/** The open work behind the ⌘K group: the clinician's overdue follow-ups and the clinic's held results, as loaded. */
+type OpenWork = { kind: 'loaded'; overdue: FollowupList | null; heldRows: HeldRow[]; heldTotal: number; heldFailed: boolean } | { kind: 'failed' };
+
+const OPEN_WORK_SHOWN = 3;
 
 const PATIENT_SEARCH_DEBOUNCE_MS = 180;
 
@@ -26,12 +35,14 @@ const PATIENT_SEARCH_DEBOUNCE_MS = 180;
 export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: () => void; roles: readonly Role[] }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { apiFetch } = useAuth();
   const listId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [openWork, setOpenWork] = useState<OpenWork | null>(null);
   const { state: patientSearchState, search: runPatientSearch, reset: resetPatientSearch } = usePatientSearch();
 
   const canRead = roles.some((role) => CLINICAL_READ_ROLES.includes(role));
@@ -44,6 +55,32 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
   const isRawPatientQuestion = trimmed.length > 0 && isPatientQuestion(trimmed);
   const isBareSyntheticLabel = /^syn-[a-z0-9-]+$/i.test(trimmed);
   const patientQuestion = isRawPatientQuestion && !isBareSyntheticLabel;
+
+  // "Your open work" is read only while the palette is open, from the same reads the worklist uses; a role that reads neither makes no
+  // request at all. A failed read shows one line and no group, never stale items.
+  useEffect(() => {
+    if (!open || (!canRead && !canFollowUp)) return;
+    const controller = new AbortController();
+    setOpenWork(null);
+    Promise.all([
+      canFollowUp ? readFollowups(apiFetch, undefined, 1, undefined, controller.signal, { assignment: 'mine', status: 'overdue' }) : Promise.resolve(null),
+      canRead ? readHeldResults(apiFetch, controller.signal) : Promise.resolve(null),
+    ])
+      .then(([overdue, held]) => {
+        if (controller.signal.aborted) return;
+        setOpenWork({
+          kind: 'loaded',
+          overdue,
+          heldRows: held?.state === 'listed' ? held.rows : [],
+          heldTotal: held?.state === 'listed' ? held.total : 0,
+          heldFailed: held?.state === 'failed',
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOpenWork({ kind: 'failed' });
+      });
+    return () => controller.abort();
+  }, [open, canRead, canFollowUp, apiFetch]);
 
   const close = useCallback(() => {
     setQuery('');
@@ -223,7 +260,42 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
       }));
   }, [trimmed, isRawPatientQuestion, roles, pathname, close]);
 
-  const items = useMemo(() => [...actions, ...patientItems, ...helpItems], [actions, patientItems, helpItems]);
+  const openWorkItems = useMemo<CommandItem[]>(() => {
+    // The group is a starting point, not a search result: it shows only before anything is typed.
+    if (patientQuestion || trimmed || !openWork || openWork.kind !== 'loaded') return [];
+    const go = (to: string) => () => {
+      close();
+      void navigate(to);
+    };
+    const items: CommandItem[] = [];
+    if (canFollowUp && openWork.overdue) {
+      for (const entry of openWork.overdue.items.slice(0, OPEN_WORK_SHOWN)) {
+        items.push({
+          kind: 'open-work' as const,
+          id: `open-work-followup-${entry.threadId}`,
+          label: `Overdue follow-up: ${entry.patientLabel} · ${drugPresentation({ name: entry.medicationName }).displayName}`,
+          group: 'Your open work' as const,
+          run: go(`/patients/${entry.patientId}?followup=${entry.threadId}#followups`),
+          icon: CalendarClock,
+        });
+      }
+    }
+    if (canRead) {
+      for (const row of openWork.heldRows.slice(0, OPEN_WORK_SHOWN)) {
+        items.push({
+          kind: 'open-work' as const,
+          id: `open-work-held-${row.evaluationId}`,
+          label: `Held result: ${row.label ?? row.patientId}`,
+          group: 'Your open work' as const,
+          run: go(`/patients/${row.patientId}#patient-results`),
+          icon: Pause,
+        });
+      }
+    }
+    return items;
+  }, [patientQuestion, trimmed, openWork, canFollowUp, canRead, navigate, close]);
+
+  const items = useMemo(() => [...openWorkItems, ...actions, ...patientItems, ...helpItems], [openWorkItems, actions, patientItems, helpItems]);
   const clampedActive = items.length === 0 ? -1 : Math.min(activeIndex, items.length - 1);
   const activeItem = clampedActive >= 0 ? items[clampedActive] : undefined;
 
@@ -289,7 +361,7 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
           </p>
         ) : (
           <>
-            {(['Actions', 'Patients', 'Help articles'] as const).map((group) => {
+            {(['Your open work', 'Actions', 'Patients', 'Help articles'] as const).map((group) => {
               const groupItems = items.filter((item) => item.group === group);
               if (groupItems.length === 0) return null;
               return (
@@ -297,6 +369,14 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
                   <p aria-hidden="true" className="px-2 py-1 text-xs font-medium text-muted-foreground">
                     {group}
                   </p>
+                  {group === 'Your open work' && openWork?.kind === 'loaded' && (
+                    <p className="px-2 py-1 text-xs text-muted-foreground">
+                      {openWork.overdue
+                        ? `${openWork.overdue.items.length}${openWork.overdue.hasMore ? '+' : ''} overdue follow-up${openWork.overdue.items.length === 1 && !openWork.overdue.hasMore ? '' : 's'} assigned to you`
+                        : 'Overdue follow-ups unavailable'}{' '}
+                      · {openWork.heldFailed ? 'Held results could not be loaded' : `${openWork.heldTotal} held result${openWork.heldTotal === 1 ? '' : 's'}`}
+                    </p>
+                  )}
                   {groupItems.map((item) => {
                     const index = items.indexOf(item);
                     const selected = index === clampedActive;
@@ -321,6 +401,7 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
                         )}
                       >
                         {item.kind === 'action' && <item.icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+                        {item.kind === 'open-work' && <item.icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
                         {item.kind === 'patient' && <Users aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
                         {item.kind === 'help' && <CircleHelp aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
                         <span className={cn('min-w-0 flex-1 truncate', item.kind === 'patient' && 'slashed-zero')}>{item.label}</span>
@@ -333,6 +414,16 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
             {allowPatientSearch && patientSearchState.status === 'searching' && (
               <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
                 Searching patients…
+              </p>
+            )}
+            {(canRead || canFollowUp) && !trimmed && !patientQuestion && openWork === null && (
+              <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
+                Loading your open work…
+              </p>
+            )}
+            {(canRead || canFollowUp) && !trimmed && !patientQuestion && openWork?.kind === 'failed' && (
+              <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
+                Your open work could not be loaded.
               </p>
             )}
             {allowPatientSearch && patientSearchState.status === 'failed' && (
