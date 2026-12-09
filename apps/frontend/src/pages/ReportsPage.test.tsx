@@ -84,7 +84,7 @@ describe('reports page with real auth and route guards', () => {
       expect(screen.queryByRole('dialog', { name: 'Report history' })).not.toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: 'Report details' })).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox', { name: 'Sample question' })).not.toBeInTheDocument();
-      const attach = screen.queryByRole('link', { name: 'Attach a report' });
+      const attach = within(screen.getByRole('main')).queryByRole('link', { name: 'Attach a report' });
       expect(Boolean(attach)).toBe(roles.includes('clinician'));
       // Spec 052 RC-2: attaching is a page of its own, not the chat.
       if (attach) expect(attach).toHaveAttribute('href', '/reports/upload');
@@ -108,7 +108,7 @@ describe('reports page with real auth and route guards', () => {
       renderApp('/reports', { signedInAs: roles, fetchImpl: fetcher(roles) });
       await heading();
       await screen.findByRole('button', { name: 'Open synthetic.json' });
-      expect(Boolean(screen.queryByRole('link', { name: 'Attach a report' }))).toBe(roles.some((role) => ['clinician'].includes(role)));
+      expect(Boolean(within(screen.getByRole('main')).queryByRole('link', { name: 'Attach a report' }))).toBe(roles.some((role) => ['clinician'].includes(role)));
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: 'Open synthetic.json' }));
       expect(Boolean(screen.queryByRole('button', { name: 'Download synthetic.json' }))).toBe(roles.some((role) => ['clinician', 'reviewer'].includes(role)));

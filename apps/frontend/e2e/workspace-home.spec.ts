@@ -49,7 +49,7 @@ test.describe('where signing in lands (CH-1)', () => {
 test.describe('the feature panel (CH-2, specs/034 D1)', () => {
   // Spec 052 RC-6: no Chat for anyone.
   const cases = [
-    ['alice', ['Home', 'Patients', 'Reports', 'Follow-ups', 'Recents']],
+    ['alice', ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
     ['bob', ['Home', 'Patients', 'Reports', 'Recents']],
     ['carol', ['Usage']],
   ] as const;
