@@ -235,3 +235,67 @@ it('ingests FHIR R4 (ready) and HL7 v2 (held) structured results fail-closed, in
   expect(document.body.textContent).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best)\b/i);
   expect(await axe(container)).toHaveNoViolations();
 });
+
+it('renders ACM v1.0 manifest provenance, referenceCertainty, CYP2D6 hybrid degradation, and residualRisk badges with zero WCAG violations', async () => {
+  const { IngestionReceiptCard } = await import('@/components/patients/IngestionReceiptCard');
+  const receipt = {
+    id: '44444444-4444-4444-8444-444444444444',
+    tenantId: 'syn-tenant',
+    orderId: '55555555-5555-4555-8555-555555555555',
+    createdBy: 'clinician-1',
+    channel: 'fhir-r4-genomics-3.0.0' as const,
+    status: 'ready' as const,
+    rawPayloadSha256: 'a'.repeat(64),
+    rawPayloadBytes: 2048,
+    sourceReportId: 'SYN-RPT-ACM-1',
+    placerOrderNumber: 'ORD-ACM-1',
+    fillerOrderNumber: 'FILL-ACM-1',
+    holdReasons: [],
+    canonicalResult: {
+      schemaVersion: 'pgx-ingestion-1.1',
+      assay: {
+        manifestId: 'syn-thermo-openarray-158-v2.1',
+        manifestSha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+      },
+      findings: [
+        {
+          findingId: 'f-cyp2c9',
+          gene: 'CYP2C9',
+          hgncId: 'HGNC:2623',
+          status: 'final',
+          analyticalState: 'resolved',
+          reportedCall: { kind: 'diplotype', originalText: 'CYP2C9 *1/*1', value: '*1/*1' },
+          labPhenotype: 'Normal Metabolizer',
+          referenceCertainty: 'assumed-reference-not-assayed' as const,
+          residualRisk: {
+            group: 'Sub-Saharan African',
+            missedActionableAlleleFreqSum: 0.11,
+            residualRiskBand: 'elevated' as const,
+            topMissedAlleles: ['*8', '*11'],
+          },
+        },
+        {
+          findingId: 'f-cyp2d6',
+          gene: 'CYP2D6',
+          hgncId: 'HGNC:2625',
+          status: 'final',
+          analyticalState: 'ambiguous',
+          reportedCall: { kind: 'unresolved', originalText: 'CYP2D6 *1x2/*4 vs *1/*4x2' },
+          referenceCertainty: 'confirmed-variant-unphased-cnv' as const,
+          hybridDetectionDegraded: true,
+        },
+      ],
+    },
+    auditAttachments: [],
+    receivedAt: '2026-12-08T12:00:00Z',
+  };
+
+  const { container } = render(<IngestionReceiptCard receipt={receipt} />);
+  expect(container.textContent).toContain('Assay manifest: syn-thermo-openarray-158-v2.1 (9f86d081884c…)');
+  expect(container.textContent).toContain('Assumed reference (*1 — not assayed)');
+  expect(container.textContent).toContain('Residual false-negative risk: elevated (Sub-Saharan African; Untested alleles: *8, *11)');
+  expect(container.textContent).toContain('Unphased CNV candidate set');
+  expect(container.textContent).toContain('CYP2D6 structural hybrid detection degraded (incomplete CNV probes)');
+  expect(container.textContent).not.toMatch(/\b(safe|all clear|no interaction|not affected|normal response|ok|preferred|best)\b/i);
+  expect(await axe(container)).toHaveNoViolations();
+});
