@@ -57,7 +57,7 @@ describe('FR-H1: the help prompt is closed', () => {
     const { segments } = buildHelpPrompt(input('what is a held result'));
     const articles = segments.find((s) => s.from === 'field' && s.field === 'articles')!.text;
     expect(articles).toContain('[held-results] What a held result means');
-    expect(articles).toContain('[word-held] Held:');
+    expect(articles).toContain('[word-held] On hold: needs review:');
     expect(articles).not.toContain('[policies]');
   });
 
