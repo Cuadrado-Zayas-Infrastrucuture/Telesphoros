@@ -2,24 +2,24 @@ import type { HelpArticle } from '@telesphoros/help-content';
 import { glossaryFoot } from './genomicProfileWords';
 
 /**
- * AI assistance's own fixed words (spec 051 slice H2; spec 053 slice C1, the conversation; slice C1b, Help renamed "AI assistance" and made a
- * page, AI-D1, AI-D2). The articles and the refusal sentence are in packages/help-content, to be signed.
+ * Help's own fixed words (spec 051 slice H2; spec 053 slice C1, the conversation; slice C1b, Help made a page, AI-D1, AI-D2). Named Help, not
+ * "AI assistance", while no model is live: the page answers from the articles only. The articles and the refusal sentence are in packages/help-content, to be signed.
  */
 export const HELP_WORDS = {
-  button: 'AI assistance',
-  title: 'AI assistance',
-  /** Slice C1c: the welcome's heading, `title` split so its last word takes the signal colour (specs/043 D6). Together they read as `title`. */
-  titleLead: 'AI',
-  titleSignal: 'assistance',
+  button: 'Help',
+  title: 'Help',
+  /** Slice C1c: the welcome's heading, `title` split so its last word takes the signal colour (specs/043 D6). Together they read as `title`. With one word, the whole word takes the signal colour, as the sign-in heading does. */
+  titleLead: '',
+  titleSignal: 'Help',
   /** Slice C1c: the home chat's greeting (specs/024), with the person's preferred name when there is one. */
   welcome: (preferredName: string | null | undefined) => (preferredName ? `Welcome, ${preferredName}.` : 'Welcome.'),
   intro: 'Ask how something in Telesphoros works. Answers come from the help articles; questions about a patient are not answered here.',
-  ask: 'Ask AI assistance',
+  ask: 'Ask for help',
   composer: 'Your question',
   send: 'Send',
-  conversation: 'Conversation with AI assistance',
+  conversation: 'Help conversation',
   you: 'You',
-  helpSays: 'AI assistance',
+  helpSays: 'Help',
   /**
    * On every answer this slice gives (AI-D2, R4). It says where the answer came from; whether an article was reviewed is said only by the
    * article's own foot, its signers or "Draft" (AI-D2 as amended on 2026-12-05). C4 adds "Written by an assistant from the articles below." for
@@ -41,11 +41,11 @@ export const HELP_WORDS = {
   word: 'Word',
   patientResults: "Open this patient's results",
   /** Shown only if the refusal sentence is missing from the content, which its test forbids for English. */
-  refusalFallback: 'AI assistance does not answer questions about a patient.',
+  refusalFallback: 'Help does not answer questions about a patient.',
   clear: 'Clear conversation',
   learnWhy: 'Learn why',
-  readMoreInHelp: 'Read more in AI assistance',
-  askHelpAboutThis: 'Ask AI assistance about this',
+  readMoreInHelp: 'Read more in Help',
+  askHelpAboutThis: 'Ask for help about this',
   englishFallbackNote: 'Spanish help articles are not yet published; showing English.',
   backToHome: 'Back to home',
   backTo: (page: string) => `Back to ${page}`,

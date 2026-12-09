@@ -20,7 +20,11 @@ test.describe('desktop collapse', () => {
 
   for (const dark of [false, true]) {
     test(`collapses to icons with names kept, the account menu still reachable, and no WCAG A/AA violations (${dark ? 'dark' : 'light'})`, async ({ page }, info) => {
-      if (dark) await page.addInitScript(() => { window.localStorage.setItem('telesphoros.storage-consent.v1', JSON.stringify({ version: 1, preferences: true })); window.localStorage.setItem('telesphoros.theme', 'dark'); });
+      if (dark)
+        await page.addInitScript(() => {
+          window.localStorage.setItem('telesphoros.storage-consent.v1', JSON.stringify({ version: 1, preferences: true }));
+          window.localStorage.setItem('telesphoros.theme', 'dark');
+        });
       await signInAs(page, 'alice', '/settings');
       expect(await axeViolations(page)).toEqual([]);
       await openWorkspaceNavigation(page);
@@ -28,6 +32,8 @@ test.describe('desktop collapse', () => {
       const sidebar = page.locator('header.workspace-navigation');
       await expect(sidebar).toHaveClass(/is-collapsed/);
       expect((await sidebar.boundingBox())!.width).toBeLessThanOrEqual(80);
+      // Recents stays a destination when collapsed: its list is still there, not hidden with the names.
+      await expect(primary(page).locator('[data-panel-item="Recents"]')).toBeVisible();
       // Specs/042 D6: collapsed, a destination shows its name in a tooltip on hover, not in a native title.
       const reports = primary(page).getByRole('link', { name: 'Reports', exact: true });
       await expect(reports).not.toHaveAttribute('title');
@@ -80,7 +86,10 @@ test.describe('desktop collapse', () => {
 
 test('on a phone the sidebar stays a menu, and a desktop collapse never hides its names', async ({ page }, info) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 1024, 'phone layout only');
-  await page.addInitScript(() => { window.localStorage.setItem('telesphoros.storage-consent.v1', JSON.stringify({ version: 1, preferences: true })); window.localStorage.setItem('telesphoros.sidebar', 'collapsed'); });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('telesphoros.storage-consent.v1', JSON.stringify({ version: 1, preferences: true }));
+    window.localStorage.setItem('telesphoros.sidebar', 'collapsed');
+  });
   await signInAs(page, 'alice', '/settings');
   await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeHidden();
   await openWorkspaceNavigation(page);
@@ -93,7 +102,11 @@ test('on a phone the sidebar stays a menu, and a desktop collapse never hides it
 test('signed in, the landing header offers the way back into the workspace and no Sign out', async ({ page }) => {
   await signInAs(page, 'alice', '/settings');
   await openWorkspaceNavigation(page);
-  await page.locator('header.workspace-navigation').getByRole('link', { name: /^Telesphoros/ }).first().click();
+  await page
+    .locator('header.workspace-navigation')
+    .getByRole('link', { name: /^Telesphoros/ })
+    .first()
+    .click();
   const banner = page.getByRole('banner');
   await expect(banner.getByRole('link', { name: 'Open workspace' })).toHaveAttribute('href', '/workspace');
   await expect(banner.getByRole('button', { name: 'Sign out' })).toHaveCount(0);

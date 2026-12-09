@@ -1,24 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, openWorkspaceNavigation, signInAs } from './helpers';
 
-// Spec 053 slice C1b: Help, made the AI assistance page (AI-D1), in a real browser, at the two widths every browser test runs at (375 and 1280
+// Spec 053 slice C1b: Help, made the assistance page (AI-D1), in a real browser, at the two widths every browser test runs at (375 and 1280
 // px), light and dark, by keyboard. It reads only the bundled articles, so the real e2e app is enough: nothing is served from a fixture.
 // Carried over from the help panel's cases (spec 051 slice H2, spec 053 slice C1, UI slice 3).
 
-const assistanceLink = (page: Page) => page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'AI assistance', exact: true });
+const assistanceLink = (page: Page) => page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Help', exact: true });
 const main = (page: Page) => page.getByRole('main');
-const box = (page: Page) => main(page).getByRole('textbox', { name: 'Ask AI assistance', exact: true });
-const conversation = (page: Page) => main(page).getByRole('log', { name: 'Conversation with AI assistance' });
-const answers = (page: Page) => conversation(page).getByRole('listitem', { name: 'AI assistance', exact: true });
+const box = (page: Page) => main(page).getByRole('textbox', { name: 'Ask for help', exact: true });
+const conversation = (page: Page) => main(page).getByRole('log', { name: 'Help conversation' });
+const answers = (page: Page) => conversation(page).getByRole('listitem', { name: 'Help', exact: true });
 
-/** Signs in at `start`, then opens AI assistance from the sidebar, as a person would. */
+/** Signs in at `start`, then opens Help from the sidebar, as a person would. */
 async function openAssistance(page: Page, colorScheme: 'light' | 'dark', start = '/workspace', heading = 'Your worklist') {
   await page.emulateMedia({ colorScheme });
   await signInAs(page, 'alice', start);
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   await openWorkspaceNavigation(page);
   await assistanceLink(page).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'AI assistance', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Help', exact: true })).toBeVisible();
 }
 
 async function ask(page: Page, question: string) {
@@ -29,7 +29,7 @@ async function ask(page: Page, question: string) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`AI assistance opens as a page in the ${colorScheme} theme: its questions and articles, a sourced answer, no sideways scroll, no WCAG A/AA violation`, async ({ page }) => {
+  test(`Help opens as a page in the ${colorScheme} theme: its questions and articles, a sourced answer, no sideways scroll, no WCAG A/AA violation`, async ({ page }) => {
     await openAssistance(page, colorScheme);
     // Spec 053 C1c section 8: the page's questions first, then its articles behind "More for this page".
     const forThisPage = main(page).getByRole('region', { name: 'For this page', exact: true });

@@ -102,7 +102,7 @@ export default function PatientPage() {
   if (error) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-2xl font-semibold">{pageWords.heading}</h1>
+        <h1 className="text-3xl font-semibold">{pageWords.heading}</h1>
         <p role="alert" className="text-destructive">
           {error}
         </p>
@@ -151,7 +151,7 @@ export default function PatientPage() {
                 <Breadcrumb trail={[{ to: '/patients', label: pageWords.patientsBreadcrumb }]} current={patient.label} />
                 <BackToHomeLink />
               </div>
-              <h1 className="text-2xl font-semibold wrap-anywhere">{patient.label}</h1>
+              <h1 className="text-3xl font-semibold wrap-anywhere">{patient.label}</h1>
               <p className="text-sm text-muted-foreground">{pageWords.syntheticAdded(when(patient.createdAt))}</p>
               {/* The current identity only: while an earlier version is being viewed, the table below is the one place that shows it. */}
               {read.kind === 'found' && version === undefined && <PatientBanner value={read.value} />}

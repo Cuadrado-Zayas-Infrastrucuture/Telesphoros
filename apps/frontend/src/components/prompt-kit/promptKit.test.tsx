@@ -6,7 +6,7 @@ import { MessageContent } from './MessageContent';
 import { PromptInput } from './PromptInput';
 import { PromptInputTextarea } from './PromptInputTextarea';
 
-// Spec 053 slice C1b: the pieces of Prompt Kit brought back for the AI assistance page (README.md), each held to what the page relies on.
+// Spec 053 slice C1b: the pieces of Prompt Kit brought back for the Help page (README.md), each held to what the page relies on.
 function Composer({ onSubmit }: { onSubmit: (text: string) => void }) {
   const [value, setValue] = useState('');
   return (
@@ -17,7 +17,7 @@ function Composer({ onSubmit }: { onSubmit: (text: string) => void }) {
   );
 }
 
-describe('the Prompt Kit pieces of AI assistance (spec 053 C1b)', () => {
+describe('the Prompt Kit pieces of Help (spec 053 C1b)', () => {
   it('names its form, sends on Enter, keeps Shift+Enter for a new line, and never sends blank text', async () => {
     const submit = vi.fn();
     render(<Composer onSubmit={submit} />);

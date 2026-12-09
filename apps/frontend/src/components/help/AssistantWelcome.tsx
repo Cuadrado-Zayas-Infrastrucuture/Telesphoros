@@ -3,7 +3,7 @@ import mascot from '@/assets/telesphoros-mascot.png';
 import { HELP_WORDS } from '@/lib/helpWords';
 
 /**
- * Spec 053 slice C1c: AI assistance before anything is asked, drawn as the home chat's welcome was (specs/024, 041 D6, 043 D3 and D6;
+ * Spec 053 slice C1c: Help before anything is asked, drawn as the home chat's welcome was (specs/024, 041 D6, 043 D3 and D6;
  * `workspace/ConversationWelcome.tsx` before spec 052 RC1b): the mascot, a greeting, the centred heading whose last word takes the signal
  * colour, the short line under it, then what can be asked. The heading is the page's only level 1 heading.
  */

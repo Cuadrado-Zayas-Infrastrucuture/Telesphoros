@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { preferenceStorage } from '@/lib/storageConsent';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
 
-// Spec 052 RC1b: the chat is gone. AI assistance (spec 051 Help, made a page by spec 053 C1b) answers how-to questions and Attach a report
+// Spec 052 RC1b: the chat is gone. Help (spec 051, made a page by spec 053 C1b) answers how-to questions and Attach a report
 // (/reports/upload) attaches reports. Hand-written expectations from the specification's rules RC-1, RC-5 and RC-6; the sidebar's own entries
 // are in WorkspaceSidebar.test.
 
@@ -53,18 +53,18 @@ describe('the retired chat (spec 052)', () => {
     expect(screen.queryByRole('textbox', { name: 'Question' })).toBeNull();
   });
 
-  it('keeps the one box for typed questions on the AI assistance page, which is not the chat and does not use its address (RC-1, spec 053 C1b)', async () => {
+  it('keeps the one box for typed questions on the Help page, which is not the chat and does not use its address (RC-1, spec 053 C1b)', async () => {
     const home = open('/workspace', ['clinician']);
     await screen.findByRole('heading', { level: 1, name: 'Your worklist' });
-    expect(screen.queryByRole('textbox', { name: 'Ask AI assistance' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Ask for help' })).toBeNull();
     home.unmount();
     for (const roles of [['clinician'], ['reader'], ['reviewer'], ['admin'], []] as Role[][]) {
       const view = open('/assistant', roles);
-      await screen.findByRole('heading', { level: 1, name: 'AI assistance' });
+      await screen.findByRole('heading', { level: 1, name: 'Help' });
       const labels = within(screen.getByRole('main'))
         .getAllByRole('textbox')
         .map((box) => box.getAttribute('aria-label'));
-      expect(labels, roles.join('+') || 'no role').toEqual(['Ask AI assistance']);
+      expect(labels, roles.join('+') || 'no role').toEqual(['Ask for help']);
       expect(view.router.state.location.pathname).toBe('/assistant');
       view.unmount();
     }

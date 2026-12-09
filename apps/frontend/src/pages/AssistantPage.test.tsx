@@ -12,7 +12,7 @@ import { requestOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';
 import AssistantPage, { HELP_QUESTION_LIMIT } from './AssistantPage';
 
-// Spec 053 slice C1b: Help, made the AI assistance page (AI-D1 to AI-D3). The drawer's cases (spec 051 slice H2, spec 053 slice C1, UI slice 3)
+// Spec 053 slice C1b: Help, made the assistance page (AI-D1 to AI-D3). The drawer's cases (spec 051 slice H2, spec 053 slice C1, UI slice 3)
 // are carried over one by one; the articles are the real drafts. Hand-written expectations from plan-slice-c1b.md sections 3 to 6.
 const titleOf = (id: string) => HELP_EN.articles.find((item) => item.id === id)!.title;
 const page = () => within(screen.getByRole('main'));
@@ -35,7 +35,7 @@ vi.mock('@/lib/assistantModel', async (original) => {
 const apiFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 let mockAuth: { roles: Role[]; status: 'signedIn' | 'signedOut'; apiFetch: typeof apiFetch; preferredName?: string | null } = { roles: ['reader'], status: 'signedIn', apiFetch };
 
-/** The page the test router shows elsewhere, to leave AI assistance and come back. */
+/** The page the test router shows elsewhere, to leave Help and come back. */
 function Elsewhere() {
   return <p>{useLocation().pathname}</p>;
 }
