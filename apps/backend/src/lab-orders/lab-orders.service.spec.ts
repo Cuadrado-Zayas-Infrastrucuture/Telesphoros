@@ -1,5 +1,16 @@
 import crypto from 'node:crypto';
-import { FHIR_GENOMIC_REPORT_PROFILE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, TELESPHOROS_NAMESPACE } from '@telesphoros/fhir-utils';
+import {
+  ACM_SCHEMA_VERSION,
+  FHIR_GENOMIC_REPORT_PROFILE,
+  HGNC_SYSTEM,
+  LOINC_SYSTEM,
+  PGX_INGESTION_V1_1_SCHEMA_VERSION,
+  PGX_LOINC_CODES,
+  TELESPHOROS_NAMESPACE,
+  assayCoverageManifestSchema,
+  computeAssayManifestSha256,
+  type AssayCoverageManifest,
+} from '@telesphoros/fhir-utils';
 import { InMemoryPatientsRepository } from '../storage/patients.repository';
 import { InMemoryReportsRepository } from '../storage/reports.repository';
 import type { Env } from '../config/env';
@@ -300,5 +311,103 @@ describe('LabOrdersService', () => {
     const after = await service.getOrder(tenantA, created.order.id);
     expect(after.order.tatBreachedAt).toBe(overdueNow);
     expect(after.order.slaStatus).toBe('breached');
+  });
+
+  function makeSyntheticAcm(manifestId = 'syn-thermo-openarray-cyp2c19-v1'): AssayCoverageManifest {
+    const body = {
+      schemaVersion: ACM_SCHEMA_VERSION,
+      manifestId,
+      vendor: 'thermo-fisher' as const,
+      platform: 'taqman-openarray-quantstudio' as const,
+      kitName: 'Synthetic TaqMan OpenArray CYP2C19 Panel',
+      kitVersion: '1.0-synthetic',
+      callerSoftware: { name: 'AlleleTyper', version: '1.0-synthetic' },
+      referenceAssembly: 'GRCh38' as const,
+      pharmVarVersion: '6.1.2',
+      genes: [
+        {
+          gene: 'CYP2C19' as const,
+          hgncId: 'HGNC:2621',
+          coverageMode: 'targeted-snp-panel' as const,
+          referenceCallSemantics: {
+            defaultReferenceAllele: '*1',
+            confirmedReferenceCriteria: 'targeted-panel-subset-only' as const,
+            unassayedClassification: 'assumed-reference-not-assayed' as const,
+          },
+          interrogatedLoci: [
+            {
+              rsId: 'rs4244285',
+              chrom: 'chr10',
+              posGrch38: 94781859,
+              ref: 'G',
+              alt: ['A'],
+              taqManAssayId: 'C__25986767_70',
+              ampTier: 'Tier 1' as const,
+              definingAlleles: ['*2'],
+            },
+          ],
+          callableStarAlleles: ['*1', '*2', '*3', '*17'],
+          untestedClinicallyActionableAlleles: [],
+          residualFalseNegativeRisk: {
+            modelVersion: 'syn-risk-2026.1',
+            byBiogeographicalGroup: [{ group: 'Unknown/Not-Disclosed' as const, missedActionableAlleleFreqSum: 0.01, residualRiskBand: 'low' as const, topMissedAlleles: [] }],
+          },
+        },
+      ],
+    };
+    return assayCoverageManifestSchema.parse({
+      ...body,
+      manifestSha256: computeAssayManifestSha256(body),
+      signature: {
+        signedBy: 'synthetic-reviewer@telesphoros.example',
+        signedAt: '2026-12-08T00:00:00Z',
+        algorithm: 'ed25519',
+        sig: 'a'.repeat(128),
+      },
+    });
+  }
+
+  it('binds a verified AssayCoverageManifest into pgx-ingestion-1.1 and holds tampered or order-mismatched manifests', async () => {
+    const { service, patient } = await setup();
+    const acm = makeSyntheticAcm('syn-kit-a');
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-ACM-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-ACM',
+      panelDisplay: 'Synthetic ACM PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'urgent',
+      tatTier: 'expedited-48h',
+      consentRecordId: 'syn-consent-acm',
+      assayManifestId: 'syn-kit-a',
+    });
+
+    // Tampered manifest -> held, order stays submitted
+    const tamperedReceipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-ACM-001'), {
+      assayManifest: { ...acm, kitVersion: '1.0-tampered' },
+    });
+    expect(tamperedReceipt.status).toBe('held');
+    expect(tamperedReceipt.holdReasons.some((r) => r.code === 'assay-manifest-tampered')).toBe(true);
+    expect((await service.getOrder(tenantA, created.order.id)).order.status).toBe('submitted');
+
+    // Wrong manifestId vs order.assayManifestId -> held with assay-manifest-mismatch
+    const wrongKitReceipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-ACM-001'), {
+      assayManifest: makeSyntheticAcm('syn-kit-b'),
+    });
+    expect(wrongKitReceipt.status).toBe('held');
+    expect(wrongKitReceipt.holdReasons.some((r) => r.code === 'assay-manifest-mismatch')).toBe(true);
+    expect((await service.getOrder(tenantA, created.order.id)).order.status).toBe('submitted');
+
+    // Valid matching manifest -> pgx-ingestion-1.1 ready and advances order to resulted
+    const okReceipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-ACM-001'), {
+      assayManifest: acm,
+    });
+    expect(okReceipt.status).toBe('ready');
+    expect(okReceipt.canonicalResult.schemaVersion).toBe(PGX_INGESTION_V1_1_SCHEMA_VERSION);
+    expect((await service.getOrder(tenantA, created.order.id)).order.status).toBe('resulted');
   });
 });
