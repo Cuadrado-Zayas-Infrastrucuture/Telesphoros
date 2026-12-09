@@ -86,7 +86,7 @@ test('filtering resets pagination, keeps clinic totals, handles no matches and o
   reply = filteredRead(page, 'upcoming');
   await panel.getByLabel('Reminder status').selectOption('upcoming');
   await reply;
-  const target = panel.locator(`a[href="/patients/${f.patient}?followup=${f.thread}#followups"]`);
+  const target = panel.locator(`a[href^="/patients/${f.patient}?followup=${f.thread}&"]`);
   await expect(target).toBeVisible();
   await expect(panel.getByText(/^Clinic totals:/)).toHaveText(totals);
   const previous = panel.getByRole('button', { name: 'Previous', exact: true });
@@ -126,7 +126,7 @@ test('a reviewer can filter clinic reminders and sees an honest empty assigned-t
     const all = filteredRead(reviewer, 'upcoming', 'all');
     await panel.getByLabel('Reminder status').selectOption('upcoming');
     await all;
-    await panel.locator(`a[href="/patients/${f.patient}?followup=${f.thread}#followups"]`).click();
+    await panel.locator(`a[href^="/patients/${f.patient}?followup=${f.thread}&"]`).click();
     const selected = reviewer.getByRole('region', { name: 'Selected follow-up' });
     await expect(selected).toBeVisible();
     await expect(selected.getByRole('form')).toHaveCount(0);
@@ -168,7 +168,7 @@ test('changing filters discards an obsolete response and retries the current sel
     await expect(panel.getByRole('alert')).toContainText('Follow-ups could not be loaded');
     release();
     await panel.getByRole('button', { name: 'Retry follow-ups', exact: true }).click();
-    await expect(panel.locator(`a[href="/patients/${f.patient}?followup=${f.thread}#followups"]`)).toBeVisible();
+    await expect(panel.locator(`a[href^="/patients/${f.patient}?followup=${f.thread}&"]`)).toBeVisible();
     await expect(panel.getByLabel('Reminder status')).toHaveValue('upcoming');
     await expect(panel.getByRole('alert')).toHaveCount(0);
   } finally {

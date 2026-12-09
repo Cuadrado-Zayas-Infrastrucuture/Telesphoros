@@ -3,7 +3,7 @@ import type { HelpAnswer } from '@telesphoros/help-content';
 import type { AppLanguage } from '@/lib/appLanguage';
 
 /**
- * Spec 053 slice C4c (plan-slice-c4.md section 6, on the AI assistance page per plan-slice-c1b.md): when the page asks the server's help lane,
+ * Spec 053 slice C4c (plan-slice-c4.md section 6, on the Help page per plan-slice-c1b.md): when the page asks the server's help lane,
  * and how it reads the reply. The route answers with a released model answer or the curated one; anything else (503 while Help's model is
  * off, any other status, a network failure, no reply by the deadline) means the page shows its own curated answer, with no error.
  */

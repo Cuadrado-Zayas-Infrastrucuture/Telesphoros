@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Role } from '@telesphoros/shared-types';
+import { evaluationSummaryDtoSchema, followupListSchema, type Role } from '@telesphoros/shared-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
@@ -87,7 +87,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
     expect(within(dialog).queryAllByRole('option')).toHaveLength(0);
   });
 
-  it('jumps from a matching Help article directly to AI assistance with that article open (spec 053 C1b)', async () => {
+  it('jumps from a matching Help article directly to Help with that article open (spec 053 C1b)', async () => {
     const user = userEvent.setup();
     openApp(['clinician']);
     await screen.findByRole('button', { name: /Quick jump/ });
@@ -99,7 +99,102 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
     await user.click(article);
 
     const page = await screen.findByRole('main');
-    expect(await within(page).findByRole('heading', { level: 1, name: 'AI assistance' })).toBeVisible();
+    expect(await within(page).findByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
     expect(await within(page).findByRole('article', { name: 'From: What a held result means' })).toBeVisible();
+  });
+
+  it('shows Your open work before anything is typed: overdue follow-ups assigned to me and held results, each jumping straight to its item', async () => {
+    const user = userEvent.setup();
+    const overdue = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0',
+      threadId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb0',
+      patientId: PATIENT.id,
+      patientLabel: 'SYN-404',
+      medicationId: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd0',
+      medicationName: 'drug0',
+      decisionId: null,
+      version: 1,
+      action: 'schedule',
+      assessment: null,
+      note: 'Synthetic reminder.',
+      noteRedacted: false,
+      next: { date: '2026-11-01', timezone: 'America/Puerto_Rico', assignee: 'person-1' },
+      createdAt: '2026-11-01T12:00:00.000Z',
+      createdBy: 'person-1',
+      current: true,
+      dueState: 'overdue',
+      needsReassignment: false,
+    };
+    const held = {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee0',
+      reportId: 'ffffffff-ffff-4fff-8fff-fffffffffff0',
+      patientId: PATIENT.id,
+      captureId: null,
+      acceptance: null,
+      disposition: 'held',
+      holdCode: null,
+      hold: { message: 'On hold.', reviewerAction: 'Review the report.' },
+      knowledgeSetId: 'ks-1',
+      engineVersion: '1',
+      scope: null,
+      clinicalUse: 'not-approved',
+      state: 'active',
+      supersededBy: null,
+      results: [],
+      geneStates: [],
+      corrections: [],
+      current: true,
+      advisory: { activeDisputes: 0, patientLink: 'verified' },
+      actionable: false,
+      createdAt: '2026-11-01T12:00:00.000Z',
+    };
+    expect(() =>
+      followupListSchema.parse({ currentActor: 'person-1', items: [overdue], page: 1, hasMore: false, counts: { overdue: 1, today: 0, upcoming: 0, unassigned: 0 } }),
+    ).not.toThrow();
+    expect(() => evaluationSummaryDtoSchema.parse(held)).not.toThrow();
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input), 'http://synthetic');
+      if (url.pathname === `/api/v1/patients/${PATIENT.id}`) return json(PATIENT);
+      if (url.pathname === `/api/v1/patients/${PATIENT.id}/demographics`) {
+        return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'm', details: [{ field: 'request', message: 'm', reason: 'no-demographics' }] } }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.pathname === '/api/v1/patients') {
+        const search = url.searchParams.get('labelContains');
+        const data = search && PATIENT.label.toLowerCase().includes(search.toLowerCase()) ? [PATIENT] : [];
+        return json({ data, meta: { page: 1, pageSize: 20, total: data.length, totalPages: data.length ? 1 : 0 } });
+      }
+      if (url.pathname.includes('/api/v1/reports')) return json({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
+      if (url.pathname.endsWith('/api/v1/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
+      if (url.pathname === '/api/v1/followups')
+        return json({ currentActor: 'person-1', items: [overdue], page: 1, hasMore: false, counts: { overdue: 1, today: 0, upcoming: 0, unassigned: 0 } });
+      if (url.pathname === '/api/v1/evaluations') return json({ data: [held], meta: { page: 1, pageSize: 5, total: 1, totalPages: 1 } });
+      return json({ roles: ['clinician'] });
+    });
+    renderApp('/settings', { signedInAs: ['clinician'], fetchImpl });
+    await screen.findByRole('button', { name: /Quick jump/ });
+
+    await user.keyboard('{Control>}k{/Control}');
+    const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
+    expect(await within(dialog).findByText('1 overdue follow-up assigned to you · 1 held result')).toBeVisible();
+    expect(within(dialog).getByRole('option', { name: 'Held result: SYN-404' })).toBeVisible();
+    const item = await within(dialog).findByRole('option', { name: 'Overdue follow-up: SYN-404 · drug0' });
+    await user.click(item);
+    expect(await screen.findByRole('heading', { level: 1, name: 'SYN-404' })).toBeVisible();
+  });
+
+  it('shows no open-work group once a query is typed, and an admin makes no open-work read at all', async () => {
+    const user = userEvent.setup();
+    const { fetchImpl } = openApp(['admin'], '/usage');
+    await screen.findByRole('button', { name: /Quick jump/ });
+
+    await user.keyboard('{Control>}k{/Control}');
+    const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
+    await user.type(within(dialog).getByRole('combobox', { name: 'Quick jump' }), 'SYN-404');
+    await waitFor(() => expect(within(dialog).getByText('No matching pages, patients, or Help articles.')).toBeVisible());
+    expect(within(dialog).queryByText(/Your open work/)).toBeNull();
+    expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('/api/v1/followups') || String(input).includes('/api/v1/evaluations'))).toBe(false);
   });
 });

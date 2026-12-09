@@ -35,11 +35,21 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
   const [filter, setFilter] = useState<MedicationFilter>('all');
   const [view, setView] = useState<ProfileView>('medications');
   const [exportOpen, setExportOpen] = useState(false);
+  // The scenario a medication row or a drug check asked the sandbox to open with; the key remounts the sandbox, so the seed is fresh.
+  const [sandboxSeed, setSandboxSeed] = useState<{ stop: string[]; add: string[] } | null>(null);
+  const [sandboxKey, setSandboxKey] = useState(0);
   const baseId = useId();
   const medsTabRef = useRef<HTMLButtonElement>(null);
   const classesTabRef = useRef<HTMLButtonElement>(null);
   const genesTabRef = useRef<HTMLButtonElement>(null);
   const whatIfTabRef = useRef<HTMLButtonElement>(null);
+
+  const openSandbox = (seed: { stop: string[]; add: string[] }) => {
+    setSandboxSeed(seed);
+    setSandboxKey((n) => n + 1);
+    setView('what-if');
+    whatIfTabRef.current?.focus();
+  };
 
   const total = profile.medications.length;
   const reviewCount = profile.medications.filter((check) => check.word === 'review').length;
@@ -160,9 +170,27 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
                 visible.map((check, index) => (
                   <GenomicCheckRow key={`${check.rxcui}-${index}`} check={check} name={check.name ?? check.rxcui} genes={profile.genes} combination={check.combination ?? false} />
                 ))
+                visible.map((check, index) => {
+                  const name = check.name ?? drugName(check.rxcui) ?? check.rxcui;
+                  return (
+                    <div key={`${check.rxcui}-${index}`} className="flex flex-col gap-1">
+                      <GenomicCheckRow check={check} name={name} genes={profile.genes} combination={isCombination(check.rxcui)} />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="self-start"
+                        aria-label={`Try stopping ${name} in the what-if sandbox`}
+                        onClick={() => openSandbox({ stop: [check.rxcui], add: [] })}
+                      >
+                        Try stopping this
+                      </Button>
+                    </div>
+                  );
+                })
               )}
             </div>
-            <GenomicDrugCheck patientId={patientId} />
+            <GenomicDrugCheck patientId={patientId} onTryAdding={(rxcui) => openSandbox({ stop: [], add: [rxcui] })} />
             <GenomicGeneCards genes={profile.genes} untested={untestedGenes(profile)} />
           </>
         ) : view === 'classes' ? (
@@ -170,7 +198,7 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
         ) : view === 'genes' ? (
           <GenomicGeneCoverageView profile={profile} />
         ) : (
-          <GenomicWhatIfSandbox profile={profile} patientId={patientId} />
+          <GenomicWhatIfSandbox key={sandboxKey} profile={profile} patientId={patientId} initialStop={sandboxSeed?.stop ?? []} initialAdd={sandboxSeed?.add ?? []} />
         )}
       </div>
     </div>

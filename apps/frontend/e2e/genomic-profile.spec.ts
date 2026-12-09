@@ -235,7 +235,9 @@ test('"Record a decision" opens the result in the results list, and the row says
   const row = section(page).getByRole('article', { name: 'simvastatin' });
   await expect(row.getByText('Real CPIC guideline wording. Fictional patient. Not approved for clinical use.')).toBeVisible();
   await row.getByRole('button', { name: 'Why, and the evidence' }).click();
-  await row.getByRole('link', { name: 'Record a decision on this result' }).click();
+  // The check row now offers "Record a decision" twice: on layer 1 and under the evidence. This test follows the one under the
+  // evidence, so scope to the layers the button just opened.
+  await row.locator('div[id$="-layers"]').getByRole('link', { name: 'Record a decision on this result' }).click();
   await expect(page).toHaveURL(new RegExp(`\\?result=${RESULT}$`));
   await expect(page.getByRole('region', { name: 'Recorded results' })).toBeVisible();
 });
@@ -274,4 +276,3 @@ test('switches to By clinical class and By gene & panel coverage with no sideway
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await sectionViolations(page, 'section[aria-labelledby="patient-lab-orders-heading"]')).toEqual([]);
 });
-

@@ -24,7 +24,7 @@ import '@/styles/one-screen.css';
 /** The most a question may hold: what the help lane's route accepts (`HELP_LIMITS.maxQuestionChars`, spec 053 C3b). */
 export const HELP_QUESTION_LIMIT = 500;
 
-/** The page a "Back to" link names, for each screen AI assistance can be opened from. */
+/** The page a "Back to" link names, for each screen Help can be opened from. */
 const SCREEN_NAMES: Readonly<Record<HelpScreen, string>> = {
   worklist: 'home',
   patients: 'Patients',
@@ -41,7 +41,7 @@ const QUESTION_ID = 'assistant-question';
 const focusQuestion = () => document.getElementById(QUESTION_ID)?.focus();
 
 /**
- * Spec 053 slice C1b (AI-D1 to AI-D3): Help, renamed "AI assistance" and made a page with the old home chat's look. It answers exactly as
+ * Spec 053 slice C1b (AI-D1 to AI-D3): Help, made a page with the old home chat's look. It answers exactly as
  * Help did: from the help articles and the glossary, refusing a question about a patient before any search (`answerFor`), and it says
  * where every answer came from. It answers for the screen the person came from, which reaches it in the router's state, never the address.
  * The conversation is held by `AssistantProvider`, in memory only. It reads no patient data and takes no action.

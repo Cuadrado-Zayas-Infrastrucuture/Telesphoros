@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { followupListSchema, type Role } from '@telesphoros/shared-types';
 import { describe, expect, it, vi } from 'vitest';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
@@ -38,6 +39,8 @@ function open(path: string, roles: Role[], items: unknown[] = []) {
     if (at.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
     if (at.pathname === '/api/v1/followups') return json(followups(items));
     if (at.pathname === '/api/v1/followups/availability') return json({ recording: 'enabled' });
+    if (at.pathname === '/api/v1/followups/assignees') return json({ currentActor: 'person-1', items: ['person-1'] });
+    if (at.pathname === `/api/v1/patients/${ID}/followups` && at.searchParams.has('threadId')) return json(followups(items));
     if (at.pathname.endsWith('/demographics')) return json({ error: { details: [{ reason: 'no-demographics' }] } }, 404);
     if (at.pathname.endsWith('/medications')) return json({ items: [] });
     if (at.pathname === `/api/v1/patients/${ID}`) return json({ id: ID, label: 'SYN-004', createdAt: NOW, updatedAt: NOW, mergedInto: null });
@@ -72,6 +75,26 @@ describe('one way to move around (specs/041 slice C)', () => {
     open('/follow-ups', ['clinician'], [{ ...followup, medicationName: 'hydralazine' }]);
     const row = await screen.findByRole('link', { name: 'SYN-0010 · hydralazine' });
     expect(row).toHaveTextContent('SYN-0010 · hydrALAZINE');
+  });
+
+  it('carries the inbox filters on the Open link, so the way back keeps them', async () => {
+    open('/follow-ups', ['clinician'], [followup]);
+    const link = await screen.findByRole('link', { name: 'Open follow-up for SYN-0010' });
+    expect(link).toHaveAttribute('href', `/patients/${ID}?followup=${followup.threadId}&fromFollowups=assignment%3Dall%26status%3Dall#followups`);
+  });
+
+  it('offers Document on each open row for a clinician, opening the same follow-up form in place', async () => {
+    open('/follow-ups', ['clinician'], [followup]);
+    const button = await screen.findByRole('button', { name: 'Document follow-up for SYN-0010' });
+    await userEvent.click(button);
+    expect(await screen.findByRole('heading', { name: 'Document follow-up' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Close document form' })).toBeVisible();
+  });
+
+  it('offers Back to follow-ups on the patient page, returning to the inbox with its filters', async () => {
+    open(`/patients/${ID}?followup=${followup.threadId}&fromFollowups=assignment%3Dmine%26status%3Dall`, ['clinician'], [followup]);
+    const link = await screen.findByRole('link', { name: 'Back to follow-ups' });
+    expect(link).toHaveAttribute('href', '/follow-ups?assignment=mine&status=all');
   });
 
   it('keeps Follow-ups for the roles that read them: a reader has no link and is refused the page', async () => {

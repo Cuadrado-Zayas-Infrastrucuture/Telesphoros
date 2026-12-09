@@ -3,13 +3,15 @@ import type { DrugSearchSuggestion, GenomicCheck, GenomicGene } from '@telesphor
 import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { DrugPicker } from '@/components/patients/DrugPicker';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
+import { Button } from '@/components/ui/Button';
+import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { readGenomicProfile } from '@/lib/genomicProfile';
 import { PROFILE_WORDS } from '@/lib/genomicProfileWords';
 
 type CheckAnswer = { check: GenomicCheck; genes: GenomicGene[] } | 'unavailable' | 'failed';
 
 /** A drug checked before it is prescribed: the same row as a medication's, read with `?rxcui=`. Nothing is saved. */
-export function GenomicDrugCheck({ patientId }: { patientId: string }) {
+export function GenomicDrugCheck({ patientId, onTryAdding }: { patientId: string; onTryAdding?: (rxcui: string) => void }) {
   const { apiFetch } = useAuth();
   const [rxcui, setRxcui] = useState('');
   // The chosen suggestion's name, kept with its code: the `?rxcui=` check names only the code, and the caller already has the name.
@@ -56,6 +58,21 @@ export function GenomicDrugCheck({ patientId }: { patientId: string }) {
       )}
       {result !== null && typeof result === 'object' && (
         <GenomicCheckRow check={result.check} name={chosen?.rxcui === rxcui ? chosen.displayName : rxcui} genes={result.genes} combination={result.check.combination ?? false} />
+        <>
+          <GenomicCheckRow check={result.check} name={drugName(rxcui) ?? rxcui} genes={result.genes} combination={isCombination(rxcui)} />
+          {onTryAdding && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="self-start"
+              aria-label={`Try adding ${drugName(rxcui) ?? rxcui} in the what-if sandbox`}
+              onClick={() => onTryAdding(rxcui)}
+            >
+              Try adding in sandbox
+            </Button>
+          )}
+        </>
       )}
     </div>
   );

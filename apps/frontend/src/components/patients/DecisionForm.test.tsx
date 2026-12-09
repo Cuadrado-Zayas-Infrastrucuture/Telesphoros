@@ -71,3 +71,18 @@ it('inserts verified PGx basis into the decision note without clobbering existin
   fireEvent.click(screen.getByRole('button', { name: 'Insert verified PGx basis' }));
   expect(textarea.value).toBe(`Discussed with prescriber.\n\n${basis}`);
 });
+
+it('inserts a fixed decision outline the clinician chooses, with the same append as the basis button, and nothing is generated', () => {
+  render(<DecisionForm history={history} kind="decision" subject="drugz" onCancel={() => undefined} onSaved={() => undefined} onStale={() => undefined} />);
+  const textarea = screen.getByLabelText('Decision note') as HTMLTextAreaElement;
+  fireEvent.click(screen.getByRole('button', { name: 'Insert decision outline' }));
+  expect(textarea.value).toBe('Decision: \nReason: \nWatch for: ');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Insert monitoring outline' }));
+  expect(textarea.value).toBe('Decision: \nReason: \nWatch for: \n\nMonitor: \nReview: ');
+});
+
+it('offers no inserts on a withdrawal: the note is the withdrawal itself', () => {
+  render(<DecisionForm history={history} kind="entered-in-error" onCancel={() => undefined} onSaved={() => undefined} onStale={() => undefined} />);
+  expect(screen.queryByRole('button', { name: /Insert/ })).not.toBeInTheDocument();
+});

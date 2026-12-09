@@ -1,7 +1,11 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { ReportDto } from '@telesphoros/shared-types';
+import { SessionEndedError, useAuthOptional } from '@/auth/AuthProvider';
 import { StructuredReportPreview } from '@/components/StructuredReportPreview';
 import { SyntheticReportDemo } from '@/components/SyntheticReportDemo';
 import { Button } from '@/components/ui/Button';
+import { readCurrentEvaluationForReport } from '@/lib/api';
 import { REPORT_TYPE_LABELS } from '@/types/report';
 import { Check, Download, FileText, Minus } from 'lucide-react';
 
@@ -22,6 +26,33 @@ export function ReportDetails({
   onDownload: (report: ReportDto) => void;
   compact?: boolean;
 }) {
+  // Outside sign-in (the synthetic demo) there is no account and no evaluations lookup: the report shows without the "Open results"
+  // link, and no network call is made.
+  const apiFetch = useAuthOptional()?.apiFetch;
+  // The report's current evaluation, if it has been evaluated: the "Open results" link below. A read that fails hides the link;
+  // the report itself stays readable, and the patient link never depends on it.
+  const reportId = report?.id;
+  const [evaluationId, setEvaluationId] = useState<string | null | undefined>(undefined);
+  // The lookup belongs to the report on screen: when the report changes, its answer goes back to "not read yet" during render, so no
+  // state is set inside the effect below.
+  const [evaluationForReport, setEvaluationForReport] = useState<string | undefined>(reportId);
+  if (evaluationForReport !== reportId) {
+    setEvaluationForReport(reportId);
+    setEvaluationId(undefined);
+  }
+  useEffect(() => {
+    if (!apiFetch || !reportId) return;
+    const controller = new AbortController();
+    readCurrentEvaluationForReport(apiFetch, reportId, controller.signal).then(
+      (evaluation) => {
+        if (!controller.signal.aborted) setEvaluationId(evaluation?.id ?? null);
+      },
+      (caught: unknown) => {
+        if (!controller.signal.aborted && !(caught instanceof SessionEndedError)) setEvaluationId(null);
+      },
+    );
+    return () => controller.abort();
+  }, [apiFetch, reportId]);
   if (!report)
     return (
       <div className={compact ? 'flex items-center gap-3 p-3' : 'flex flex-col items-start gap-4 p-6'}>
@@ -86,6 +117,16 @@ export function ReportDetails({
           <dd className={report.fileUploaded ? 'mt-1 text-success' : 'mt-1 text-primary'}>{report.fileUploaded ? 'Yes — server verified' : 'No — not complete'}</dd>
         </div>
       </dl>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link className="inline-flex min-h-control items-center font-medium text-primary underline-offset-2 hover:underline" to={`/patients/${report.patientId}`}>
+          Open patient
+        </Link>
+        {evaluationId && (
+          <Link className="inline-flex min-h-control items-center font-medium text-primary underline-offset-2 hover:underline" to={`/patients/${report.patientId}#patient-results`}>
+            Open results
+          </Link>
+        )}
+      </div>
       {!compact && downloadAction}
       {!compact && import.meta.env.VITE_SYNTHETIC_PGX_DEMO === 'true' && <SyntheticReportDemo key={`${report.id}:${report.sha256}`} report={report} />}
       <StructuredReportPreview report={report} />

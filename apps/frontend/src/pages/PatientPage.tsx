@@ -20,6 +20,7 @@ import { failsThePage, IDENTITY_TABLE, RecordingHeldContext } from '@/lib/patien
 import { PATIENT_PAGE_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 import { PatientBanner } from '@/components/patients/PatientBanner';
+import { PatientAtAGlance } from '@/components/patients/PatientAtAGlance';
 import { PatientLabOrdersSection } from '@/components/patients/PatientLabOrdersSection';
 import { PatientStickyBar } from '@/components/patients/PatientStickyBar';
 import { PatientLabelContext } from '@/lib/patientLabel';
@@ -102,7 +103,7 @@ export default function PatientPage() {
   if (error) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <h1 className="text-2xl font-semibold">{pageWords.heading}</h1>
+        <h1 className="text-3xl font-semibold">{pageWords.heading}</h1>
         <p role="alert" className="text-destructive">
           {error}
         </p>
@@ -151,12 +152,15 @@ export default function PatientPage() {
                 <Breadcrumb trail={[{ to: '/patients', label: pageWords.patientsBreadcrumb }]} current={patient.label} />
                 <BackToHomeLink />
               </div>
-              <h1 className="text-2xl font-semibold wrap-anywhere">{patient.label}</h1>
+              <h1 className="text-3xl font-semibold wrap-anywhere">{patient.label}</h1>
               <p className="text-sm text-muted-foreground">{pageWords.syntheticAdded(when(patient.createdAt))}</p>
               {/* The current identity only: while an earlier version is being viewed, the table below is the one place that shows it. */}
               {read.kind === 'found' && version === undefined && <PatientBanner value={read.value} />}
               {held && <IdentityUnknown label={patient.label} onRetry={retryIdentity} />}
             </div>
+            {/* At a glance, under the heading: the counts the sections below already show, each a link to its section. Only where
+                those sections exist — a clinician or reviewer, once the identity has loaded and the results wait no longer. */}
+            {(roles.includes('clinician') || roles.includes('reviewer')) && !held && <PatientAtAGlance patientId={id} />}
             <PatientStickyBar label={patient.label} showClinical={canReadClinical} showResultsAndFollowups={(roles.includes('clinician') || roles.includes('reviewer')) && !held} />
             {/* Spec 044 slice B (decision B-D1): what the patient's genomic results mean for their medications comes first, under the banner. */}
             {canReadClinical && <GenomicProfileSection key={`genomic-${id}`} patientId={id} />}

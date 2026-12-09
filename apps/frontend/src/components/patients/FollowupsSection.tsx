@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { followupInboxFiltersSchema } from '@telesphoros/shared-types';
 import { FollowupsList } from './FollowupsList';
 import { FollowupEntry } from './FollowupEntry';
 import { FollowupForm } from './FollowupForm';
@@ -23,6 +24,14 @@ export function FollowupsSection({
   const [saved, setSaved] = useState(false);
   const params = new URLSearchParams(location.search);
   const selected = params.getAll('followup');
+  // The way back to the inbox, if the link that led here carried it: only a well-formed filter pair survives, re-serialised, so a
+  // hand-edited query string cannot smuggle another destination into the link.
+  const returnTo = (() => {
+    const raw = params.get('fromFollowups');
+    if (!raw) return null;
+    const parsed = followupInboxFiltersSchema.safeParse(Object.fromEntries(new URLSearchParams(raw)));
+    return parsed.success ? new URLSearchParams({ assignment: parsed.data.assignment, status: parsed.data.status }).toString() : null;
+  })();
   const heading = useRef<HTMLHeadingElement>(null);
   // Paused recording: no form is offered, whichever link led here; the list explains why.
   const paused = useFollowupRecording() === 'paused';
@@ -36,6 +45,8 @@ export function FollowupsSection({
     setSaved(wasSaved);
     const next = new URLSearchParams(location.search);
     next.delete('followup');
+    // The way back served its purpose once the entry closes; a stale filter pair must not linger in the URL.
+    next.delete('fromFollowups');
     void navigate({ pathname: location.pathname, search: next.toString(), hash: '#followups' }, { replace: true });
   }
   if (decision && !paused)
@@ -65,6 +76,7 @@ export function FollowupsSection({
       key={`${patientId}:${selected.join(':')}`}
       patientId={patientId}
       threadId={selected.length === 1 ? selected[0]! : ''}
+      returnTo={returnTo}
       onClose={() => close()}
       onSaved={() => close(true)}
     />

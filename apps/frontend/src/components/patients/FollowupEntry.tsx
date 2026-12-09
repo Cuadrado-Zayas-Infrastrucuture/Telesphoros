@@ -1,5 +1,6 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { drugPresentation, followupQuerySchema, type FollowupDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
@@ -9,7 +10,20 @@ import { FollowupValues } from './FollowupValues';
 import { FollowupHistory } from './FollowupHistory';
 
 type State = { kind: 'loading' | 'failed' | 'missing' } | { kind: 'ready'; entry: FollowupDto };
-export function FollowupEntry({ patientId, threadId, onClose, onSaved }: { patientId: string; threadId: string; onClose: () => void; onSaved: () => void }) {
+export function FollowupEntry({
+  patientId,
+  threadId,
+  returnTo,
+  onClose,
+  onSaved,
+}: {
+  patientId: string;
+  threadId: string;
+  /** The inbox filters the link here carried, re-serialised by the section; the way back to the inbox with its filters intact. */
+  returnTo?: string | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const { apiFetch, roles } = useAuth();
   const validated = followupQuerySchema.safeParse({ threadId });
   const canonical = validated.success ? validated.data.threadId : null;
@@ -95,6 +109,11 @@ export function FollowupEntry({ patientId, threadId, onClose, onSaved }: { patie
       {!canDocument && (
         <Button variant="outline" className="self-start" onClick={onClose}>
           Return to follow-ups
+        </Button>
+      )}
+      {returnTo && (
+        <Button asChild variant="outline" className="self-start">
+          <Link to={`/follow-ups?${returnTo}`}>Back to follow-ups</Link>
         </Button>
       )}
     </section>

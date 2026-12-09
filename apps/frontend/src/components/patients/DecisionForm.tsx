@@ -63,6 +63,14 @@ export function DecisionForm({
   const [refused, setRefused] = useState(false);
   const pending = useRef(false);
   const request = useRef<ClinicianDecisionCreate | null>(null);
+  /** Appends a fixed snippet to the note, after the text already there; the note is capped at 1000 characters. */
+  const insert = (text: string) =>
+    setNote((current) => {
+      // Strip only trailing line breaks, not trailing spaces: the fixed outlines end each label with a space ("Watch for: "), and that space is where the clinician types.
+      const trimmed = current.replace(/[\r\n]+$/, '');
+      const next = trimmed.length === 0 ? text : `${trimmed}\n\n${text}`;
+      return next.slice(0, 1000);
+    });
   const title = kind === 'decision' ? 'Record decision' : kind === 'amendment' ? 'Correct decision' : 'Withdraw entry';
   const visibleCodes = response === 'modified' ? [...CDR_CHANGE_CODES, ...CDR_REASON_CODES] : response && response !== 'accepted' ? [...CDR_REASON_CODES] : [];
   async function submit(event: FormEvent) {
@@ -165,21 +173,24 @@ export function DecisionForm({
             <label htmlFor={`${formId}-note`} className="text-sm">
               Decision note
             </label>
-            {basisText && kind !== 'entered-in-error' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setNote((current) => {
-                    const trimmed = current.trimEnd();
-                    const next = trimmed.length === 0 ? basisText : `${trimmed}\n\n${basisText}`;
-                    return next.slice(0, 1000);
-                  })
-                }
-              >
-                Insert verified PGx basis
-              </Button>
+            {kind !== 'entered-in-error' && (
+              <div className="flex flex-wrap gap-2">
+                {basisText && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => insert(basisText)}>
+                    Insert verified PGx basis
+                  </Button>
+                )}
+                {/* Fixed outlines the clinician chooses to insert, nothing generated: the same insert as the basis button. */}
+                <Button type="button" variant="outline" size="sm" onClick={() => insert('Decision: \nReason: \nWatch for: ')}>
+                  Insert decision outline
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => insert('Monitor: \nReview: ')}>
+                  Insert monitoring outline
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => insert('Discussed with: \nAgreed: ')}>
+                  Insert discussion outline
+                </Button>
+              </div>
             )}
           </div>
           <Textarea id={`${formId}-note`} rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
