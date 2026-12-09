@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateRegistration } from './client.js';
-import { createPilotApp, loadOptionalCdsResolver } from './pilot-app.js';
+import { createPilotApp, loadOptionalCdsResolver, loadOptionalPatientViewResolver } from './pilot-app.js';
 import { createStoredPgxReader } from './stored-pgx.js';
 
 // Standalone development harness. Never imported or mounted by the production Nest API.
@@ -14,10 +14,11 @@ async function start() {
   if (fs.existsSync(storedPath) && (fs.statSync(storedPath).mode & 0o077) !== 0) throw new Error('Stored reader credentials require private file permissions');
   const storedReader = fs.existsSync(storedPath) ? createStoredPgxReader(JSON.parse(fs.readFileSync(storedPath, 'utf8'))) : undefined;
   const cdsResolver = loadOptionalCdsResolver(root);
+  const patientViewResolver = loadOptionalPatientViewResolver(root);
   const origin = 'http://127.0.0.1:8767';
   const dist = path.join(root, 'dist-ui');
   if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error('Build the viewer first');
-  const app = createPilotApp({ origin, registration, dist, storedReader, cdsResolver });
+  const app = createPilotApp({ origin, registration, dist, storedReader, cdsResolver, patientViewResolver });
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve, reject) => {
     const listener = app.listen(8767, '127.0.0.1', () => resolve(listener));
     listener.once('error', reject);

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createPilotApp, loadOptionalCdsResolver } from '../src/pilot-app.js';
+import { createPilotApp, loadOptionalCdsResolver, loadOptionalPatientViewResolver } from '../src/pilot-app.js';
 
 const ORIGIN = 'http://127.0.0.1:8767';
 const HOST = '127.0.0.1:8767';
@@ -73,5 +73,97 @@ describe('opt-in CDS Hooks wiring in smart-pilot app', () => {
     });
 
     await request(app).post('/cds-services/telesphoros-pgx-order-select').set('Host', HOST).send({}).expect(405, { error: 'read_only_pilot' });
+  });
+
+  it('loads optional cds-patient-view.json with 0o600 permissions, refuses 0o644, and wires patient-view into createPilotApp', async () => {
+    const dir = makeTempDir();
+    expect(loadOptionalPatientViewResolver(dir)).toBeUndefined();
+
+    const runtimeDir = path.join(dir, 'openemr', '.runtime');
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    const pvPath = path.join(runtimeDir, 'cds-patient-view.json');
+    const cfg = {
+      mode: 'synthetic-lcd-gatekeeper',
+      lcdRules: [
+        {
+          ruleId: 'moldx-cardio-clopidogrel-cyp2c19',
+          lcdPolicyId: 'cms-moldx-pgx-2026-v1',
+          clinicalDomain: 'cardiology-antiplatelet',
+          requiredGenes: ['CYP2C19'],
+          triggerMedicationRxcuis: ['32968'],
+          qualifyingIcd10Prefixes: ['I21.'],
+          cptCodes: ['81225'],
+          panelCode: 'TF-OA158-ACUTE-PGX',
+          panelDisplay: 'Synthetic Acute PGx Panel (CYP2C19)',
+          tatTier: 'expedited-48h',
+          attestationTemplate: 'Active diagnosis {icd10} with active RxCUI {rxcui} requires {genes} genotyping per MolDX LCD.',
+        },
+      ],
+      testedGenesByPatient: { 'syn-tested-1': ['CYP2C19'] },
+    };
+
+    fs.writeFileSync(pvPath, JSON.stringify(cfg), { mode: 0o644 });
+    fs.chmodSync(pvPath, 0o644);
+    expect(() => loadOptionalPatientViewResolver(dir)).toThrow('CDS patient-view config requires private file permissions');
+
+    fs.chmodSync(pvPath, 0o600);
+    const patientViewResolver = loadOptionalPatientViewResolver(dir);
+    expect(patientViewResolver).toBeTypeOf('function');
+
+    const dist = makeTempDir();
+    fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>Synthetic</title>');
+    const app = createPilotApp({
+      origin: ORIGIN,
+      registration: REGISTRATION,
+      dist,
+      cdsResolver: async () => [],
+      patientViewResolver,
+    });
+
+    const discovery = await request(app).get('/cds-services').set('Host', HOST).expect(200);
+    expect(discovery.body.services.map((s) => s.id)).toContain('telesphoros-pgx-patient-view');
+
+    const pvRes = await request(app)
+      .post('/cds-services/telesphoros-pgx-patient-view')
+      .set('Host', HOST)
+      .send({
+        hook: 'patient-view',
+        hookInstance: '44444444-4444-4444-8444-444444444444',
+        context: { userId: 'Practitioner/syn-doc-1', patientId: 'syn-untested-1' },
+        prefetch: {
+          patient: { resourceType: 'Patient', id: 'syn-untested-1' },
+          conditions: {
+            resourceType: 'Bundle',
+            entry: [
+              {
+                resource: {
+                  resourceType: 'Condition',
+                  clinicalStatus: { coding: [{ code: 'active' }] },
+                  subject: { reference: 'Patient/syn-untested-1' },
+                  code: { coding: [{ system: 'http://hl7.org/fhir/sid/icd-10-cm', code: 'I21.9' }] },
+                },
+              },
+            ],
+          },
+          medications: {
+            resourceType: 'Bundle',
+            entry: [
+              {
+                resource: {
+                  resourceType: 'MedicationRequest',
+                  status: 'active',
+                  subject: { reference: 'Patient/syn-untested-1' },
+                  medicationCodeableConcept: {
+                    coding: [{ system: 'http://www.nlm.nih.gov/research/umls/rxnorm', code: '32968' }],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      })
+      .expect(200);
+    expect(pvRes.body.cards).toHaveLength(1);
+    expect(pvRes.body.cards[0].suggestions[0].actions[0].resource.resourceType).toBe('ServiceRequest');
   });
 });
