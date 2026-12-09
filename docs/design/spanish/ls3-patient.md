@@ -1,10 +1,10 @@
 # Spanish for the patient page (spec 050 LS3)
 
 For the founders to fill in. Each row is one fixed string of a word table on the `patient` screen, with its key and its English exactly as the app
-shows it. `{1}` and `{2}` are placeholders: the app puts a value there (a synthetic label, a date, an age, a count, a version, a drug name), and the
+shows it. `{1}`, `{2}` and `{3}` are placeholders: the app puts a value there (a synthetic label, a date, an age, a count, a version, a drug name), and the
 Spanish must keep each one. Write the Spanish in the last column. It is not machine translated (spec 050 R8).
 
-- **Clinical and patient-safety tables** (`patient-identity`, `patient-demographics`, `patient-medications`, `patient-results`): written by the
+- **Clinical and patient-safety tables** (`patient-identity`, `patient-demographics`, `patient-medications`, `patient-results`, `patient-timeline`): written by the
   founders and signed by two pharmacists with names and a date (spec 050 R7, LS-D4).
 - **Interface tables** (`patient-page`, `patient-banner`): written by the founders and checked by one founder (LS-D4).
 - **Accessible-name pairs (WCAG 2.5.3, R10):** in Spanish, `patient-identity.retryName` must start with `patient-identity.retry`, and
@@ -104,3 +104,33 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | `patient-results.followupWaiting` | Decision saved. Its follow-up step opens when the follow-up form that is open now is closed. Until then no reminder exists for it. |  |
 | `patient-results.decisionFollowupSaved` | Decision saved. Follow-up saved. |  |
 | `patient-results.decisionNoFollowup` | Decision saved. No follow-up was scheduled, so no reminder was created. |  |
+
+### `patient-timeline` (clinical — two pharmacist signers required)
+
+| Key | English | Spanish |
+| --- | --- | --- |
+| `patient-timeline.heading` | Timeline |  |
+| `patient-timeline.loading` | Loading timeline… |  |
+| `patient-timeline.updated` | Updated {1} |  |
+| `patient-timeline.more` | More events |  |
+| `patient-timeline.retry` | Retry timeline |  |
+| `patient-timeline.patientAdded` | Patient added · {1} |  |
+| `patient-timeline.reportAttached` | Report attached: {1} · {2} |  |
+| `patient-timeline.reportLinkVerified` | Report confirmed as this patient's · {1} |  |
+| `patient-timeline.evaluationRecorded` | Evaluation recorded · {1} · Knowledge set {2} · {3} |  |
+| `patient-timeline.evaluationHeld` | Evaluation recorded · held · Knowledge set {1} · Held: {2} · {3} |  |
+| `patient-timeline.decisionRecorded` | Decision recorded: {1} · {2} · {3} |  |
+| `patient-timeline.decisionCorrected` | Decision corrected: {1} · {2} |  |
+| `patient-timeline.decisionWithdrawn` | Entry withdrawn · {1} |  |
+| `patient-timeline.followupDocumented` | Follow-up documented · Response: {1} · {2} · Recorded {3} |  |
+| `patient-timeline.followupScheduled` | Follow-up scheduled · Next follow-up: {1} ({2}) · Recorded {3} |  |
+| `patient-timeline.followupRescheduled` | Follow-up rescheduled · Next follow-up: {1} ({2}) · Recorded {3} |  |
+| `patient-timeline.followupDismissed` | Follow-up dismissed · Recorded {1} |  |
+| `patient-timeline.followupCorrected` | Follow-up corrected · Response: {1} · {2} · Recorded {3} |  |
+| `patient-timeline.medicationAdded` | Medication added · {1} · {2} |  |
+| `patient-timeline.medicationCorrected` | Medication corrected · {1} · {2} |  |
+| `patient-timeline.medicationStopped` | Medication stopped · {1} · {2} |  |
+| `patient-timeline.demographicsRecorded` | Demographics recorded · Version {1} · {2} |  |
+| `patient-timeline.failed` | Timeline: {1} could not be loaded. |  |
+| `patient-timeline.partial` | Timeline: only the first page of {1} is shown. |  |
+| `patient-timeline.capped` | Timeline: {1} reads stopped at the limit, so some events are missing. |  |

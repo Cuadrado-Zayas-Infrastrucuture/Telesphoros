@@ -32,6 +32,11 @@ function api(roles: Role[], demographics: Demographics = 'found') {
     }
     if (url.pathname === `/api/v1/patients/${ID}`) return json(200, PATIENT);
     if (url.pathname.endsWith('/api/v1/me/recovery-scope')) return json(200, { recoveryScope: RECOVERY_SCOPE });
+    // The timeline's reads, served empty: the stored results, the follow-up list and the medications it lists beside the sections.
+    if (url.pathname === '/api/v1/evaluations') return json(200, { data: [], meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 } });
+    if (url.pathname === `/api/v1/patients/${ID}/followups`)
+      return json(200, { currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
+    if (url.pathname === `/api/v1/patients/${ID}/medications`) return json(200, { items: [] });
     if (url.pathname.includes('/api/v1/patients') || url.pathname.includes('/api/v1/reports'))
       return json(200, { data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
     return json(200, { roles });
@@ -217,6 +222,24 @@ function twoPatients(roles: Role[], hold: { demographics?: boolean; results?: bo
         json(200, { data: patientId === ID ? [evaluationFor(ID, A_ONLY)] : [], meta: { page: 1, pageSize: 10, total: patientId === ID ? 1 : 0, totalPages: 1 } });
       return patientId === ID && hold.results ? held(respond) : respond();
     }
+    // The timeline's reads, served empty: a decision history with no entries, the follow-up list and the medications it lists beside the sections.
+    if (url.pathname.includes('/clinician-decisions')) {
+      const resultId = url.pathname.split('/evaluation-results/')[1]!.split('/')[0]!;
+      return json(200, {
+        resultId,
+        evaluationId: '66666666-6666-4666-8666-666666666666',
+        patientId: ID,
+        basis: ['active'],
+        headEntryId: null,
+        currentDecisionId: null,
+        entries: [],
+        clinicalUse: 'not-approved',
+        actionable: false,
+      });
+    }
+    if (url.pathname.endsWith('/followups'))
+      return json(200, { currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
+    if (url.pathname.endsWith('/medications')) return json(200, { items: [] });
     if (url.pathname.endsWith('/api/v1/me/recovery-scope')) return json(200, { recoveryScope: RECOVERY_SCOPE });
     if (url.pathname.includes('/api/v1/patients') || url.pathname.includes('/api/v1/reports'))
       return json(200, { data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
@@ -381,6 +404,10 @@ function identityApi(roles: Role[], answer: IdentityAnswer, withProfile = false)
     if (withProfile && url.pathname === `/api/v1/patients/${ID}/genomic-profile`) return json(200, PROFILE);
     if (url.pathname === `/api/v1/patients/${ID}`) return json(200, PATIENT);
     if (url.pathname.endsWith('/api/v1/me/recovery-scope')) return json(200, { recoveryScope: RECOVERY_SCOPE });
+    // The timeline's reads, served empty: the stored results and the follow-up list it lists beside the sections.
+    if (url.pathname === '/api/v1/evaluations') return json(200, { data: [], meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 } });
+    if (url.pathname === `/api/v1/patients/${ID}/followups`)
+      return json(200, { currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
     if (url.pathname.includes('/api/v1/patients') || url.pathname.includes('/api/v1/reports'))
       return json(200, { data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
     return json(200, { roles });
