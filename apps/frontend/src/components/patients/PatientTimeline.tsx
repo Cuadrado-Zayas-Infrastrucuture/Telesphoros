@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { ClinicianDecisionHistoryDto, FollowupDto, PatientDto, PatientLinkDto, PatientMedicationDto } from '@telesphoros/shared-types';
 import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { showResults } from '@/components/patients/GenomicDecisionControl';
@@ -29,7 +29,7 @@ const PER_ITEM_READ_CAP = 50;
  * report, one decision history per result, one history per follow-up thread, one read per earlier medication version. No bulk endpoints, no
  * new endpoint. A failed read of one source names that source and leaves the rest standing.
  */
-async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: AbortSignal): Promise<TimelineLoad> {
+async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: AbortSignal, selectedThreadId: string | null): Promise<TimelineLoad> {
   const decisionsOff = syntheticStagingMode();
   const failures: TimelineSourceKey[] = [];
   const partials: TimelineSourceKey[] = [];
@@ -110,7 +110,10 @@ async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: Abort
 
   const followupHistories: FollowupDto[] = [];
   if (followupsPage) {
-    const threads = [...new Set(followupsPage.items.map((item) => item.threadId))];
+    // The thread the page shows as selected (?followup=) is already read by the Selected follow-up section (FollowupEntry) on this page:
+    // re-reading its history here would duplicate that read — the demo's retry flow counts selected-record reads, so the duplicate breaks
+    // it. The list item still contributes the thread's latest version as a row, so the thread is not missing from the timeline.
+    const threads = [...new Set(followupsPage.items.map((item) => item.threadId))].filter((threadId) => threadId !== selectedThreadId);
     const allowed = threads.slice(0, take('followupHistory', threads.length));
     const settled = await Promise.all(
       allowed.map(async (threadId) => {
@@ -169,6 +172,8 @@ async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: Abort
 export function PatientTimeline({ patient, read }: { patient: PatientDto; read: DemographicsRead }) {
   const { apiFetch } = useAuth();
   const words = useWords(TIMELINE_WORDS);
+  const [searchParams] = useSearchParams();
+  const selectedThread = searchParams.get('followup');
   const [visible, setVisible] = useState(TIMELINE_PAGE_SIZE);
   const [attempt, setAttempt] = useState(0);
   // A correction can land while the page is open: re-read in place (no skeleton) on focus, when the tab is shown again, like the results list.
@@ -176,7 +181,7 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
   const [data, setData] = useState<{ build: TimelineBuild; readAt: Date } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    loadTimeline(apiFetch, patient.id, controller.signal)
+    loadTimeline(apiFetch, patient.id, controller.signal, selectedThread)
       .then((loaded) => {
         if (controller.signal.aborted) return;
         setData({ build: buildTimeline({ ...loaded, patient, demographics: read }, words), readAt: new Date() });
@@ -186,7 +191,7 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
         if (controller.signal.aborted || caught instanceof SessionEndedError) return;
       });
     return () => controller.abort();
-  }, [apiFetch, patient, read, words, attempt, refresh]);
+  }, [apiFetch, patient, read, words, attempt, refresh, selectedThread]);
   useEffect(() => {
     const reread = () => {
       if (document.visibilityState === 'visible') setRefresh((value) => value + 1);

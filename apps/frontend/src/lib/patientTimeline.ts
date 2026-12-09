@@ -15,7 +15,7 @@ import { decisionLabels } from './clinicianDecisions';
 import { when } from './formatWhen';
 import type { DemographicsRead } from './patientDemographics';
 import type { Words } from './words/defineWords';
-import { TIMELINE_WORDS } from './words/patient';
+import type { TIMELINE_WORDS } from './words/patient';
 
 /**
  * The patient timeline (workflow item #11, first slice): pure event assembly, no JSX. A timeline is a view over the same entries, never a

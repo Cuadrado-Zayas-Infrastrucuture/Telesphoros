@@ -195,7 +195,7 @@ function input(overrides: Partial<TimelineInput> = {}): TimelineInput {
 
 describe('the patient timeline assembly (workflow item #11)', () => {
   it('always has the patient-added row, with no link: the entry is the page itself', () => {
-    const built = buildTimeline(input(), words);
+    const built = buildTimeline(input({ demographics: { kind: 'none' } as unknown as DemographicsRead }), words);
     expect(built.events).toHaveLength(1);
     expect(built.events[0]).toMatchObject({ kind: 'patient-added', text: `Patient added · ${when('2026-10-28T12:00:00.000Z')}`, href: null });
   });
@@ -216,6 +216,7 @@ describe('the patient timeline assembly (workflow item #11)', () => {
     const at = '2026-11-05T00:00:00.000Z';
     const built = buildTimeline(
       input({
+        patient: { ...patient, createdAt: at },
         reports: reportsPage([report(at)]),
         links: [link({ decision: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', decision: 'verified', method: 'person-confirmed', basisCode: null, createdAt: at } })],
         evaluations: evaluationsPage([evaluation(at)]),

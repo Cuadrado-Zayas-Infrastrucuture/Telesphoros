@@ -166,9 +166,9 @@ const link = {
   staleDecision: false,
 };
 
-function show() {
+function show(entry = '/') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <PatientTimeline patient={patient} read={read} />
     </MemoryRouter>,
   );
@@ -266,9 +266,19 @@ describe('the patient timeline section (workflow item #11)', () => {
     const section = await openSection();
     await waitFor(() => expect(section.getAllByRole('listitem')).toHaveLength(20));
     await userEvent.click(section.getByRole('button', { name: 'More events' }));
-    expect(section.getAllByRole('listitem')).toHaveLength(23);
+    expect(section.getAllByRole('listitem')).toHaveLength(25); // 11 reports + 11 link rows + patient-added + 2 demographics versions
     expect(section.queryByRole('button', { name: 'More events' })).not.toBeInTheDocument();
     expect(section.getByText(`Patient added · ${when('2026-10-28T12:00:00.000Z')}`)).toBeVisible();
+  });
+
+  it('does not re-read the history of the follow-up the page already shows as selected', async () => {
+    show(`/?followup=${THREAD_ID}`);
+    const section = await openSection();
+    // The thread's latest version still shows, from the list item; only its earlier versions are missing, and those are one click away
+    // in the Selected follow-up section, which already read this thread's history.
+    expect(await section.findByText(`Follow-up corrected · Response: unchanged · 2026-11-06 · Recorded ${when('2026-11-06T12:00:00.000Z')}`)).toBeVisible();
+    expect(section.queryByText(/Follow-up documented/)).not.toBeInTheDocument();
+    expect(auth.apiFetch.mock.calls.some(([url]) => String(url).includes('threadId='))).toBe(false);
   });
 
   it('in the synthetic staging says decisions are switched off and reads no decision history', async () => {
