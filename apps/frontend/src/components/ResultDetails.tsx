@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { EvaluationDto } from '@telesphoros/shared-types';
-import { outcomeLabel, reasonMessage, showsWording } from '@/lib/resultStatus';
+import { OutcomeBadge } from '@/components/OutcomeBadge';
+import { isNoGuidanceOutcome, NO_GUIDANCE_MARKER, reasonMessage, showsWording } from '@/lib/resultStatus';
 import { ResultSource } from './ResultSource';
 
 type Result = EvaluationDto['results'][number];
@@ -39,10 +40,14 @@ export function ResultDetails({
   );
   // The source is read with the wording it supports, and only for an outcome that carries wording.
   const source = withSource && showsWording(result) && result.citation ? <ResultSource citation={result.citation} strength={result.strength} /> : null;
-  const tone = result.outcome === 'shown' ? 'font-medium' : result.outcome === 'held' ? 'text-warning' : 'text-muted-foreground';
   return (
     <>
-      {lead && <p className={`text-sm ${tone}`}>{outcomeLabel(result.outcome)}</p>}
+      {lead && (
+        <div className="flex flex-col items-start gap-1">
+          <OutcomeBadge outcome={result.outcome} />
+          {isNoGuidanceOutcome(result.outcome) && <p className="text-sm font-medium text-foreground">{NO_GUIDANCE_MARKER}</p>}
+        </div>
+      )}
       {reason && <p className="text-sm">{reason}</p>}
       {lead && genes.length > 0 && (
         <p className="text-sm">

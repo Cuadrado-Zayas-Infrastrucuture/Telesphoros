@@ -3,9 +3,10 @@ import { Check, Copy, Printer } from 'lucide-react';
 import type { GenomicProfileDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
 import { drugName } from '@/lib/genomicProfileDrugs';
-import { awaitingLine, PROFILE_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { awaitingLine, PROFILE_WORDS } from '@/lib/genomicProfileWords';
 import { formatPatientWalletText, formatWalletGeneLine } from '@/lib/pgxExportText';
 import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
+import { checkWordLabel } from '@/lib/resultStatus';
 
 const COPY_FEEDBACK_MS = 1800;
 
@@ -88,7 +89,7 @@ export function PatientPgxWalletCard({ profile }: { profile: GenomicProfileDto }
           <ul className="flex flex-col gap-1 pl-4 text-xs">
             {flaggedMeds.map((med) => (
               <li key={med.rxcui} className="list-disc text-foreground">
-                <span className="font-medium">{med.name ?? drugName(med.rxcui) ?? med.rxcui}</span> <span className="text-muted-foreground">({WORD_LABELS[med.word]})</span>
+                <span className="font-medium">{med.name ?? drugName(med.rxcui) ?? med.rxcui}</span> <span className="text-muted-foreground">({checkWordLabel(med)})</span>
               </li>
             ))}
           </ul>

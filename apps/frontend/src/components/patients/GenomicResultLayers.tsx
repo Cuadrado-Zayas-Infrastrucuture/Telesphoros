@@ -1,9 +1,9 @@
 import type { GenomicCheckResult, GenomicGene } from '@telesphoros/shared-types';
+import { OutcomeBadge } from '@/components/OutcomeBadge';
 import { GenomicDecisionControl } from '@/components/patients/GenomicDecisionControl';
 import { GenomicGeneEvidence } from '@/components/patients/GenomicGeneEvidence';
 import { citationView } from '@/lib/citationView';
 import { PROFILE_WORDS } from '@/lib/genomicProfileWords';
-import { outcomeLabel } from '@/lib/resultStatus';
 
 /**
  * Layers 2 and 3 for one matching result. Every matching result is listed, so a held result beside a shown one is visible (P1). Under the
@@ -14,8 +14,8 @@ export function GenomicResultLayers({ result, genes, knowledgeChanged }: { resul
   const guideline = citation?.guideline ? `${citation.guideline}${citation.version ? `, version ${citation.version}` : ''}` : null;
   const location = citation?.location ? [citation.location.table, citation.location.row, citation.location.column].filter(Boolean).join(', ') : null;
   return (
-    <div className="flex flex-col gap-3">
-      <p className="font-medium">{outcomeLabel(result.outcome)}</p>
+    <div className="flex flex-col items-start gap-3">
+      <OutcomeBadge outcome={result.outcome} />
       <section className="flex flex-col gap-1">
         <h5 className="text-sm font-semibold">{PROFILE_WORDS.whyHeading}</h5>
         {result.implication ? <blockquote className="text-sm whitespace-pre-line">{result.implication}</blockquote> : <p className="text-sm">{PROFILE_WORDS.noImplication}</p>}

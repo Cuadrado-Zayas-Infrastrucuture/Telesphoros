@@ -1,9 +1,9 @@
 import type { GenomicCheck, GenomicGene, GenomicProfileDto } from '@telesphoros/shared-types';
 import { citationView } from '@/lib/citationView';
 import { drugName } from '@/lib/genomicProfileDrugs';
-import { awaitingLine, checkSentence, geneValue, noticeSentence, PROFILE_WORDS, summaryLine, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { awaitingLine, checkSentence, geneValue, noticeSentence, PROFILE_WORDS, summaryLine } from '@/lib/genomicProfileWords';
 import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
-import { showsWording } from '@/lib/resultStatus';
+import { checkWordLabel, showsWording } from '@/lib/resultStatus';
 
 const WORD_SORT_ORDER: Readonly<Record<GenomicCheck['word'], number>> = {
   review: 0,
@@ -100,7 +100,7 @@ export function formatSbarConsultSummary(profile: GenomicProfileDto): string {
     const ordered = [...profile.medications].sort((a, b) => WORD_SORT_ORDER[a.word] - WORD_SORT_ORDER[b.word]);
     for (const check of ordered) {
       const name = medicationDisplayName(check);
-      lines.push(`- ${name} — ${WORD_LABELS[check.word]}`);
+      lines.push(`- ${name} — ${checkWordLabel(check)}`);
       const sentence = checkSentence(check);
       if (sentence) {
         lines.push(`  ${sentence.message}${sentence.nextStep ? ` ${sentence.nextStep}` : ''}`);
@@ -158,7 +158,7 @@ export function formatPatientWalletText(profile: GenomicProfileDto): string {
     lines.push(`- ${PGX_EXPORT_WORDS.walletNoFlaggedMeds}`);
   } else {
     for (const med of flaggedMeds) {
-      lines.push(`- ${medicationDisplayName(med)} (${WORD_LABELS[med.word]})`);
+      lines.push(`- ${medicationDisplayName(med)} (${checkWordLabel(med)})`);
     }
   }
   lines.push('');

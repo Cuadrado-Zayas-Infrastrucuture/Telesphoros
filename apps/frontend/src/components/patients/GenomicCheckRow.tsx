@@ -1,36 +1,32 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { GenomicCheck, GenomicGene } from '@telesphoros/shared-types';
+import { OutcomeBadge } from '@/components/OutcomeBadge';
 import { GenomicCandidateNotices } from '@/components/patients/GenomicCandidateNotices';
 import { GenomicCheckLayerOne } from '@/components/patients/GenomicCheckLayerOne';
 import { GenomicContextNotices } from '@/components/patients/GenomicContextNotices';
 import { GenomicNoticeEvidence } from '@/components/patients/GenomicNoticeEvidence';
 import { GenomicResultLayers } from '@/components/patients/GenomicResultLayers';
-import { GlossaryTerm } from '@/components/patients/GlossaryTerm';
 import { KnowledgeDiffPanel } from '@/components/patients/KnowledgeDiffPanel';
 import { SIGNED_ASSESSMENT_SCOPE, SignedKnowledgeLabel, usesSignedKnowledge } from '@/components/SignedKnowledgeLabel';
 import { Button } from '@/components/ui/Button';
-import { checkSentence, conflictLine, noticeEvidenceOf, PROFILE_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { checkSentence, conflictLine, noticeEvidenceOf, PROFILE_WORDS } from '@/lib/genomicProfileWords';
 import { requestOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';
 import { formatCheckBasis } from '@/lib/pgxBasisText';
-import { showsWording } from '@/lib/resultStatus';
-
-const WORD_TONE: Readonly<Record<GenomicCheck['word'], string>> = {
-  // The action teal for guidance to act on; the amber of notices for Held; never the signal tangerine, and never colour alone.
-  review: 'text-primary',
-  held: 'text-warning',
-  'no-recommendation': '',
-  'no-guideline-loaded': '',
-};
+import { checkOutcome, isNoGuidanceOutcome, NO_GUIDANCE_MARKER, showsWording } from '@/lib/resultStatus';
 
 const COPY_FEEDBACK_MS = 1800;
 
 /**
  * One medication, or one drug checked before prescribing, in three layers (spec 044 slice B, section 4). Layer 1 is always shown: the drug,
- * its word, the sentence that word carries and, where a verified cell gives one, CPIC's recommendation quoted exactly with its strength and
+ * its outcome badge, the sentence that word carries and, where a verified cell gives one, CPIC's recommendation quoted exactly with its strength and
  * the gene it rests on, then any notice that a medication this patient takes can change that gene's effect (spec 045 N3). Layers 2 (why)
  * and 3 (the evidence, with each notice's source) open together.
+ *
+ * C2: every word renders the same layout at the same size, with the same left-border treatment — a recommendation gets the primary teal
+ * border, a held result the warning border, and a row with no guidance the same border in a neutral tone, plus the explicit "No guidance —
+ * do not infer" marker. No word is quieter than the others.
  */
 export function GenomicCheckRow({ check, name, genes, combination }: { check: GenomicCheck; name: string; genes: readonly GenomicGene[]; combination: boolean }) {
   const id = useId();
@@ -41,8 +37,9 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
   const conflict = conflictLine(check, genes);
   // K2c's label (B2-D5), once per row: some result here was made with the signed, real knowledge.
   const signed = check.results.some((result) => usesSignedKnowledge({ scope: result.scope ?? null }));
-  const compact = check.word === 'no-recommendation' || check.word === 'no-guideline-loaded';
-  const accent = check.word === 'review' ? 'border-l-4 border-l-primary' : check.word === 'held' ? 'border-l-4 border-l-warning' : '';
+  const outcome = checkOutcome(check);
+  const noGuidance = isNoGuidanceOutcome(outcome);
+  const accent = check.word === 'review' ? 'border-l-4 border-l-primary' : check.word === 'held' ? 'border-l-4 border-l-warning' : 'border-l-4 border-l-border';
 
   useEffect(
     () => () => {
@@ -63,51 +60,32 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
   };
 
   return (
-    <article
-      aria-labelledby={`${id}-name`}
-      data-density={compact ? 'compact' : 'standard'}
-      className={compact ? 'flex flex-col gap-1 rounded-lg border border-divider bg-panel px-3 py-2' : `flex flex-col gap-2 rounded-lg border border-border bg-panel p-4 ${accent}`}
-    >
-      {compact ? (
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <h4 id={`${id}-name`} className="text-sm font-semibold wrap-anywhere">
-            {name}
-          </h4>
-          <p className="text-sm font-medium text-muted-foreground">
-            <GlossaryTerm text={WORD_LABELS[check.word]} />
-          </p>
-        </div>
-      ) : (
-        <>
-          <h4 id={`${id}-name`} className="text-base font-semibold wrap-anywhere">
-            {name}
-          </h4>
-          {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
-          <div className="flex flex-wrap items-center gap-3">
-            <p className={`font-semibold ${WORD_TONE[check.word]}`}>
-              <GlossaryTerm text={WORD_LABELS[check.word]} />
-            </p>
-            {check.word === 'held' && (
-              <button
-                type="button"
-                onClick={() => requestOpenHelp('held-results')}
-                aria-label="Learn why this result is held"
-                className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
-              >
-                {HELP_WORDS.learnWhy}
-              </button>
-            )}
-          </div>
-        </>
-      )}
-      {compact && signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
+    <article aria-labelledby={`${id}-name`} className={`flex flex-col gap-2 rounded-lg border border-border bg-panel p-4 ${accent}`}>
+      <h4 id={`${id}-name`} className="text-base font-semibold wrap-anywhere">
+        {name}
+      </h4>
+      {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <OutcomeBadge outcome={outcome} />
+        {check.word === 'held' && (
+          <button
+            type="button"
+            onClick={() => requestOpenHelp('held-results')}
+            aria-label="Learn why this result is held"
+            className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          >
+            {HELP_WORDS.learnWhy}
+          </button>
+        )}
+      </div>
+      {noGuidance && <p className="text-sm font-medium text-foreground">{NO_GUIDANCE_MARKER}</p>}
       {sentence && (
-        <p className={compact ? 'text-xs text-muted-foreground' : 'text-sm text-muted-foreground'}>
+        <p className="text-sm text-muted-foreground">
           {sentence.message}
           {sentence.nextStep && ` ${sentence.nextStep}`}
         </p>
       )}
-      {combination && <p className={compact ? 'text-xs' : 'text-sm'}>{PROFILE_WORDS.combination}</p>}
+      {combination && <p className="text-sm">{PROFILE_WORDS.combination}</p>}
       {check.knowledgeChanged && (
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-warning">{PROFILE_WORDS.knowledgeChanged}</p>

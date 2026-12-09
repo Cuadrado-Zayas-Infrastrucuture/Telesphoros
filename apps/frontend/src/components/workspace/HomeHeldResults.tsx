@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
+import { OutcomeBadge } from '@/components/OutcomeBadge';
 import { Button } from '@/components/ui/Button';
 import { readHeldResults, type HeldResults } from '@/lib/heldResults';
 
@@ -47,7 +48,7 @@ export function HomeHeldResults() {
         <>
           <ul className="divide-y divide-divider">
             {held.rows.map((row) => (
-              <li key={row.evaluationId} className="flex flex-col py-1">
+              <li key={row.evaluationId} className="flex flex-col items-start gap-1 py-1">
                 <Link
                   className="inline-flex min-h-control items-center font-medium underline-offset-2 wrap-anywhere hover:underline"
                   to={`/patients/${row.patientId}#patient-results`}
@@ -55,6 +56,7 @@ export function HomeHeldResults() {
                 >
                   <span className={row.label ? 'slashed-zero' : 'font-mono text-xs'}>{row.label ?? row.patientId}</span>
                 </Link>
+                <OutcomeBadge outcome="held" />
                 <p className="text-muted-foreground">{row.hold}</p>
               </li>
             ))}

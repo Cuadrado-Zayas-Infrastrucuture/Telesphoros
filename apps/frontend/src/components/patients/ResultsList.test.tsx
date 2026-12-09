@@ -302,7 +302,10 @@ it.each(notCurrent)('%s: a notice, and the wording only behind "View result text
   expect(await screen.findByText(notice)).toBeVisible();
   // It is never opened for the reader, and its row says it is not current.
   expect(screen.queryByText('Z normal-low.')).not.toBeInTheDocument();
-  expect(screen.getByText('Not current · Recommendation')).toBeVisible();
+  // The row says it is not current, and its badge says Recommendation.
+  const row = screen.getByRole('button', { name: 'drugz: not current, Recommendation' });
+  expect(within(row).getByText('Not current ·')).toBeVisible();
+  expect(within(row).getByText('Recommendation')).toBeVisible();
   openRow('drugz', 'not current, Recommendation');
   expect(screen.getByText('Z normal-low.')).not.toBeVisible();
   // Its evidence is labelled as what was stored then, and no decision can be recorded on it: only its history is offered.

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { GenomicSimulation } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
-import { noticeSourceLine, noticeTerm, WHAT_IF_WORDS, WORD_LABELS } from '@/lib/genomicProfileWords';
+import { noticeSourceLine, noticeTerm, WHAT_IF_WORDS } from '@/lib/genomicProfileWords';
 import { formatWhatIfBasis } from '@/lib/pgxBasisText';
+import { wordLabel } from '@/lib/resultStatus';
 
 const COPY_FEEDBACK_MS = 1800;
 
@@ -95,7 +96,7 @@ export function GenomicWhatIfDiff({ simulation, modifiersLoaded }: { simulation:
                   <span className="rounded border border-divider bg-panel px-2 py-0.5 text-muted-foreground">
                     {med.scenarioState === 'simulated-add' ? WHAT_IF_WORDS.stateAdd : med.scenarioState === 'simulated-stop' ? WHAT_IF_WORDS.stateStop : WHAT_IF_WORDS.stateActive}
                   </span>
-                  <span className="font-medium text-foreground">{WORD_LABELS[med.word]}</span>
+                  <span className="font-medium text-foreground">{wordLabel(med.word)}</span>
                 </div>
               </li>
             ))}
