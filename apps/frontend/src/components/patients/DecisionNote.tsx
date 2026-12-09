@@ -12,32 +12,34 @@ import { readDecisionNote, type DecisionNoteLoad } from '@/lib/clinicianDecision
  */
 export function useDecisionNote(note: { id: string; bodySha256: string } | null | undefined, attempt: number): DecisionNoteLoad {
   const { apiFetch } = useAuth();
+  // The note read is keyed on the note id: it starts only once a concrete id is on screen, never on a note
+  // that is still loading in (null) or one whose id is not a usable string.
+  const noteId = typeof note?.id === 'string' && note.id.length > 0 ? note.id : null;
   const [state, setState] = useState<{ value: NoteDto | null; error: boolean; noteId: string | null; attempt: number }>(() => ({
     value: null,
     error: false,
-    noteId: note?.id ?? null,
+    noteId,
     attempt,
   }));
-  const noteId = note?.id ?? null;
   // The load belongs to the note on screen: when the note or the retry attempt changes, its answer goes back to
   // "not read yet" during render, so no state is set inside the effect below.
   if (state.noteId !== noteId || state.attempt !== attempt) {
     setState({ value: null, error: false, noteId, attempt });
   }
   useEffect(() => {
-    if (!note) return;
+    if (!note || !noteId) return;
     const controller = new AbortController();
     readDecisionNote(apiFetch, note, controller.signal).then(
       (loaded) => {
-        if (!controller.signal.aborted) setState({ value: loaded, error: false, noteId: note.id, attempt });
+        if (!controller.signal.aborted) setState({ value: loaded, error: false, noteId, attempt });
       },
       () => {
         if (!controller.signal.aborted) setState((previous) => ({ ...previous, error: true }));
       },
     );
     return () => controller.abort();
-  }, [apiFetch, note, attempt]);
-  if (!note) return { status: 'none' };
+  }, [apiFetch, note, noteId, attempt]);
+  if (!note || !noteId) return { status: 'none' };
   if (state.error) return { status: 'failed' };
   if (!state.value) return { status: 'loading' };
   return { status: 'ready', body: state.value.body, redacted: state.value.redacted };

@@ -114,8 +114,12 @@ type NoteBehaviour = 'ready' | 'failed' | 'pending';
 function installApi(history: ClinicianDecisionHistoryDto | 'fail', note: NoteBehaviour, onNoteRequest?: (resolve: (response: Response) => void) => void) {
   auth.apiFetch.mockImplementation(async (path: unknown) => {
     // Every reader passes a string path; a call without one is a wiring bug, not a route this mock can answer.
-    // Fail loudly with the received value instead of the bare `.includes` TypeError, so a miss names its cause.
-    if (typeof path !== 'string') throw new Error(`unexpected apiFetch call without a string path: ${String(path)}`);
+    // Fail loudly with the received value and the caller frames, so a miss names its call site as well as its cause:
+    // the check-run summary shows only the message, not the thrown error's own stack.
+    if (typeof path !== 'string') {
+      const caller = new Error().stack?.split('\n').slice(2, 7).join('\n') ?? '';
+      throw new Error(`unexpected apiFetch call without a string path: ${String(path)}\n${caller}`);
+    }
     if (path.includes('/clinician-decisions')) return history === 'fail' ? new Response(null, { status: 500 }) : jsonResponse(history);
     if (path === '/api/v1/followups/assignees') return jsonResponse({ currentActor: ACTOR, items: [] });
     if (path === '/api/v1/followups/availability') return jsonResponse({ recording: 'paused' });
