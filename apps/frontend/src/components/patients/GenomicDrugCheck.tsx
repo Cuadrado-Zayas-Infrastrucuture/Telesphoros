@@ -4,7 +4,6 @@ import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { DrugPicker } from '@/components/patients/DrugPicker';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
 import { Button } from '@/components/ui/Button';
-import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { readGenomicProfile } from '@/lib/genomicProfile';
 import { PROFILE_WORDS } from '@/lib/genomicProfileWords';
 
@@ -57,16 +56,15 @@ export function GenomicDrugCheck({ patientId, onTryAdding }: { patientId: string
         </p>
       )}
       {result !== null && typeof result === 'object' && (
-        <GenomicCheckRow check={result.check} name={chosen?.rxcui === rxcui ? chosen.displayName : rxcui} genes={result.genes} combination={result.check.combination ?? false} />
         <>
-          <GenomicCheckRow check={result.check} name={drugName(rxcui) ?? rxcui} genes={result.genes} combination={isCombination(rxcui)} />
+          <GenomicCheckRow check={result.check} name={chosen?.rxcui === rxcui ? chosen.displayName : rxcui} genes={result.genes} combination={result.check.combination ?? false} />
           {onTryAdding && (
             <Button
               type="button"
               size="sm"
               variant="outline"
               className="self-start"
-              aria-label={`Try adding ${drugName(rxcui) ?? rxcui} in the what-if sandbox`}
+              aria-label={`Try adding ${chosen?.rxcui === rxcui ? chosen.displayName : rxcui} in the what-if sandbox`}
               onClick={() => onTryAdding(rxcui)}
             >
               Try adding in sandbox

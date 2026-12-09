@@ -167,14 +167,11 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
               ) : visible.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No current medications match this filter.</p>
               ) : (
-                visible.map((check, index) => (
-                  <GenomicCheckRow key={`${check.rxcui}-${index}`} check={check} name={check.name ?? check.rxcui} genes={profile.genes} combination={check.combination ?? false} />
-                ))
                 visible.map((check, index) => {
-                  const name = check.name ?? drugName(check.rxcui) ?? check.rxcui;
+                  const name = check.name ?? check.rxcui;
                   return (
                     <div key={`${check.rxcui}-${index}`} className="flex flex-col gap-1">
-                      <GenomicCheckRow check={check} name={name} genes={profile.genes} combination={isCombination(check.rxcui)} />
+                      <GenomicCheckRow check={check} name={name} genes={profile.genes} combination={check.combination ?? false} />
                       <Button
                         type="button"
                         size="sm"

@@ -30,12 +30,11 @@ export function GenomicWhatIfSandbox({
   initialAdd?: string[];
 }) {
   const { apiFetch } = useAuth();
-  const [stoppedRxcuis, setStoppedRxcuis] = useState<string[]>([]);
-  // Added candidates keep the name the picker chose with them: the simulation read names only the codes.
-  const [addedCandidates, setAddedCandidates] = useState<{ rxcui: string; name: string }[]>([]);
-  const addedRxcuis = addedCandidates.map((candidate) => candidate.rxcui);
   const [stoppedRxcuis, setStoppedRxcuis] = useState<string[]>(initialStop);
-  const [addedRxcuis, setAddedRxcuis] = useState<string[]>(initialAdd);
+  // Added candidates keep the name the picker chose with them: the simulation read names only the codes.
+  // Seeded adds arrive as codes only, so they start named by their code (the test seeds '456' and expects 'Remove 456 from scenario').
+  const [addedCandidates, setAddedCandidates] = useState<{ rxcui: string; name: string }[]>(initialAdd.map((rxcui) => ({ rxcui, name: rxcui })));
+  const addedRxcuis = addedCandidates.map((candidate) => candidate.rxcui);
   const [pickerKey, setPickerKey] = useState(0);
   const [answer, setAnswer] = useState<{ key: string; value: SimAnswer } | null>(null);
 
