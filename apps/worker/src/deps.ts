@@ -1,4 +1,4 @@
-import type { Logger } from '@telesphoros/jobs';
+import type { Logger, ReinterpretationSnapshot } from '@telesphoros/jobs';
 
 /**
  * What a handler is given. A handler reaches data through these and nothing else: it receives no database connection, no repository and no credentials of its own.
@@ -16,6 +16,17 @@ export interface VerifyTarget {
 
 export type VerifyOutcome = 'ok' | 'missing' | 'changed' | 'unreadable';
 
+export interface ReinterpretationCandidate {
+  recordId: string;
+  patientRef: string;
+  drug: string;
+  genes: readonly string[];
+  implicatedMedicationRefs?: readonly string[];
+  manifestHash: string;
+  priorSnapshot: ReinterpretationSnapshot;
+  reEvaluatedSnapshot: ReinterpretationSnapshot;
+}
+
 export interface JobData {
   /** The pinned facts of the report a `files.verify-stored` job is about; undefined when there is nothing to check (the report is gone or has no uploaded file). */
   verifyTarget(jobId: string, workerId: string): Promise<VerifyTarget | undefined>;
@@ -26,6 +37,8 @@ export interface JobData {
   sweepUploads(jobId: string, workerId: string): Promise<{ released: number; releasedBytes: number; objectsKept: number }>;
   /** Stamps open PGx lab orders whose SLA target has elapsed (`lab-orders.tat-sweep`). */
   sweepLabOrderTat(jobId: string, workerId: string): Promise<{ breachedCount: number; breachedOrderIds: string[] }>;
+  /** Optional read-only candidate loader for dormant `pgx.retroactive-reinterpret` dry-run jobs. */
+  loadReinterpretationCandidates?(jobId: string, workerId: string, targetKnowledgeSetId: string): Promise<readonly ReinterpretationCandidate[]>;
 }
 
 export interface InspectedFile {
