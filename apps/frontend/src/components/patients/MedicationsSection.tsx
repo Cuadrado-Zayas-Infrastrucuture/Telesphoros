@@ -1,8 +1,7 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { matchesDrug, type PatientMedicationDto } from '@telesphoros/shared-types';
-import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
+import { matchesDrug, type DrugListInfo, type PatientMedicationDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { Tooltip } from '@/components/arc/Tooltip';
 import { DrugListInformation } from '@/components/patients/DrugListInformation';
@@ -12,6 +11,7 @@ import { MedicationValues } from '@/components/patients/MedicationValues';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
+import { readDrugList } from '@/lib/drugList';
 import { readMedications } from '@/lib/patientMedications';
 import { MEDICATIONS_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
@@ -27,6 +27,20 @@ export function MedicationsSection({ patientId, canWrite }: { patientId: string;
   const [saved, setSaved] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  // The list's facts, read once from the server: its version is what a new medication records, and its absence gates recording.
+  const [drugList, setDrugList] = useState<DrugListInfo | 'unavailable' | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    readDrugList(apiFetch, patientId)
+      .then((list) => {
+        if (!controller.signal.aborted) setDrugList(list);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDrugList('unavailable');
+      });
+    return () => controller.abort();
+  }, [apiFetch, patientId]);
+  const listVersion = drugList && drugList !== 'unavailable' ? drugList.version : null;
   useEffect(() => {
     const controller = new AbortController();
     readMedications(apiFetch, patientId, controller.signal)
@@ -130,7 +144,7 @@ export function MedicationsSection({ patientId, canWrite }: { patientId: string;
                 <div className="flex flex-col gap-3 pb-2">
                   <p className="text-xs text-muted-foreground">{words.currentVersion(String(entry.version))}</p>
                   <div className="flex flex-wrap gap-2">
-                    {canWrite && BUNDLED_DRUG_LIST && !editing && (
+                    {canWrite && listVersion && !editing && (
                       <>
                         <Button size="sm" variant="outline" aria-label={words.correctFor(entry.name)} onClick={() => edit({ entry })}>
                           {words.correct}
@@ -165,6 +179,7 @@ export function MedicationsSection({ patientId, canWrite }: { patientId: string;
         (editing ? (
           <MedicationForm
             patientId={patientId}
+            listVersion={listVersion}
             initial={editing.entry}
             stopping={editing.stopping}
             onCancel={() => {
@@ -181,14 +196,14 @@ export function MedicationsSection({ patientId, canWrite }: { patientId: string;
           !error &&
           items !== null && (
             <div>
-              <Button size="sm" onClick={() => edit({})} disabled={!BUNDLED_DRUG_LIST}>
+              <Button size="sm" onClick={() => edit({})} disabled={!listVersion}>
                 {words.add}
               </Button>
             </div>
           )
         ))}
-      {!BUNDLED_DRUG_LIST && <p role="status">{words.drugListUnavailable}</p>}
-      <DrugListInformation />
+      {drugList === 'unavailable' && <p role="status">{words.drugListUnavailable}</p>}
+      <DrugListInformation list={drugList === 'unavailable' || drugList === null ? null : drugList} />
     </section>
   );
 }

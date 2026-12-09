@@ -1,6 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { type DrugList, type PatientMedicationDto, type PatientMedicationInput, type PatientMedicationsQuery } from '@telesphoros/shared-types';
+import {
+  drugListInfoOf,
+  drugSearchSuggestionOf,
+  rankDrugs,
+  type DrugList,
+  type DrugListResponse,
+  type DrugResolveResponse,
+  type DrugSearchQuery,
+  type DrugSearchResponse,
+  type PatientMedicationDto,
+  type PatientMedicationInput,
+  type PatientMedicationsQuery,
+} from '@telesphoros/shared-types';
 import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
 import type { Principal } from '../auth/principal';
 import { AppException } from '../common/app-exception';
@@ -22,6 +34,29 @@ export class PatientMedicationsService {
     const items = await this.medications.read(principal.tenantId, patientId, query);
     if (query.entryId && !items.length) throw AppException.notFound('Medication entry or version not found.');
     return { items };
+  }
+  /**
+   * The verified list's identity and source facts, without its entries: what the browser needs to record a medication
+   * (its version) and to attribute the list, now that the entries themselves stay on the server.
+   */
+  async drugList(principal: Principal, patientId: string): Promise<DrugListResponse> {
+    await this.patient(principal, patientId);
+    if (!this.list) throw AppException.unavailable('The verified medication drug list is not installed.');
+    return { list: drugListInfoOf(this.list) };
+  }
+  /** Type-ahead search over the verified list, ranked exactly as the client ranking was (drug-list.ts). */
+  async searchDrugs(principal: Principal, patientId: string, query: DrugSearchQuery): Promise<DrugSearchResponse> {
+    await this.patient(principal, patientId);
+    if (!this.list) throw AppException.unavailable('The verified medication drug list is not installed.');
+    return { list: drugListInfoOf(this.list), items: rankDrugs(this.list.entries, query.q, query.limit).map(drugSearchSuggestionOf) };
+  }
+  /** One listed drug by code, for the picker's initial value and the retired-entry check. Unknown codes are 404. */
+  async resolveDrug(principal: Principal, patientId: string, rxcui: string): Promise<DrugResolveResponse> {
+    await this.patient(principal, patientId);
+    if (!this.list) throw AppException.unavailable('The verified medication drug list is not installed.');
+    const entry = this.list.entries.find((candidate) => candidate.rxcui === rxcui);
+    if (!entry) throw AppException.notFound('Drug not found in the verified list.');
+    return { list: drugListInfoOf(this.list), item: drugSearchSuggestionOf({ entry }) };
   }
   async record(principal: Principal, patientId: string, input: PatientMedicationInput): Promise<PatientMedicationDto> {
     await this.patient(principal, patientId);

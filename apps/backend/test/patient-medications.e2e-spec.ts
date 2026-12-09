@@ -215,6 +215,27 @@ const body = (over: object = {}) => ({
     expect(replayed).toMatchObject({ id: first.id, version: 1, current: false });
     expect(await lab.count('patient_medications', 'patient_id=$1', [patient])).toBe(2);
   });
+  it('serves drug search from the same verified list, with its facts, limit and roles', async () => {
+    const { clinician, patient } = await world();
+    const base = `/api/v1/patients/${patient}/medications/drugs`;
+    const reader = await lab.person('SYN-reader', ['reader']);
+    const admin = await lab.person('SYN-admin', ['admin']);
+    const info = (await lab.api().get(base).set(bearer(clinician.token)).expect(200)).body;
+    expect(info).toEqual({ list: expect.objectContaining({ version: 'a'.repeat(64), attribution: 'synthetic', currencyNotice: 'synthetic' }) });
+    expect(info).not.toHaveProperty('entries');
+    const search = (await lab.api().get(`${base}/search?q=zz&limit=1`).set(bearer(reader.token)).expect(200)).body;
+    expect(search.list.version).toBe('a'.repeat(64));
+    expect(search.items).toEqual([{ rxcui: '991001', name: NAME, displayName: NAME, tty: 'IN' }]);
+    expect((await lab.api().get(`${base}/search?q=qq`).set(bearer(clinician.token)).expect(200)).body.items).toEqual([]);
+    await lab.api().get(`${base}/search?q=h`).set(bearer(clinician.token)).expect(400);
+    await lab.api().get(`${base}/search?q=zz&limit=21`).set(bearer(clinician.token)).expect(400);
+    const resolved = (await lab.api().get(`${base}/991002`).set(bearer(clinician.token)).expect(200)).body;
+    expect(resolved.item).toEqual({ rxcui: '991002', name: 'hydroxyzine', displayName: 'hydrOXYzine', tty: 'IN' });
+    await lab.api().get(`${base}/991003`).set(bearer(clinician.token)).expect(404);
+    await lab.api().get(base).set(bearer(admin.token)).expect(403);
+    await lab.api().get(`${base}/search?q=zz`).set(bearer(admin.token)).expect(403);
+    await lab.api().get(`${base}/991002`).set(bearer(admin.token)).expect(403);
+  });
   it('permits clinical reads, clinician writes; refuses admins, roleless members and other tenants', async () => {
     const { clinician, patient } = await world();
     await post(clinician, patient, body()).expect(201);
@@ -298,6 +319,11 @@ describe('medication capture fails closed without its required dependencies', ()
         // This createTestApp uses the run's default PostgreSQL backend; the missing artifact still refuses writes.
         await lab.api().post(path).set(bearer(clinician.token)).send(body()).expect(503);
       }
+      // The drug endpoints fail the same way: the list, not the patient, is missing.
+      const drugs = `${path}/drugs`;
+      await lab.api().get(drugs).set(bearer(clinician.token)).expect(503);
+      await lab.api().get(`${drugs}/search?q=zz`).set(bearer(clinician.token)).expect(503);
+      await lab.api().get(`${drugs}/991002`).set(bearer(clinician.token)).expect(503);
     } finally {
       await app.close();
     }

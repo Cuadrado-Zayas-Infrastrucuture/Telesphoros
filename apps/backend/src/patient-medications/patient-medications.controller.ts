@@ -1,5 +1,12 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
+  type DrugRxcuiParam,
+  drugListResponseSchema,
+  drugResolveResponseSchema,
+  drugRxcuiParamSchema,
+  drugSearchQuerySchema,
+  drugSearchResponseSchema,
+  type DrugSearchQuery,
   type IdParam,
   idParamSchema,
   type PatientMedicationInput,
@@ -36,5 +43,26 @@ export class PatientMedicationsController {
     @Body(new ZodValidationPipe(patientMedicationInputSchema)) body: PatientMedicationInput,
   ) {
     return patientMedicationDtoSchema.parse(await this.service.record(principal, id, body));
+  }
+  /** The list's identity, for the medication form's version and the list-information panel. */
+  @Get('drugs')
+  @Roles(...CLINICAL_READ_ROLES)
+  async drugList(@CurrentPrincipal() principal: Principal, @Param(new ZodValidationPipe(idParamSchema)) { id }: IdParam) {
+    return drugListResponseSchema.parse(await this.service.drugList(principal, id));
+  }
+  // The static `search` route is declared before `drugs/:rxcui`, so `search` is never read as a code.
+  @Get('drugs/search')
+  @Roles(...CLINICAL_READ_ROLES)
+  async searchDrugs(
+    @CurrentPrincipal() principal: Principal,
+    @Param(new ZodValidationPipe(idParamSchema)) { id }: IdParam,
+    @Query(new ZodValidationPipe(drugSearchQuerySchema)) query: DrugSearchQuery,
+  ) {
+    return drugSearchResponseSchema.parse(await this.service.searchDrugs(principal, id, query));
+  }
+  @Get('drugs/:rxcui')
+  @Roles(...CLINICAL_READ_ROLES)
+  async resolveDrug(@CurrentPrincipal() principal: Principal, @Param(new ZodValidationPipe(drugRxcuiParamSchema)) { id, rxcui }: DrugRxcuiParam) {
+    return drugResolveResponseSchema.parse(await this.service.resolveDrug(principal, id, rxcui));
   }
 }

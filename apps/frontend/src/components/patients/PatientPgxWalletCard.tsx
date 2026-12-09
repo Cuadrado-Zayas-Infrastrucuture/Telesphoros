@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Check, Copy, Printer } from 'lucide-react';
 import type { GenomicProfileDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
-import { drugName } from '@/lib/genomicProfileDrugs';
 import { awaitingLine, PROFILE_WORDS } from '@/lib/genomicProfileWords';
 import { formatPatientWalletText, formatWalletGeneLine } from '@/lib/pgxExportText';
 import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
@@ -89,7 +88,7 @@ export function PatientPgxWalletCard({ profile }: { profile: GenomicProfileDto }
           <ul className="flex flex-col gap-1 pl-4 text-xs">
             {flaggedMeds.map((med) => (
               <li key={med.rxcui} className="list-disc text-foreground">
-                <span className="font-medium">{med.name ?? drugName(med.rxcui) ?? med.rxcui}</span> <span className="text-muted-foreground">({checkWordLabel(med)})</span>
+                <span className="font-medium">{med.name ?? med.rxcui}</span> <span className="text-muted-foreground">({checkWordLabel(med)})</span>
               </li>
             ))}
           </ul>

@@ -1,6 +1,5 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { patientMedicationInputSchema, type PatientMedicationDto } from '@telesphoros/shared-types';
-import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
 import { NotSignedInError, SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { DrugPicker } from '@/components/patients/DrugPicker';
 import { Button } from '@/components/ui/Button';
@@ -8,9 +7,17 @@ import { Input } from '@/components/ui/Input';
 import { Label } from '@/components/ui/Label';
 import { NativeSelect } from '@/components/ui/NativeSelect';
 import { SubmitError } from '@/lib/api';
+import { resolveDrug } from '@/lib/drugList';
 import { recordMedication } from '@/lib/patientMedications';
 
-export function MedicationForm(props: { patientId: string; initial?: PatientMedicationDto; stopping?: boolean; onCancel: () => void; onSaved: () => void }) {
+export function MedicationForm(props: {
+  patientId: string;
+  listVersion: string | null;
+  initial?: PatientMedicationDto;
+  stopping?: boolean;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
   const id = useId();
   const { apiFetch } = useAuth();
   const [drug, setDrug] = useState(props.initial?.rxcui ?? '');
@@ -23,14 +30,32 @@ export function MedicationForm(props: { patientId: string; initial?: PatientMedi
   const saving = useRef(false);
   const request = useRef<{ key: string; id: string } | null>(null);
   const initial = props.initial;
-  const retired = initial && BUNDLED_DRUG_LIST && !BUNDLED_DRUG_LIST.entries.some((entry) => entry.rxcui === initial.rxcui) ? initial : undefined;
+  // A correction recorded under an older list version may name a code the current list retired. The same version is the same content, so it
+  // is definitely listed; only a changed version needs one resolve. State is set only in the answer, never while the effect runs.
+  const [retiredCheck, setRetiredCheck] = useState<{ rxcui: string; retired: boolean } | null>(null);
+  useEffect(() => {
+    if (!initial || initial.listVersion === props.listVersion) return;
+    let cancelled = false;
+    resolveDrug(apiFetch, props.patientId, initial.rxcui)
+      .then((suggestion) => {
+        if (!cancelled) setRetiredCheck({ rxcui: initial.rxcui, retired: suggestion === null });
+      })
+      .catch(() => {
+        if (!cancelled) setRetiredCheck({ rxcui: initial.rxcui, retired: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiFetch, props.patientId, initial, props.listVersion]);
+  const checking = Boolean(initial && initial.listVersion !== props.listVersion && retiredCheck?.rxcui !== initial.rxcui);
+  const retired = initial && retiredCheck?.rxcui === initial.rxcui && retiredCheck.retired ? initial : undefined;
   const label = props.stopping ? 'Stop medication' : props.initial ? 'Correct medication' : 'Add medication';
 
   async function save() {
     if (saving.current) return;
     const fields = {
       rxcui: drug,
-      listVersion: BUNDLED_DRUG_LIST?.version,
+      listVersion: props.listVersion ?? undefined,
       status,
       source,
       startMonth: start || null,
@@ -80,7 +105,12 @@ export function MedicationForm(props: { patientId: string; initial?: PatientMedi
           </p>
         </div>
       ) : (
-        <DrugPicker value={drug} disabled={busy || Boolean(props.stopping)} onChange={setDrug} />
+        <DrugPicker patientId={props.patientId} value={drug} disabled={busy || Boolean(props.stopping)} onChange={setDrug} />
+      )}
+      {checking && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Checking whether the recorded drug is still in the current list…
+        </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
@@ -128,7 +158,7 @@ export function MedicationForm(props: { patientId: string; initial?: PatientMedi
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={busy || !BUNDLED_DRUG_LIST}>
+        <Button type="submit" size="sm" disabled={busy || checking || !props.listVersion}>
           {busy ? 'Saving…' : props.stopping ? 'Save stopped medication' : props.initial ? 'Save correction' : 'Save medication'}
         </Button>
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={props.onCancel}>

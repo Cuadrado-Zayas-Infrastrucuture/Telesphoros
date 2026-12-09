@@ -6,7 +6,6 @@ import { DrugPicker } from '@/components/patients/DrugPicker';
 import { GenomicWhatIfDiff } from '@/components/patients/GenomicWhatIfDiff';
 import { Button } from '@/components/ui/Button';
 import { readGenomicProfileSimulation } from '@/lib/genomicProfile';
-import { drugName } from '@/lib/genomicProfileDrugs';
 import { PROFILE_WORDS, WHAT_IF_WORDS } from '@/lib/genomicProfileWords';
 
 const MAX_ADDED_CANDIDATES = 5;
@@ -20,7 +19,9 @@ type SimAnswer = { simulation: GenomicSimulation; modifiersLoaded: boolean } | '
 export function GenomicWhatIfSandbox({ profile, patientId }: { profile: GenomicProfileDto; patientId: string }) {
   const { apiFetch } = useAuth();
   const [stoppedRxcuis, setStoppedRxcuis] = useState<string[]>([]);
-  const [addedRxcuis, setAddedRxcuis] = useState<string[]>([]);
+  // Added candidates keep the name the picker chose with them: the simulation read names only the codes.
+  const [addedCandidates, setAddedCandidates] = useState<{ rxcui: string; name: string }[]>([]);
+  const addedRxcuis = addedCandidates.map((candidate) => candidate.rxcui);
   const [pickerKey, setPickerKey] = useState(0);
   const [answer, setAnswer] = useState<{ key: string; value: SimAnswer } | null>(null);
 
@@ -51,22 +52,22 @@ export function GenomicWhatIfSandbox({ profile, patientId }: { profile: GenomicP
     setStoppedRxcuis((current) => (current.includes(rxcui) ? current.filter((id) => id !== rxcui) : [...current, rxcui]));
   };
 
-  const addCandidate = (rxcui: string) => {
+  const addCandidate = (rxcui: string, suggestion?: { displayName: string }) => {
     if (!rxcui) return;
-    setAddedRxcuis((current) => {
-      if (current.includes(rxcui) || current.length >= MAX_ADDED_CANDIDATES) return current;
-      return [...current, rxcui];
+    setAddedCandidates((current) => {
+      if (current.some((candidate) => candidate.rxcui === rxcui) || current.length >= MAX_ADDED_CANDIDATES) return current;
+      return [...current, { rxcui, name: suggestion?.displayName ?? rxcui }];
     });
     setPickerKey((n) => n + 1);
   };
 
   const removeCandidate = (rxcui: string) => {
-    setAddedRxcuis((current) => current.filter((id) => id !== rxcui));
+    setAddedCandidates((current) => current.filter((candidate) => candidate.rxcui !== rxcui));
   };
 
   const resetScenario = () => {
     setStoppedRxcuis([]);
-    setAddedRxcuis([]);
+    setAddedCandidates([]);
     setAnswer(null);
     setPickerKey((n) => n + 1);
   };
@@ -91,7 +92,7 @@ export function GenomicWhatIfSandbox({ profile, patientId }: { profile: GenomicP
           ) : (
             <div className="flex flex-wrap gap-2">
               {profile.medications.map((med, index) => {
-                const labelName = med.name ?? drugName(med.rxcui) ?? med.rxcui;
+                const labelName = med.name ?? med.rxcui;
                 const stopped = stoppedRxcuis.includes(med.rxcui);
                 return (
                   <Button
@@ -113,14 +114,21 @@ export function GenomicWhatIfSandbox({ profile, patientId }: { profile: GenomicP
 
         <div className="flex flex-col gap-2 rounded-lg border border-divider bg-panel p-4">
           <h4 className="text-sm font-semibold">{WHAT_IF_WORDS.addHeading}</h4>
-          <DrugPicker key={pickerKey} value="" disabled={addedRxcuis.length >= MAX_ADDED_CANDIDATES} onChange={addCandidate} />
-          {addedRxcuis.length >= MAX_ADDED_CANDIDATES && <p className="text-xs text-muted-foreground">{WHAT_IF_WORDS.addLimitReached}</p>}
-          {addedRxcuis.length > 0 && (
+          <DrugPicker key={pickerKey} patientId={patientId} value="" disabled={addedCandidates.length >= MAX_ADDED_CANDIDATES} onChange={addCandidate} />
+          {addedCandidates.length >= MAX_ADDED_CANDIDATES && <p className="text-xs text-muted-foreground">{WHAT_IF_WORDS.addLimitReached}</p>}
+          {addedCandidates.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">
-              {addedRxcuis.map((rxcui) => {
-                const label = drugName(rxcui) ?? rxcui;
+              {addedCandidates.map((candidate) => {
+                const label = candidate.name;
                 return (
-                  <Button key={rxcui} type="button" size="sm" variant="outline" aria-label={`Remove ${label} from scenario`} onClick={() => removeCandidate(rxcui)}>
+                  <Button
+                    key={candidate.rxcui}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Remove ${label} from scenario`}
+                    onClick={() => removeCandidate(candidate.rxcui)}
+                  >
                     {label}
                     <X className="size-4" aria-hidden="true" />
                   </Button>

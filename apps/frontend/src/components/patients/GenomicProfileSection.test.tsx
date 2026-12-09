@@ -85,8 +85,34 @@ const profile: GenomicProfileDto = {
   check: null,
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+// The drug picker no longer reads a client list: the mock answers its search and resolve from the same canned suggestions the server ranking
+// would return (zocor finds simvastatin by its brand, fluvoxamine by its ingredient name).
+const DRUG_LIST = {
+  version: 'a'.repeat(64),
+  rxnormRelease: 'fixture',
+  cpicRelease: 'fixture',
+  attribution: 'fixture',
+  currencyNotice: 'fixture',
+  accessedAt: '2026-01-05T00:00:00.000Z',
+};
+const DRUG_SEARCH: Record<string, { rxcui: string; name: string; displayName: string; tty: 'IN' | 'MIN'; brand?: string }[]> = {
+  zocor: [{ rxcui: SIMVASTATIN, name: 'simvastatin', displayName: 'simvastatin', tty: 'IN', brand: 'Zocor' }],
+  fluvoxamine: [{ rxcui: '42355', name: 'fluvoxamine', displayName: 'fluvoxamine', tty: 'IN' }],
+};
 const serve = (body: GenomicProfileDto) => {
   auth.apiFetch.mockImplementation(async (path: string) => {
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    const resolved = path.match(/\/medications\/drugs\/([0-9]+)$/);
+    if (resolved) {
+      const item = Object.values(DRUG_SEARCH)
+        .flat()
+        .find((candidate) => candidate.rxcui === resolved[1]);
+      return item ? json({ list: DRUG_LIST, item }) : json({ message: 'Drug not found in the verified list.' }, 404);
+    }
+    if (path.endsWith('/medications/drugs')) return json({ list: DRUG_LIST });
     const rxcui = new URL(path, 'http://synthetic').searchParams.get('rxcui');
     if (rxcui === null) return json(body);
     return json({ ...body, check: { ...reviewCheck, rxcui, name: null } });
@@ -362,7 +388,7 @@ it('changes nothing else on the screen: without the notice texts, the page reads
   const noticeTexts = [
     NOTICE_WORDS.lead,
     GLOSSARY_WORDS.phenoconversion,
-    'Read more in AI assistance',
+    'Read more in Help',
     sertralineOnRow,
     simvastatinOnRow,
     sertralineOnCard,
@@ -567,6 +593,17 @@ const checkedWith = (notices: CandidateNotice[]): GenomicProfileDto => ({
 /** Checks simvastatin (by its brand) before prescribing, with the given candidate notices on the answer, and returns its row. */
 const checkDrug = async (notices: CandidateNotice[]) => {
   auth.apiFetch.mockImplementation(async (path: string) => {
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    const resolved = path.match(/\/medications\/drugs\/([0-9]+)$/);
+    if (resolved) {
+      const item = Object.values(DRUG_SEARCH)
+        .flat()
+        .find((candidate) => candidate.rxcui === resolved[1]);
+      return item ? json({ list: DRUG_LIST, item }) : json({ message: 'Drug not found in the verified list.' }, 404);
+    }
     const rxcui = new URL(path, 'http://synthetic').searchParams.get('rxcui');
     return json(rxcui === null ? profile : checkedWith(notices));
   });
@@ -651,12 +688,12 @@ it('dispatches contextual Help articles from Learn why triggers and Glossary han
     await userEvent.click(screen.getByRole('button', { name: 'Learn why this result is held' }));
     await userEvent.click(screen.getAllByRole('button', { name: "Learn why another medication can change a gene's effect" })[0]);
 
-    // Glossary -> AI assistance handoff closes the glossary drawer and requests the related help article.
+    // Glossary -> Help handoff closes the glossary drawer and requests the related help article.
     // The check row's word is now the outcome badge (C2/C3/M3), so the held entry is opened from the glossary list.
     await userEvent.click(screen.getByRole('button', { name: GLOSSARY_WORDS.listTitle }));
     await userEvent.click(drawer().getByRole('button', { name: 'On hold: needs review' }));
     const glossary = screen.getByRole('dialog', { name: 'On hold: needs review' });
-    await userEvent.click(within(glossary).getByRole('button', { name: 'Ask AI assistance about this' }));
+    await userEvent.click(within(glossary).getByRole('button', { name: 'Ask for help about this' }));
     expect(document.getElementById('genomic-glossary')).not.toHaveAttribute('open');
 
     expect(requested).toEqual(['held-results', 'phenoconversion-notice', 'held-results']);
@@ -897,6 +934,11 @@ it('simulates stopping and adding modifiers in the What-if sandbox tab, renders 
 
   auth.apiFetch.mockImplementation(async (path: string) => {
     requestedUrls.push(path);
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    if (path.endsWith('/medications/drugs')) return json({ list: DRUG_LIST });
     const url = new URL(path, 'http://synthetic');
     const addParam = url.searchParams.get('addRxcui');
     const stopParam = url.searchParams.get('stopRxcui');

@@ -1,10 +1,28 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type PatientMedicationDto, type Role } from '@telesphoros/shared-types';
-import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
 import { describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
+
+// The drug list the server reports, apart from the real list's version: the fixture's list is 'b', so a record stamped 'a' is retired.
+const LIST = {
+  version: 'b'.repeat(64),
+  rxnormRelease: '2026-01-05',
+  cpicRelease: '2025-10',
+  attribution:
+    'This product uses publicly available data courtesy of the U.S. National Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services; NLM is not responsible for the product and does not endorse or recommend this or any other product.',
+  currencyNotice: 'This bundled snapshot may not reflect the most current or accurate NLM data.',
+  accessedAt: '2026-01-05T00:00:00.000Z',
+};
+const DRUGS: Record<string, { rxcui: string; name: string; displayName: string; tty: 'IN' }> = {
+  '5470': { rxcui: '5470', name: 'hydralazine', displayName: 'hydrALAZINE', tty: 'IN' },
+  '2670': { rxcui: '2670', name: 'codeine', displayName: 'codeine', tty: 'IN' },
+};
+const SEARCH: Record<string, (typeof DRUGS)[string][]> = {
+  hydralaz: [DRUGS['5470']!],
+  codeine: [DRUGS['2670']!],
+};
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const ENTRY = '1f8fad5b-d9cb-469f-a165-70867728950e';
@@ -16,7 +34,7 @@ const row: PatientMedicationDto = {
   current: true,
   rxcui: '5470',
   name: 'hydralazine',
-  listVersion: BUNDLED_DRUG_LIST!.version,
+  listVersion: LIST.version,
   status: 'active',
   startMonth: '2026-01',
   stopMonth: null,
@@ -45,6 +63,17 @@ async function open(roles: Role[] = ['clinician'], rows: PatientMedicationDto[] 
       }
       return json({ items: path.searchParams.has('version') ? [{ ...row, current: false }] : current });
     }
+    // The drug picker reads the list from the server now; these branches answer its search, resolve and metadata before the fallback.
+    if (path.pathname.includes('/medications/drugs/search')) {
+      const q = path.searchParams.get('q') ?? '';
+      return json({ list: LIST, items: SEARCH[q] ?? [] });
+    }
+    if (path.pathname.endsWith('/medications/drugs')) return json({ list: LIST });
+    const resolved = path.pathname.match(/\/medications\/drugs\/([0-9]+)$/);
+    if (resolved) {
+      const item = DRUGS[resolved[1]!];
+      return item ? json({ list: LIST, item }) : json({ error: { message: 'Drug not found in the verified list.' } }, 404);
+    }
     if (path.pathname.endsWith('/demographics')) return json({ error: { details: [{ reason: 'no-demographics' }] } }, 404);
     if (path.pathname === `/api/v1/patients/${ID}`) return json({ id: ID, label: 'SYN-MEDICATION', createdAt: row.createdAt, updatedAt: row.createdAt, mergedInto: null });
     if (path.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
@@ -54,6 +83,8 @@ async function open(roles: Role[] = ['clinician'], rows: PatientMedicationDto[] 
   const view = renderApp(`/patients/${ID}`, { signedInAs: roles, fetchImpl });
   const region = within(await screen.findByRole('region', { name: 'Medications' }));
   await region.findByText(rows.length ? 'Start: 2026-01 · Stop: Not recorded' : 'No medications recorded yet.');
+  // Recording is gated on the list metadata, so wait for it before any test clicks Add, Correct or Stop.
+  await region.findByText('Drug list information');
   return { region, posts, view, fetchImpl };
 }
 
@@ -78,6 +109,7 @@ describe('patient medication capture', () => {
     expect(posts).toHaveLength(0);
     await userEvent.click(region.getByRole('button', { name: 'Save medication' }));
     expect(await region.findByRole('alert')).toHaveTextContent('Choose a drug');
+    await region.findByRole('option', { name: 'hydralazine' });
     await userEvent.click(input);
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(input).toHaveValue('hydrALAZINE');
@@ -92,7 +124,7 @@ describe('patient medication capture', () => {
     await userEvent.click(region.getByRole('button', { name: 'Add medication' }));
     const input = region.getByRole('combobox', { name: 'Drug' });
     await userEvent.type(input, 'hydralaz');
-    await userEvent.click(region.getByRole('option', { name: 'hydralazine' }));
+    await userEvent.click(await region.findByRole('option', { name: 'hydralazine' }));
     await userEvent.clear(input);
     await userEvent.type(input, 'codeine');
     await userEvent.keyboard('{Escape}');
@@ -133,10 +165,10 @@ describe('patient medication capture', () => {
     const { region, posts } = await open(['clinician'], [], 'lost');
     await userEvent.click(region.getByRole('button', { name: 'Add medication' }));
     await userEvent.type(region.getByRole('combobox', { name: 'Drug' }), 'hydralaz');
-    expect(region.getByRole('option', { name: 'hydralazine' })).toHaveTextContent('hydrALAZINE');
+    expect(await region.findByRole('option', { name: 'hydralazine' })).toHaveTextContent('hydrALAZINE');
     await userEvent.clear(region.getByRole('combobox', { name: 'Drug' }));
     await userEvent.type(region.getByRole('combobox', { name: 'Drug' }), 'hydralaz');
-    await userEvent.click(region.getByRole('option', { name: 'hydralazine' }));
+    await userEvent.click(await region.findByRole('option', { name: 'hydralazine' }));
     await userEvent.selectOptions(region.getByLabelText('Source'), 'patient-reported');
     await userEvent.click(region.getByRole('button', { name: 'Save medication' }));
     expect(await region.findByRole('alert')).not.toHaveTextContent('DO-NOT-ECHO');
@@ -168,7 +200,8 @@ describe('patient medication capture', () => {
     const { region, posts, view } = await open(['clinician'], [retired]);
     await userEvent.click(region.getByRole('button', { name: `Details for ${retired.name}` }));
     await userEvent.click(region.getByRole('button', { name: `${action} ${retired.name}` }));
-    expect(region.getByLabelText('Recorded drug')).toHaveValue(retired.name);
+    // The form resolves the recorded code against the current list before it says the ingredient is retired.
+    expect(await region.findByLabelText('Recorded drug')).toHaveValue(retired.name);
     expect(region.getByLabelText('Recorded drug')).toHaveAttribute('readonly');
     expect(region.getByText('This ingredient is no longer in the current list. Its recorded identity is retained.')).toBeVisible();
     expect(await axe(view.container)).toHaveNoViolations();
@@ -179,7 +212,7 @@ describe('patient medication capture', () => {
       entryId: ENTRY,
       expectedVersion: 1,
       rxcui: retired.rxcui,
-      listVersion: BUNDLED_DRUG_LIST!.version,
+      listVersion: LIST.version,
       ...(action === 'Stop' ? { status: 'stopped' } : { source: 'patient-reported' }),
     });
   });
@@ -221,14 +254,14 @@ describe('patient medication capture', () => {
     const { region, posts } = await open();
     await userEvent.click(region.getByRole('button', { name: 'Add medication' }));
     await userEvent.type(region.getByRole('combobox', { name: 'Drug' }), 'not-a-listed-ingredient');
-    expect(region.getByText('No matching drugs in the checked list — this check covers the bundled drug list.')).toBeVisible();
+    expect(await region.findByText('No matching drugs in the checked list — this check covers the bundled drug list.')).toBeVisible();
     fireEvent.submit(region.getByRole('form', { name: 'Add medication' }));
     expect(await region.findByRole('alert')).toHaveTextContent('Choose a drug');
     expect(posts).toHaveLength(0);
     await userEvent.clear(region.getByRole('combobox', { name: 'Drug' }));
     await userEvent.clear(region.getByRole('combobox', { name: 'Drug' }));
     await userEvent.type(region.getByRole('combobox', { name: 'Drug' }), 'hydralaz');
-    await userEvent.click(region.getByRole('option', { name: 'hydralazine' }));
+    await userEvent.click(await region.findByRole('option', { name: 'hydralazine' }));
     await userEvent.selectOptions(region.getByLabelText('Status'), 'stopped');
     fireEvent.change(region.getByLabelText('Start month (optional)'), { target: { value: '2026-03' } });
     fireEvent.change(region.getByLabelText('Stop month (optional)'), { target: { value: '2026-02' } });

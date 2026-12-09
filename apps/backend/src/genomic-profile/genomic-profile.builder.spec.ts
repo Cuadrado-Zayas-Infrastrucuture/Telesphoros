@@ -151,6 +151,29 @@ describe('rule 3: a medication matches a result by RxCUI only', () => {
   });
 });
 
+describe('spec 039 D2: a check names whether its drug is a combination product', () => {
+  const combinationOf = (rxcui: string) => rxcui === '222';
+  it('marks a combination medication and the ?rxcui= check, and leaves a single ingredient false', () => {
+    const e = evaluation({ results: [{ outcome: 'shown', rxcui: '111' }] });
+    const profile = buildGenomicProfile({
+      patientId: PATIENT,
+      evaluations: [e],
+      medications: [medication('111'), medication('222', 'combination')],
+      checkRxcui: '222',
+      capped: false,
+      combinationOf,
+    });
+    expect(profile.medications.map((m) => [m.rxcui, m.combination])).toEqual([
+      ['111', false],
+      ['222', true],
+    ]);
+    expect(profile.check).toMatchObject({ rxcui: '222', combination: true });
+  });
+  it('defaults to false when no combination lookup is given', () => {
+    expect(build([], [medication('111')]).medications[0]!.combination).toBe(false);
+  });
+});
+
 describe('rule 4: the word, Review before Held before No recommendation (P1), with every result listed', () => {
   const words = (results: ResultSpec[]) => build([evaluation({ results })], [medication('111')]).medications[0]!;
   it('says review for a shown result, with its wording', () => {

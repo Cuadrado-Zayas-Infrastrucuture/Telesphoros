@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { patientMedicationInputSchema, patientMedicationsQuerySchema } from './patient-medications';
+import {
+  drugListInfoOf,
+  drugRxcuiParamSchema,
+  drugSearchQuerySchema,
+  drugSearchSuggestionOf,
+  patientMedicationInputSchema,
+  patientMedicationsQuerySchema,
+} from './patient-medications';
 import { drugListSchema, drugPresentation, matchesDrug, rankDrugs, tallMan, type DrugListEntry } from './drug-list';
 import { BUNDLED_DRUG_LIST } from './drug-list-data';
 import * as index from './index';
@@ -185,5 +192,28 @@ describe('brand aliases', () => {
       ['amlo', 'amlodipine'],
     ])
       expect(rankDrugs(entries, search, 6)[0]?.entry.name, `${search} should offer ${name} first`).toBe(name);
+  });
+});
+
+describe('drug search contracts', () => {
+  it('accepts a two-letter query with a bounded limit, and refuses a one-letter query or an unbounded one', () => {
+    expect(drugSearchQuerySchema.parse({ q: 'hy' })).toEqual({ q: 'hy', limit: 7 });
+    expect(drugSearchQuerySchema.parse({ q: 'hydralaz', limit: '3' })).toEqual({ q: 'hydralaz', limit: 3 });
+    expect(drugSearchQuerySchema.safeParse({ q: 'h' }).success).toBe(false);
+    expect(drugSearchQuerySchema.safeParse({ q: 'hy', limit: 0 }).success).toBe(false);
+    expect(drugSearchQuerySchema.safeParse({ q: 'hy', limit: 21 }).success).toBe(false);
+    expect(drugSearchQuerySchema.safeParse({ q: 'hy', extra: true }).success).toBe(false);
+  });
+  it('maps the list facts and a ranked suggestion to their wire forms', () => {
+    const list = drugListInfoOf(BUNDLED_DRUG_LIST!);
+    expect(list.version).toBe(BUNDLED_DRUG_LIST!.version);
+    expect(list.attribution).toContain('National Library of Medicine');
+    const entry = BUNDLED_DRUG_LIST!.entries.find((candidate) => candidate.rxcui === '5470')!;
+    expect(drugSearchSuggestionOf({ entry })).toEqual({ rxcui: '5470', name: 'hydralazine', displayName: 'hydrALAZINE', tty: 'IN' });
+    expect(drugSearchSuggestionOf({ entry, brand: 'Calmabrand' }).brand).toBe('Calmabrand');
+  });
+  it('accepts a code parameter and refuses a malformed code', () => {
+    expect(drugRxcuiParamSchema.parse({ id: 'ab148a10-fbbe-4ccf-9a00-792a2616494e', rxcui: '5470' })).toEqual({ id: 'ab148a10-fbbe-4ccf-9a00-792a2616494e', rxcui: '5470' });
+    expect(drugRxcuiParamSchema.safeParse({ id: 'ab148a10-fbbe-4ccf-9a00-792a2616494e', rxcui: 'syn-1' }).success).toBe(false);
   });
 });

@@ -51,6 +51,21 @@ describe('GenomicProfileService', () => {
     expect(profile).toMatchObject({ patientId: PATIENT, capped: true, check: { rxcui: '111', word: 'no-guideline-loaded' } });
   });
 
+  // Spec 039 D2: the service resolves combination-ness from the verified list, so the profile's checks carry it.
+  it('marks a combination medication and a single ingredient from the verified list', async () => {
+    const items = [
+      { rxcui: '1945211', name: '5-hydroxytryptophan / melatonin', status: 'active', current: true, startMonth: null },
+      { rxcui: '42355', name: 'fluvoxamine', status: 'active', current: true, startMonth: null },
+    ];
+    const { service } = stubs([], false, undefined, items);
+    const profile = await service.read(principal, PATIENT, { rxcui: '1945211' });
+    expect(profile.medications.map((m) => [m.rxcui, m.combination])).toEqual([
+      ['1945211', true],
+      ['42355', false],
+    ]);
+    expect(profile.check).toMatchObject({ rxcui: '1945211', combination: true });
+  });
+
   // Spec 045 N2: the service hands the builder the loaded lists, or says none is loaded. The rules themselves are the builder's tests.
   it('passes the loaded gene modifier lists to the profile, and says when none is loaded', async () => {
     const modifiersOf = jest.fn(() => []);
