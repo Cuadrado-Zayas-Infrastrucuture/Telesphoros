@@ -416,7 +416,7 @@ it('lists a cited glossary entry beside the cited articles, by its term and its 
   expect(await lastAnswer().findByText(released.sentences[0])).toBeVisible();
   const cited = within(lastAnswer().getByRole('region', { name: HELP_WORDS.citedArticles }));
   expect(cited.getByText(titleOf('held-results'))).toBeVisible();
-  expect(cited.getByText('Held')).toBeVisible();
+  expect(cited.getByText('On hold: needs review')).toBeVisible();
   expect(cited.getAllByText('Draft: not yet reviewed by a pharmacist.')).toHaveLength(2);
 });
 
