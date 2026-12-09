@@ -47,7 +47,8 @@ function open(roles: Role[], answers: { evaluations?: () => Response; patient?: 
   const fetchImpl = vi.fn<typeof fetch>(async (url) => {
     const at = new URL(String(url), 'http://synthetic');
     if (at.pathname === '/api/v1/evaluations') return (answers.evaluations ?? (() => page([])))();
-    if (at.pathname === '/api/v1/followups') return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
+    if (at.pathname === '/api/v1/followups')
+      return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
     if (at.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
     const one = /^\/api\/v1\/patients\/([0-9a-f-]{36})$/.exec(at.pathname);
     if (one) return (answers.patient ?? labelled)(one[1]!);
@@ -66,7 +67,8 @@ it('the held fixtures are valid evaluation summaries', () => {
 it('lists held results oldest first, each with the hold in its fixed words and the way to the patient’s results', async () => {
   const { container } = open(['clinician'], { evaluations: () => page([geneAbsent, unsupported]) });
   expect(await screen.findByRole('heading', { level: 1, name: 'Held results' })).toBeVisible();
-  const links = screen.getAllByRole('link', { name: /Open held result for/ });
+  // The rows arrive with the read, after the heading: wait for them instead of reading the list before it lands.
+  const links = await screen.findAllByRole('link', { name: /Open held result for/ });
   expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(['Open held result for SYN-HELD-1', 'Open held result for SYN-HELD-0']);
   expect(links[0]).toHaveAttribute('href', `/patients/${patient(1)}#patient-results`);
   expect(screen.getByText('A needed gene result is missing. Ask the laboratory for it.')).toBeVisible();

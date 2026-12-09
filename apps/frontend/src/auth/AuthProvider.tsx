@@ -198,3 +198,11 @@ export function useAuth(): AuthContextValue {
   if (!value) throw new Error('useAuth must be used inside <AuthProvider>');
   return value;
 }
+
+/**
+ * The auth value when this tree has a provider, or null when it has none. Report detail also renders outside sign-in, in the
+ * synthetic demo, where there is no account and no evaluations lookup: it shows the report without the "Open results" link.
+ */
+export function useAuthOptional(): AuthContextValue | null {
+  return useContext(AuthContext);
+}

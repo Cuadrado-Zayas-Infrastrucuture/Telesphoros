@@ -398,7 +398,9 @@ const retractedLater = async (trigger: () => void) => {
   act(trigger);
   expect(await screen.findByText('Withdrawn. Do not use this result.')).toBeVisible();
   expect(screen.getByText('Z normal-low.')).not.toBeVisible();
-  expect(auth.apiFetch).toHaveBeenCalledTimes(2);
+  // The list read, the DecisionsNeeded history read for the one candidate result, and the re-read on the trigger. The retracted
+  // result is no longer a candidate, so its history is not read again.
+  expect(auth.apiFetch).toHaveBeenCalledTimes(3);
 };
 
 it('re-reads the list when the window regains focus: a retraction made meanwhile shows without a manual reload', async () => {
@@ -414,7 +416,8 @@ it('re-reads the list when a decision write was refused because the result chang
   show();
   fireEvent.click(await screen.findByRole('button', PANEL));
   expect(await screen.findByText('Withdrawn. Do not use this result.')).toBeVisible();
-  expect(auth.apiFetch).toHaveBeenCalledTimes(2);
+  // The list read, the DecisionsNeeded history read, and the re-read after the refused write.
+  expect(auth.apiFetch).toHaveBeenCalledTimes(3);
 });
 
 it('a hidden tab does not re-read the list (control for the visibility case)', async () => {
@@ -423,7 +426,8 @@ it('a hidden tab does not re-read the list (control for the visibility case)', a
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   act(() => document.dispatchEvent(new Event('visibilitychange')));
   visibility.mockRestore();
-  expect(auth.apiFetch).toHaveBeenCalledTimes(1);
+  // The list read and the DecisionsNeeded history read; no re-read, because the tab is hidden.
+  expect(auth.apiFetch).toHaveBeenCalledTimes(2);
 });
 
 // Specs/041 D4: processing off is a state of this environment, not a failure. It is said once, with no retry; any other failure keeps the retry.

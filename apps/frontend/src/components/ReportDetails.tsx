@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ReportDto } from '@telesphoros/shared-types';
-import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
+import { SessionEndedError, useAuthOptional } from '@/auth/AuthProvider';
 import { StructuredReportPreview } from '@/components/StructuredReportPreview';
 import { SyntheticReportDemo } from '@/components/SyntheticReportDemo';
 import { Button } from '@/components/ui/Button';
@@ -26,18 +26,24 @@ export function ReportDetails({
   onDownload: (report: ReportDto) => void;
   compact?: boolean;
 }) {
-  const { apiFetch } = useAuth();
+  // Outside sign-in (the synthetic demo) there is no account and no evaluations lookup: the report shows without the "Open results"
+  // link, and no network call is made.
+  const apiFetch = useAuthOptional()?.apiFetch;
   // The report's current evaluation, if it has been evaluated: the "Open results" link below. A read that fails hides the link;
   // the report itself stays readable, and the patient link never depends on it.
+  const reportId = report?.id;
   const [evaluationId, setEvaluationId] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!report) {
-      setEvaluationId(undefined);
-      return;
-    }
-    const controller = new AbortController();
+  // The lookup belongs to the report on screen: when the report changes, its answer goes back to "not read yet" during render, so no
+  // state is set inside the effect below.
+  const [evaluationForReport, setEvaluationForReport] = useState<string | undefined>(reportId);
+  if (evaluationForReport !== reportId) {
+    setEvaluationForReport(reportId);
     setEvaluationId(undefined);
-    readCurrentEvaluationForReport(apiFetch, report.id, controller.signal).then(
+  }
+  useEffect(() => {
+    if (!apiFetch || !reportId) return;
+    const controller = new AbortController();
+    readCurrentEvaluationForReport(apiFetch, reportId, controller.signal).then(
       (evaluation) => {
         if (!controller.signal.aborted) setEvaluationId(evaluation?.id ?? null);
       },
@@ -46,7 +52,7 @@ export function ReportDetails({
       },
     );
     return () => controller.abort();
-  }, [apiFetch, report?.id]);
+  }, [apiFetch, reportId]);
   if (!report)
     return (
       <div className={compact ? 'flex items-center gap-3 p-3' : 'flex flex-col items-start gap-4 p-6'}>
