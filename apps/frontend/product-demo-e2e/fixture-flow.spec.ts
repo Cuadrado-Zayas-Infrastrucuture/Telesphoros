@@ -26,6 +26,9 @@ for (const fixtureId of ['D01', 'D08', 'D02'] as const) {
     const filename = fixtureId === 'D02' ? 'SYN-DEMO-D01.pdf' : `SYN-DEMO-${fixtureId}.pdf`;
     let processingRequests = 0;
     page.on('request', (request) => {
+      // Only writes count as processing attempts: the report dialog legitimately reads the evaluations list (GET) to offer an
+      // "Open results" link when one exists, and that read must not count as processing.
+      if (request.method() === 'GET') return;
       if (/\/(capture|evaluations|decision|patient-link)(\/|$)/.test(new URL(request.url()).pathname)) processingRequests++;
     });
     await page.getByLabel(/synthetic patient \(required\)/i).selectOption(fixture.id);

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DECISION_WORDS } from '@/lib/genomicProfileWords';
 import { PatientAtAGlance } from './PatientAtAGlance';
@@ -176,9 +176,9 @@ it('says decisions are not switched on in the synthetic staging, instead of coun
   vi.stubEnv('VITE_SYNTHETIC_ASSESSMENT', 'true');
   render(<PatientAtAGlance patientId={patientId} />);
   const strip = await screen.findByRole('navigation', { name: 'Patient at a glance' });
-  expect(strip.getByText(DECISION_WORDS.off)).toBeVisible();
-  expect(strip.queryByRole('link', { name: /decision/ })).not.toBeInTheDocument();
-  expect(strip.getByRole('link', { name: '2 current results' })).toBeVisible();
+  expect(within(strip).getByText(DECISION_WORDS.off)).toBeVisible();
+  expect(within(strip).queryByRole('link', { name: /decision/ })).not.toBeInTheDocument();
+  expect(within(strip).getByRole('link', { name: '2 current results' })).toBeVisible();
 });
 
 it('renders nothing when none of its reads answer', async () => {
