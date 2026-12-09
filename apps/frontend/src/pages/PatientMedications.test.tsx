@@ -77,6 +77,10 @@ async function open(roles: Role[] = ['clinician'], rows: PatientMedicationDto[] 
     if (path.pathname.endsWith('/demographics')) return json({ error: { details: [{ reason: 'no-demographics' }] } }, 404);
     if (path.pathname === `/api/v1/patients/${ID}`) return json({ id: ID, label: 'SYN-MEDICATION', createdAt: row.createdAt, updatedAt: row.createdAt, mergedInto: null });
     if (path.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
+    // The timeline's reads, served empty: the stored results and the follow-up list it lists beside the sections.
+    if (path.pathname === '/api/v1/evaluations') return json({ data: [], meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 } });
+    if (path.pathname.endsWith('/followups'))
+      return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
     if (path.pathname.includes('/patients') || path.pathname.includes('/reports')) return json({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
     return json({ roles });
   });

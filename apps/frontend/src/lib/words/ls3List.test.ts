@@ -52,6 +52,7 @@ describe('the LS3 list for the founders', () => {
       'patient-demographics',
       'patient-medications',
       'patient-results',
+      'patient-timeline',
     ]);
     expect(expected.size).toBeGreaterThan(0);
     expect(listProblems(expected, listedRows(text))).toEqual([]);
