@@ -65,7 +65,28 @@ const previewFor = (reportId: string) => ({
     issuedAt: '2026-01-02T00:00:00.000Z',
     receivedAt: '2026-01-03T00:00:00.000Z',
     releasedBy: 'Synthetic lab',
-    assay: { state: 'unavailable', reason: 'Assay not supplied' },
+    assay: {
+      state: 'provided',
+      manifest: {
+        id: 'syn-assay-1',
+        version: '1',
+        laboratoryId: 'syn-lab-a',
+        method: 'Synthetic assay; no analytical validation.',
+        specimenTypes: ['Blood'],
+        referenceAssembly: 'synthetic-reference-1',
+        nomenclatureVersion: 'synthetic-names-1',
+        targets: [
+          {
+            id: 'syn-target-1',
+            gene: 'GENEA',
+            variantClasses: ['sequence'],
+            alleles: ['*1', '*2'],
+            limitations: ['Synthetic fixture.'],
+          },
+        ],
+        limitations: ['Synthetic fixture.'],
+      },
+    },
     findings: [
       {
         id: 'syn-finding-1',
