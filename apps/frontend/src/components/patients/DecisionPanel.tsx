@@ -38,6 +38,9 @@ export function DecisionPanel({
   // because that read carries the id the server gave the decision; the step is never started from what the browser assumes was stored.
   const wanted = useRef<{ due: string | null } | null>(null);
   const [stepMissed, setStepMissed] = useState(false);
+  // The guided second step did start for the decision just saved. The panel cannot tell whether the follow-up form that opened was then
+  // saved or cancelled; the outcome is reported below the results, where the form closes.
+  const [guidedStarted, setGuidedStarted] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([readDecisionHistory(apiFetch, result.id, evaluation.id, evaluation.patientId, controller.signal), readFollowupAssignees(apiFetch, controller.signal)]).then(
@@ -49,14 +52,15 @@ export function DecisionPanel({
         if (!next) return;
         wanted.current = null;
         const decided = currentDecisionEntry(history);
-        if (history.currentDecisionId && decided?.response)
+        if (history.currentDecisionId && decided?.response) {
+          setGuidedStarted(true);
           onFollowup({
             id: history.currentDecisionId,
             label: `${drugPresentation({ name: result.drug }).displayName} · ${decisionLabels[decided.response]}`,
             guided: true,
             due: next.due,
           });
-        else setStepMissed(true);
+        } else setStepMissed(true);
       },
       () => {
         if (!controller.signal.aborted) setError(true);
@@ -69,6 +73,7 @@ export function DecisionPanel({
     setError(false);
     setEditing(null);
     setSaved(wasSaved);
+    setGuidedStarted(false);
     setAttempt((value) => value + 1);
   }
   if (error)
@@ -87,11 +92,48 @@ export function DecisionPanel({
   const eligible = decisionStanding(evaluation, result).open && history.basis.length === 1 && history.basis[0] === 'active';
   const canWrite = roles.includes('clinician') && eligible;
   const author = head?.createdBy === actor && head.entryKind !== 'entered-in-error';
+  // One visible checklist for the decision just saved and the follow-up that follows it, so the clinician never has to infer whether the
+  // second step happened. It replaces the two separate status lines. The follow-up action lives in the checklist while it is shown, so
+  // there is only ever one "Schedule linked follow-up" button on the page; where follow-ups cannot be recorded here there is none.
+  const showChecklist = saved || stepMissed;
+  const scheduleFollowup =
+    canWrite && history.currentDecisionId && current?.response ? (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={followupBusy}
+        onClick={() => onFollowup({ id: history.currentDecisionId!, label: `${drugPresentation({ name: result.drug }).displayName} · ${decisionLabels[current.response!]}` })}
+      >
+        Schedule linked follow-up
+      </Button>
+    ) : null;
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-3">
       <p className="text-sm text-muted-foreground">A decision records clinical intent. It does not record an order, dispensing or medication use.</p>
-      {saved && <p role="status">Decision saved.</p>}
-      {stepMissed && <p role="status">Follow-up scheduling did not start. No follow-up was scheduled. Select “Schedule linked follow-up” below.</p>}
+      {showChecklist && (
+        <div role="status">
+          <ol aria-label="Decision and follow-up" className="flex flex-col gap-1 text-sm">
+            <li>Decision saved.</li>
+            <li className="flex flex-wrap items-center gap-2">
+              {recording === 'paused' ? (
+                <span>Follow-up: not available here. Follow-ups cannot be recorded in this environment.</span>
+              ) : stepMissed ? (
+                <span>Follow-up: not yet scheduled. Refresh the decision history to try again.</span>
+              ) : guidedStarted ? (
+                <>
+                  <span>Follow-up: scheduling started. Its result is reported below.</span>
+                  {scheduleFollowup}
+                </>
+              ) : (
+                <>
+                  <span>Follow-up: not requested.</span>
+                  {scheduleFollowup}
+                </>
+              )}
+            </li>
+          </ol>
+        </div>
+      )}
       {current?.response ? <p className="font-medium">Current decision: {decisionLabels[current.response]}</p> : <p>No decisions recorded.</p>}
       {current && (
         <p className="text-sm">
@@ -139,16 +181,7 @@ export function DecisionPanel({
               </Button>
             </>
           )}
-          {canWrite && history.currentDecisionId && current?.response && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={followupBusy}
-              onClick={() => onFollowup({ id: history.currentDecisionId!, label: `${drugPresentation({ name: result.drug }).displayName} · ${decisionLabels[current.response!]}` })}
-            >
-              Schedule linked follow-up
-            </Button>
-          )}
+          {!showChecklist && scheduleFollowup}
           <Button size="sm" variant="ghost" onClick={() => reload()}>
             Refresh decision history
           </Button>

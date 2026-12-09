@@ -221,7 +221,7 @@ describe('patient medication capture', () => {
     const { region, posts } = await open();
     await userEvent.click(region.getByRole('button', { name: 'Add medication' }));
     await userEvent.type(region.getByRole('combobox', { name: 'Drug' }), 'not-a-listed-ingredient');
-    expect(region.getByText('No matching drugs. Try another name.')).toBeVisible();
+    expect(region.getByText('No matching drugs in the checked list — this check covers the bundled drug list.')).toBeVisible();
     fireEvent.submit(region.getByRole('form', { name: 'Add medication' }));
     expect(await region.findByRole('alert')).toHaveTextContent('Choose a drug');
     expect(posts).toHaveLength(0);

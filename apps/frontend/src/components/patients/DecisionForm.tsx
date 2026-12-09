@@ -191,9 +191,7 @@ export function DecisionForm({
               <Checkbox id={`${formId}-followup`} checked={thenFollowup} onChange={(event) => setThenFollowup(event.target.checked)} />
               Then schedule a linked follow-up (optional)
             </label>
-            <span className="text-xs text-muted-foreground">
-              The decision is saved first. The follow-up is a second step with its own save, and it is what creates the in-app reminder.
-            </span>
+            <span className="text-xs text-muted-foreground">Step 1 saves the decision. Step 2 — the follow-up — has its own save, and it is what creates the in-app reminder.</span>
           </div>
         )}
         {kind === 'decision' && followup === 'paused' && (

@@ -54,4 +54,10 @@ describe('drug picker', () => {
     expect(names).not.toContain('Synthabrand (synthetic alpha)');
     expect(screen.getByText('6 suggestions. Type more letters to narrow the list.')).toBeInTheDocument();
   });
+  it('says a no-match is outside the checked list, not a misspelling', async () => {
+    render(<DrugPicker value="" disabled={false} onChange={vi.fn()} />);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Drug' }), 'not-a-listed-ingredient');
+    expect(screen.getByText('No matching drugs in the checked list — this check covers the bundled drug list.')).toBeVisible();
+    expect(screen.getByText('At least two letters. This check covers the bundled drug list only.')).toBeVisible();
+  });
 });
