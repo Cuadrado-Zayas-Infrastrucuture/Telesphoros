@@ -80,13 +80,39 @@ const profile: GenomicProfileDto = {
       results: [result('55555555-5555-4555-8555-555555555552', 'held', ['GENEB', 'GENEC'], { reasonCode: HELD_REASON })],
     },
     { rxcui: CLOPIDOGREL, name: 'clopidogrel', word: 'no-guideline-loaded', knowledgeChanged: false, conflict: false, results: [] },
-    { rxcui: COMBINATION, name: '5-hydroxytryptophan / melatonin', word: 'no-guideline-loaded', knowledgeChanged: false, conflict: false, results: [] },
+    { rxcui: COMBINATION, name: '5-hydroxytryptophan / melatonin', word: 'no-guideline-loaded', knowledgeChanged: false, conflict: false, combination: true, results: [] },
   ],
   check: null,
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+// The drug picker no longer reads a client list: the mock answers its search and resolve from the same canned suggestions the server ranking
+// would return (zocor finds simvastatin by its brand, fluvoxamine by its ingredient name).
+const DRUG_LIST = {
+  version: 'a'.repeat(64),
+  rxnormRelease: 'fixture',
+  cpicRelease: 'fixture',
+  attribution: 'fixture',
+  currencyNotice: 'fixture',
+  accessedAt: '2026-01-05T00:00:00.000Z',
+};
+const DRUG_SEARCH: Record<string, { rxcui: string; name: string; displayName: string; tty: 'IN' | 'MIN'; brand?: string }[]> = {
+  zocor: [{ rxcui: SIMVASTATIN, name: 'simvastatin', displayName: 'simvastatin', tty: 'IN', brand: 'Zocor' }],
+  fluvoxamine: [{ rxcui: '42355', name: 'fluvoxamine', displayName: 'fluvoxamine', tty: 'IN' }],
+};
 const serve = (body: GenomicProfileDto) => {
   auth.apiFetch.mockImplementation(async (path: string) => {
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    const resolved = path.match(/\/medications\/drugs\/([0-9]+)$/);
+    if (resolved) {
+      const item = Object.values(DRUG_SEARCH)
+        .flat()
+        .find((candidate) => candidate.rxcui === resolved[1]);
+      return item ? json({ list: DRUG_LIST, item }) : json({ message: 'Drug not found in the verified list.' }, 404);
+    }
+    if (path.endsWith('/medications/drugs')) return json({ list: DRUG_LIST });
     const rxcui = new URL(path, 'http://synthetic').searchParams.get('rxcui');
     if (rxcui === null) return json(body);
     return json({ ...body, check: { ...reviewCheck, rxcui, name: null } });
@@ -311,6 +337,19 @@ it('links a source only over https, and still names it otherwise', async () => {
 
 it('says the same in the drug checked before prescribing', async () => {
   auth.apiFetch.mockImplementation(async (path: string) => {
+    // The picker reads the drug search from the server, as in serve() above; without these branches its search would read the profile.
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    const resolved = path.match(/\/medications\/drugs\/([0-9]+)$/);
+    if (resolved) {
+      const item = Object.values(DRUG_SEARCH)
+        .flat()
+        .find((candidate) => candidate.rxcui === resolved[1]);
+      return item ? json({ list: DRUG_LIST, item }) : json({ message: 'Drug not found in the verified list.' }, 404);
+    }
+    if (path.endsWith('/medications/drugs')) return json({ list: DRUG_LIST });
     const rxcui = new URL(path, 'http://synthetic').searchParams.get('rxcui');
     if (rxcui === null) return json(profile);
     return json({ ...profile, modifierLists: { loaded: true }, check: { ...reviewCheck, rxcui, name: null, contextNotices: [sertralineLowers] } });
@@ -571,6 +610,17 @@ const checkedWith = (notices: CandidateNotice[]): GenomicProfileDto => ({
 /** Checks simvastatin (by its brand) before prescribing, with the given candidate notices on the answer, and returns its row. */
 const checkDrug = async (notices: CandidateNotice[]) => {
   auth.apiFetch.mockImplementation(async (path: string) => {
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    const resolved = path.match(/\/medications\/drugs\/([0-9]+)$/);
+    if (resolved) {
+      const item = Object.values(DRUG_SEARCH)
+        .flat()
+        .find((candidate) => candidate.rxcui === resolved[1]);
+      return item ? json({ list: DRUG_LIST, item }) : json({ message: 'Drug not found in the verified list.' }, 404);
+    }
     const rxcui = new URL(path, 'http://synthetic').searchParams.get('rxcui');
     return json(rxcui === null ? profile : checkedWith(notices));
   });
@@ -901,6 +951,11 @@ it('simulates stopping and adding modifiers in the What-if sandbox tab, renders 
 
   auth.apiFetch.mockImplementation(async (path: string) => {
     requestedUrls.push(path);
+    if (path.includes('/medications/drugs/search')) {
+      const q = new URL(path, 'http://synthetic').searchParams.get('q') ?? '';
+      return json({ list: DRUG_LIST, items: DRUG_SEARCH[q] ?? [] });
+    }
+    if (path.endsWith('/medications/drugs')) return json({ list: DRUG_LIST });
     const url = new URL(path, 'http://synthetic');
     const addParam = url.searchParams.get('addRxcui');
     const stopParam = url.searchParams.get('stopRxcui');

@@ -70,6 +70,8 @@ export interface ProfileInput {
   simulateStopRxcuis?: readonly string[];
   /** Optional display name lookup for simulated RxCUIs (pure; defaults to returning null). */
   drugNameOf?: (rxcui: string) => string | null;
+  /** Optional combination lookup against the verified drug list (pure; defaults to false). */
+  combinationOf?: (rxcui: string) => boolean;
 }
 
 /** Rule 1: current, active and verified. Only these feed the profile and the checks. */
@@ -131,7 +133,7 @@ function wordOf(results: readonly GenomicCheckResult[]): GenomicCheckWord {
 
 const changed = (e: EvaluationSummaryDto) => e.advisory.knowledge?.status === 'changed';
 
-function checkOf(rxcui: string, name: string | null, evaluations: readonly ProfileEvaluation[], genes: readonly GenomicGene[]): GenomicCheck {
+function checkOf(rxcui: string, name: string | null, combination: boolean, evaluations: readonly ProfileEvaluation[], genes: readonly GenomicGene[]): GenomicCheck {
   const matched: Array<{ evaluation: EvaluationSummaryDto; result: GenomicCheckResult }> = [];
   for (const { evaluation, drugRxcuiByResultId } of evaluations) {
     for (const result of evaluation.results) {
@@ -163,7 +165,7 @@ function checkOf(rxcui: string, name: string | null, evaluations: readonly Profi
   const conflict = results.some((r) => r.genes.some((gene) => conflicted.has(gene)));
   // Rule 6: guidelines changed since a matching result; with no match, since any evaluation, because the loaded set may now have this drug.
   const knowledgeChanged = word === 'no-guideline-loaded' ? evaluations.some((e) => changed(e.evaluation)) : matched.some((m) => changed(m.evaluation));
-  return { rxcui, name, word, knowledgeChanged, conflict, results };
+  return { rxcui, name, combination, word, knowledgeChanged, conflict, results };
 }
 
 /**
@@ -247,13 +249,14 @@ function classComparisonsOf(
   activeMedChecks: readonly GenomicCheck[],
   withNotices?: (c: GenomicCheck) => GenomicCheck,
   modifiersOf?: ModifierLookup,
+  combinationOf?: (rxcui: string) => boolean,
 ): GenomicClassComparison[] {
   const activeByRxcui = new Set(activeMedChecks.map((m) => m.rxcui));
   const groups = classes.map((group): GenomicClassComparison => {
     const activeMedicationRxcuis = [...new Set(group.drugs.map((d) => d.rxcui).filter((rxcui) => activeByRxcui.has(rxcui)))].sort(byText);
     const peers: GenomicClassPeer[] = group.drugs.map((drug) => {
       const isActiveMedication = activeByRxcui.has(drug.rxcui);
-      const rawCheck = checkOf(drug.rxcui, null, evaluations, genes);
+      const rawCheck = checkOf(drug.rxcui, null, combinationOf?.(drug.rxcui) ?? false, evaluations, genes);
       const evaluatedInStoredReports = rawCheck.results.length > 0;
       const peerGenes = [...new Set([...rawCheck.results.flatMap((r) => r.genes), ...(drug.requiredGenesHint ?? [])])].sort(byText);
       const check = evaluatedInStoredReports ? (withNotices ? withNotices(rawCheck) : rawCheck) : null;
@@ -310,6 +313,7 @@ function simulationOf(
   baselineMeds: readonly GenomicCheck[],
   modifiersOf: ModifierLookup | undefined,
   drugNameOf: ((rxcui: string) => string | null) | undefined,
+  combinationOf?: (rxcui: string) => boolean,
 ): GenomicSimulation | undefined {
   const addedRxcuis = addedInput ? [...new Set(addedInput)] : [];
   const stoppedRxcuis = stoppedInput ? [...new Set(stoppedInput)] : [];
@@ -353,7 +357,7 @@ function simulationOf(
   const addedMedDiffs: GenomicMedicationSimulationDiff[] = addedRxcuis
     .filter((rxcui) => !existingRxcuis.has(rxcui))
     .map((rxcui) => {
-      const check = checkOf(rxcui, drugNameOf?.(rxcui) ?? null, evaluations, genes);
+      const check = checkOf(rxcui, drugNameOf?.(rxcui) ?? null, combinationOf?.(rxcui) ?? false, evaluations, genes);
       const usedGenes = check.results.flatMap((r) => r.genes);
       const simulatedNotices = modifiersOf ? noticesFor(usedGenes, simulatedActive, modifiersOf) : [];
       return {
@@ -380,8 +384,8 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
   const genes = genesOf(used);
   // Rule 1: only current, active medications are modifiers (D4, P-D3); a stopped one never is.
   const active = input.medications.filter((m) => m.current && m.status === 'active');
-  const medications = active.map((m) => checkOf(m.rxcui, m.name, used, genes));
-  const check = input.checkRxcui === undefined ? null : checkOf(input.checkRxcui, null, used, genes);
+  const medications = active.map((m) => checkOf(m.rxcui, m.name, input.combinationOf?.(m.rxcui) ?? false, used, genes));
+  const check = input.checkRxcui === undefined ? null : checkOf(input.checkRxcui, null, input.combinationOf?.(input.checkRxcui) ?? false, used, genes);
   const classes = input.therapeuticClasses ?? BUNDLED_THERAPEUTIC_CLASSES;
   const profile: GenomicProfileDto = {
     patientId: input.patientId,
@@ -393,13 +397,13 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
     check,
   };
   const { modifiersOf } = input;
-  const simulation = simulationOf(input.simulateAddRxcuis, input.simulateStopRxcuis, used, genes, active, medications, modifiersOf, input.drugNameOf);
+  const simulation = simulationOf(input.simulateAddRxcuis, input.simulateStopRxcuis, used, genes, active, medications, modifiersOf, input.drugNameOf, input.combinationOf);
   // Rule 7 (PN-6): with no list loaded, nothing is added but the flag that says so.
   if (!modifiersOf) {
     return {
       ...profile,
       modifierLists: { loaded: false },
-      classComparisons: classComparisonsOf(classes, used, genes, medications),
+      classComparisons: classComparisonsOf(classes, used, genes, medications, undefined, undefined, input.combinationOf),
       ...(simulation ? { simulation } : {}),
     };
   }
@@ -419,7 +423,7 @@ export function buildGenomicProfile(input: ProfileInput): GenomicProfileDto {
     medications: medicationChecks,
     check: check === null ? null : { ...withNotices(check), candidateNotices: candidateNoticesFor(check, medications, modifiersOf) },
     modifierLists: { loaded: true },
-    classComparisons: classComparisonsOf(classes, used, genes, medicationChecks, withNotices, modifiersOf),
+    classComparisons: classComparisonsOf(classes, used, genes, medicationChecks, withNotices, modifiersOf, input.combinationOf),
     ...(simulation ? { simulation } : {}),
   };
 }

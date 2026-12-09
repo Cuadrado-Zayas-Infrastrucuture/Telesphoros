@@ -9,7 +9,6 @@ import { GenomicGeneCoverageView } from '@/components/patients/GenomicGeneCovera
 import { GenomicWhatIfSandbox } from '@/components/patients/GenomicWhatIfSandbox';
 import { Button } from '@/components/ui/Button';
 import { InfoButton } from '@/components/ui/InfoButton';
-import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS } from '@/lib/genomicProfileWords';
 import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
 import { wordLabel } from '@/lib/resultStatus';
@@ -169,10 +168,10 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
                 <p className="text-sm text-muted-foreground">No current medications match this filter.</p>
               ) : (
                 visible.map((check, index) => {
-                  const name = check.name ?? drugName(check.rxcui) ?? check.rxcui;
+                  const name = check.name ?? check.rxcui;
                   return (
                     <div key={`${check.rxcui}-${index}`} className="flex flex-col gap-1">
-                      <GenomicCheckRow check={check} name={name} genes={profile.genes} combination={isCombination(check.rxcui)} />
+                      <GenomicCheckRow check={check} name={name} genes={profile.genes} combination={check.combination ?? false} />
                       <Button
                         type="button"
                         size="sm"

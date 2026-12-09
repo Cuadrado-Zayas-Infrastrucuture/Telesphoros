@@ -1,5 +1,4 @@
 import type { GenomicCheckWord, GenomicGene, GenomicProfileDto } from '@telesphoros/shared-types';
-import { drugName } from '@/lib/genomicProfileDrugs';
 import { GENE_COVERAGE_WORDS, untestedGenes } from '@/lib/genomicProfileWords';
 import { checkWordLabel } from '@/lib/resultStatus';
 
@@ -57,7 +56,7 @@ export function buildGeneCoverage(profile: GenomicProfileDto): GeneCoverageSumma
       .filter((check) => check.results.some((result) => result.genes.includes(gene)))
       .map((check) => ({
         rxcui: check.rxcui,
-        displayName: check.name ?? drugName(check.rxcui) ?? check.rxcui,
+        displayName: check.name ?? check.rxcui,
         label: checkWordLabel(check),
         word: check.word,
       }))

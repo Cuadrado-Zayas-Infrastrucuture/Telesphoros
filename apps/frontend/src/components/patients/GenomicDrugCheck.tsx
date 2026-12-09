@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { GenomicCheck, GenomicGene } from '@telesphoros/shared-types';
+import type { DrugSearchSuggestion, GenomicCheck, GenomicGene } from '@telesphoros/shared-types';
 import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { DrugPicker } from '@/components/patients/DrugPicker';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
 import { Button } from '@/components/ui/Button';
-import { drugName, isCombination } from '@/lib/genomicProfileDrugs';
 import { readGenomicProfile } from '@/lib/genomicProfile';
 import { PROFILE_WORDS } from '@/lib/genomicProfileWords';
 
@@ -14,6 +13,8 @@ type CheckAnswer = { check: GenomicCheck; genes: GenomicGene[] } | 'unavailable'
 export function GenomicDrugCheck({ patientId, onTryAdding }: { patientId: string; onTryAdding?: (rxcui: string) => void }) {
   const { apiFetch } = useAuth();
   const [rxcui, setRxcui] = useState('');
+  // The chosen suggestion's name, kept with its code: the `?rxcui=` check names only the code, and the caller already has the name.
+  const [chosen, setChosen] = useState<DrugSearchSuggestion | null>(null);
   // Each answer is kept with the drug it is for, so an answer for an earlier choice is never shown for the drug chosen now.
   const [answer, setAnswer] = useState<{ rxcui: string; value: CheckAnswer } | null>(null);
   useEffect(() => {
@@ -37,7 +38,15 @@ export function GenomicDrugCheck({ patientId, onTryAdding }: { patientId: string
       <h3 id="genomic-check-heading" className="font-semibold">
         {PROFILE_WORDS.checkHeading}
       </h3>
-      <DrugPicker value={rxcui} disabled={false} onChange={setRxcui} />
+      <DrugPicker
+        patientId={patientId}
+        value={rxcui}
+        disabled={false}
+        onChange={(value, suggestion) => {
+          setRxcui(value);
+          setChosen(suggestion ?? null);
+        }}
+      />
       <p className="text-sm text-muted-foreground">{PROFILE_WORDS.checkNothingSaved}</p>
       {result === 'checking' && <p role="status">{PROFILE_WORDS.checkChecking}</p>}
       {result === 'unavailable' && <p>{PROFILE_WORDS.unavailable}</p>}
@@ -48,14 +57,14 @@ export function GenomicDrugCheck({ patientId, onTryAdding }: { patientId: string
       )}
       {result !== null && typeof result === 'object' && (
         <>
-          <GenomicCheckRow check={result.check} name={drugName(rxcui) ?? rxcui} genes={result.genes} combination={isCombination(rxcui)} />
+          <GenomicCheckRow check={result.check} name={chosen?.rxcui === rxcui ? chosen.displayName : rxcui} genes={result.genes} combination={result.check.combination ?? false} />
           {onTryAdding && (
             <Button
               type="button"
               size="sm"
               variant="outline"
               className="self-start"
-              aria-label={`Try adding ${drugName(rxcui) ?? rxcui} in the what-if sandbox`}
+              aria-label={`Try adding ${chosen?.rxcui === rxcui ? chosen.displayName : rxcui} in the what-if sandbox`}
               onClick={() => onTryAdding(rxcui)}
             >
               Try adding in sandbox

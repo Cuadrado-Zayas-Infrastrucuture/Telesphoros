@@ -135,6 +135,8 @@ export const genomicCheckSchema = z.strictObject({
   rxcui: z.string(),
   /** The recorded medication's name; null for a `?rxcui=` check, whose name the caller already has. */
   name: z.string().nullable(),
+  /** True when the checked drug is a combination product, checked only as the combination (spec 039 D2). Absent when the builder did not resolve it. */
+  combination: z.boolean().optional(),
   word: genomicCheckWordSchema,
   /** True when a result relied on guidelines that are no longer the loaded ones, or, for `no-guideline-loaded`, when any evaluation did. */
   knowledgeChanged: z.boolean(),

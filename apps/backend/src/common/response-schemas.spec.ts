@@ -1,4 +1,7 @@
 import {
+  drugListResponseSchema,
+  drugResolveResponseSchema,
+  drugSearchResponseSchema,
   genomicProfileDtoSchema,
   patientDemographicsDtoSchema,
   patientLinkDecisionDtoSchema,
@@ -53,6 +56,21 @@ const cases: Case[] = [
     'POST patients/:id/medications',
     patientMedicationDtoSchema,
     (s) => new PatientMedicationsController({ record: async () => s } as unknown as PatientMedicationsService).record(principal, { id: ID }, {} as never),
+  ],
+  [
+    'GET patients/:id/medications/drugs',
+    drugListResponseSchema,
+    (s) => new PatientMedicationsController({ drugList: async () => s } as unknown as PatientMedicationsService).drugList(principal, { id: ID }),
+  ],
+  [
+    'GET patients/:id/medications/drugs/search',
+    drugSearchResponseSchema,
+    (s) => new PatientMedicationsController({ searchDrugs: async () => s } as unknown as PatientMedicationsService).searchDrugs(principal, { id: ID }, { q: 'hy', limit: 7 }),
+  ],
+  [
+    'GET patients/:id/medications/drugs/:rxcui',
+    drugResolveResponseSchema,
+    (s) => new PatientMedicationsController({ resolveDrug: async () => s } as unknown as PatientMedicationsService).resolveDrug(principal, { id: ID, rxcui: '5470' }),
   ],
   [
     'GET patients/:id/demographics',

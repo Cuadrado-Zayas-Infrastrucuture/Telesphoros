@@ -93,11 +93,11 @@ const combination = (entry: DrugListEntry): number => (entry.tty === 'IN' ? 0 : 
 /** 0 for an ingredient sold under at least one brand name, 1 otherwise. */
 const unbranded = (entry: DrugListEntry): number => (entry.brands?.length ? 0 : 1);
 /**
- * Local type-ahead ranking over ingredient names and brand aliases. Nothing typed leaves the browser. Within one match
- * level (specs/041 D1): single ingredients before combinations, so Enter on the first suggestion for "hydrala" records
- * hydralazine and not hydralazine / isosorbide dinitrate; then ingredients sold under a brand name before those without
- * one, because with 6,862 ingredients a short search otherwise fills with rarely prescribed names; then shorter names,
- * then alphabetical.
+ * Type-ahead ranking over ingredient names and brand aliases. The server runs it over the verified list for drug search;
+ * the browser no longer ranks a client copy. Within one match level (specs/041 D1): single ingredients before combinations,
+ * so Enter on the first suggestion for "hydrala" records hydralazine and not hydralazine / isosorbide dinitrate; then
+ * ingredients sold under a brand name before those without one, because with 6,862 ingredients a short search otherwise
+ * fills with rarely prescribed names; then shorter names, then alphabetical.
  */
 export function rankDrugs(entries: readonly DrugListEntry[], search: string, limit: number): DrugSuggestion[] {
   const needle = search.trim().toLowerCase();

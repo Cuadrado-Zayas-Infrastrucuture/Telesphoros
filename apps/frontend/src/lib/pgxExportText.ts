@@ -1,6 +1,5 @@
 import type { GenomicCheck, GenomicGene, GenomicProfileDto } from '@telesphoros/shared-types';
 import { citationView } from '@/lib/citationView';
-import { drugName } from '@/lib/genomicProfileDrugs';
 import { awaitingLine, checkSentence, geneValue, noticeSentence, PROFILE_WORDS, summaryLine } from '@/lib/genomicProfileWords';
 import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
 import { checkWordLabel, showsWording } from '@/lib/resultStatus';
@@ -60,7 +59,7 @@ export function formatWalletGeneLine(gene: GenomicGene): string {
 }
 
 function medicationDisplayName(check: Pick<GenomicCheck, 'rxcui' | 'name'>): string {
-  return check.name ?? drugName(check.rxcui) ?? check.rxcui;
+  return check.name ?? check.rxcui;
 }
 
 /**

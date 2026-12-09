@@ -5,7 +5,7 @@ import * as axeMatchers from 'vitest-axe/matchers';
 
 expect.extend(axeMatchers);
 afterEach(() => cleanup());
-// Lazy route chunks (e.g. PatientPage + drug-list-data) can exceed RTL's 1s default under parallel workers.
+// Lazy route chunks (e.g. PatientPage) can exceed RTL's 1s default under parallel workers.
 configure({ asyncUtilTimeout: 20_000 });
 
 // axe-core probes <canvas> for colour-contrast checks; jsdom has no canvas and logs noise.
