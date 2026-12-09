@@ -213,18 +213,60 @@ it('twenty-two drugs: every row says its outcome, one result is open, and one de
   expect(screen.getAllByRole('region', { name: /^Stored result drug/ })).toHaveLength(22);
   expect(screen.getAllByText('Recommendation')).toHaveLength(22);
   expect(screen.getAllByRole('button', PANEL)).toHaveLength(1);
-  expect(screen.queryByText('Text for drug21.')).not.toBeInTheDocument();
+  // A closed row shows its one-line recommendation, so drug21's text is visible in its row even before it is opened; exactly one
+  // detail is open, so the technical details appear once.
+  expect(screen.getByText('Text for drug21. · Strong')).toBeVisible();
+  expect(screen.getAllByText('Technical details')).toHaveLength(1);
   openRow('drug21', 'Recommendation');
   expect(screen.getByText('Text for drug21.')).toBeVisible();
-  expect(screen.queryByText('Text for drug0.')).not.toBeInTheDocument();
+  expect(screen.getByText('Text for drug0. · Strong')).toBeVisible();
   expect(screen.getAllByRole('button', PANEL)).toHaveLength(1);
+  expect(screen.getAllByText('Technical details')).toHaveLength(1);
   // A re-read (the window regains focus) does not move the reader's choice.
   act(() => window.dispatchEvent(new Event('focus')));
   expect(await screen.findByText('Text for drug21.')).toBeVisible();
   // Closing it leaves every row, and no detail.
   openRow('drug21', 'Recommendation');
-  expect(screen.queryByText('Text for drug21.')).not.toBeInTheDocument();
+  expect(screen.getByText('Text for drug21. · Strong')).toBeVisible();
   expect(screen.queryByRole('button', PANEL)).not.toBeInTheDocument();
+  expect(screen.queryByText('Technical details')).not.toBeInTheDocument();
+});
+
+// UI review #5: a closed row shows the first line of the recommendation and its strength, so a long list scans without opening each
+// result; the open row does not repeat it, and only the first line is shown.
+it('a closed row shows the first line of the recommendation and its strength; the open row shows the full wording once', async () => {
+  const two = {
+    ...evaluation,
+    results: [evaluation.results[0]!, other(1, 'drugsecond', 'shown', null, 'First line here.\nSecond line stays in the detail.')],
+  };
+  auth.apiFetch.mockImplementation(async () => page(two as never));
+  show();
+  // The first result is open: its wording is in its detail, not repeated in its row.
+  expect(await screen.findByText('Z normal-low.')).toBeVisible();
+  expect(screen.getAllByText('Z normal-low.')).toHaveLength(1);
+  // The closed row shows the first line and the strength, and nothing of the second line.
+  expect(screen.getByText('First line here. · Strong')).toBeVisible();
+  expect(screen.queryByText(/Second line stays in the detail/)).not.toBeInTheDocument();
+  // Opening it shows the full wording in the detail instead of the row line, and the first result's row takes its turn.
+  openRow('drugsecond', 'Recommendation');
+  expect(screen.getByText('First line here. Second line stays in the detail.')).toBeVisible();
+  expect(screen.queryByText('First line here. · Strong')).not.toBeInTheDocument();
+  expect(screen.getByText('Z normal-low. · Strong')).toBeVisible();
+});
+
+it('a guideline that gives no recommendation shows no recommendation line in its row, even when wording was stored with it', async () => {
+  const mixed = {
+    ...evaluation,
+    results: [evaluation.results[0]!, other(1, 'drugsilent', 'no-published-recommendation', 'no-published-recommendation', 'Stored wording that is not a recommendation.')],
+  };
+  expect(() => evaluationSummaryDtoSchema.parse(mixed)).not.toThrow();
+  auth.apiFetch.mockImplementation(async () => page(mixed as never));
+  show();
+  await screen.findByText('Z normal-low.');
+  const section = within(screen.getByRole('region', { name: 'Stored result drugsilent' }));
+  expect(section.getByText('The guideline gives no recommendation for this case')).toBeVisible();
+  expect(section.getByText('No guidance — do not infer')).toBeVisible();
+  expect(section.queryByText(/Stored wording/)).not.toBeInTheDocument();
 });
 
 it('opens the current result first even when an earlier, withdrawn one is listed above it', async () => {
@@ -266,7 +308,9 @@ it('opens the result a link named, when it is on the page read', async () => {
   auth.apiFetch.mockImplementation(async () => page(two as never));
   render(<ResultsList patientId={patientId} followupBusy={false} onFollowup={() => undefined} initialResultId={two.results[1]!.id} />);
   expect(await screen.findByText('Second text.')).toBeVisible();
-  expect(screen.queryByText('First text.')).not.toBeInTheDocument();
+  // The first result is closed, so its text shows only as its row's one-line recommendation; exactly one detail is open.
+  expect(screen.getByText('First text. · Strong')).toBeVisible();
+  expect(screen.getAllByText('Technical details')).toHaveLength(1);
 });
 
 it('an assessment on hold says so with each result, and its decision history stays one click away', async () => {
