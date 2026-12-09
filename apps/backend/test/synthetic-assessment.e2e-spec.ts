@@ -15,6 +15,7 @@ import { StructuredBasisChangedError } from '../src/ledger/ledger-types';
 import { LedgerVerifier } from '../src/ledger/verifier';
 import { PatientLinkQuarantineController, ReportPatientLinkController } from '../src/patient-identity/patient-identity.controller';
 import { StructuredPreviewController } from '../src/patient-identity/structured-preview.controller';
+import { ReviewQueueController } from '../src/patient-identity/review-queue.controller';
 import { LedgerRecordsRepository } from '../src/storage/ledger-records.repository';
 import { createTestApp, usingPostgres, usingS3 } from './helpers/app';
 import { createEphemeralDatabase, type EphemeralDatabase } from './helpers/database';
@@ -49,16 +50,18 @@ const pipelineControllers = [
 const everyControllerTheSwitchCouldTouch = [
   ...pipelineControllers,
   StructuredPreviewController as unknown as ControllerClass,
+  ReviewQueueController as unknown as ControllerClass,
   GenomicProfileController as unknown as ControllerClass,
 ];
 
 describe('what the switch opens (no database needed)', () => {
-  it('is exactly the evaluation reads, clinician decisions, the genomic profile, the assessment route and the structured preview, by their own marks', () => {
+  it('is exactly the evaluation reads, clinician decisions, the genomic profile, the assessment route, the structured preview and the review queues, by their own marks', () => {
     const unlocked = everyControllerTheSwitchCouldTouch.filter((c) => Reflect.getMetadata(UNLOCKED_BY_SYNTHETIC_ASSESSMENT, c) === true).map((c) => c.name);
     expect(unlocked.sort()).toEqual([
       'ClinicianDecisionsController',
       'EvaluationsController',
       'GenomicProfileController',
+      'ReviewQueueController',
       'StructuredAssessmentController',
       'StructuredPreviewController',
     ]);

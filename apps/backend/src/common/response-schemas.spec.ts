@@ -3,10 +3,13 @@ import {
   drugResolveResponseSchema,
   drugSearchResponseSchema,
   genomicProfileDtoSchema,
+  paginatedSchema,
   patientDemographicsDtoSchema,
   patientLinkDecisionDtoSchema,
   patientMedicationDtoSchema,
   patientMedicationsDtoSchema,
+  reviewQueueFindingRowSchema,
+  reviewQueuePatientLinkRowSchema,
   structuredPreviewSchema,
   structuredRecordStateSchema,
 } from '@telesphoros/shared-types';
@@ -20,6 +23,8 @@ import type { PatientLinkService } from '../patient-identity/patient-link.servic
 import { StructuredPreviewController } from '../patient-identity/structured-preview.controller';
 import type { StructuredPreviewService } from '../patient-identity/structured-preview.service';
 import type { StructuredRecordsService } from '../patient-identity/structured-records.service';
+import { ReviewQueueController } from '../patient-identity/review-queue.controller';
+import type { ReviewQueueService } from '../patient-identity/review-queue.service';
 import { IntakeService } from '../reports/intake/intake.service';
 import { PatientMedicationsController } from '../patient-medications/patient-medications.controller';
 import type { PatientMedicationsService } from '../patient-medications/patient-medications.service';
@@ -141,6 +146,16 @@ const cases: Case[] = [
     patientLinkDecisionDtoSchema,
     (s) =>
       new ReportPatientLinkController({ decide: async () => ({ created: true, decision: s }) } as unknown as PatientLinkService).decide(principal, { id: ID }, {} as never, res),
+  ],
+  [
+    'GET review/patient-links',
+    paginatedSchema(reviewQueuePatientLinkRowSchema),
+    (s) => new ReviewQueueController({ listPatientLinks: async () => s } as unknown as ReviewQueueService).patientLinks(principal, { page: 1, pageSize: 20 }),
+  ],
+  [
+    'GET review/findings',
+    paginatedSchema(reviewQueueFindingRowSchema),
+    (s) => new ReviewQueueController({ listFindings: async () => s } as unknown as ReviewQueueService).findings(principal, { page: 1, pageSize: 20 }),
   ],
 ];
 

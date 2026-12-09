@@ -3,6 +3,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { EvaluationsController } from '../lab-reports/evaluations.controller';
 import { PatientDemographicsController } from '../patient-demographics/patient-demographics.controller';
 import { PatientIdentifiersController, ReportPatientLinkController } from '../patient-identity/patient-identity.controller';
+import { ReviewQueueController } from '../patient-identity/review-queue.controller';
 import { PatientMedicationsController } from '../patient-medications/patient-medications.controller';
 import { PatientsController } from '../patients/patients.controller';
 import { ReportsController } from '../reports/reports.controller';
@@ -14,6 +15,7 @@ const CONTROLLERS = [
   PatientsController,
   PatientIdentifiersController,
   ReportPatientLinkController,
+  ReviewQueueController,
   PatientMedicationsController,
   PatientDemographicsController,
   EvaluationsController,
@@ -43,8 +45,9 @@ describe('the route keys the access review resolves (spec 046 T-7)', () => {
     expect(routes.map((r) => r.key)).toEqual(expect.arrayContaining(['PatientsController.get', 'EvaluationsController.list', 'ReportsController.downloadUrl']));
   });
 
-  it('classifies every GET under patients/:id as patient, evaluations/:id as evaluation and reports/:id as report, and nothing else but the evaluations list', () => {
+  it('classifies every GET under patients/:id as patient, evaluations/:id as evaluation and reports/:id as report, and nothing else but the evaluations list and the review queues', () => {
     for (const { key, path } of routes) {
+      // The review queues list reports, so each row's subject is its report even though the path carries no :id — like the evaluations list names its patient.
       const expected = /^patients\/:id(\/|$)/.test(path)
         ? 'patient'
         : /^evaluations\/:id(\/|$)/.test(path)
@@ -53,7 +56,9 @@ describe('the route keys the access review resolves (spec 046 T-7)', () => {
             ? 'report'
             : key === 'EvaluationsController.list'
               ? 'patient'
-              : undefined;
+              : key === 'ReviewQueueController.patientLinks' || key === 'ReviewQueueController.findings'
+                ? 'report'
+                : undefined;
       expect({ key, path, kind: SUBJECT_KIND_BY_ROUTE[key] }).toEqual({ key, path, kind: expected });
     }
   });
