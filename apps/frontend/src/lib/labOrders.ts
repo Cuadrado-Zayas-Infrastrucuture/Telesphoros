@@ -158,6 +158,20 @@ export const canonicalCallSchema = z.looseObject({
   copyNumber: z.number().nullable().optional(),
 });
 
+export const referenceCertaintySchema = z.enum(['confirmed-reference', 'assumed-reference-not-assayed', 'confirmed-variant', 'confirmed-variant-unphased-cnv', 'no-call']);
+export type ReferenceCertainty = z.infer<typeof referenceCertaintySchema>;
+
+export const residualRiskBandSchema = z.enum(['low', 'moderate', 'elevated']);
+export type ResidualRiskBand = z.infer<typeof residualRiskBandSchema>;
+
+export const residualRiskSchema = z.strictObject({
+  group: z.string(),
+  missedActionableAlleleFreqSum: z.number(),
+  residualRiskBand: residualRiskBandSchema,
+  topMissedAlleles: z.array(z.string()),
+});
+export type ResidualRiskDto = z.infer<typeof residualRiskSchema>;
+
 export const canonicalFindingSchema = z.looseObject({
   findingId: z.string(),
   gene: z.string(),
@@ -171,6 +185,9 @@ export const canonicalFindingSchema = z.looseObject({
   copyNumber: z.number().nullable().optional(),
   limitations: z.array(z.string()).optional(),
   sourceObservationRef: z.string().nullable().optional(),
+  referenceCertainty: referenceCertaintySchema.optional(),
+  hybridDetectionDegraded: z.boolean().optional(),
+  residualRisk: residualRiskSchema.nullable().optional(),
 });
 export type CanonicalFindingDto = z.infer<typeof canonicalFindingSchema>;
 
@@ -188,6 +205,12 @@ export const ingestionReceiptSchema = z.strictObject({
   fillerOrderNumber: z.string().nullable(),
   holdReasons: z.array(holdReasonSchema),
   canonicalResult: z.looseObject({
+    assay: z
+      .looseObject({
+        manifestId: z.string().optional(),
+        manifestSha256: z.string().optional(),
+      })
+      .optional(),
     findings: z.array(canonicalFindingSchema).optional(),
   }),
   auditAttachments: z.array(z.unknown()),

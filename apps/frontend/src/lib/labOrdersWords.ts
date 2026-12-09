@@ -103,6 +103,9 @@ export const INGESTION_WORDS = {
   reportLabel: 'Source report:',
   shaLabel: 'Raw SHA-256:',
   receivedPrefix: 'Received',
+  acmManifestLabel: 'Assay manifest:',
+  hybridDegradedNotice: 'CYP2D6 structural hybrid detection degraded (incomplete CNV probes)',
+  missedAllelesPrefix: 'Untested alleles:',
 } as const;
 
 export const RECEIPT_STATUS_LABELS: Readonly<Record<IngestionStatus, string>> = {
@@ -113,4 +116,18 @@ export const RECEIPT_STATUS_LABELS: Readonly<Record<IngestionStatus, string>> = 
 export const RECEIPT_CHANNEL_LABELS: Readonly<Record<IngestionChannel, string>> = {
   'fhir-r4-genomics-3.0.0': 'FHIR R4 Genomics 3.0.0',
   'hl7-v2-oru-r01': 'HL7 v2 ORU^R01',
+};
+
+export const REFERENCE_CERTAINTY_LABELS: Readonly<Record<import('@/lib/labOrders').ReferenceCertainty, string>> = {
+  'confirmed-reference': 'Confirmed reference (*1)',
+  'assumed-reference-not-assayed': 'Assumed reference (*1 — not assayed)',
+  'confirmed-variant': 'Confirmed variant',
+  'confirmed-variant-unphased-cnv': 'Unphased CNV candidate set',
+  'no-call': 'No call',
+};
+
+export const RESIDUAL_RISK_BAND_LABELS: Readonly<Record<import('@/lib/labOrders').ResidualRiskBand, string>> = {
+  low: 'Residual false-negative risk: lower',
+  moderate: 'Residual false-negative risk: moderate',
+  elevated: 'Residual false-negative risk: elevated',
 };
