@@ -17,7 +17,6 @@ const SHA = 'a'.repeat(64);
 const REPORT_A = '11111111-1111-4111-8111-111111111111';
 const REPORT_B = '22222222-2222-4222-8222-222222222222';
 const PATIENT_A = '33333333-3333-4333-8333-333333333333';
-const PATIENT_B = '44444444-4444-4444-8444-444444444444';
 const EVAL = '55555555-5555-4555-8555-555555555555';
 const CORR = '66666666-6666-4666-8666-666666666666';
 const REVISION = '77777777-7777-4777-8777-777777777777';
@@ -427,7 +426,10 @@ describe('the quarantine retraction', () => {
       ),
     );
     await retractEvaluation(fresh, EVAL);
-    expect(JSON.parse((fresh.mock.calls[0]![1] as { body: string }).body)).not.toHaveProperty('previousCorrectionId');
+    expect(fresh).toHaveBeenCalledWith(
+      `/api/v1/evaluations/${EVAL}/corrections`,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ kind: 'retraction', reasonCode: 'wrong-patient' }) }),
+    );
     await expect(
       retractEvaluation(
         vi.fn(async () => error('CONFLICT', 409)),

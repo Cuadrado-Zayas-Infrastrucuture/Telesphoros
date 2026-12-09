@@ -1,9 +1,8 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import {
-  paginatedSchema,
   paginationQuerySchema,
-  reviewQueueFindingRowSchema,
-  reviewQueuePatientLinkRowSchema,
+  reviewQueueFindingsResponseSchema,
+  reviewQueuePatientLinksResponseSchema,
   type Paginated,
   type PaginationQuery,
   type ReviewQueueFindingRow,
@@ -34,7 +33,7 @@ export class ReviewQueueController {
     @CurrentPrincipal() principal: Principal,
     @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery,
   ): Promise<Paginated<ReviewQueuePatientLinkRow>> {
-    return paginatedSchema(reviewQueuePatientLinkRowSchema).parse(await this.queue.listPatientLinks(principal, query));
+    return reviewQueuePatientLinksResponseSchema.parse(await this.queue.listPatientLinks(principal, query));
   }
 
   /** Reports with a stored structured revision whose findings still need review. */
@@ -42,6 +41,6 @@ export class ReviewQueueController {
   @Roles('reviewer')
   @RateLimitClass('expensive')
   async findings(@CurrentPrincipal() principal: Principal, @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery): Promise<Paginated<ReviewQueueFindingRow>> {
-    return paginatedSchema(reviewQueueFindingRowSchema).parse(await this.queue.listFindings(principal, query));
+    return reviewQueueFindingsResponseSchema.parse(await this.queue.listFindings(principal, query));
   }
 }

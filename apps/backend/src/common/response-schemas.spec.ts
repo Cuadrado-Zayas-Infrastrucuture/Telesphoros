@@ -3,13 +3,12 @@ import {
   drugResolveResponseSchema,
   drugSearchResponseSchema,
   genomicProfileDtoSchema,
-  paginatedSchema,
   patientDemographicsDtoSchema,
   patientLinkDecisionDtoSchema,
   patientMedicationDtoSchema,
   patientMedicationsDtoSchema,
-  reviewQueueFindingRowSchema,
-  reviewQueuePatientLinkRowSchema,
+  reviewQueueFindingsResponseSchema,
+  reviewQueuePatientLinksResponseSchema,
   structuredPreviewSchema,
   structuredRecordStateSchema,
 } from '@telesphoros/shared-types';
@@ -149,12 +148,12 @@ const cases: Case[] = [
   ],
   [
     'GET review/patient-links',
-    paginatedSchema(reviewQueuePatientLinkRowSchema),
+    reviewQueuePatientLinksResponseSchema,
     (s) => new ReviewQueueController({ listPatientLinks: async () => s } as unknown as ReviewQueueService).patientLinks(principal, { page: 1, pageSize: 20 }),
   ],
   [
     'GET review/findings',
-    paginatedSchema(reviewQueueFindingRowSchema),
+    reviewQueueFindingsResponseSchema,
     (s) => new ReviewQueueController({ listFindings: async () => s } as unknown as ReviewQueueService).findings(principal, { page: 1, pageSize: 20 }),
   ],
 ];

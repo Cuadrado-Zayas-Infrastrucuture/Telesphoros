@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paginatedSchema } from './pagination';
 
 /**
  * The production review surface's queues (workflow item #4, spec 04): what is waiting for a reviewer, oldest first. Rows carry counts,
@@ -37,3 +38,11 @@ export const reviewQueueFindingRowSchema = z.strictObject({
   canDecide: z.boolean(),
 });
 export type ReviewQueueFindingRow = z.infer<typeof reviewQueueFindingRowSchema>;
+
+/**
+ * The paginated envelopes the review-queue controllers answer with. Named constants, not fresh `paginatedSchema(...)` calls: the
+ * response-schema spec spies on the schema's `parse`, so the controller must parse through this same instance, or the spy never sees the
+ * call and the real parse runs on the sentinel instead.
+ */
+export const reviewQueuePatientLinksResponseSchema = paginatedSchema(reviewQueuePatientLinkRowSchema);
+export const reviewQueueFindingsResponseSchema = paginatedSchema(reviewQueueFindingRowSchema);
