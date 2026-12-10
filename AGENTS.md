@@ -14,7 +14,8 @@ Instructions for AI coding agents working in this repository, for any tool. Peop
 - `apps/frontend`: React 19, Vite 8, Tailwind 4, Vitest 5, Playwright, axe-core, strict branding gate (`apps/frontend/AGENTS.md`).
 - `apps/worker`: PostgreSQL job queue, transactional outbox, verification and sweep workers.
 - `apps/ai-service`: Model serving/grounding boundary (keep out of deterministic phenotype/recommendation engine).
-- `packages/`: `shared-types`, `cpic-schema`, `help-content`, `jobs`, `fake-idp`, `smart-pilot`.
+- `packages/`: `shared-types`, `cpic-schema`, `help-content`, `jobs`, `fake-idp`.
+- `tests/smart-pilot`: local, synthetic-only SMART/FHIR rehearsal with its own entry (`src/start.ts`); the package you run rather than import.
 - `infrastructure/`: Terraform (`terraform/`, `terraform-state/`), Docker guards; `knowledge/`: versioned clinical knowledge (`cpic/` empty until clinical sign-off); `sidecars/report-reader/`: Python test-only reader wrapper; `specs/` and `docs/status/`.
 
 ## Exact commands (run from repo root, Node `22.23.5`)

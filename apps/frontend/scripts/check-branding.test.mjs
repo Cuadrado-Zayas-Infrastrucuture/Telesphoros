@@ -55,7 +55,7 @@ test('rejects reduced control targets', () => rejects(input => {
   input.textFiles[tokenPath] = input.textFiles[tokenPath].replace('--size-control: 2.75rem;', '--size-control: 2rem;');
 }, /--size-control/));
 test('rejects loss of either UI build gate', () => {
-  for (const path of ['apps/frontend/vite.config.ts', 'packages/smart-pilot/vite.config.ts']) rejects(input => {
+  for (const path of ['apps/frontend/vite.config.ts', 'tests/smart-pilot/vite.config.ts']) rejects(input => {
     input.textFiles[path] = input.textFiles[path].replace('plugins: [brandingPlugin,', 'plugins: [');
   }, /must gate every Vite build/);
 });
@@ -66,7 +66,7 @@ test('rejects motion/filter changes to the original mascot', () => {
 });
 test('rejects retired artwork returning under its old name or any other name', () => {
   const [[name, sha]] = Object.entries(approved.policy.retiredAssets);
-  for (const path of [`apps/frontend/src/assets/${name}`, 'apps/frontend/src/assets/renamed-helix.png', 'apps/frontend/public/hero.bin', 'packages/smart-pilot/ui/background.png']) rejects(input => {
+  for (const path of [`apps/frontend/src/assets/${name}`, 'apps/frontend/src/assets/renamed-helix.png', 'apps/frontend/public/hero.bin', 'tests/smart-pilot/ui/background.png']) rejects(input => {
     input.fileHashes[path] = sha;
   }, /retired artwork .* must not ship/);
 });

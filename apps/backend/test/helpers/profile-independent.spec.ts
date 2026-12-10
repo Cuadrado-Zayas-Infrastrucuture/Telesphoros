@@ -116,13 +116,13 @@ describe('which database and S3 specs the memory profile leaves to the PostgreSQ
             readers.push(relative(REPO, path));
         }
       };
-      for (const dir of ['apps', 'packages', 'scripts']) walk(join(REPO, dir));
+      for (const dir of ['apps', 'packages', 'scripts', 'tests']) walk(join(REPO, dir));
       expect(readers.sort()).toEqual([
         'apps/backend/jest.config.js',
         `apps/backend/${helper.STORE_HELPER}`,
         'apps/backend/test/helpers/profile-independent.cjs',
         'apps/backend/test/workflow/openemr.workflow.ts', // the OpenEMR workflow run, not a database or S3 spec
-        'packages/smart-pilot/openemr/verify-workflow.cjs',
+        'tests/smart-pilot/openemr/verify-workflow.cjs',
         'scripts/check-without-reader.sh',
         'scripts/readiness/local-load.cjs',
         'scripts/test-fixtures/lifecycle.test.cjs',
