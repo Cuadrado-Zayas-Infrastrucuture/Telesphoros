@@ -72,7 +72,7 @@ FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec
 RUN apt-get update && apt-get install --yes --no-install-recommends --only-upgrade \
     libcap2=1:2.66-4+deb12u3+b1 libgnutls30=3.7.9-2+deb12u7 \
     libpcre2-8-0=10.42-1+deb12u2 perl-base=5.36.0-7+deb12u4 \
-    libc6=2.36-9+deb12u14 libc-bin=2.36-9+deb12u14 dpkg=1.21.23 \
+    libc6=2.36-9+deb12u15 libc-bin=2.36-9+deb12u15 dpkg=1.21.23 \
     && rm -rf /var/lib/apt/lists/*
 COPY infrastructure/docker/runtime-rootfs.cjs /tmp/runtime-rootfs.cjs
 RUN node /tmp/runtime-rootfs.cjs /runtime-rootfs
