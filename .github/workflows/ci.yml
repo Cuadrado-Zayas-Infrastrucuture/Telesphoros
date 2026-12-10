@@ -8,10 +8,10 @@ name: ci
 
 on:
   # ready_for_review is what runs CI for a draft once it is marked ready: a draft's own runs are skipped (the `changes` job below), so without it a
-  # draft's skipped, "successful" checks would be the only ones on the head (guard: scope.test.mjs). The other three are GitHub's defaults.
+  # draft's skipped, "successful" checks would be the only ones on the head (guard: scope-classify.test.mjs). The other three are GitHub's defaults.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Merge Queue batches run the complete workflow (scope.mjs returns everything on merge_group); post-merge push to main reuses the proof.
+  # Merge Queue batches run the complete workflow (the classifier returns everything on merge_group); post-merge push to main reuses the proof.
   merge_group:
   # The complete run, with the standalone PostgreSQL profile that pull requests leave out (docs/ops/ci-cd.md "Nightly"). 07:41 UTC is 03:41 in Puerto Rico,
   # when no merge is likely: it shares the concurrency group of pushes to main, and a queued run is replaced by a newer queued one. Skipped when an
@@ -38,7 +38,8 @@ env:
   NODE_VERSION: "22.23.5"
 
 jobs:
-  # Decides what this run must do (.github/ci/scope.mjs; docs/ops/ci-cd.md "Skipping work: what is proved"). It is not a required check: when it fails,
+  # Decides what this run must do (dorny/paths-filter plus .github/ci/scope-classify.mjs, with .github/ci/nightly-reuse.mjs and
+  # .github/ci/merge-reuse.mjs; docs/ops/ci-cd.md "Skipping work: what is proved"). It is not a required check: when it fails,
   # every job below runs anyway, so a broken decision costs minutes, never coverage. secret-scan never waits for it.
   changes:
     name: changes
@@ -50,6 +51,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      # paths-filter lists a pull request's changed files through the REST API, which needs pull-requests: read.
+      pull-requests: read
     outputs:
       heavy: ${{ steps.scope.outputs.heavy }}
       guards: ${{ steps.scope.outputs.guards }}
@@ -65,25 +68,59 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # The changed files, per area. On a pull request paths-filter reads them from the API; on a push to main it diffs
+      # against the previous commit (base defaults to the default branch, which is the branch pushed to). The terraform
+      # and postgres filters are ANY-quantified ("at least one changed file matches"); the `all` filter supplies the full
+      # list the classifier needs for its ALL-quantified decisions. merge_group, schedule and workflow_dispatch runs skip
+      # this step: they run everything unless a reuse step below proves otherwise.
+      - name: List the changed files by area
+        id: filter
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+        uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590 # v3.0.3
+        with:
+          list-files: json
+          filters: |
+            terraform:
+              - 'infrastructure/**'
+              - '.tflint.hcl'
+              - '.github/**'
+            postgres:
+              - 'scripts/test-fixtures/**'
+              - 'scripts/local-review/**'
+              - 'scripts/check-without-reader.sh'
+              - 'apps/backend/migrations/**'
+              - 'apps/backend/test/helpers/reader-engine*'
+              - 'apps/backend/test/helpers/fixture-*'
+              - 'apps/backend/test/helpers/spec-deadline.*'
+            all:
+              - '**'
+      # The nightly does nothing when an earlier nightly already passed everything at this commit of main.
+      - name: Reuse an earlier nightly at this commit
+        id: nightly
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/ci/nightly-reuse.mjs
+      # A push to main reuses the proof when a merge_group run verified this commit, or when the merge commit's tree
+      # was verified by a pull-request run (condition B; kept while the merge queue's live state is unverified).
+      - name: Reuse the proof for this push to main
+        id: merge
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/ci/merge-reuse.mjs
       - name: Decide the scope of this run
         id: scope
         env:
-          GH_TOKEN: ${{ github.token }}
+          REUSE: ${{ steps.nightly.outputs.reuse || steps.merge.outputs.reuse }}
+          CHANGED_FILES: ${{ steps.filter.outputs.all_files }}
+          TERRAFORM: ${{ steps.filter.outputs.terraform }}
+          POSTGRES: ${{ steps.filter.outputs.postgres }}
           RELEASE_ENABLED: ${{ vars.IMAGE_RELEASE_ROLE_ARN != '' }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
-        # A pull request must not decide its own scope: the decision code is read from the base branch, never from the change under review.
-        # The base must be a full commit id: an empty one would make `git show` read the index, which is the change's own copy.
-        # If the base copy cannot be read the step fails, `changes` fails, and every job runs.
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            printf '%s\n' "$BASE_SHA" | grep -Eq '^[0-9a-f]{40}$'
-            git show "$BASE_SHA:.github/ci/scope.mjs" > "$RUNNER_TEMP/scope.mjs"
-            node "$RUNNER_TEMP/scope.mjs"
-          else
-            node .github/ci/scope.mjs
-          fi
+        # A pull request no longer decides its scope from the base branch's copy of a script: the filter config lives
+        # in this file, which the pull request itself supplies. Human review of changes under .github/ is the control
+        # that stops a pull request skipping its own required jobs (docs/ops/ci-cd.md "Who decides the scope").
+        run: node .github/ci/scope-classify.mjs
 
   # Fast gate: types, lint, the unit/API suites on the in-memory store, the production builds,
   # the knowledge-directory check, and the infrastructure tripwire.
@@ -148,7 +185,7 @@ jobs:
       - name: Build the AI library the configuration loader imports
         run: pnpm --filter @telesphoros/ai-service build
       # The three guards below run on every pull request, including documentation-only ones: they are the only code that reads docs/ and CLAUDE.md
-      # (scope.test.mjs lists the readers). Everything above is skipped when only documentation changed.
+      # (scope-classify.test.mjs lists the readers). Everything above is skipped when only documentation changed.
       - name: Unconditional guards (infra, CI config, workflows)
         run: |
           node .github/ci/run-parallel.mjs --concurrency 2 <<'TASKS'
