@@ -26,7 +26,7 @@ Separate setup calls perform capture acceptance, evaluation and reviewer correct
 
 The test overwrites one newly created source object with synthetic D02, then deletes only its originally pinned D01 version to prove refusal. The blast radius is that run's unique emulator bucket; the fixture recreates the bytes. No retention policy is changed. The test database is dropped after execution. As in the existing S3 test helpers, synthetic emulator objects/buckets remain until the disposable emulator is reset; this is not production retention behavior.
 
-The launcher replaces `packages/smart-pilot/openemr/.runtime/workflow-verification.json` with RUNNING, then PASS or FAIL. It records timestamps, Git HEAD, whether the worktree was dirty, and test dependency boundaries; the command's exit status is authoritative. A dirty-worktree result is local working-tree evidence, not exact-commit CI evidence. Interrupted runs can remain RUNNING. Aggregate step counts are printed without identifiers.
+The launcher replaces `tests/smart-pilot/openemr/.runtime/workflow-verification.json` with RUNNING, then PASS or FAIL. It records timestamps, Git HEAD, whether the worktree was dirty, and test dependency boundaries; the command's exit status is authoritative. A dirty-worktree result is local working-tree evidence, not exact-commit CI evidence. Interrupted runs can remain RUNNING. Aggregate step counts are printed without identifiers.
 
 After testing, restart the ordinary local viewer with `pnpm demo:smart` if desired. Its prior private runtime configuration is unchanged.
 
