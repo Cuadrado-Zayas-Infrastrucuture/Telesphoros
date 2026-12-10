@@ -116,7 +116,7 @@ jobs:
           path: |
             ~/.fhir/packages
             ~/.cache/telesphoros-fhir-ig
-          key: fhir-ig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/smart-pilot/test/fhir-ig/validate.mjs') }}
+          key: fhir-ig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/smart-pilot/test/fhir-ig/validate.mjs') }}
       # Build every workspace first so the concurrent checks below read finished dist/ outputs without racing on writes.
       - name: Production builds
         if: ${{ needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure' }}
