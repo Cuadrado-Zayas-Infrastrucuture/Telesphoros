@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ArrowUpFromLine, ChartColumn, ChevronsUpDown, FileText, House, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
+import { ArrowUpFromLine, ChartColumn, ChevronsUpDown, ClipboardCheck, FileText, House, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
 import productMark from '@/assets/telesphoros-shield-rx.png';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -124,6 +124,8 @@ export function WorkspaceSidebar() {
     { kind: 'link', to: '/reports', panel: 'Reports', label: words.reports, icon: FileText, show: canRead },
     { kind: 'link', to: '/reports/upload', panel: 'Attach a report', label: 'Attach a report', icon: ArrowUpFromLine, show: roles.some((role) => WRITER_ROLES.includes(role)) },
     { kind: 'followups', show: followups },
+    // Workflow item #4: the production review surface, reviewer only, like the follow-ups destination.
+    { kind: 'link', to: '/review', panel: 'Review', label: words.review, icon: ClipboardCheck, show: roles.includes('reviewer') },
     { kind: 'link', to: '/usage', panel: 'Usage', label: words.usage, icon: ChartColumn, show: roles.some((role) => ADMIN_ROLES.includes(role)) },
   ];
   const items = everything.filter((item) => item.show);

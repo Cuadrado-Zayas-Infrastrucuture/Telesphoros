@@ -128,7 +128,7 @@ describe('screens (spec 050 LS1-D2)', () => {
     expect([...TRANSLATED_SCREENS]).toEqual([]);
   });
 
-  it('every route that names a screen names a known one, and the four screens are named', () => {
+  it('every route that names a screen names a known one, and the five screens are named', () => {
     const named: string[] = [];
     function walk(list: RouteObject[]) {
       for (const route of list) {
@@ -139,6 +139,6 @@ describe('screens (spec 050 LS1-D2)', () => {
     }
     walk(routes);
     expect(named.filter((screen) => !(SCREENS as readonly string[]).includes(screen))).toEqual([]);
-    expect(new Set(named)).toEqual(new Set(['home', 'patient', 'sign-in']));
+    expect(new Set(named)).toEqual(new Set(['home', 'patient', 'sign-in', 'review']));
   });
 });

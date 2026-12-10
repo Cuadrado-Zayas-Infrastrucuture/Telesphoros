@@ -241,8 +241,12 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
       // Spec 049: Home (the worklist) for the clinical read roles. Spec 052 RC-6: no Chat for anyone; Help (spec 053 C1b) is not a panel item.
       [['clinician'], ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
       [['reader'], ['Home', 'Patients', 'Reports', 'Recents']],
-      [['reviewer'], ['Home', 'Patients', 'Reports', 'Follow-ups', 'Recents']],
+      [['reviewer'], ['Home', 'Patients', 'Reports', 'Follow-ups', 'Review', 'Recents']],
       [['admin'], ['Usage']],
+      [
+        ['clinician', 'reviewer'],
+        ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Review', 'Recents'],
+      ],
       [
         ['admin', 'clinician'],
         ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Usage', 'Recents'],
@@ -280,6 +284,14 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
       usage: '/usage',
       help: '/assistant',
     });
+  });
+
+  it('points Review at its page for a reviewer, and shows no Review link to anyone else (workflow item #4)', async () => {
+    const { unmount } = open('/settings', ['reviewer']);
+    expect((await primary()).getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/review');
+    unmount();
+    open('/settings', ['clinician']);
+    expect((await primary()).queryByRole('link', { name: 'Review' })).toBeNull();
   });
 
   it('shows the recent reports one line each, the status as a word in color, and each row opens its report on the Reports page (D3)', async () => {

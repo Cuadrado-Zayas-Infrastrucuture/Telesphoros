@@ -11,6 +11,7 @@ import {
 } from '@telesphoros/shared-types';
 import type { Principal } from '../auth/principal';
 import { AppException } from '../common/app-exception';
+import type { ReportRecord } from '../storage/records';
 import { StructuredRevisionsRepository, type StoredSourceResolution, type StoredStructuredRevision, type StructuredSnapshot } from '../storage/structured-revisions.repository';
 import { StructuredPreviewService } from './structured-preview.service';
 import { reconcileStructured } from './structured-reconciliation';
@@ -82,6 +83,38 @@ export class StructuredRecordsService {
         throw AppException.conflict('Open the report of one of the conflicting sources to resolve it.');
     });
     return { created, state: await this.state(principal, p) };
+  }
+
+  /**
+   * The finding-review queue's per-report state, derived by the same reconciliation and review-state rules the record read shows — never
+   * re-derived here. Null when the report holds no stored revision, or its review state is not one the queue lists (complete, or a held /
+   * superseded revision that is not reviewable). A snapshot that cannot be read because the source or patient changed (409) is not queueable
+   * now, so it leaves no row instead of failing the queue; any other failure still fails the read.
+   */
+  async queueFindingState(
+    tenantId: string,
+    report: ReportRecord,
+  ): Promise<{ status: 'awaiting-review' | 'in-progress' | 'attention'; total: number; unreviewed: number; held: number } | null> {
+    if (!report.uploadedAt || !report.sha256 || !report.objectVersion) return null;
+    let snapshot: StructuredSnapshot;
+    try {
+      snapshot = await this.records.readForReport(tenantId, { patientId: report.patientId, reportId: report.id, sha256: report.sha256, objectVersion: report.objectVersion });
+    } catch (error) {
+      if (error instanceof AppException && error.getStatus() === 409) return null;
+      throw error;
+    }
+    const stored = snapshot.revisions.find((r) => r.reportId === report.id);
+    if (!stored) return null;
+    const evaluation = this.evaluate(tenantId, report.patientId, snapshot);
+    const { state, reasons } = evaluation.disposition(stored);
+    const review = this.reviewState(stored, state, reasons, this.conflictFor(stored, evaluation), snapshot);
+    if (review.status !== 'awaiting-review' && review.status !== 'in-progress' && review.status !== 'attention') return null;
+    return {
+      status: review.status,
+      total: review.findings.length,
+      unreviewed: review.findings.filter((f) => f.decision === 'unreviewed').length,
+      held: review.findings.filter((f) => f.decision === 'held').length,
+    };
   }
 
   /** Pure reconciliation of one patient's complete stored set: conflicts, the resolutions still current, and each source's disposition. */

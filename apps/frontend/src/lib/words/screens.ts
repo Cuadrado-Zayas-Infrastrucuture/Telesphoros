@@ -7,7 +7,7 @@ import type { WordShape, WordTable, Words } from './defineWords';
  * shows Spanish only when the app's language is Spanish and the screen is listed in TRANSLATED_SCREENS, which a slice does once every fixed
  * string on it has signed Spanish (R5). Every other screen stays wholly English, marked `lang="en"` while the app is in Spanish (R6).
  */
-export const SCREENS = ['shell', 'home', 'patient', 'sign-in'] as const;
+export const SCREENS = ['shell', 'home', 'patient', 'sign-in', 'review'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** Empty until slice LS2: no screen has Spanish yet. */
