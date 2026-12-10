@@ -59,7 +59,7 @@ gate_clone() { # the commit this release plans from
 
 # The claim: one owner at a time plans or applies against the stack. Taken with mkdir, which is atomic; never broken by a script.
 claim_check() {
-  [ -n "${CLAIM_OWNER:-}" ] || die "set CLAIM_OWNER to the name you took the claim with (claim.sh take NAME REASON)"
+  [ -n "${CLAIM_OWNER:-}" ] || die "set CLAIM_OWNER to the name you took the claim with (release.sh claim take NAME REASON)"
   [ -f "$CLAIM_DIR/owner.json" ] || die "no claim is held: run claim.sh take $CLAIM_OWNER <reason> first"
   node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.owner===process.argv[2]?0:1)' "$CLAIM_DIR/owner.json" "$CLAIM_OWNER" \
     || die "the claim is held by someone else: $(node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(c.owner+" since "+c.started+" ("+c.reason+")")' "$CLAIM_DIR/owner.json")"

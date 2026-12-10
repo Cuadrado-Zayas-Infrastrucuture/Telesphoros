@@ -7,13 +7,13 @@ Date: 2026-11-01. Prepared and rehearsed locally; no AWS plan, apply, migration 
 Use the authorized release checkout pinned to the reviewed commit and the existing private stack configuration and exclusive claim. The scripts still require the expected account/role, canonical variable checksum, running image, clean main checkout and matching state serial/lineage. This document supplies no live authorization.
 
 ```sh
-CLAIM_OWNER=NAME scripts/staging/release/plan.sh FENCE-CLOSE COMMIT close-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh plan FENCE-CLOSE COMMIT close-001
 # Read the saved plan text and the archived source/target variable diff; obtain approval for that exact plan hash.
-CLAIM_OWNER=NAME scripts/staging/release/apply.sh FENCE-CLOSE COMMIT PLAN_SHA256 close-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh apply FENCE-CLOSE COMMIT PLAN_SHA256 close-001
 
-CLAIM_OWNER=NAME scripts/staging/release/plan.sh FENCE-OPEN COMMIT open-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh plan FENCE-OPEN COMMIT open-001
 # Review and approve the new saved plan separately.
-CLAIM_OWNER=NAME scripts/staging/release/apply.sh FENCE-OPEN COMMIT PLAN_SHA256 open-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh apply FENCE-OPEN COMMIT PLAN_SHA256 open-001
 ```
 
 Operation ids contain 1–48 lowercase letters, digits or hyphens. Every attempt has its own private `releases/COMMIT/fences/OPERATION_ID/` directory: archived `source.tfvars`, generated `fc.tfvars` or `fo.tfvars`, binary plan, readable plan, JSON projection, metadata, an atomic apply-start marker and apply log. Existing attempts cannot be overwritten. Use a fresh id for a later close/open cycle, including repeated operations on the same image/commit. An apply names the same operation and the exact reviewed binary plan SHA-256. A previous apply-start marker blocks a second start even if its log does not yet exist. The detached runner rechecks the saved plan, variable files and archived/current source before apply and before canonical publication; it also hashes the copy before publishing. An edit during rollout holds publication and requires reviewed recovery. Read the final `== apply exit status: N` line; starting the detached process is not success.
