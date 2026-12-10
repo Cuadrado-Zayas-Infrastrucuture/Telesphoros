@@ -268,7 +268,7 @@ test('investor demo CI guard rejects missing, swallowed, optional, unpinned and 
     workflow.replace(buildRun, ''),
     workflow.replace(buildRun, '').replace(suiteRun, suiteRun + buildRun),
     workflow.replace('  browser-demo:\n', '  browser-demo:\n    if: false\n'),
-    workflow.replace('  terraform:\n', '  terraform:\n    steps:\n      - run: pnpm test:product-demo:ci\n'),
+    workflow.replace(terraformJobHead, '  terraform:\n    name: terraform\n    steps:\n      - run: pnpm test:product-demo:ci\n'),
   ]) assert.ok(productDemoJobProblems(changed).length > 0);
 });
 
@@ -291,6 +291,10 @@ const policyEvidenceEnv = '\n        env:\n          FD7A_TEST_EVIDENCE_DIR: ${{
 const terraformNode = '- uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: ${{ env.NODE_VERSION }}';
 const terraformSetup = '- uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1\n        with:\n          terraform_version: "1.16.5"\n          terraform_wrapper: false';
 const policyRetention = '- name: Retain standalone policy producer evidence\n        if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: fd7a-policy-producer-${{ github.run_attempt }}\n          path: ${{ runner.temp }}/fd7a-policy-*/\n          retention-days: 7\n          if-no-files-found: error';
+/** The Terraform job header, with its name line. The bare `  terraform:\n` anchor also matches the paths-filter key in the
+ * changes job (`            terraform:`), so a replace on it mutates the filter block, not the job — and the Terraform guard,
+ * which only reads the job, then reports nothing. Anchor job mutations here. */
+const terraformJobHead = '  terraform:\n    name: terraform\n';
 
 /** Required commands are deliberately canonical: wrappers/conditions must not turn failure into acceptance.
  * The checks below assert intent, not whole-step text: a producer's run line must be the command, once, in order,
@@ -789,21 +793,38 @@ test('Terraform gate refuses optional, swallowed, filtered, cached or misplaced 
   const variants = [];
   for (const command of terraformCommands) {
     const line = '      - run: ' + command + '\n';
-    for (const suffix of [' || true', '; true', ' --test-skip-pattern=.', ' -filter=state.tftest.hcl']) variants.push(workflow.replace(line, line.trimEnd() + suffix + '\n'));
-    for (const override of ['if: false', 'continue-on-error: true', 'working-directory: infrastructure/terraform', 'shell: bash {0}']) variants.push(workflow.replace(line, line + '        ' + override + '\n'));
+    for (const suffix of [' || true', '; true', ' --test-skip-pattern=.', ' -filter=state.tftest.hcl'])
+      variants.push([`suffix ${suffix} on ${command}`, workflow.replace(line, line.trimEnd() + suffix + '\n')]);
+    for (const override of ['if: false', 'continue-on-error: true', 'working-directory: infrastructure/terraform', 'shell: bash {0}'])
+      variants.push([`override ${override} on ${command}`, workflow.replace(line, line + '        ' + override + '\n')]);
   }
-  for (const setting of ['if: false', 'continue-on-error: true', 'defaults:\n      run:\n        working-directory: infrastructure/terraform', 'env:\n      FD7A_TERRAFORM_BIN: cached-producer']) variants.push(workflow.replace('  terraform:\n', '  terraform:\n    ' + setting + '\n'));
-  variants.push(workflow.replace('jobs:\n', 'defaults:\n  run:\n    working-directory: infrastructure/terraform\njobs:\n'));
-  variants.push(workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22"'));
-  variants.push(workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22.23.5"\n  TF_CLI_ARGS_test: -filter=tests/policy.tftest.hcl'));
-  variants.push(workflow.replace('  terraform:\n', '  terraform:\n    # adversarial cached result step\n    steps:\n      - uses: actions/cache@' + 'a'.repeat(40) + ' # v1\n'));
-  variants.push(workflow.replace(terraformCommands[1], terraformCommands[1].replace(' -lockfile=readonly', '')));
-  variants.push(workflow.replace(terraformCommands[5], terraformCommands[5].replace(' -backend=false', '')));
-  for (const changed of variants) { assert.notEqual(changed, workflow); assert.ok(terraformJobProblems(changed).length > 0); }
+  for (const setting of [
+    'if: false',
+    'continue-on-error: true',
+    'defaults:\n      run:\n        working-directory: infrastructure/terraform',
+    'env:\n      FD7A_TERRAFORM_BIN: cached-producer',
+  ])
+    variants.push([`job-level ${setting}`, workflow.replace(terraformJobHead, '  terraform:\n    ' + setting + '\n    name: terraform\n')]);
+  variants.push(['top-level defaults', workflow.replace('jobs:\n', 'defaults:\n  run:\n    working-directory: infrastructure/terraform\njobs:\n')]);
+  variants.push(['NODE_VERSION 22', workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22"')]);
+  variants.push(['TF_CLI_ARGS_test', workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22.23.5"\n  TF_CLI_ARGS_test: -filter=tests/policy.tftest.hcl')]);
+  variants.push([
+    'adversarial cached result step',
+    workflow.replace(
+      terraformJobHead,
+      '  terraform:\n    # adversarial cached result step\n    steps:\n      - uses: actions/cache@' + 'a'.repeat(40) + ' # v1\n    name: terraform\n',
+    ),
+  ]);
+  variants.push(['drop -lockfile=readonly from init', workflow.replace(terraformCommands[1], terraformCommands[1].replace(' -lockfile=readonly', ''))]);
+  variants.push(['drop -backend=false from init', workflow.replace(terraformCommands[5], terraformCommands[5].replace(' -backend=false', ''))]);
+  for (const [label, changed] of variants) {
+    assert.notEqual(changed, workflow, label);
+    assert.ok(terraformJobProblems(changed).length > 0, label);
+  }
 });
 
 test('Terraform gate requires pinned runtimes before producers and retains native policy evidence', () => {
-  const start = workflow.indexOf('  terraform:\n');
+  const start = workflow.indexOf(terraformJobHead);
   const end = workflow.indexOf('  terraform-lint:\n', start);
   const job = workflow.slice(start, end);
   const inTerraform = (before, after) => {
@@ -811,22 +832,30 @@ test('Terraform gate requires pinned runtimes before producers and retains nativ
     return workflow.slice(0, start) + job.replace(before, after) + workflow.slice(end);
   };
   const variants = [
-    inTerraform(terraformNode, ''), inTerraform(terraformSetup, ''), inTerraform(policyRetention, ''),
-    inTerraform(terraformNode, terraformNode.replace('node-version: ${{ env.NODE_VERSION }}', 'node-version: 24')),
-    inTerraform(terraformSetup, terraformSetup.replace('1.16.5', '1.16.4')),
-    inTerraform(terraformSetup, terraformSetup.replace('terraform_wrapper: false', 'terraform_wrapper: true')),
-    inTerraform(terraformNode, terraformNode + '\n        if: false'),
-    inTerraform(terraformSetup, terraformSetup + '\n        continue-on-error: true'),
-    inTerraform(policyEvidenceEnv, policyEvidenceEnv + '\n          FD7A_TERRAFORM_BIN: cached-producer'),
-    inTerraform(policyRetention, policyRetention.replace('if: always()', 'if: success()')),
-    inTerraform(policyRetention, policyRetention.replace('if-no-files-found: error', 'if-no-files-found: warn')),
-    inTerraform(policyRetention, policyRetention.replace('/fd7a-policy-*/', '/cached-policy/')),
-    inTerraform(policyRetention, policyRetention.replace('retention-days: 7', 'retention-days: 1')),
-    inTerraform('    timeout-minutes: 15\n    steps:\n', '    timeout-minutes: 30\n    steps:\n'),
+    ['remove terraformNode', inTerraform(terraformNode, '')],
+    ['remove terraformSetup', inTerraform(terraformSetup, '')],
+    ['remove policyRetention', inTerraform(policyRetention, '')],
+    ['node-version 24', inTerraform(terraformNode, terraformNode.replace('node-version: ${{ env.NODE_VERSION }}', 'node-version: 24'))],
+    ['terraform 1.16.4', inTerraform(terraformSetup, terraformSetup.replace('1.16.5', '1.16.4'))],
+    ['terraform_wrapper true', inTerraform(terraformSetup, terraformSetup.replace('terraform_wrapper: false', 'terraform_wrapper: true'))],
+    ['node + if: false', inTerraform(terraformNode, terraformNode + '\n        if: false')],
+    ['setup + continue-on-error', inTerraform(terraformSetup, terraformSetup + '\n        continue-on-error: true')],
+    ['policy evidence env + FD7A_TERRAFORM_BIN', inTerraform(policyEvidenceEnv, policyEvidenceEnv + '\n          FD7A_TERRAFORM_BIN: cached-producer')],
+    ['retention if: success()', inTerraform(policyRetention, policyRetention.replace('if: always()', 'if: success()'))],
+    ['retention if-no-files-found warn', inTerraform(policyRetention, policyRetention.replace('if-no-files-found: error', 'if-no-files-found: warn'))],
+    ['retention path /cached-policy/', inTerraform(policyRetention, policyRetention.replace('/fd7a-policy-*/', '/cached-policy/'))],
+    ['retention-days 1', inTerraform(policyRetention, policyRetention.replace('retention-days: 7', 'retention-days: 1'))],
+    ['timeout 30', inTerraform('    timeout-minutes: 15\n    steps:\n', '    timeout-minutes: 30\n    steps:\n')],
   ];
   const move = '      ' + terraformNode + '\n';
-  variants.push(inTerraform(move, '').replace('      - run: ' + terraformCommands[0] + '\n', '      - run: ' + terraformCommands[0] + '\n' + move));
-  for (const changed of variants) { assert.notEqual(changed, workflow); assert.ok(terraformJobProblems(changed).length > 0); }
+  variants.push([
+    'move node setup after first producer',
+    inTerraform(move, '').replace('      - run: ' + terraformCommands[0] + '\n', '      - run: ' + terraformCommands[0] + '\n' + move),
+  ]);
+  for (const [label, changed] of variants) {
+    assert.notEqual(changed, workflow, label);
+    assert.ok(terraformJobProblems(changed).length > 0, label);
+  }
 });
 
 test('every actual Terraform and Node producer command preserves a native nonzero exit', () => {
