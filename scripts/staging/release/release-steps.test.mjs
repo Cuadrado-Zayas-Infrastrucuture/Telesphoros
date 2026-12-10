@@ -1,4 +1,4 @@
-// Tests for scripts/staging/release/{image,migrate}.sh (spec 027, PR 3b). Imported by infrastructure/terraform/guard.test.mjs (`pnpm test:infra`).
+// Tests for scripts/staging/release/release.sh (image, migrate, prune-snapshots) (spec 027, PR 3b). Imported by infrastructure/terraform/guard.test.mjs (`pnpm test:infra`).
 // The scripts run for real against stand-ins: `aws`, `terraform`, `gh` and `docker` that answer from files and STUB_* variables and log their
 // calls, a `run-task.sh` in the backend clone that plays `migrate status` and `migrate-up`, and a real git repository whose release commit is a
 // merge (for CI's tree reuse). The real verify-image.mjs writes the break-glass record. What this cannot prove: that AWS, GitHub and Docker
@@ -143,21 +143,21 @@ const clearLogs = () => { for (const n of ['aws', 'docker', 'gh', 'run-task']) r
 const out = (r) => r.stdout + r.stderr;
 
 test('image: the reason, the claim and CI come first; nothing is built before they pass', () => {
-  assert.match(out(run('image.sh', [COMMIT])), /usage: image\.sh BUILD COMMIT/);
-  assert.match(out(run('image.sh', ['BUILD', 'abc'])), /full 40-character commit id/);
-  assert.match(out(run('image.sh', ['BUILD', COMMIT])), /no .*break-glass-reason\.txt/);
+  assert.match(out(run('release.sh', ['image', COMMIT])), /usage: release\.sh image BUILD COMMIT/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', 'abc'])), /full 40-character commit id/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT])), /no .*break-glass-reason\.txt/);
   mkdirSync(rel, { recursive: true });
   writeFileSync(join(rel, 'break-glass-reason.txt'), 'too short');
-  assert.match(out(run('image.sh', ['BUILD', COMMIT])), /one line of 10 to 300 characters/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT])), /one line of 10 to 300 characters/);
   writeFileSync(join(rel, 'break-glass-reason.txt'), 'CI cannot sign in this account;\nfounder approved\n');
-  assert.match(out(run('image.sh', ['BUILD', COMMIT])), /one line of 10 to 300 characters/, 'two lines are refused');
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT])), /one line of 10 to 300 characters/, 'two lines are refused');
   writeFileSync(join(rel, 'break-glass-reason.txt'), 'CI cannot sign in this account; founder approved an unsigned synthetic staging image');
-  assert.match(out(run('image.sh', ['BUILD', COMMIT], { CLAIM_OWNER: 'session-b' })), /held by someone else: session-a/);
-  assert.match(out(run('image.sh', ['BUILD', COMMIT], { STUB_IMAGE_JOB: 'failure' })), /image job on .* is 'failure', not success/);
-  assert.match(out(run('image.sh', ['BUILD', COMMIT], { STUB_IMAGE_JOB: 'skipped', STUB_PR_IMAGE_JOB: 'failure' })), /is 'completed failure', not success/);
-  assert.match(out(run('image.sh', ['BUILD', COMMIT], { STUB_PUSH_RUN: '' })), /no push run of ci\.yml/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT], { CLAIM_OWNER: 'session-b' })), /held by someone else: session-a/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT], { STUB_IMAGE_JOB: 'failure' })), /image job on .* is 'failure', not success/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT], { STUB_IMAGE_JOB: 'skipped', STUB_PR_IMAGE_JOB: 'failure' })), /is 'completed failure', not success/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT], { STUB_PUSH_RUN: '' })), /no push run of ci\.yml/);
   mkdirSync(join(rel, '.image.lock'));
-  assert.match(out(run('image.sh', ['BUILD', COMMIT])), /another run of this step holds/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT])), /another run of this step holds/);
   rmSync(join(rel, '.image.lock'), { recursive: true });
   // A merge whose tree is not its pull-request head's (main moved before the merge): the head's CI run proves nothing about it.
   git(clone, 'checkout', '-q', '-b', 'side', `${COMMIT}^1`);
@@ -173,7 +173,7 @@ test('image: the reason, the claim and CI come first; nothing is built before th
   git(clone, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   mkdirSync(join(priv, 'releases', moved), { recursive: true });
   writeFileSync(join(priv, 'releases', moved, 'break-glass-reason.txt'), readFileSync(join(rel, 'break-glass-reason.txt')));
-  assert.match(out(run('image.sh', ['BUILD', moved], { STUB_IMAGE_JOB: 'skipped' })), /merge tree differs from the pull-request head tree: no reuse/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', moved], { STUB_IMAGE_JOB: 'skipped' })), /merge tree differs from the pull-request head tree: no reuse/);
   git(clone, 'reset', '-q', '--hard', COMMIT);
   git(clone, 'update-ref', 'refs/remotes/origin/main', COMMIT);
   assert.ok(!/buildx build|push/.test(log('docker')), 'nothing was built or pushed');
@@ -193,7 +193,7 @@ test('image: a clinical change since the running image stops the step before any
   const crel = join(priv, 'releases', clinical);
   mkdirSync(crel, { recursive: true });
   writeFileSync(join(crel, 'break-glass-reason.txt'), readFileSync(join(rel, 'break-glass-reason.txt')));
-  const stopped = run('image.sh', ['BUILD', clinical]);
+  const stopped = run('release.sh', ['image', 'BUILD', clinical]);
   assert.equal(stopped.status, 1, out(stopped));
   assert.match(out(stopped), /1 clinical file\(s\) changed since [0-9a-f]{8}: the release needs a clinical review record[\s\S]*changed: apps\/backend\/src\/services\/recommendation-engine\/rule\.ts[\s\S]*clinical review refused/);
   assert.ok(!/buildx build|push/.test(log('docker')), 'nothing was built or pushed');
@@ -201,7 +201,7 @@ test('image: a clinical change since the running image stops the step before any
   // With the founder's exception (staging only) the gate passes; the step then goes on to its build, which this test does not follow.
   const changed = 'apps/backend/src/services/recommendation-engine/rule.ts';
   writeFileSync(join(crel, 'clinical-review.json'), JSON.stringify({ schema: 'clinical-review/1', base: BASE, candidate: clinical, changed: [changed], exception: { reason: 'no reviewer key yet; synthetic staging only' } }));
-  const excepted = run('image.sh', ['BUILD', clinical], { STUB_REHEARSAL_EXIT: '1' });
+  const excepted = run('release.sh', ['image', 'BUILD', clinical], { STUB_REHEARSAL_EXIT: '1' });
   assert.match(out(excepted), /clinical review: EXCEPTION, without the review \(staging only\)[\s\S]*synthetic rehearsal failed: not pushing/);
   rmSync(`${clone}-release-${clinical.slice(0, 8)}`, { recursive: true, force: true });
   git(clone, 'worktree', 'prune');
@@ -212,15 +212,15 @@ test('image: a clinical change since the running image stops the step before any
 });
 
 test('image: a failed rehearsal pushes nothing; an unfinished scan writes no new_image.txt; a dirty build worktree is refused', () => {
-  const failed = run('image.sh', ['BUILD', COMMIT], { STUB_REHEARSAL_EXIT: '1' });
+  const failed = run('release.sh', ['image', 'BUILD', COMMIT], { STUB_REHEARSAL_EXIT: '1' });
   assert.equal(failed.status, 1);
   assert.match(failed.stdout + failed.stderr, /synthetic rehearsal failed: not pushing/);
   assert.match(log('docker'), /buildx build --platform linux\/amd64/);
   assert.ok(!/^push/m.test(log('docker')), 'the image was not pushed');
   writeFileSync(join(W, 'stray.txt'), '');
-  assert.match(out(run('image.sh', ['BUILD', COMMIT])), /build worktree is not clean/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT])), /build worktree is not clean/);
   rmSync(join(W, 'stray.txt'));
-  const pending = run('image.sh', ['BUILD', COMMIT], { STUB_SCAN: 'IN_PROGRESS' });
+  const pending = run('release.sh', ['image', 'BUILD', COMMIT], { STUB_SCAN: 'IN_PROGRESS' });
   assert.equal(pending.status, 1);
   assert.match(out(pending), /scan is IN_PROGRESS, not COMPLETE/);
   assert.ok(existsSync(join(stubDir, 'pushed')), 'it was pushed this time');
@@ -229,7 +229,7 @@ test('image: a failed rehearsal pushes nothing; an unfinished scan writes no new
 
 test('image: CI reused by tree, the tag reused from ECR, the break-glass record written, new_image.txt last; a second run refused', () => {
   clearLogs();
-  const r = run('image.sh', ['BUILD', COMMIT], { STUB_IMAGE_JOB: 'skipped' });
+  const r = run('release.sh', ['image', 'BUILD', COMMIT], { STUB_IMAGE_JOB: 'skipped' });
   assert.equal(r.status, 0, out(r));
   assert.match(r.stdout, /tree reuse: pull-request head [0-9a-f]{8} \(same tree\), run 202, image job: completed success/);
   assert.match(r.stdout, /tag already in ECR: reusing it, no rebuild/);
@@ -241,7 +241,7 @@ test('image: CI reused by tree, the tag reused from ECR, the break-glass record 
   assert.deepEqual([record.method, record.environment, record.images], ['break-glass', 'staging', [NEW]]);
   assert.match(record.reason, /founder approved an unsigned synthetic staging image/);
   assert.match(readFileSync(join(rel, 'scan.txt'), 'utf8'), /CVE-0000-0001/);
-  assert.match(out(run('image.sh', ['BUILD', COMMIT])), /new_image\.txt exists: the image step already finished/);
+  assert.match(out(run('release.sh', ['image', 'BUILD', COMMIT])), /new_image\.txt exists: the image step already finished/);
 });
 
 const migrateReady = (pending) => {
@@ -251,11 +251,11 @@ const migrateReady = (pending) => {
   clearLogs();
 };
 // The manual snapshots the stand-in lists: [8-hex-letter, date, status?], as `--output text` prints them. Other names are listed too, so
-// prune-snapshots.sh is shown to leave them alone.
+// release.sh prune-snapshots is shown to leave them alone.
 const snapshots = (rows, extra = '') => writeFileSync(join(stubDir, 'manual_snaps'),
   rows.map(([h, d, st = 'available']) => `telesphoros-staging-pre-${h.repeat(8).slice(0, 8)}\t${st}\t${d}T08:00:00.000Z`).join('\n') + '\n' + extra);
 const deleted = () => [...log('aws').matchAll(/delete-db-snapshot --db-snapshot-identifier (\S+)/g)].map((m) => m[1]);
-// This release's IMAGE plan as plan.sh leaves it once the release check passed: the plan, its var file and its record (the real plan-record.mjs).
+// This release's IMAGE plan as release.sh plan leaves it once the release check passed: the plan, its var file and its record (the real plan-record.mjs).
 const STATE = { serial: 40, lineage: 'lineage-1' };
 const imagePlanned = () => {
   writeFileSync(join(stubDir, 'state.json'), JSON.stringify({ version: 4, ...STATE, resources: [] }));
@@ -273,21 +273,21 @@ const noChange = () => {
 
 test('migrate: the MIGRATE apply, the migration task on NEW and steady services come first', () => {
   migrateReady('0071');
-  assert.match(out(run('migrate.sh', [COMMIT])), /usage: migrate\.sh MIGRATE COMMIT/);
-  assert.match(out(run('migrate.sh', ['MIGRATE', COMMIT])), /MIGRATE apply of this release did not finish/);
+  assert.match(out(run('release.sh', ['migrate', COMMIT])), /usage: release\.sh migrate MIGRATE COMMIT/);
+  assert.match(out(run('release.sh', ['migrate', 'MIGRATE', COMMIT])), /MIGRATE apply of this release did not finish/);
   writeFileSync(join(rel, 'm-apply.txt'), 'x\n== apply exit status: 0\n');
   imagePlanned();
   writeFileSync(join(stubDir, 'migrate_image'), `${OLD}\n`);
-  assert.match(out(run('migrate.sh', ['MIGRATE', COMMIT])), /migrate task definition runs sha256:a{64}, not the NEW image/);
+  assert.match(out(run('release.sh', ['migrate', 'MIGRATE', COMMIT])), /migrate task definition runs sha256:a{64}, not the NEW image/);
   writeFileSync(join(stubDir, 'migrate_image'), `${NEW}\n`);
-  assert.match(out(run('migrate.sh', ['MIGRATE', COMMIT], { STUB_SERVICE: '2 IN_PROGRESS 1 1' })), /telesphoros-staging-api is not steady/);
+  assert.match(out(run('release.sh', ['migrate', 'MIGRATE', COMMIT], { STUB_SERVICE: '2 IN_PROGRESS 1 1' })), /telesphoros-staging-api is not steady/);
   noChange();
 });
 
 test('migrate: the schema waits for this release IMAGE plan, recorded (so the release check passed it) and still matching the stack', () => {
   migrateReady('0071');
   const refused = (why, re) => {
-    const r = run('migrate.sh', ['MIGRATE', COMMIT]);
+    const r = run('release.sh', ['migrate', 'MIGRATE', COMMIT]);
     assert.equal(r.status, 1, why);
     assert.match(out(r), re, why);
     assert.ok(!/migrate-status/.test(log('run-task')), `${why}: not even migrate status ran`);
@@ -296,7 +296,7 @@ test('migrate: the schema waits for this release IMAGE plan, recorded (so the re
   };
   for (const f of ['i.tfplan', 'i.tfplan.meta.json', 'release.tfvars']) {
     rmSync(join(rel, f));
-    refused(`no ${f}`, /no recorded IMAGE plan for this release: run plan\.sh IMAGE/);
+    refused(`no ${f}`, /no recorded IMAGE plan for this release: run release\.sh plan IMAGE/);
   }
   writeFileSync(join(rel, 'i.tfplan.meta.json'), 'not a record\n');
   refused('an unreadable record', /STALE: no record next to the plan[\s\S]*plan IMAGE again before migrating/);
@@ -306,23 +306,23 @@ test('migrate: the schema waits for this release IMAGE plan, recorded (so the re
   refused('the plan file replaced', /STALE: planSha256[\s\S]*plan IMAGE again/);
   writeFileSync(join(rel, 'release.tfvars'), 'api_image = "edited"\n');
   refused('the var file edited', /STALE: varSha256[\s\S]*plan IMAGE again/);
-  const ok = run('migrate.sh', ['MIGRATE', COMMIT], { STUB_NO_GETS: '1' });
+  const ok = run('release.sh', ['migrate', 'MIGRATE', COMMIT], { STUB_NO_GETS: '1' });
   assert.match(out(ok), /expected pending: 0071\nok\n/, 'with the recorded plan the gates pass (and the idle window stops it before any change)');
   noChange();
 });
 
 test('migrate: pending must be exactly what this release carries, and staging idle, before any snapshot or migration', () => {
   migrateReady('0070, 0071');
-  const more = run('migrate.sh', ['MIGRATE', COMMIT]);
+  const more = run('release.sh', ['migrate', 'MIGRATE', COMMIT]);
   assert.equal(more.status, 1);
   assert.match(out(more), /pending is 0070 0071, not exactly 0071[\s\S]*nothing migrated/);
   noChange();
   migrateReady('(none)');
-  assert.match(out(run('migrate.sh', ['MIGRATE', COMMIT])), /pending is \(none\), not exactly 0071/, 'a stale facts file is not an interrupted run');
+  assert.match(out(run('release.sh', ['migrate', 'MIGRATE', COMMIT])), /pending is \(none\), not exactly 0071/, 'a stale facts file is not an interrupted run');
   noChange();
   migrateReady('0071');
-  assert.match(out(run('migrate.sh', ['MIGRATE', COMMIT], { STUB_NO_GETS: '1' })), /idleness is unproven/);
-  const busy = run('migrate.sh', ['MIGRATE', COMMIT], { STUB_WRITES: '1' });
+  assert.match(out(run('release.sh', ['migrate', 'MIGRATE', COMMIT], { STUB_NO_GETS: '1' })), /idleness is unproven/);
+  const busy = run('release.sh', ['migrate', 'MIGRATE', COMMIT], { STUB_WRITES: '1' });
   assert.match(out(busy), /staging is not idle/);
   assert.match(busy.stdout, /1 {2}POST \/api\/v1\/x 201/);
   noChange();
@@ -331,7 +331,7 @@ test('migrate: pending must be exactly what this release carries, and staging id
 test('migrate: snapshot, migrate-up, then pending (none) recorded; a resumed run accepts what is left; nothing pending takes no snapshot', () => {
   migrateReady('0071');
   snapshots([['a', '2026-10-31'], ['b', '2026-11-01'], ['c', '2026-11-05'], ['d', '2026-11-08']]);
-  const r = run('migrate.sh', ['MIGRATE', COMMIT]);
+  const r = run('release.sh', ['migrate', 'MIGRATE', COMMIT]);
   assert.equal(r.status, 0, out(r));
   assert.match(r.stdout, /== 6\. migrate status after[\s\S]*== 7\. Keep the newest 3 pre-migration snapshots[\s\S]*Deleted 1 older[\s\S]*Done/);
   assert.deepEqual(deleted(), ['telesphoros-staging-pre-aaaaaaaa'], 'only the oldest beyond three');
@@ -339,17 +339,17 @@ test('migrate: snapshot, migrate-up, then pending (none) recorded; a resumed run
   assert.match(log('run-task'), /migrate-status --yes\nmigrate-up --yes\nmigrate-status --yes/);
   assert.equal(readFileSync(join(rel, 'migrate-status.txt'), 'utf8'), 'pending: (none)\n');
   assert.ok(existsSync(join(rel, 'migrate-up.started')));
-  assert.match(out(run('migrate.sh', ['MIGRATE', COMMIT])), /migrate-status\.txt exists/);
+  assert.match(out(run('release.sh', ['migrate', 'MIGRATE', COMMIT])), /migrate-status\.txt exists/);
 
   rmSync(join(rel, 'migrate-status.txt'));
   migrateReady('0071');
-  const still = run('migrate.sh', ['MIGRATE', COMMIT], { STUB_AFTER: '0071' });
+  const still = run('release.sh', ['migrate', 'MIGRATE', COMMIT], { STUB_AFTER: '0071' });
   assert.equal(still.status, 1);
   assert.match(out(still), /migrations still pending/);
   assert.ok(!existsSync(join(rel, 'migrate-status.txt')));
 
   migrateReady('(none)');
-  const resumed = run('migrate.sh', ['MIGRATE', COMMIT]);
+  const resumed = run('release.sh', ['migrate', 'MIGRATE', COMMIT]);
   assert.equal(resumed.status, 0, out(resumed));
   assert.match(resumed.stdout, /a migrate-up already started for this release[\s\S]*Nothing to migrate/);
   noChangeExceptStatus();
@@ -362,7 +362,7 @@ test('migrate: snapshot, migrate-up, then pending (none) recorded; a resumed run
   git(clone, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   git(clone, 'checkout', '-q', 'main');
   migrateReady('(none)');
-  const nothing = run('migrate.sh', ['MIGRATE', COMMIT]);
+  const nothing = run('release.sh', ['migrate', 'MIGRATE', COMMIT]);
   assert.equal(nothing.status, 0, out(nothing));
   assert.match(nothing.stdout, /expected pending: \(none\)[\s\S]*Nothing to migrate/);
   noChangeExceptStatus();
@@ -375,8 +375,8 @@ function noChangeExceptStatus() {
 }
 
 test('prune-snapshots: keeps the newest 3 pre-migration snapshots, deletes only with --yes, and touches nothing else', () => {
-  const prune = (args, env) => { clearLogs(); return run('prune-snapshots.sh', args, env); };
-  assert.match(out(prune([])), /usage: prune-snapshots\.sh DB_IDENTIFIER/);
+  const prune = (args, env) => { clearLogs(); return run('release.sh', ['prune-snapshots', ...args], env); };
+  assert.match(out(prune([])), /usage: release\.sh prune-snapshots DB_IDENTIFIER/);
   assert.match(out(prune(['telesphoros-staging', '--force'])), /usage/);
   assert.match(out(prune(['Bad_Name'])), /usage/);
   assert.equal(log('aws'), '', 'nothing is asked of AWS before the arguments are right');
@@ -423,7 +423,7 @@ test('migrate: a failed prune is a warning after the migration, never a stopped 
   git(clone, 'checkout', '-q', 'main');
   migrateReady('0071');
   snapshots([['a', '2026-10-31'], ['b', '2026-11-01'], ['c', '2026-11-05'], ['d', '2026-11-08']]);
-  const r = run('migrate.sh', ['MIGRATE', COMMIT], { STUB_DELETE_FAIL: '1' });
+  const r = run('release.sh', ['migrate', 'MIGRATE', COMMIT], { STUB_DELETE_FAIL: '1' });
   assert.equal(r.status, 0, out(r));
   assert.match(out(r), /WARNING: pruning old snapshots failed[\s\S]*Done/);
   assert.equal(readFileSync(join(rel, 'migrate-status.txt'), 'utf8'), 'pending: (none)\n');
@@ -431,7 +431,7 @@ test('migrate: a failed prune is a warning after the migration, never a stopped 
 });
 
 test('the steps name no release: no commit, account, path, host or migration number is written into them', () => {
-  for (const f of ['image.sh', 'migrate.sh', 'prune-snapshots.sh', 'migration-pending.mjs', 'lib.sh', 'verify.sh', 'frontend.sh', 'state-backup.sh']) {
+  for (const f of ['release.sh', 'migration-pending.mjs', 'lib.sh']) {
     const text = readFileSync(join(here, f), 'utf8');
     for (const [what, re] of [['a commit', /\b[0-9a-f]{40}\b/], ['an account', /\b[0-9]{12}\b/], ['a home path', /\/Users\//], ['a host', /telesphoros\.app/],
       ['a migration number', /\b00[0-9]{2}\b/], ['BSD-only stat (CI runs GNU stat)', /\bstat -f\b/]]) assert.ok(!re.test(text), `${f} names ${what}`);

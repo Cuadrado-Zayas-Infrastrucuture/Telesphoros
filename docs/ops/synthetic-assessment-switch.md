@@ -21,12 +21,12 @@ the two image lines. So the switch has its own two modes, built like the medicat
 ## Commands
 
 ```sh
-CLAIM_OWNER=NAME scripts/staging/release/plan.sh ASSESSMENT-ON COMMIT on-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh plan ASSESSMENT-ON COMMIT on-001
 # Read the saved plan text and the archived source/target variable diff; approve that exact plan hash.
-CLAIM_OWNER=NAME scripts/staging/release/apply.sh ASSESSMENT-ON COMMIT PLAN_SHA256 on-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh apply ASSESSMENT-ON COMMIT PLAN_SHA256 on-001
 
-CLAIM_OWNER=NAME scripts/staging/release/plan.sh ASSESSMENT-OFF COMMIT off-001
-CLAIM_OWNER=NAME scripts/staging/release/apply.sh ASSESSMENT-OFF COMMIT PLAN_SHA256 off-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh plan ASSESSMENT-OFF COMMIT off-001
+CLAIM_OWNER=NAME scripts/staging/release/release.sh apply ASSESSMENT-OFF COMMIT PLAN_SHA256 off-001
 ```
 
 Operation ids are 1 to 48 lower-case letters, digits or hyphens. Each attempt has its own private `releases/COMMIT/assessments/OPERATION_ID/` folder
