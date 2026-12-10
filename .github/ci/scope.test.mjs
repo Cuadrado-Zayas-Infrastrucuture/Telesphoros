@@ -147,7 +147,7 @@ test('reuse: terraform and terraform-lint skipped in the pull-request run count 
 });
 
 test('the image job is skipped only when every changed path is outside the image; a release, the lockfile or the workflow keeps it', async t => {
-  for (const p of ['apps/frontend/src/a.tsx', 'apps/ai-service/src/a.ts', 'packages/smart-pilot/src/a.ts', 'infrastructure/terraform/api.tf', 'infrastructure/lambda/x/index.js',
+  for (const p of ['apps/frontend/src/a.tsx', 'apps/ai-service/src/a.ts', 'tests/smart-pilot/src/a.ts', 'infrastructure/terraform/api.tf', 'infrastructure/lambda/x/index.js',
     'specs/001-tenant-capability/spec.md', '.claude/skills/speckit-analyze/SKILL.md', 'docs/ops/ci-cd.md', 'README.md']) assert.equal(outsideImagePath(p), true, p);
   for (const p of ['apps/backend/src/a.ts', 'apps/worker/src/a.ts', 'packages/shared-types/src/a.ts', 'packages/jobs/src/a.ts', 'packages/cpic-schema/a.json', 'packages/fake-idp/src/a.ts',
     'infrastructure/docker/api.Dockerfile', 'pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', '.dockerignore', '.github/workflows/ci.yml', 'docs/clinical-validation/r.json',
@@ -419,7 +419,7 @@ test('docsPath accepts only markdown under docs/, in the repository root, and do
   for (const ok of ['docs/STATUS.md', 'docs/ops/ci-cd.md', 'docs/ops/staging-expected.json', 'docs/design/previews/notes.md', 'README.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md']) assert.equal(docsPath(ok), true, ok);
   for (const no of ['docs/clinical-validation/report-lookup-offline-v1-results.json', 'docs/design/previews/landing-mobile-375.png', 'docs/.gitkeep', 'docs/x.MD', 'docs/x.md.bak',
     'docs/', 'docs', 'docs.md/x.ts', 'xdocs/a.md', 'apps/backend/README.md', 'knowledge/lab-report-reader/v2-handoff/ORIGIN.md', '.github/pull_request_template.md',
-    '.claude/skills/speckit-plan/SKILL.md', 'specs/002-signed-image-release/spec.md', 'packages/smart-pilot/test/fhir-ig/README.md', 'docs/a\0b.md', 'a.md\0.ts']) assert.equal(docsPath(no), false, no);
+    '.claude/skills/speckit-plan/SKILL.md', 'specs/002-signed-image-release/spec.md', 'tests/smart-pilot/test/fhir-ig/README.md', 'docs/a\0b.md', 'a.md\0.ts']) assert.equal(docsPath(no), false, no);
 });
 
 test('outsideServicePath skips backend/worker service tests only for frontend, specs, and docsPath', async t => {
