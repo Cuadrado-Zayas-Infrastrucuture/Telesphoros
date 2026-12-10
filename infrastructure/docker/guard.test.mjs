@@ -131,15 +131,15 @@ test('public CA bytes match owner-confirmed pin',()=>{
 const rootIgnore = readFileSync(new URL('../../.dockerignore', import.meta.url), 'utf8');
 export function pilotContextProblems(source) {
   const lines = source.split('\n').map(line => line.trim());
-  return ['packages/smart-pilot/openemr/.runtime', 'packages/smart-pilot/dist-ui']
+  return ['tests/smart-pilot/openemr/.runtime', 'tests/smart-pilot/dist-ui']
     .filter(pattern => !lines.includes(pattern));
 }
 test('root build context excludes synthetic pilot runtime and viewer output', () => {
   assert.deepEqual(pilotContextProblems(rootIgnore), []);
 });
-for (const pattern of ['packages/smart-pilot/openemr/.runtime', 'packages/smart-pilot/dist-ui']) {
+for (const pattern of ['tests/smart-pilot/openemr/.runtime', 'tests/smart-pilot/dist-ui']) {
   test(`detects missing pilot context exclusion: ${pattern}`, () => {
-    const valid = `${rootIgnore}\npackages/smart-pilot/openemr/.runtime\npackages/smart-pilot/dist-ui\n`;
+    const valid = `${rootIgnore}\ntests/smart-pilot/openemr/.runtime\ntests/smart-pilot/dist-ui\n`;
     assert.ok(pilotContextProblems(valid.split('\n').filter(line => line !== pattern).join('\n')).includes(pattern));
   });
 }

@@ -56,7 +56,7 @@ test('recursive build delegates the dependency graph once without nested rebuild
 });
 
 test('standalone hooks still build every declared prerequisite', () => {
-  for (const [file, required] of [['apps/backend/package.json', 'shared-types'], ['packages/smart-pilot/package.json', 'shared-types'], ['apps/worker/package.json', 'jobs']]) {
+  for (const [file, required] of [['apps/backend/package.json', 'shared-types'], ['tests/smart-pilot/package.json', 'shared-types'], ['apps/worker/package.json', 'jobs']]) {
     const pkg = JSON.parse(readFileSync(resolve(__dirname, '../..', file), 'utf8'));
     for (const name of ['pretypecheck', 'prebuild', 'pretest']) {
       const script = pkg.scripts[name];
