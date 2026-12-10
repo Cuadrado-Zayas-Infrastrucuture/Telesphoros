@@ -4,7 +4,7 @@
 #   STAGING_ACCOUNT_ID   12 digits                       BACKEND_CLONE   the founder's backend clone (on main)
 #   TERRAFORM            the pinned 1.16.5 binary         TF_DATA_DIR     the backend's data directory
 #   STAGING_ROLE_ARN_PART  optional; the caller's ARN must contain it (for example the role name)
-#   API_BASE_URL, APP_URL  https://<host>, no path: the API and the web app (verify.sh and frontend.sh only)
+#   API_BASE_URL, APP_URL  https://<host>, no path: the API and the web app (release.sh verify and release.sh frontend only)
 # The canonical var file is $PRIVATE/staging/current.tfvars, with its sha256 beside it; it is the only var file a release reads.
 # Each release writes its outputs to $PRIVATE/releases/<commit>/, never copies of these scripts.
 
@@ -60,7 +60,7 @@ gate_clone() { # the commit this release plans from
 # The claim: one owner at a time plans or applies against the stack. Taken with mkdir, which is atomic; never broken by a script.
 claim_check() {
   [ -n "${CLAIM_OWNER:-}" ] || die "set CLAIM_OWNER to the name you took the claim with (release.sh claim take NAME REASON)"
-  [ -f "$CLAIM_DIR/owner.json" ] || die "no claim is held: run claim.sh take $CLAIM_OWNER <reason> first"
+  [ -f "$CLAIM_DIR/owner.json" ] || die "no claim is held: run release.sh claim take $CLAIM_OWNER <reason> first"
   node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(c.owner===process.argv[2]?0:1)' "$CLAIM_DIR/owner.json" "$CLAIM_OWNER" \
     || die "the claim is held by someone else: $(node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(c.owner+" since "+c.started+" ("+c.reason+")")' "$CLAIM_DIR/owner.json")"
 }
@@ -126,7 +126,7 @@ build_lambdas() { # LOG; sets LAMBDAS to the names built
     [ -z "$(find "$dir/dist" \( -type f ! -perm 644 \) -o \( -type d ! -perm 755 \))" ] || die "the $name bundle has a file Lambda cannot read (not 644)"
   done
 }
-# What a plan zipped, next to the plan; apply.sh refuses when a zip changed after it (a rebuild in the clone would upload code nobody planned).
+# What a plan zipped, next to the plan; release.sh apply refuses when a zip changed after it (a rebuild in the clone would upload code nobody planned).
 bundle_record() { # FILE
   local name
   : > "$1"
