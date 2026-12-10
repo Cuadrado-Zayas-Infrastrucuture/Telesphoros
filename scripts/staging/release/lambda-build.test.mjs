@@ -1,5 +1,5 @@
 // Tests for the Lambda bundles a release plan builds (lib.sh build_lambdas, spec 027 T022). Imported by infrastructure/terraform/guard.test.mjs.
-// plan.sh and apply.sh run for real against stand-ins: a `pnpm` that records each call and writes a dist the way the test asks, and a
+// release.sh plan and release.sh apply run for real against stand-ins: a `pnpm` that records each call and writes a dist the way the test asks, and a
 // `terraform` whose plan zips each dist into .build/<name>.zip the way archive_file does. What this cannot prove: what the archive provider puts
 // in a zip (lambda-build-rehearsal.test.mjs runs it for real) and whether Lambda reads a file; the scripts refuse a mode other than 644 instead.
 import assert from 'node:assert/strict';
@@ -110,7 +110,7 @@ const fresh = () => {
 };
 const plan = (env) => {
   fresh();
-  const r = run('plan.sh', ['INFRA', COMMIT], env);
+  const r = run('release.sh', ['plan', 'INFRA', COMMIT], env);
   return { ...r, pin: r.stdout.match(/plan sha256: ([0-9a-f]{64})/)?.[1] };
 };
 const waitFor = (file) => {
@@ -123,7 +123,7 @@ const waitFor = (file) => {
 const zip = join(tfdir, '.build/demo.zip');
 const bundles = join(rel, 'x.tfplan.bundles');
 
-test('claim', () => assert.equal(run('claim.sh', ['take', 'session-a', 'lambda bundles']).status, 0));
+test('claim', () => assert.equal(run('release.sh', ['claim', 'take', 'session-a', 'lambda bundles']).status, 0));
 
 test('the pnpm stand-in answers per folder as corepack does, so a plan launched outside the clone is checked against the clone', () => {
   const version = (cwd) => spawnSync(join(bin, 'pnpm'), ['--version'], { cwd, encoding: 'utf8' }).stdout.trim();
@@ -152,18 +152,18 @@ test('apply refuses a zip rebuilt after the plan, and a plan without a bundle re
   assert.equal(p.status, 0, p.stdout + p.stderr);
   const planned = readFileSync(zip);
   writeFileSync(zip, 'code v2\n');
-  const rebuilt = run('apply.sh', ['INFRA', COMMIT, p.pin]);
+  const rebuilt = run('release.sh', ['apply', 'INFRA', COMMIT, p.pin]);
   assert.equal(rebuilt.status, 1);
   assert.match(rebuilt.stderr, /the demo Lambda bundle changed after the plan: plan again/);
   rmSync(zip);
-  assert.match(run('apply.sh', ['INFRA', COMMIT, p.pin]).stderr, /the demo Lambda bundle changed after the plan/, 'a deleted zip too');
+  assert.match(run('release.sh', ['apply', 'INFRA', COMMIT, p.pin]).stderr, /the demo Lambda bundle changed after the plan/, 'a deleted zip too');
   writeFileSync(zip, planned);
   const record = readFileSync(bundles);
   rmSync(bundles);
-  assert.match(run('apply.sh', ['INFRA', COMMIT, p.pin]).stderr, /no bundle record next to the plan/);
+  assert.match(run('release.sh', ['apply', 'INFRA', COMMIT, p.pin]).stderr, /no bundle record next to the plan/);
   assert.ok(!existsSync(join(rel, 'x-apply.txt')), 'nothing was started');
   writeFileSync(bundles, record);
-  const applied = run('apply.sh', ['INFRA', COMMIT, p.pin]);
+  const applied = run('release.sh', ['apply', 'INFRA', COMMIT, p.pin]);
   assert.equal(applied.status, 0, applied.stdout + applied.stderr);
   assert.match(waitFor(join(rel, 'x-apply.txt')), /== apply exit status: 0/);
 });
