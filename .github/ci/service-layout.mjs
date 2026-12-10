@@ -28,6 +28,13 @@ function resolvedJob(text, key) {
   const anchor = text.match(/^      - &service_deadline\n([\s\S]*?)(?=^      - |$(?![\s\S]))/m)?.[1];
   return anchor ? block.replace('      - *service_deadline\n', '      - ' + anchor.replace(/^ {8}/, '')) : block;
 }
+// A profile command must be its own line, optionally followed by the tee redirect that captures its log:
+// an assignment added before it or a flag added after it changes the line and must be flagged.
+const hasProfileCommand = (step, command) =>
+  step.split('\n').some((line) => {
+    const trimmed = line.trim();
+    return trimmed === command || trimmed.startsWith(command + ' 2>&1');
+  });
 export function serviceLayoutProblems(text) {
   const problems = [];
   const require = (ok, label) => { if (!ok) problems.push(label); };
@@ -84,7 +91,7 @@ export function serviceLayoutProblems(text) {
         const matches = steps.filter(s => s.includes('node .github/ci/service-evidence.mjs run worker') && s.includes("<<'PROFILE'"));
         require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the worker profile');
         const profileStep = matches[0] ?? '';
-        require(profileStep.includes('pnpm --filter @telesphoros/worker test'), key + ' worker profile runs the worker suite');
+        require(hasProfileCommand(profileStep, 'pnpm --filter @telesphoros/worker test'), key + ' worker profile runs the worker suite');
         require(/! grep -F "NOT RUNNING"/.test(profileStep), key + ' worker profile refuses a service that reports NOT RUNNING');
         require(job.includes('name: service-worker-${{ github.run_attempt }}') && job.includes('path: ${{ runner.temp }}/service-worker\n'), key + ' retains attempt-specific worker completion');
       } else {
@@ -96,7 +103,7 @@ export function serviceLayoutProblems(text) {
         const matches = steps.filter(s => s.includes(`node .github/ci/service-evidence.mjs run ${profile} --shard`) && s.includes("<<'PROFILE'"));
         require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the sharded profile');
         const profileStep = matches[0] ?? '';
-        require(profileStep.includes(command), key + ' sharded profile runs the profile command');
+        require(hasProfileCommand(profileStep, command), key + ' sharded profile runs the profile command');
         require(/! grep -F "\[jest\] NOT RUNNING"/.test(profileStep), key + ' sharded profile refuses a service that reports NOT RUNNING');
         require(job.includes(`name: service-profile-${profile}-shard-\${{ matrix.shard }}-of-3-\${{ github.run_attempt }}`)
           && job.includes(`path: \${{ runner.temp }}/service-profile-${profile}-shard-\${{ matrix.shard }}-of-3\n`), key + ' retains attempt-specific sharded completion');

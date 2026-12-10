@@ -199,18 +199,18 @@ const scope = (r) => [r.heavy, r.guards, r.terraform, r.archive, r.services];
 
 test('a pull request that changes only documentation runs only the docs guards; any other file brings the whole run back', () => {
   const result = decide(prEnv(['docs/ops/new-note.md', 'README.md'], { terraform: 'false', postgres: 'false' }));
-  assert.deepEqual(scope(result), [false, true, false, false], result.reason);
+  assert.deepEqual(scope(result), [false, true, false, false, false], result.reason);
   assert.match(result.reason, /only documentation changed \(2 files/);
   // Each case carries the filter outputs paths-filter would report for its files: the terraform / postgres
   // decisions read the filters, so a workflow or infrastructure change must arrive with terraform 'true'.
   const cases = {
-    'a source file beside documentation': [['docs/a.md', 'apps/backend/src/a.ts'], 'false', 'false', [true, true, false, true]],
-    'a docs JSON file': [['docs/clinical-validation/r.json'], 'false', 'false', [true, true, false, true]],
-    'markdown outside docs that tests read': [['knowledge/lab-report-reader/v2-handoff/ORIGIN.md'], 'false', 'false', [true, true, false, true]],
-    'a workflow change': [['.github/workflows/ci.yml'], 'true', 'false', [true, true, true, true]],
-    'a terraform change (outside the image)': [['infrastructure/terraform/api.tf'], 'true', 'false', [true, true, true, false]],
-    'a frontend-only change skips terraform and the image': [['apps/frontend/src/a.tsx'], 'false', 'false', [true, true, false, false]],
-    'a backend change skips only terraform': [['apps/backend/src/a.ts'], 'false', 'false', [true, true, false, true]],
+    'a source file beside documentation': [['docs/a.md', 'apps/backend/src/a.ts'], 'false', 'false', [true, true, false, true, true]],
+    'a docs JSON file': [['docs/clinical-validation/r.json'], 'false', 'false', [true, true, false, true, true]],
+    'markdown outside docs that tests read': [['knowledge/lab-report-reader/v2-handoff/ORIGIN.md'], 'false', 'false', [true, true, false, true, true]],
+    'a workflow change': [['.github/workflows/ci.yml'], 'true', 'false', [true, true, true, true, true]],
+    'a terraform change (outside the image)': [['infrastructure/terraform/api.tf'], 'true', 'false', [true, true, true, false, true]],
+    'a frontend-only change skips terraform and the image': [['apps/frontend/src/a.tsx'], 'false', 'false', [true, true, false, false, false]],
+    'a backend change skips only terraform': [['apps/backend/src/a.ts'], 'false', 'false', [true, true, false, true, true]],
   };
   for (const [label, [files, terraform, postgres, expected]] of Object.entries(cases)) {
     assert.deepEqual(scope(decide(prEnv(files, { terraform, postgres }))), expected, label);
@@ -219,8 +219,8 @@ test('a pull request that changes only documentation runs only the docs guards; 
 
 test('a rename out of code into documentation is not documentation only, and a deleted document is', () => {
   // paths-filter lists a rename as a delete plus an add, so both paths reach the classifier.
-  assert.deepEqual(scope(decide(prEnv(['apps/x.ts', 'docs/x.md'], { terraform: 'false', postgres: 'false' }))), [true, true, false, true]);
-  assert.deepEqual(scope(decide(prEnv(['docs/old.md'], { terraform: 'false', postgres: 'false' }))), [false, true, false, false]);
+  assert.deepEqual(scope(decide(prEnv(['apps/x.ts', 'docs/x.md'], { terraform: 'false', postgres: 'false' }))), [true, true, false, true, true]);
+  assert.deepEqual(scope(decide(prEnv(['docs/old.md'], { terraform: 'false', postgres: 'false' }))), [false, true, false, false, false]);
 });
 
 test('the terraform and postgres decisions read the filter outputs; a missing filter falls back to the predicates', () => {
@@ -241,7 +241,7 @@ test('the terraform and postgres decisions read the filter outputs; a missing fi
 
 test('a push to main with an armed release still builds the image on a documentation-only change', () => {
   const push = { ...prEnv(['docs/a.md'], { terraform: 'false', postgres: 'false' }), GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', RELEASE_ENABLED: 'true' };
-  assert.deepEqual(scope(decide(push)), [false, true, false, true]);
+  assert.deepEqual(scope(decide(push)), [false, true, false, true, false]);
   assert.equal(decide({ ...push, REUSE: 'true' }).archive, true, 'an armed release still builds the image on a reused push');
   assert.equal(decide({ ...push, RELEASE_ENABLED: 'false', REUSE: 'true' }).archive, false);
 });
@@ -251,14 +251,14 @@ test('reuse skips everything; without it, merge_group, the nightly and a manual 
   assert.deepEqual([reused.heavy, reused.guards, reused.terraform, reused.postgres, reused.archive, reused.services], [false, false, false, false, false, false], reused.reason);
   for (const event of ['merge_group', 'schedule', 'workflow_dispatch']) {
     const r = decide({ GITHUB_EVENT_NAME: event, GITHUB_REF: 'refs/heads/main', CHANGED_FILES: '', TERRAFORM: '', POSTGRES: '', REUSE: '', RELEASE_ENABLED: 'false' });
-    assert.deepEqual(scope(r).concat(r.postgres), [true, true, true, true, true], event);
+    assert.deepEqual(scope(r).concat(r.postgres), [true, true, true, true, true, true], event);
   }
 });
 
 test('a run that cannot read its changed files runs everything (controls)', () => {
   for (const changed of ['', 'not json', '[]', '[7]', '["/etc/passwd"]', '["docs/../apps/a.md"]']) {
     const r = decide({ ...prEnv([]), CHANGED_FILES: changed });
-    assert.deepEqual(scope(r).concat(r.postgres), [true, true, true, true, true], changed);
+    assert.deepEqual(scope(r).concat(r.postgres), [true, true, true, true, true, true], changed);
   }
   const noList = decide({ GITHUB_EVENT_NAME: 'pull_request', CHANGED_FILES: '', TERRAFORM: '', POSTGRES: '', REUSE: '', RELEASE_ENABLED: 'false' });
   assert.equal(noList.heavy, true, 'the filter step skipped: everything');
@@ -406,7 +406,7 @@ export function scopeProblems(text) {
   const { job: changes, byId, byName } = changesSteps(text);
   need(changes !== '', 'the changes job exists');
   need(
-    /^    permissions:\n      contents: read\n      actions: read\n      pull-requests: read\n/m.test(changes),
+    /^    permissions:\n(?:      #.*\n)*      contents: read\n(?:      #.*\n)*      actions: read\n(?:      #.*\n)*      pull-requests: read\n/m.test(changes),
     'changes reads contents, actions and pull requests only (paths-filter lists a pull request through the API)',
   );
   need(lines(changes, 'needs').length === 0 && lines(changes, 'continue-on-error').length === 0, 'changes depends on nothing and cannot swallow failure');

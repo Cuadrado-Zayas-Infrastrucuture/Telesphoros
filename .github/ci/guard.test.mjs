@@ -263,7 +263,7 @@ test('investor demo CI guard rejects missing, swallowed, optional, unpinned and 
     workflow.replace(suiteRun, suiteRun.replace('pnpm test:product-demo:ci', 'pnpm test:product-demo:ci || true')),
     workflow.replace(suiteRun, suiteRun + '        continue-on-error: true\n'),
     workflow.replace(suiteRun, suiteRun + '        if: false\n'),
-    workflow.replace(suiteRun, suiteRun.replace('/usr/lib/postgresql/16/bin', '/usr/lib/postgresql/15/bin')),
+    workflow.replace('LOCAL_PG_BIN: /usr/lib/postgresql/16/bin', 'LOCAL_PG_BIN: /usr/lib/postgresql/15/bin'),
     workflow.replace(suiteRun, suiteRun.replace('MOTO_SERVER="$(command -v moto_server)" ', '')),
     workflow.replace(buildRun, ''),
     workflow.replace(buildRun, '').replace(suiteRun, suiteRun + buildRun),
@@ -301,8 +301,8 @@ export function terraformJobProblems(text) {
   const steps = runSteps(text, 'terraform');
   const blocks = job.split(/^ {6}(?=- )/m).slice(1);
   const problems = [];
-  const stepFor = command => blocks.find(b => b.split('\n').includes('        run: ' + command)) ?? '';
-  const firstProducer = blocks.findIndex(b => terraformCommands.some(c => b.split('\n').includes('        run: ' + c)));
+  const stepFor = command => blocks.find(b => b.split('\n').includes('- run: ' + command)) ?? '';
+  const firstProducer = blocks.findIndex(b => terraformCommands.some(c => b.split('\n').includes('- run: ' + c)));
   if (JSON.stringify(steps.filter(s => terraformCommands.includes(s))) !== JSON.stringify(terraformCommands)) problems.push('both roots require every unfiltered command in order');
   for (const command of terraformCommands) {
     const step = stepFor(command);
