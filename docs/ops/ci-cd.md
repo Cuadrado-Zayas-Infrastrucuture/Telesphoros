@@ -27,8 +27,10 @@ A green run is evidence about the code at that commit. It is not evidence about 
 
 ### Skipping work: what is proved
 
-GitHub Actions minutes are a budget, so a run does not repeat work whose result is already proved. The `changes` job runs
-`.github/ci/scope.mjs` and writes six outputs; every other job reads only those:
+GitHub Actions minutes are a budget, so a run does not repeat work whose result is already proved. The `changes` job lists the
+changed files by area (`dorny/paths-filter`, pinned by SHA in `ci.yml`), decides the scope in `.github/ci/scope-classify.mjs`,
+and, for a nightly or a push to `main`, asks `.github/ci/nightly-reuse.mjs` or `.github/ci/merge-reuse.mjs` whether an earlier run
+already proved this commit. It writes six outputs; every other job reads only those:
 
 - `heavy`: `browser` runs and `verify` runs all of its steps (service jobs also require `services` not to be `'false'`).
 - `guards`: `verify` runs at all. With `heavy` false it runs only `pnpm test:infra`, `pnpm test:ci-config` and `pnpm check:workflows` (below).
@@ -40,10 +42,10 @@ GitHub Actions minutes are a budget, so a run does not repeat work whose result 
 `secret-scan` never waits for `changes` and is never skipped: it scans every commit, and a secret can sit in a skipped file.
 Every doubt resolves to "run everything". If `changes` itself fails, the other jobs run anyway (`needs.changes.result == 'failure'`
 is an arm of their condition, and `!cancelled()` stops GitHub adding an implicit `success()`), so a broken decision costs minutes,
-never coverage. The decision logic lives in `scope.mjs`, not in the jobs' `if:` lines, so that no required job's condition reads the event or the
+never coverage. The decision logic lives in those three small scripts, not in the jobs' `if:` lines, so that no required job's condition reads the event or the
 branch: a `merge_group` batch has no pull request, and a condition that assumed one would skip or hang a required check.
 
-**Tree reuse after a merge (push to `main`).** Either a completed, successful `merge_group` run of `ci.yml` in this repository already verified the exact landed commit `M` with all seven required checks succeeding, or the ruleset's up-to-date merge commit `M` (parents `B` and `P`, `tree(M) == tree(P)`, `P` contains `B`) matches a completed, successful `pull_request` run at `head_sha` `P` where every required check succeeded (allowing `terraform`, `terraform-lint`, `image`, or `database-and-storage` to have been skipped only when `B..M` would skip those exact same checks on this push too). A diff that cannot be read keeps the strict rule.
+**Tree reuse after a merge (push to `main`).** Either a completed, successful `merge_group` run of `ci.yml` in this repository already verified the exact landed commit `M` with all seven required checks succeeding (condition A, `.github/ci/merge-reuse.mjs`), or the ruleset's up-to-date merge commit `M` (parents `B` and `P`, `tree(M) == tree(P)`, `P` contains `B`) matches a completed, successful `pull_request` run at `head_sha` `P` where every required check succeeded (allowing `terraform`, `terraform-lint`, `image`, or `database-and-storage` to have been skipped only when `B..M` would skip those exact same checks on this push too). That second condition (condition B) is kept only because the merge queue's live state is unverified: the rule is pinned in `.github/rulesets/main.json` and the `merge_group` trigger is live, but the last repo record of syncing the live ruleset is a 2026-12-01 founder follow-up (live ruleset id `25757909`) with no completion record, so a merge that bypassed the queue would otherwise lose the reuse entirely. Once the live ruleset is confirmed to carry the `merge_queue` rule, condition B is a small deletion in `merge-reuse.mjs`. A diff that cannot be read keeps the strict rule.
 
 When the proof holds, the push run still runs `secret-scan`, and `image` only while the release variables are set. The step
 summary of `changes` names the merge-queue or pull-request run that supplied the proof. When it does not hold (a stale branch merged by an
@@ -55,16 +57,14 @@ admin, a squash merge without a `merge_group` run, an API error, a missing run) 
 steps (after the install and the builds of `@telesphoros/shared-types` and `@telesphoros/ai-service`, which `test:infra` needs: it loads the backend's configuration loader, and the loader imports both from their built output), and the other required checks report as skipped. The rule is that narrow on purpose, from what the repository's
 own tests read: `knowledge/lab-report-reader/v2-handoff/ORIGIN.md` is read by a backend test, and `docs/` also holds JSON results and PNG
 previews that are not documentation. The only code that reads documentation is `test:infra` (`docs/ops/break-glass.md`,
-`docs/ops/staging-plan-review.md`, `docs/ops/staging-expected.json`) `test:ci-config` (`docs/status/`, `CLAUDE.md`, and `docs/ops/environments.md` against `docs/ops/staging-expected.json`) and `check:workflows` (`docs/engineering/workflows.md`), which is why those three stay. `scope.test.mjs`
-lists the readers it can see (literal docs paths beside a file call), so a new one turns the guard red before it can be skipped.
-A new `verify` step that carries an `if:` must join `HEAVY_STEPS` in `scope.test.mjs` in the same change: the guard refuses any
+`docs/ops/staging-plan-review.md`, `docs/ops/staging-expected.json`) `test:ci-config` (`docs/status/`, `CLAUDE.md`, and `docs/ops/environments.md` against `docs/ops/staging-expected.json`) and `check:workflows` (`docs/engineering/workflows.md`), which is why those three stay. The `verify` job's step conditions are the control now: the three guards run on every pull request, including documentation-only ones, and `scope-classify.test.mjs` refuses any other conditional `verify` step.
+A new `verify` step that carries an `if:` must join `HEAVY_STEPS` in `scope-classify.test.mjs` in the same change: the guard refuses any
 other conditional step.
-The changed files come from the test merge GitHub checks out for a pull request (two parents, the second being the event's head;
-anything else runs everything) and from `before..after` for a push to `main`. Renames are listed as a delete plus an add, so moving a
+The changed files come from `paths-filter`: on a pull request it reads them from the API, on a push it diffs against the previous commit. Renames are listed as a delete plus an add, so moving a
 code file into `docs/` is not documentation only. A `merge_group` run always runs everything.
 
-**No infrastructure change (pull requests and pushes).** `terraform` and `terraform-lint` are skipped when no changed file is under
-`infrastructure/`, is `.tflint.hcl` or is under `.github/`. Their only inputs are the two Terraform roots, `infrastructure/lambda/` and
+**No infrastructure change (pull requests and pushes).** `terraform` and `terraform-lint` are skipped when the `terraform` filter in
+`ci.yml` (`dorny/paths-filter`: `infrastructure/`, `.tflint.hcl`, `.github/`) matches no changed file. Their only inputs are the two Terraform roots, `infrastructure/lambda/` and
 the workflow. Other jobs are **not** filtered by area: `apps/worker/src/deploy-contract.test.ts`, `scripts/staging/*.test.mjs` and
 `scripts/local-storage/cors.cjs` read files under `infrastructure/`, so an infrastructure change still runs `verify`, `browser` and the
 service path.
@@ -75,11 +75,11 @@ filter on `on:`) leaves its checks pending, which blocks the merge. This design 
 against this repository's ruleset on a real pull request because hosted CI is stopped until the October minutes reset; the first hosted run is that check. A skipped job that `needs` a failed job is
 also skipped and also reports success, which is why every job here carries `!cancelled()` and the `changes`-failed arm.
 
-**Who decides the scope.** On a pull request the `changes` job runs the **base branch's** copy of `scope.mjs`
-(`git show $BASE_SHA:.github/ci/scope.mjs`), never the checked-out change, so a pull request that edits `scope.mjs` cannot skip its own
-required jobs. The base must be a full commit id: an empty value would make `git show` read the index, which is the change's own file,
-so the step validates it and fails closed (then `changes` fails and every job runs). A test executes the real step in a scratch
-repository, with a positive control, to show this.
+**Who decides the scope.** The filter config lives in `ci.yml` itself, which the pull request under review supplies, and the decision
+code (`.github/ci/scope-classify.mjs`, `.github/ci/nightly-reuse.mjs`, `.github/ci/merge-reuse.mjs`) is the checked-out copy: there is no
+base-branch protection any more, because the old `scope.mjs` read its decision code from the base branch (`git show $BASE_SHA:.github/ci/scope.mjs`)
+and that script is deleted. A pull request that edits the filter config or a scope script can therefore skip its own required jobs, exactly as
+a pull request that edits `ci.yml` itself always could (for example by giving a job `if: false`, which reports success).
 
 What this does not close: a pull request still supplies the workflow file GitHub runs, so it can edit `ci.yml` itself, for example give a
 job `if: false`, which reports success. Only human review of changes under `.github/` stops that. With one maintainer and zero
@@ -95,18 +95,20 @@ Nothing else is run "to mark ready": GitHub does not need a check to convert a d
 **Known window (draft marked ready).** Between the click and the moment the new run creates its queued checks (seconds), the head carries
 the draft's skipped checks, which satisfy the required ones. A merge in that gap would merge a head no run has verified. With one
 maintainer and strict up-to-date checking the practical risk is a person merging within seconds of marking ready. The merge queue would close it
-(a queued batch runs the whole workflow, so a skipped pull-request check could no longer decide a merge), but it is not available now:
-GitHub offers merge queues for private repositories only on Enterprise Cloud, which is why PR #249 (the `merge_group` trigger) was
-closed, and a public repository gets it on the Free plan. Until then: mark ready, then wait for the checks to appear.
+(a queued batch runs the whole workflow, so a skipped pull-request check could no longer decide a merge), but whether it is actually enabled
+is unverified: the `merge_queue` rule is pinned in `.github/rulesets/main.json` and the `merge_group` trigger is live, yet the last repo
+record of syncing the live ruleset is a 2026-12-01 founder follow-up (live ruleset id `25757909`) with no completion record, and the
+earlier claim that merge queues were unavailable rested on private-repository Enterprise Cloud pricing, which does not apply to this public
+repository. Until the live ruleset is confirmed: mark ready, then wait for the checks to appear.
 
 **Nightly (all three backend profiles).** The standalone `service-postgres` profile (PostgreSQL store, in-memory object store) no longer runs on pull
 requests: memory and PostgreSQL + S3 do, and between them they exercise the database specs, the PostgreSQL store and the S3 protocol; what
 only the standalone profile adds is that exact pairing, plus three steps only it runs (the reader-engine re-measure, the demo seed and the
-fixture-lifecycle regressions). A pull request or push that changes an input of those steps (`postgresPath` in `.github/ci/scope.mjs`: the
+fixture-lifecycle regressions). A pull request or push that changes an input of those steps (`postgresPath` in `.github/ci/scope-classify.mjs`: the
 test-fixture and local-review scripts, `check-without-reader.sh`, the migrations, and the backend test helpers for fixtures, deadlines and the reader
 engine) runs the standalone profile too, so a break there is red on that pull request instead of in the next nightly. A `schedule` run (07:41 UTC, 03:41 in Puerto Rico) and a manual `workflow_dispatch`
 run execute the whole workflow with all three profiles, so `main` is still proved in full every day it changes. A scheduled run is skipped when an
-earlier scheduled run already passed all seven required checks and `service-postgres` at the same commit of `main`; a manual run is never skipped.
+earlier scheduled run already passed all seven required checks and `service-postgres` at the same commit of `main` (`.github/ci/nightly-reuse.mjs`); a manual run is never skipped.
 The nightly shares the concurrency group of pushes to `main` (`cancel-in-progress` is false for it), and GitHub keeps one running and one
 queued run per group, so a queued nightly can be replaced by a queued push run or the reverse; the early hour makes that unlikely. Its cost is
 a knob: the cron line in `ci.yml`.
@@ -130,7 +132,7 @@ job-level condition and reports success to the ruleset (see "How GitHub treats a
 | `browser` | runs | skipped | skipped | skipped | runs | runs |
 | `terraform` | runs if infrastructure, `.tflint.hcl` or `.github/` changed, else skipped | skipped | skipped | skipped | as for a pull request | runs |
 | `secret-scan` | runs | runs | skipped | runs | runs | runs |
-| `image` | runs unless every changed path is outside the image (`outsideImagePath` in `.github/ci/scope.mjs`: frontend, ai-service, smart-pilot, fhir-utils, terraform, lambda and other non-image areas, specs, docs markdown) | skipped | skipped | runs only while the release variables are set | as for a pull request, and always while the release variables are set | runs |
+| `image` | runs unless every changed path is outside the image (`outsideImagePath` in `.github/ci/scope-classify.mjs`: frontend, ai-service, smart-pilot, fhir-utils, terraform, lambda and other non-image areas, specs, docs markdown) | skipped | skipped | runs only while the release variables are set | as for a pull request, and always while the release variables are set | runs |
 
 A scheduled run is skipped entirely when an earlier one already passed everything at the same commit.
 
