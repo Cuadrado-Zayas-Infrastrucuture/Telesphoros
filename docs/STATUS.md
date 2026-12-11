@@ -706,7 +706,7 @@ running proves nothing either way: re-run that tier alone ([2026-11-07 fragment]
 
 ## Synthetic FHIR terminology/profile slice
 
-The local SMART pilot now declares Genomics Reporting 3.0.0 Genotype and Genomic Report profiles, corrects their required code/categories, and verifies generated synthetic examples using a pinned official HL7 validator in CI. Finite terminology tests and negative profile examples fail closed. Local phenotype text remains explicitly unstandardized. Read-only authorization, retention and clinical gates are unchanged. See [validation scope](../packages/smart-pilot/test/fhir-ig/README.md). The final synthetic workflow acceptance slice is described above.
+The local SMART pilot now declares Genomics Reporting 3.0.0 Genotype and Genomic Report profiles, corrects their required code/categories, and verifies generated synthetic examples using a pinned official HL7 validator in CI. Finite terminology tests and negative profile examples fail closed. Local phenotype text remains explicitly unstandardized. Read-only authorization, retention and clinical gates are unchanged. See [validation scope](../tests/smart-pilot/test/fhir-ig/README.md). The final synthetic workflow acceptance slice is described above.
 
 
 ## FD-7a producer-fault probe promotion (local, 2026-10-17)

@@ -13,7 +13,7 @@ import { validate } from '../test/fhir-r4/validate.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const { chromium, expect } = createRequire(path.join(root, 'apps/frontend/package.json'))('@playwright/test');
-const runtime = path.join(root, 'packages/smart-pilot/openemr/.runtime');
+const runtime = path.join(root, 'tests/smart-pilot/openemr/.runtime');
 const origin = 'http://127.0.0.1:8767';
 let browser, context, chart, page, server, settings;
 const reads = { ehr: 0, backend: 0, pdf: 0, tokenExchanges: 0, unexpected: 0 };
@@ -43,7 +43,7 @@ async function startPilot(selection) {
   const app = express();
   app.disable('x-powered-by');
   app.use(createPilotRouter({ origin, registrations: { openemr: registration }, storedReader: createStoredPgxReader(settings.config), onDiagnostic: value => { diagnostic = value; } }));
-  const dist = path.join(root, 'packages/smart-pilot/dist-ui');
+  const dist = path.join(root, 'tests/smart-pilot/dist-ui');
   app.get('/smart/evidence', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   app.use(express.static(dist, { index: false }));
   server = await new Promise((resolve, reject) => {

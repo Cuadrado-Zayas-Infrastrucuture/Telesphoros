@@ -60,7 +60,7 @@ describe('real synthetic OpenEMR workflow acceptance (explicit opt-in)', () => {
     };
     writer = await person(0);
     reviewer = await person(6);
-    child = fork(resolve(root, 'packages/smart-pilot/openemr/workflow-browser.mjs'), [], {
+    child = fork(resolve(root, 'tests/smart-pilot/openemr/workflow-browser.mjs'), [], {
       cwd: root,
       env: { ...process.env, NODE_ENV: 'test' },
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
@@ -109,8 +109,8 @@ describe('real synthetic OpenEMR workflow acceptance (explicit opt-in)', () => {
     const evaluation = (await lab.evaluate(writer, s.reportId, { captureId: s.captureId, acceptanceId: s.acceptanceId }).expect(201)).body as EvaluationDto;
     const patient = (await lab.api().get(`/api/v1/patients/${s.patientId}`).set(bearer(writer.token)).expect(200)).body as { id: string; label: string };
     const selection = { patientId: patient.id, label: patient.label, evaluationId: evaluation.id };
-    const registration = JSON.parse(readFileSync(resolve(root, 'packages/smart-pilot/openemr/.runtime/registration.json'), 'utf8')) as { issuer: string };
-    const seed = JSON.parse(readFileSync(resolve(root, 'packages/smart-pilot/openemr/.runtime/seed.json'), 'utf8')) as { clinicianUuid: string };
+    const registration = JSON.parse(readFileSync(resolve(root, 'tests/smart-pilot/openemr/.runtime/registration.json'), 'utf8')) as { issuer: string };
+    const seed = JSON.parse(readFileSync(resolve(root, 'tests/smart-pilot/openemr/.runtime/seed.json'), 'utf8')) as { clinicianUuid: string };
     const address = app.getHttpServer().address() as { port: number };
     const config = {
       mode: 'stored-synthetic',

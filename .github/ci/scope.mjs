@@ -72,7 +72,7 @@ export const terraformPath = p => p.startsWith('infrastructure/') || p === '.tfl
  * including .github/, the lockfile, the root package files and docs/ files that are not markdown, runs the image job.
  */
 export const outsideImagePath = p =>
-  docsPath(p) || /^(?:apps\/(?:frontend|ai-service)|packages\/(?:smart-pilot|fhir-utils)|infrastructure\/(?:terraform|terraform-state|lambda|k8s|monitoring)|sidecars|ml|specs|\.claude|\.agents)\//.test(p);
+  docsPath(p) || /^(?:apps\/(?:frontend|ai-service)|packages\/fhir-utils|tests\/smart-pilot|infrastructure\/(?:terraform|terraform-state|lambda|k8s|monitoring)|sidecars|ml|specs|\.claude|\.agents)\//.test(p);
 
 /**
  * A path that cannot affect the backend or worker service suites (apps/frontend, specs, and docsPath). Frontend PRs still run full verify and

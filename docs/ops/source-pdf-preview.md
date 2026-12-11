@@ -2,7 +2,7 @@
 
 This is an optional extension of the [stored synthetic reader](stored-pgx-preview.md), on loopback only. No real patient data, production credentials, EHR writes or deployment. Retention and clinical gates are unchanged.
 
-In the existing private, ignored `packages/smart-pilot/openemr/.runtime/stored-reader.json`, add:
+In the existing private, ignored `tests/smart-pilot/openemr/.runtime/stored-reader.json`, add:
 
 ```json
 "sourcePdf": { "storageOrigin": "http://127.0.0.1:5555" }
