@@ -63,12 +63,12 @@ the second step: the switch would also change the API task definition in its MIG
 2. **Review the plan:** an INFRA plan with two keys and two aliases, and no task definition or service change (`knowledge_signer_keys_on_api` stays off). Then apply, as for any change in [deployment.md](deployment.md) and [staging-release.md](staging-release.md).
 3. **Look up the key ARNs** with `terraform output knowledge_signer_key_arns`. Each signer uses only their own. The keys can sign from now on (for example a clinical release review); the API does not yet accept signed real files.
 4. **Give the API the public keys** with the one-flag release mode ([staging-release.md](staging-release.md), step 6a), on the running image:
-   `plan.sh SIGNER-KEYS-ON COMMIT OPERATION_ID`, read it, `apply.sh SIGNER-KEYS-ON COMMIT SHA256 OPERATION_ID`, then `verify.sh SIGNER-KEYS-ON COMMIT OPERATION_ID`.
+   `release.sh plan SIGNER-KEYS-ON COMMIT OPERATION_ID`, read it, `release.sh apply SIGNER-KEYS-ON COMMIT SHA256 OPERATION_ID`, then `release.sh verify SIGNER-KEYS-ON COMMIT OPERATION_ID`.
    COMMIT is the release now running, and it must contain the keys' Terraform: the mode refuses to plan until that release's IMAGE apply finished,
    its migrations are complete and the running image has a verification record (a signature, or a break-glass record with a written reason).
    It writes only `knowledge_signer_keys_on_api = true` into a copy of `current.tfvars`, and the plan may replace only the API task definition,
    adding `KNOWLEDGE_SIGNER_KEYS` with exactly one public key per signer `knowledge_signers` names; Terraform refuses the switch while no signer is named.
-   `verify.sh` then compares each signer's key in the running task with the public key KMS holds for it. `SIGNER-KEYS-OFF` takes the keys away
+   `release.sh verify` then compares each signer's key in the running task with the public key KMS holds for it. `SIGNER-KEYS-OFF` takes the keys away
    again and waits for nothing; from then on the API refuses every signed real file.
 5. **To sign a file**, each signer runs this with their own AWS credentials, from `apps/backend` after `pnpm build`:
    `pnpm --filter @telesphoros/backend knowledge:sign -- <file> --key-id <their id> --kms-key <their ARN>`
@@ -97,9 +97,9 @@ Steps, all founder-run; an agent only prepares them:
 2. **Turn it on:** add `knowledge_signer_ml_dsa = true` to the variables. The plan refuses it while no signer is named.
 3. **Review the INFRA plan:** one `ML_DSA_65` key and one `-ml-dsa` alias per signer, and nothing else (no task definition or service). Apply it.
    Each new key's alias is `alias/telesphoros-staging-knowledge-signer-<id>-ml-dsa`. Terraform has no output for these keys, so merging
-   the code changed no output; `verify.sh` and the clinical review find them by alias.
+   the code changed no output; `release.sh verify` and the clinical review find them by alias.
 4. **Give the API both public keys:** `SIGNER-KEYS-ON`, as in step 4 above. `KNOWLEDGE_SIGNER_KEYS` then holds, per signer,
-   `{ "ecdsa-p256-sha256": <PEM>, "ml-dsa-65": <PEM> }`, and `verify.sh` compares both with what KMS holds.
+   `{ "ecdsa-p256-sha256": <PEM>, "ml-dsa-65": <PEM> }`, and `release.sh verify` compares both with what KMS holds.
 5. **Sign with both:** each signer runs `knowledge:sign` twice, once with `--kms-key` set to their P-256 ARN and once to their ML-DSA alias,
    and adds both entries. The command
    reads the key's spec and signs with `ML_DSA_SHAKE_256` for the ML-DSA key.
