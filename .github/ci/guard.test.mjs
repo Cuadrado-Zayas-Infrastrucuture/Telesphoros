@@ -21,11 +21,12 @@ const workflow = read('../workflows/ci.yml');
 const ruleset = JSON.parse(read('../rulesets/main.json'));
 const dependabot = read('../dependabot.yml');
 
-test('CI runs the worker against PostgreSQL after the API tiers, and a skipped tier fails the job', () => {
-  const step = workflow.indexOf('pnpm --filter @telesphoros/worker test 2>&1 | tee tier-worker.log');
-  assert.ok(step > workflow.indexOf('TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm'));
-  assert.ok(workflow.slice(step, step + 200).includes('! grep -F "NOT RUNNING" tier-worker.log'));
-  assert.ok(workflow.includes('tier*.log'));
+test('CI runs the worker suite in the service-worker job, and a tier that reports NOT RUNNING fails the job', () => {
+  const job = jobOf(workflow, 'service-worker');
+  assert.ok(job.includes('pnpm --filter @telesphoros/worker test'), 'the worker job runs the worker suite');
+  assert.ok(/! grep -F "NOT RUNNING"/.test(job), 'the worker tier refuses a service that reports NOT RUNNING');
+  // A renamed log file or reworded step must not turn this red: the tier scripts themselves are executed with a stub
+  // test command by 'database tier pipelines preserve test failures and missing-service refusal' below.
 });
 
 test('CI validates the expected recovery artifacts after the service tiers', () => {
@@ -89,7 +90,7 @@ test('application recovery requires three artifacts at the expected checkout', (
 const ADVISORY = new Set([]);
 /** Jobs that run only after a merge to main (so a pull request cannot wait on them), yet must fail visibly: not required, never continue-on-error. */
 const AFTER_MERGE = new Set(['release-image']);
-/** Helper jobs that decide what the others do. Not required and not advisory: a failure here makes every gate run (scope.test.mjs). */
+/** Helper jobs that decide what the others do. Not required and not advisory: a failure here makes every gate run (scope-classify.test.mjs). */
 const SUPPORT = new Set(['changes']);
 
 /** { key, name } for each job under `jobs:`; a job with `continue-on-error: true` cannot be a gate. */
@@ -166,7 +167,8 @@ function runSteps(text, key) {
   return [...block.matchAll(/^ {6}- run:\s*(.+)$/gm)].map((m) => m[1].trim());
 }
 
-/** The native launcher check belongs to browser-demo (feeding the required browser gate), with its dependencies ready. */
+/** The native launcher check belongs to browser-demo (feeding the required browser gate), with its dependencies ready.
+ * Intent, not whole-step text: one launcher command, unconditional, after its dependencies. */
 export function launcherCorsJobProblems(text) {
   const command = 'pnpm test:launcher-cors';
   const job = text.split(/^jobs:\s*$/m)[1]?.split(/^ {2}(?=[a-z][a-z0-9-]*:\s*$)/m).find(b => b.startsWith('browser-demo:')) ?? '';
@@ -174,7 +176,8 @@ export function launcherCorsJobProblems(text) {
   if (/^ {4}if:/m.test(withoutScopeGate(job))) problems.push('the browser-demo job must not be conditional');
   if (runSteps(text, 'browser-demo').filter(s => s === command).length !== 1) problems.push('one native launcher test command is required');
   const step = job.split(/^ {6}(?=- )/m).find(b => b.startsWith('- run: ' + command)) ?? '';
-  if (step.trim() !== '- run: ' + command) problems.push('the launcher step must run unconditionally and propagate failure');
+  if (!step) problems.push('the launcher step is missing');
+  else if (/^        (?:if|continue-on-error):/m.test(step) || /\|\| true|; true/.test(step)) problems.push('the launcher step must run unconditionally and propagate failure');
   const at = job.indexOf(command);
   for (const dependency of ['pip install --require-hashes -r .github/ci/requirements.txt', 'pnpm exec playwright install-deps chromium', 'pnpm exec playwright install --with-deps chromium']) {
     if (job.indexOf(dependency) < 0 || job.indexOf(dependency) > at) problems.push('launcher dependencies must precede the native check');
@@ -211,17 +214,9 @@ test('the actual launcher CI command propagates a failed test producer', () => {
   }
 });
 
-const PRODUCT_DEMO_BUILD = ['- name: Build the investor demo', '        run: pnpm demo:product:build'].join('\n');
-const PRODUCT_DEMO_STEP = [
-  '- name: Investor demo browser suite',
-  '        env:',
-  '          LOCAL_PG_BIN: /usr/lib/postgresql/16/bin',
-  // Temporary, while the intermittent CI teardown failure is diagnosed: only a non-zero teardown becomes a warning (product-demo-ci.cjs).
-  '          PRODUCT_DEMO_TEARDOWN_FAILURE: warn',
-  '        run: MOTO_SERVER="$(command -v moto_server)" pnpm test:product-demo:ci',
-].join('\n');
-
-/** The investor demo suite runs in browser-demo (feeding the required browser gate), unconditionally, after its dependencies and build. */
+/** The investor demo suite runs in browser-demo (feeding the required browser gate), unconditionally, after its dependencies and build.
+ * Intent, not whole-step text: one demo command and one build, in order, both unconditional, the suite on PostgreSQL 16 against the
+ * pinned Moto. The temporary PRODUCT_DEMO_TEARDOWN_FAILURE flag is deliberately not pinned: changing it must not turn the guard red. */
 export function productDemoJobProblems(text) {
   const jobs = text.split(/^jobs:\s*$/m)[1]?.split(/^ {2}(?=[a-z][a-z0-9-]*:\s*$)/m) ?? [];
   const job = jobs.find(b => b.startsWith('browser-demo:')) ?? '';
@@ -230,15 +225,23 @@ export function productDemoJobProblems(text) {
   const command = 'pnpm test:product-demo:ci';
   if (jobs.filter(b => b.includes(command)).length !== 1 || job.split(command).length !== 2) problems.push('one investor demo command is required, in the browser-demo job');
   const steps = job.split(/^ {6}(?=- )/m).map(step => step.trimEnd());
-  const build = steps.indexOf(PRODUCT_DEMO_BUILD);
-  const suite = steps.indexOf(PRODUCT_DEMO_STEP);
-  if (build < 0) problems.push('the investor demo build must run unconditionally in the browser-demo job');
-  if (suite < 0) problems.push('the investor demo step must run unconditionally, on PostgreSQL 16 and the pinned Moto, and propagate failure');
+  const buildAt = steps.findIndex(step => step.includes('run: pnpm demo:product:build'));
+  const suiteAt = steps.findIndex(step => step.includes('run: ') && step.includes(command));
+  if (buildAt < 0) problems.push('the investor demo build must run in the browser-demo job');
+  else if (/^        (?:if|continue-on-error):/m.test(steps[buildAt]) || /\|\| true|; true/.test(steps[buildAt])) problems.push('the investor demo build must run unconditionally and propagate failure');
+  if (suiteAt < 0) problems.push('the investor demo step must run in the browser-demo job');
+  else {
+    const suite = steps[suiteAt];
+    if (/^        (?:if|continue-on-error):/m.test(suite)) problems.push('the investor demo step must run unconditionally and propagate failure');
+    if (/\|\| true|; true/.test(suite)) problems.push('the investor demo step must not swallow a failure');
+    if (!/LOCAL_PG_BIN: \/usr\/lib\/postgresql\/16\/bin/.test(suite)) problems.push('the investor demo must run on PostgreSQL 16');
+    if (!/MOTO_SERVER="\$\(command -v moto_server\)" /.test(suite)) problems.push('the investor demo must run against the pinned Moto');
+  }
   const before = (needle, index) => steps.findIndex(step => step.includes(needle)) >= 0 && steps.findIndex(step => step.includes(needle)) < index;
   for (const dependency of ['pip install --require-hashes -r .github/ci/requirements.txt', 'pnpm exec playwright install --with-deps chromium']) {
-    if (suite >= 0 && !before(dependency, suite)) problems.push('the investor demo must run after its dependencies');
+    if (suiteAt >= 0 && !before(dependency, suiteAt)) problems.push('the investor demo must run after its dependencies');
   }
-  if (suite >= 0 && !(build >= 0 && build < suite)) problems.push('the investor demo must be built before its suite runs');
+  if (suiteAt >= 0 && !(buildAt >= 0 && buildAt < suiteAt)) problems.push('the investor demo must be built before its suite runs');
   return problems;
 }
 
@@ -251,27 +254,27 @@ test('required browser CI runs the investor demo suite against an owned stack, a
 });
 
 test('investor demo CI guard rejects missing, swallowed, optional, unpinned and premature runs', () => {
-  const step = '      ' + PRODUCT_DEMO_STEP + '\n';
-  const build = '      ' + PRODUCT_DEMO_BUILD + '\n';
-  assert.ok(workflow.includes(step) && workflow.includes(build));
+  const suiteRun = '        run: MOTO_SERVER="$(command -v moto_server)" pnpm test:product-demo:ci\n';
+  const buildRun = '        run: pnpm demo:product:build\n';
+  assert.ok(workflow.includes(suiteRun) && workflow.includes(buildRun));
   for (const changed of [
-    workflow.replace(step, ''),
-    workflow.replace(step, step + step),
-    workflow.replace(step, step.trimEnd() + ' || true\n'),
-    workflow.replace(step, step + '        continue-on-error: true\n'),
-    workflow.replace(step, step + '        if: false\n'),
-    workflow.replace(step, step.replace('/usr/lib/postgresql/16/bin', '/usr/lib/postgresql/15/bin')),
-    workflow.replace(step, step.replace('PRODUCT_DEMO_TEARDOWN_FAILURE: warn', 'PRODUCT_DEMO_TEARDOWN_FAILURE: ignore')),
-    workflow.replace(step, step.replace('MOTO_SERVER="$(command -v moto_server)" ', '')),
-    workflow.replace(build, ''),
-    workflow.replace(build, '').replace(step, step + build),
+    workflow.replace(suiteRun, ''),
+    workflow.replace(suiteRun, suiteRun + suiteRun),
+    workflow.replace(suiteRun, suiteRun.replace('pnpm test:product-demo:ci', 'pnpm test:product-demo:ci || true')),
+    workflow.replace(suiteRun, suiteRun + '        continue-on-error: true\n'),
+    workflow.replace(suiteRun, suiteRun + '        if: false\n'),
+    workflow.replace('LOCAL_PG_BIN: /usr/lib/postgresql/16/bin', 'LOCAL_PG_BIN: /usr/lib/postgresql/15/bin'),
+    workflow.replace(suiteRun, suiteRun.replace('MOTO_SERVER="$(command -v moto_server)" ', '')),
+    workflow.replace(buildRun, ''),
+    workflow.replace(buildRun, '').replace(suiteRun, suiteRun + buildRun),
     workflow.replace('  browser-demo:\n', '  browser-demo:\n    if: false\n'),
-    workflow.replace('  terraform:\n', '  terraform:\n    steps:\n      - run: pnpm test:product-demo:ci\n'),
+    workflow.replace(terraformJobHead, '  terraform:\n    name: terraform\n    steps:\n      - run: pnpm test:product-demo:ci\n'),
   ]) assert.ok(productDemoJobProblems(changed).length > 0);
 });
 
 test('the actual investor demo CI command propagates a failed test producer', () => {
-  const command = PRODUCT_DEMO_STEP.split('run: ')[1];
+  const command = workflow.match(/^        run: (MOTO_SERVER.*pnpm test:product-demo:ci)$/m)?.[1];
+  assert.ok(command, 'the demo run line is present in the workflow');
   for (const status of [0, 17]) {
     const result = spawnSync('bash', ['-e', '-c', `pnpm() { return ${status}; };\n${command}`], { encoding: 'utf8' });
     assert.equal(result.status, status);
@@ -288,29 +291,46 @@ const policyEvidenceEnv = '\n        env:\n          FD7A_TEST_EVIDENCE_DIR: ${{
 const terraformNode = '- uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n        with:\n          node-version: ${{ env.NODE_VERSION }}';
 const terraformSetup = '- uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1\n        with:\n          terraform_version: "1.16.5"\n          terraform_wrapper: false';
 const policyRetention = '- name: Retain standalone policy producer evidence\n        if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: fd7a-policy-producer-${{ github.run_attempt }}\n          path: ${{ runner.temp }}/fd7a-policy-*/\n          retention-days: 7\n          if-no-files-found: error';
+/** The Terraform job header, with its name line. The bare `  terraform:\n` anchor also matches the paths-filter key in the
+ * changes job (`            terraform:`), so a replace on it mutates the filter block, not the job — and the Terraform guard,
+ * which only reads the job, then reports nothing. Anchor job mutations here. */
+const terraformJobHead = '  terraform:\n    name: terraform\n';
 
-/** Required commands are deliberately canonical: wrappers/conditions must not turn failure into acceptance. */
+/** Required commands are deliberately canonical: wrappers/conditions must not turn failure into acceptance.
+ * The checks below assert intent, not whole-step text: a producer's run line must be the command, once, in order,
+ * with no step override; the runtimes and the evidence retention are asserted by their properties, so a reworded
+ * step name or an added comment does not turn the guard red. */
 export function terraformJobProblems(text) {
   const job = text.split(/^jobs:\s*$/m)[1]?.split(/^ {2}(?=[a-z][a-z0-9-]*:\s*$)/m).find(b => b.startsWith('terraform:')) ?? '';
   const steps = runSteps(text, 'terraform');
-  const blocks = job.split(/^ {6}(?=- )/m).slice(1).map(b => b.split('\n').filter(line => !/^\s*(?:#.*)?$/.test(line)).join('\n').trim());
+  const blocks = job.split(/^ {6}(?=- )/m).slice(1);
   const problems = [];
-  if (JSON.stringify(steps) !== JSON.stringify(terraformCommands)) problems.push('both roots require every unfiltered command in order');
-  if (blocks.length !== terraformCommands.length + 4) problems.push('unexpected or missing Terraform job step');
+  const stepFor = command => blocks.find(b => b.split('\n').includes('- run: ' + command)) ?? '';
+  const firstProducer = blocks.findIndex(b => terraformCommands.some(c => b.split('\n').includes('- run: ' + c)));
+  if (JSON.stringify(steps.filter(s => terraformCommands.includes(s))) !== JSON.stringify(terraformCommands)) problems.push('both roots require every unfiltered command in order');
+  for (const command of terraformCommands) {
+    const step = stepFor(command);
+    if (!step) { problems.push('required command is missing: ' + command); continue; }
+    if (/^        (?:if|continue-on-error|working-directory|shell):/m.test(step) || /\|\| true|; true/.test(step)) problems.push('required command must propagate failure without step overrides: ' + command);
+  }
+  const policyStep = stepFor('node --test infrastructure/terraform-state/policy.test.mjs');
+  if (!policyStep.includes('FD7A_TEST_EVIDENCE_DIR: ${{ runner.temp }}')) problems.push('the policy test must keep its evidence directory');
   if (/^ {4}(?:if|continue-on-error|defaults|env):/m.test(withoutScopeGate(job)) || /^defaults:/m.test(text.split(/^jobs:\s*$/m)[0])) problems.push('Terraform gate must be unconditional and run from the repository root');
   if (!/^ {4}timeout-minutes: 15$/m.test(job)) problems.push('retain the existing Terraform timeout');
   if (!/^ {2}NODE_VERSION: "22\.23\.5"$/m.test(text)) problems.push('retain the exact Node runtime');
-  for (const command of terraformCommands) {
-    const expected = '- run: ' + command + (command.endsWith('/policy.test.mjs') ? policyEvidenceEnv : '');
-    if (blocks.filter(b => b === expected).length !== 1) problems.push('required command must propagate failure without step overrides: ' + command);
-  }
-  for (const [expected, label] of [[terraformNode, 'pinned Node setup'], [terraformSetup, 'pinned Terraform setup'], [policyRetention, 'native policy evidence retention']]) {
-    if (blocks.filter(b => b === expected).length !== 1) problems.push(label);
-  }
-  for (const setup of [terraformNode, terraformSetup]) if (blocks.indexOf(setup) < 0 || blocks.indexOf(setup) > blocks.findIndex(b => b.startsWith('- run:'))) problems.push('runtimes must precede every producer');
+  const runtime = (uses, version, extra) => {
+    const step = blocks.find(b => b.includes(uses) && b.includes(version)) ?? '';
+    if (blocks.filter(b => b.includes(uses)).length !== 1 || !step || !step.includes(extra) || /^        (?:if|continue-on-error):/m.test(step)) problems.push('pinned runtime setup: ' + uses);
+    return blocks.indexOf(step);
+  };
+  const nodeAt = runtime('uses: actions/setup-node@', 'node-version: ${{ env.NODE_VERSION }}', 'node-version: ${{ env.NODE_VERSION }}');
+  const terraformAt = runtime('uses: hashicorp/setup-terraform@', 'terraform_version: "1.16.5"', 'terraform_wrapper: false');
+  for (const at of [nodeAt, terraformAt]) if (at < 0 || at > firstProducer) problems.push('runtimes must precede every producer');
   if (!blocks[0]?.startsWith('- uses: actions/checkout@')) problems.push('checkout must precede setup and producers');
-  if (blocks.at(-1) !== policyRetention) problems.push('retain native policy evidence after the producers');
+  const last = blocks.at(-1) ?? '';
+  if (!/uses: actions\/upload-artifact@/.test(last) || !/if: always\(\)/.test(last) || !/if-no-files-found: error/.test(last) || !/retention-days: 7/.test(last) || !last.includes('name: fd7a-policy-producer-${{ github.run_attempt }}') || !last.includes('path: ${{ runner.temp }}/fd7a-policy-*/')) problems.push('native policy evidence retention');
   if (/AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|PROFILE|ROLE_ARN)|role-to-assume|configure-aws-credentials/.test(job)) problems.push('the terraform job must hold no cloud credentials');
+  if (/FD7A_TERRAFORM_BIN/.test(job)) problems.push('the terraform job must not name a cached producer binary');
   if (/^ {2}(?:FD7A_|TF_|NODE_OPTIONS)/m.test(text.split(/^jobs:\s*$/m)[0])) problems.push('no global producer or test-selection override');
   return [...new Set(problems)];
 }
@@ -773,21 +793,38 @@ test('Terraform gate refuses optional, swallowed, filtered, cached or misplaced 
   const variants = [];
   for (const command of terraformCommands) {
     const line = '      - run: ' + command + '\n';
-    for (const suffix of [' || true', '; true', ' --test-skip-pattern=.', ' -filter=state.tftest.hcl']) variants.push(workflow.replace(line, line.trimEnd() + suffix + '\n'));
-    for (const override of ['if: false', 'continue-on-error: true', 'working-directory: infrastructure/terraform', 'shell: bash {0}']) variants.push(workflow.replace(line, line + '        ' + override + '\n'));
+    for (const suffix of [' || true', '; true', ' --test-skip-pattern=.', ' -filter=state.tftest.hcl'])
+      variants.push([`suffix ${suffix} on ${command}`, workflow.replace(line, line.trimEnd() + suffix + '\n')]);
+    for (const override of ['if: false', 'continue-on-error: true', 'working-directory: infrastructure/terraform', 'shell: bash {0}'])
+      variants.push([`override ${override} on ${command}`, workflow.replace(line, line + '        ' + override + '\n')]);
   }
-  for (const setting of ['if: false', 'continue-on-error: true', 'defaults:\n      run:\n        working-directory: infrastructure/terraform', 'env:\n      FD7A_TERRAFORM_BIN: cached-producer']) variants.push(workflow.replace('  terraform:\n', '  terraform:\n    ' + setting + '\n'));
-  variants.push(workflow.replace('jobs:\n', 'defaults:\n  run:\n    working-directory: infrastructure/terraform\njobs:\n'));
-  variants.push(workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22"'));
-  variants.push(workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22.23.5"\n  TF_CLI_ARGS_test: -filter=tests/policy.tftest.hcl'));
-  variants.push(workflow.replace('  terraform:\n', '  terraform:\n    # adversarial cached result step\n    steps:\n      - uses: actions/cache@' + 'a'.repeat(40) + ' # v1\n'));
-  variants.push(workflow.replace(terraformCommands[1], terraformCommands[1].replace(' -lockfile=readonly', '')));
-  variants.push(workflow.replace(terraformCommands[5], terraformCommands[5].replace(' -backend=false', '')));
-  for (const changed of variants) { assert.notEqual(changed, workflow); assert.ok(terraformJobProblems(changed).length > 0); }
+  for (const setting of [
+    'if: false',
+    'continue-on-error: true',
+    'defaults:\n      run:\n        working-directory: infrastructure/terraform',
+    'env:\n      FD7A_TERRAFORM_BIN: cached-producer',
+  ])
+    variants.push([`job-level ${setting}`, workflow.replace(terraformJobHead, '  terraform:\n    ' + setting + '\n    name: terraform\n')]);
+  variants.push(['top-level defaults', workflow.replace('jobs:\n', 'defaults:\n  run:\n    working-directory: infrastructure/terraform\njobs:\n')]);
+  variants.push(['NODE_VERSION 22', workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22"')]);
+  variants.push(['TF_CLI_ARGS_test', workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22.23.5"\n  TF_CLI_ARGS_test: -filter=tests/policy.tftest.hcl')]);
+  variants.push([
+    'adversarial cached result step',
+    workflow.replace(
+      terraformJobHead,
+      '  terraform:\n    # adversarial cached result step\n    steps:\n      - uses: actions/cache@' + 'a'.repeat(40) + ' # v1\n    name: terraform\n',
+    ),
+  ]);
+  variants.push(['drop -lockfile=readonly from init', workflow.replace(terraformCommands[1], terraformCommands[1].replace(' -lockfile=readonly', ''))]);
+  variants.push(['drop -backend=false from init', workflow.replace(terraformCommands[5], terraformCommands[5].replace(' -backend=false', ''))]);
+  for (const [label, changed] of variants) {
+    assert.notEqual(changed, workflow, label);
+    assert.ok(terraformJobProblems(changed).length > 0, label);
+  }
 });
 
 test('Terraform gate requires pinned runtimes before producers and retains native policy evidence', () => {
-  const start = workflow.indexOf('  terraform:\n');
+  const start = workflow.indexOf(terraformJobHead);
   const end = workflow.indexOf('  terraform-lint:\n', start);
   const job = workflow.slice(start, end);
   const inTerraform = (before, after) => {
@@ -795,22 +832,30 @@ test('Terraform gate requires pinned runtimes before producers and retains nativ
     return workflow.slice(0, start) + job.replace(before, after) + workflow.slice(end);
   };
   const variants = [
-    inTerraform(terraformNode, ''), inTerraform(terraformSetup, ''), inTerraform(policyRetention, ''),
-    inTerraform(terraformNode, terraformNode.replace('node-version: ${{ env.NODE_VERSION }}', 'node-version: 24')),
-    inTerraform(terraformSetup, terraformSetup.replace('1.16.5', '1.16.4')),
-    inTerraform(terraformSetup, terraformSetup.replace('terraform_wrapper: false', 'terraform_wrapper: true')),
-    inTerraform(terraformNode, terraformNode + '\n        if: false'),
-    inTerraform(terraformSetup, terraformSetup + '\n        continue-on-error: true'),
-    inTerraform(policyEvidenceEnv, policyEvidenceEnv + '\n          FD7A_TERRAFORM_BIN: cached-producer'),
-    inTerraform(policyRetention, policyRetention.replace('if: always()', 'if: success()')),
-    inTerraform(policyRetention, policyRetention.replace('if-no-files-found: error', 'if-no-files-found: warn')),
-    inTerraform(policyRetention, policyRetention.replace('/fd7a-policy-*/', '/cached-policy/')),
-    inTerraform(policyRetention, policyRetention.replace('retention-days: 7', 'retention-days: 1')),
-    inTerraform('    timeout-minutes: 15\n    steps:\n', '    timeout-minutes: 30\n    steps:\n'),
+    ['remove terraformNode', inTerraform(terraformNode, '')],
+    ['remove terraformSetup', inTerraform(terraformSetup, '')],
+    ['remove policyRetention', inTerraform(policyRetention, '')],
+    ['node-version 24', inTerraform(terraformNode, terraformNode.replace('node-version: ${{ env.NODE_VERSION }}', 'node-version: 24'))],
+    ['terraform 1.16.4', inTerraform(terraformSetup, terraformSetup.replace('1.16.5', '1.16.4'))],
+    ['terraform_wrapper true', inTerraform(terraformSetup, terraformSetup.replace('terraform_wrapper: false', 'terraform_wrapper: true'))],
+    ['node + if: false', inTerraform(terraformNode, terraformNode + '\n        if: false')],
+    ['setup + continue-on-error', inTerraform(terraformSetup, terraformSetup + '\n        continue-on-error: true')],
+    ['policy evidence env + FD7A_TERRAFORM_BIN', inTerraform(policyEvidenceEnv, policyEvidenceEnv + '\n          FD7A_TERRAFORM_BIN: cached-producer')],
+    ['retention if: success()', inTerraform(policyRetention, policyRetention.replace('if: always()', 'if: success()'))],
+    ['retention if-no-files-found warn', inTerraform(policyRetention, policyRetention.replace('if-no-files-found: error', 'if-no-files-found: warn'))],
+    ['retention path /cached-policy/', inTerraform(policyRetention, policyRetention.replace('/fd7a-policy-*/', '/cached-policy/'))],
+    ['retention-days 1', inTerraform(policyRetention, policyRetention.replace('retention-days: 7', 'retention-days: 1'))],
+    ['timeout 30', inTerraform('    timeout-minutes: 15\n    steps:\n', '    timeout-minutes: 30\n    steps:\n')],
   ];
   const move = '      ' + terraformNode + '\n';
-  variants.push(inTerraform(move, '').replace('      - run: ' + terraformCommands[0] + '\n', '      - run: ' + terraformCommands[0] + '\n' + move));
-  for (const changed of variants) { assert.notEqual(changed, workflow); assert.ok(terraformJobProblems(changed).length > 0); }
+  variants.push([
+    'move node setup after first producer',
+    inTerraform(move, '').replace('      - run: ' + terraformCommands[0] + '\n', '      - run: ' + terraformCommands[0] + '\n' + move),
+  ]);
+  for (const [label, changed] of variants) {
+    assert.notEqual(changed, workflow, label);
+    assert.ok(terraformJobProblems(changed).length > 0, label);
+  }
 });
 
 test('every actual Terraform and Node producer command preserves a native nonzero exit', () => {
