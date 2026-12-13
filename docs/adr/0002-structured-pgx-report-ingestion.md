@@ -1,6 +1,6 @@
 # 0002. Structured PGx report ingestion over PDF parsing
 
-- **Status:** proposed, 2026-12-01 (pending founder sign-off on PR merge).
+- **Status:** accepted, 2026-12-13 (founder sign-off by Jan, per lab-intake foundation decision D1, 2026-12-13; proposed 2026-12-01).
 - **Scope:** how Telesphoros ingests pharmacogenomic (PGx) laboratory reports into canonical structured revisions for deterministic evaluation.
 
 ## Context

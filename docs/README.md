@@ -10,7 +10,7 @@ Start with [the local demo](start-here.md), then use the sections below for the 
 - [Status and working agreements](STATUS.md): project history and the development rules. Run `pnpm status:index` for the newer dated entries under `docs/status/`.
 - [Third-party notices](legal/third-party-notices.md): the licences and attribution for content Telesphoros reuses, and what is still unlicensed.
 - [Repository layout decision](adr/0001-repository-layout.md): accepted folder rules and the remaining moves.
-- [Structured PGx report ingestion decision](adr/0002-structured-pgx-report-ingestion.md): proposed canonical structured ingestion strategy over PDF parsing.
+- [Structured PGx report ingestion decision](adr/0002-structured-pgx-report-ingestion.md): accepted canonical structured ingestion strategy over PDF parsing (signed 2026-12-13).
 
 ## Make and verify a change
 
@@ -47,6 +47,7 @@ Start with [the local demo](start-here.md), then use the sections below for the 
 ## Read the gated pipeline and AI work
 
 - [Lab-report pipeline](lab-report-reader.md) and [adapter specification](design/report-adapter-spec.md): capture, review and evaluation boundaries.
+- [Lab partner integration](lab-partner-integration.md): the canonical ingestion contract, order and ingest flow, assay manifests, conformance pack, and procurement evidence for a laboratory partner (synthetic-only).
 - [CPIC integration](cpic-integration.md): knowledge loading and the clinical-content gates.
 - [PGx report service proposal](../specs/032-pgx-report-service/spec.md): laboratory/assessment contracts, candidate coverage, partner requirements and synthetic acceptance scenarios.
 - [Synthetic assessment](architecture.md#the-synthetic-assessment-synthetic-staging-only-spec-032-s3): the MVP's path on synthetic staging. [Plan and decisions](design/plans/pgx-synthetic-assessment.md); [switching it on and off](ops/synthetic-assessment-switch.md).
