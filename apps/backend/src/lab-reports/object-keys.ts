@@ -13,12 +13,3 @@ export function tenantPrefix(tenantId: string): string {
 export function textObjectKey(tenantId: string, reportId: string, textSha256: string, popplerVersion: string): string {
   return `reports/${tenantPrefix(tenantId)}/${reportId}/text/${textSha256}-${popplerVersion}`;
 }
-
-/**
- * Where the canonical ingestion JSON for a lab result lives. Content-addressed and deterministic like `textObjectKey`, but under
- * `canonical/` — never under `intake/` — so the intake inventory invariant (everything under `intake/` is a known attempt) does not
- * apply to it. The file is the exact bytes the lab sent, pinned by the server at ingestion; nothing parses findings out of it here.
- */
-export function canonicalIngestionObjectKey(tenantId: string, reportId: string, canonicalSha256: string): string {
-  return `reports/${tenantPrefix(tenantId)}/${reportId}/canonical/${canonicalSha256}.json`;
-}

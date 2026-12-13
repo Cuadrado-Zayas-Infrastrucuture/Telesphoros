@@ -1,11 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { FILE_LINK_ROLES } from '../auth/file-access';
 import { Injectable } from '@nestjs/common';
-import { REPORT_CONTENT_TYPES, filenameMatchesType, type ReportCreate, type ReportListQuery, type ReportPatch } from '@telesphoros/shared-types';
-import { sha256Hex } from '@telesphoros/fhir-utils';
+import { filenameMatchesType, type ReportCreate, type ReportListQuery, type ReportPatch } from '@telesphoros/shared-types';
 import { AppException } from '../common/app-exception';
 import type { Principal } from '../auth/principal';
-import { canonicalIngestionObjectKey } from '../lab-reports/object-keys';
 import { PipelineSwitch } from '../lab-reports/pipeline-switch';
 import { ObjectStorage } from '../object-storage/object-storage';
 import { PatientsRepository } from '../storage/patients.repository';
@@ -65,51 +63,6 @@ export class ReportsService {
     if (input.requestId) return this.reports.insertOrReplay(record);
     await this.reports.insert(record);
     return this.get(principal, record.id);
-  }
-
-  /**
-   * Pins bytes the server itself wrote as the report's file — the canonical ingestion JSON, whose bytes are the ones the lab sent. The
-   * file is written content-addressed, then verified the same way the intake path verifies a file (inspect: version, SHA-256, size and
-   * content type must all match) before the row names it. A report that already holds the same file replays it without writing again
-   * (a second write would mint a new version); one that holds a different file refuses. A store that assigns no version refuses the
-   * pin. The pin does not mark the report uploaded: uploaded_at is set only when a validated intake attempt commits (see
-   * uploaded-at-pin.spec.ts). No findings are parsed out of the bytes here, and no structured revision is written.
-   */
-  async pinServerFile(principal: Principal, reportId: string, bytes: Buffer, contentType: string): Promise<ReportRecord> {
-    const report = await this.get(principal, reportId);
-    if (!REPORT_CONTENT_TYPES[report.type].includes(contentType))
-      throw AppException.validation([{ field: 'contentType', message: 'The content type does not match the report type.' }]);
-    if (bytes.length < 1 || bytes.length > 10_485_760) throw AppException.validation([{ field: 'sizeBytes', message: 'The file must be between 1 byte and 10 MB.' }]);
-    const sha256 = sha256Hex(bytes);
-    if (report.storageKey && report.objectVersion && report.sha256 === sha256 && report.sizeBytes === bytes.length && report.contentType === contentType) {
-      const stored = await this.storage.inspect(report.storageKey, { version: report.objectVersion });
-      if (
-        !stored ||
-        stored.version !== report.objectVersion ||
-        stored.sha256 !== report.sha256 ||
-        stored.sizeBytes !== report.sizeBytes ||
-        stored.contentType !== report.contentType
-      )
-        throw AppException.conflictBecause('source-changed', 'The stored version is missing or does not match the verified file.');
-      return report;
-    }
-    if (report.storageKey) throw AppException.conflict('The report already holds a different file.');
-    const key = canonicalIngestionObjectKey(principal.tenantId, reportId, sha256);
-    const { version } = await this.storage.putObject(key, bytes, contentType);
-    if (!version) throw AppException.unavailable('The store did not assign a version to the file.');
-    const stored = await this.storage.inspect(key, { version });
-    if (!stored || stored.version !== version || stored.sha256 !== sha256 || stored.sizeBytes !== bytes.length || stored.contentType !== contentType)
-      throw AppException.unavailable('The stored file does not match the bytes written.');
-    const pinned = await this.reports.pinServerFile(principal.tenantId, reportId, {
-      storageKey: key,
-      contentType,
-      sha256,
-      sizeBytes: bytes.length,
-      objectVersion: version,
-      uploadedBy: principal.sub,
-    });
-    if (!pinned) throw AppException.conflict('The report already holds a different file.');
-    return this.get(principal, reportId);
   }
 
   async patch(principal: Principal, id: string, patch: ReportPatch): Promise<ReportRecord> {

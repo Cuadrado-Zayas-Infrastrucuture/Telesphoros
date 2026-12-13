@@ -266,15 +266,6 @@ export class LabOrdersService {
         );
         linkedReportId = createdReport.id;
       }
-      // The canonical JSON is the report's file: pin the exact bytes the lab sent, content-addressed, before the order advances. A pin
-      // failure leaves the order unresulted, and a later ingest replays the shell and retries the pin. No findings are parsed here. A
-      // re-ingest of the same payload does not re-pin: the order already links a report, and the pin ran before that link was recorded,
-      // so the first ingest's file already stands. (The bytes differ on a re-ingest — provenance.receivedAt — so a re-pin would refuse
-      // as a different file.)
-      if (linkedReportId && this.reportsService && !matchedOrder.linkedReportId) {
-        await this.reportsService.pinServerFile({ sub: actor, tenantId, roles: ['clinician'] }, linkedReportId, canonicalBytes, 'application/json');
-      }
-
       await this.repository.markOrderResulted(tenantId, matchedOrder.id, canonical.provenance.fillerOrderNumber, receivedAt, linkedReportId);
     }
 
