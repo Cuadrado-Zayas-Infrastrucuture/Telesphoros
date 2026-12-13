@@ -299,7 +299,8 @@ describe('LabOrdersService', () => {
     expect(storedReport?.sha256).toBe(sha256Hex(canonicalJson));
     expect(storedReport?.sizeBytes).toBe(Buffer.byteLength(canonicalJson, 'utf8'));
     expect(storedReport?.contentType).toBe('application/json');
-    expect(storedReport?.uploadedAt).not.toBeNull();
+    // The pin stores the file's identity but does not mark the report uploaded: only a committed intake attempt may do that.
+    expect(storedReport?.uploadedAt).toBeFalsy();
     expect(storedReport?.objectVersion).toBeTruthy();
     expect(storedReport?.storageKey).toContain('/canonical/');
     // The stored file verifies the same way the intake path verifies a file, and the bytes read back are the canonical JSON.

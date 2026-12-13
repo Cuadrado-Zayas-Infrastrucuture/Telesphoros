@@ -9,7 +9,7 @@ export interface ReportFilter {
   patientId?: string;
 }
 
-/** The stored file a server-side pin establishes: the full identity the intake path verifies a file against. */
+/** The stored file a server-side pin establishes: the full identity the intake path verifies a file against. It carries no uploaded_at: only a committed intake attempt marks a report uploaded (see uploaded-at-pin.spec.ts). */
 export interface ServerFilePin {
   storageKey: string;
   contentType: string;
@@ -17,7 +17,6 @@ export interface ServerFilePin {
   sizeBytes: number;
   objectVersion: string;
   uploadedBy: string;
-  uploadedAt: string;
 }
 
 /** See PatientsRepository: every method is tenant-scoped. */
@@ -119,13 +118,9 @@ export class InMemoryReportsRepository extends ReportsRepository {
     const r = this.rows.get(reportId);
     if (!r || r.tenantId !== tenantId || r.deletedAt) return false;
     // A file already pinned replays only the same full identity; any other file is refused, never overwritten.
-    if (r.uploadedAt)
+    if (r.storageKey)
       return (
-        r.storageKey === pin.storageKey &&
-        r.objectVersion === pin.objectVersion &&
-        r.sha256 === pin.sha256 &&
-        r.contentType === pin.contentType &&
-        r.sizeBytes === pin.sizeBytes
+        r.storageKey === pin.storageKey && r.objectVersion === pin.objectVersion && r.sha256 === pin.sha256 && r.contentType === pin.contentType && r.sizeBytes === pin.sizeBytes
       );
     this.rows.set(reportId, {
       ...r,
@@ -133,10 +128,9 @@ export class InMemoryReportsRepository extends ReportsRepository {
       contentType: pin.contentType,
       sha256: pin.sha256,
       sizeBytes: pin.sizeBytes,
-      uploadedAt: pin.uploadedAt,
       uploadedBy: pin.uploadedBy,
       objectVersion: pin.objectVersion,
-      updatedAt: pin.uploadedAt,
+      updatedAt: new Date().toISOString(),
     });
     return true;
   }
