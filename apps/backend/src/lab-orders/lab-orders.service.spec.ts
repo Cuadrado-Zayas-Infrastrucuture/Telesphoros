@@ -86,10 +86,11 @@ describe('LabOrdersService', () => {
   async function setup() {
     const patients = new InMemoryPatientsRepository();
     const reports = new InMemoryReportsRepository();
+    const storage = new InMemoryObjectStorage();
     const reportsService = new ReportsService(
       reports,
       patients,
-      new InMemoryObjectStorage(),
+      storage,
       new PipelineSwitch({ NODE_ENV: 'test', LAB_REPORT_PIPELINE: 'disabled', SYNTHETIC_ASSESSMENT: 'disabled', DOWNLOAD_URL_TTL_SECONDS: 120 } as Env),
     );
     const repo = new InMemoryLabOrdersRepository();
@@ -97,7 +98,7 @@ describe('LabOrdersService', () => {
     const now = new Date().toISOString();
     const patient = { id: crypto.randomUUID(), tenantId: tenantA, label: 'SYN-PAT-001', createdBy: actor, createdAt: now, updatedAt: now };
     await patients.insert(patient);
-    return { patients, reports, repo, service, patient };
+    return { patients, reports, repo, service, patient, storage, reportsService };
   }
 
   it('creates a FHIR R4 PGx order, correlates a ready DiagnosticReport, and advances status to resulted', async () => {
@@ -268,6 +269,60 @@ describe('LabOrdersService', () => {
       type: 'structured',
       status: 'received',
     });
+  });
+
+  it('creates no linked report for a held receipt', async () => {
+    const { service, patient, reports } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-HOLD-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'saliva',
+      priority: 'routine',
+      tatTier: 'standard-5d',
+      consentRecordId: 'syn-consent-hold',
+    });
+
+    const receipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-HOLD-001', 'preliminary'));
+    expect(receipt.status).toBe('held');
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.order.linkedReportId).toBeNull();
+    expect(await reports.countByPatient(tenantA, patient.id)).toBe(0);
+  });
+
+  it('replays a duplicate ready ingest onto the same linked report, with no duplicate report', async () => {
+    const { service, patient, reports } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-DUP-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'urgent',
+      tatTier: 'rapid-24h',
+      consentRecordId: 'syn-consent-dup',
+    });
+
+    const first = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-DUP-001'));
+    const second = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-DUP-001'));
+    // The same payload, received twice: the receipts are append-only, but the linked report shell is created once.
+    expect(first.rawPayloadSha256).toBe(second.rawPayloadSha256);
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.receipts).toHaveLength(2);
+    expect(await reports.countByPatient(tenantA, patient.id)).toBe(1);
+    // The shell holds no file: the canonical JSON lives in the receipts, not on the report row.
+    const storedReport = await reports.findById(tenantA, fetched.order.linkedReportId!);
+    expect(storedReport?.storageKey).toBeFalsy();
+    expect(storedReport?.sha256).toBeFalsy();
   });
 
   it('computes TAT SLA remaining hours and status (on-track, at-risk, breached) and records TAT breach stamps', async () => {

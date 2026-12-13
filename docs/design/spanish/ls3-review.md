@@ -125,3 +125,7 @@ without its row here fails the test. `TRANSLATED_SCREENS` does not add `review` 
 | `review.noCorrections` | No corrections yet. |  |
 | `review.correctionsCount` | {1} corrections recorded |  |
 | `review.retractIntro` | Retraction names the last correction you saw. A changed evaluation is refused until you reload it. |  |
+| `review.receiptReadyNote` | Result received and ready for structured entry. |  |
+| `review.receiptHeldNote` | Result received and held. |  |
+| `review.receiptEntryNote` | A clinician still needs to record this result as structured data before its findings can be reviewed. |  |
+| `review.received` | Received {1} |  |

@@ -38,7 +38,8 @@ function useReviewSection<T>(read: (apiFetch: ApiFetch, page: number, signal: Ab
 /**
  * The production review surface's queue (workflow item #4, spec 04): one page with the capture, patient-link, finding and quarantine sections.
  * Each section reads on its own, oldest first, with its own empty and off states; a row opens its evidence and decision controls in place, and a
- * decided row leaves the queue on the next read. The queue never shows a clinical value: no gene result, no recommendation, no report text.
+ * decided row leaves the queue on the next read. The queue never shows a clinical value: no gene result, no recommendation, no report text. A
+ * receipt row shows its hold reasons verbatim: the state the result is held for, not a clinical value.
  */
 export function ReviewQueue() {
   const words = useWords(REVIEW_WORDS);
@@ -179,6 +180,30 @@ export function ReviewQueue() {
             ) : (
               <ul className="divide-y divide-border">
                 {findings.section.rows.map((row) => {
+                  // A receipt row is the wait before findings exist: it states the result arrived and awaits structured entry, with no
+                  // detail to open and no decision to record.
+                  if ('receiptId' in row) {
+                    return (
+                      <li key={row.receiptId} className="flex flex-col items-start gap-1 py-3">
+                        <Link
+                          className="inline-flex min-h-control items-center font-medium text-primary underline-offset-2 wrap-anywhere hover:underline"
+                          to={`/patients/${row.patientId}`}
+                          aria-label={words.openPatientFor(row.patientLabel)}
+                        >
+                          <span className="slashed-zero">{row.patientLabel}</span>
+                        </Link>
+                        <p className="text-sm text-muted-foreground">{row.entryState === 'held' ? words.receiptHeldNote : words.receiptReadyNote}</p>
+                        {row.holdReasons.map((hold, index) => (
+                          <p key={index} className="text-sm text-muted-foreground">
+                            {hold.code}
+                            {hold.path ? ` · ${hold.path}` : ''} — {hold.message}
+                          </p>
+                        ))}
+                        <p className="text-sm text-muted-foreground">{words.receiptEntryNote}</p>
+                        <p className="text-xs text-muted-foreground">{words.received(new Date(row.receivedAt).toLocaleDateString())}</p>
+                      </li>
+                    );
+                  }
                   const isOpen = open?.kind === 'findings' && open.row.reportId === row.reportId;
                   return (
                     <li key={row.reportId} className="flex flex-col items-start gap-1 py-3">

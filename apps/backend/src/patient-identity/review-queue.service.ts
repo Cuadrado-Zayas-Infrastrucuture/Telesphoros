@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { buildMeta, type Paginated, type PaginationQuery, type ReviewQueueFindingRow, type ReviewQueuePatientLinkRow } from '@telesphoros/shared-types';
+import { buildMeta, type Paginated, type PaginationQuery, type ReviewQueueFindingRow, type ReviewQueuePatientLinkRow, type ReviewQueueReceiptRow } from '@telesphoros/shared-types';
 import type { Principal } from '../auth/principal';
+import { LabOrdersRepository } from '../lab-orders/lab-orders.repository';
+import type { IngestionReceiptRecord } from '../lab-orders/lab-orders.schemas';
 import { PatientsRepository } from '../storage/patients.repository';
 import type { ReportRecord } from '../storage/records';
 import { ReportsRepository } from '../storage/reports.repository';
@@ -32,6 +34,7 @@ export class ReviewQueueService {
     private readonly patients: PatientsRepository,
     private readonly links: PatientLinkService,
     private readonly records: StructuredRecordsService,
+    private readonly labOrders: LabOrdersRepository,
   ) {}
 
   /** Reports whose link is undecided for the file they hold now: no decision, or a decision about an earlier file (stale). */
@@ -55,9 +58,13 @@ export class ReviewQueueService {
     return { data: rows.slice((page - 1) * pageSize, page * pageSize), meta: buildMeta(page, pageSize, rows.length) };
   }
 
-  /** Reports with a stored structured revision whose findings still need review (awaiting-review, in-progress or attention). */
-  async listFindings(principal: Principal, { page, pageSize }: PaginationQuery): Promise<Paginated<ReviewQueueFindingRow>> {
-    const rows = await this.scan(principal, async (report) => {
+  /**
+   * Reports with a stored structured revision whose findings still need review (awaiting-review, in-progress or attention), plus
+   * ingested receipts still awaiting structured entry. The two row kinds share one page, oldest first: a receipt row is not a finding
+   * in review, it is the wait before findings exist.
+   */
+  async listFindings(principal: Principal, { page, pageSize }: PaginationQuery): Promise<Paginated<ReviewQueueFindingRow | ReviewQueueReceiptRow>> {
+    const findings = await this.scan(principal, async (report) => {
       if (report.type !== 'structured' || !report.uploadedAt || !report.sha256 || !report.objectVersion) return null;
       const state = await this.records.queueFindingState(principal.tenantId, report);
       if (!state) return null;
@@ -75,7 +82,57 @@ export class ReviewQueueService {
         canDecide: canDecide(principal, report),
       };
     });
+    const receipts = await this.scanReceipts(principal);
+    const rows = [...findings, ...receipts].sort((a, b) => {
+      const at = (row: ReviewQueueFindingRow | ReviewQueueReceiptRow) => ('receiptId' in row ? row.receivedAt : row.uploadedAt);
+      return at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0;
+    });
     return { data: rows.slice((page - 1) * pageSize, page * pageSize), meta: buildMeta(page, pageSize, rows.length) };
+  }
+
+  /**
+   * Ingested receipts still awaiting structured entry, oldest first. One row per distinct result: a re-ingest of the same payload is
+   * the same result, so the newest receipt wins. None once a structured revision is stored for the linked report, and none whose
+   * patient is gone or merged into another. A held receipt has no report shell, so its `reportId` is null and its hold reasons are
+   * the row's state, verbatim.
+   */
+  private async scanReceipts(principal: Principal): Promise<ReviewQueueReceiptRow[]> {
+    const latest = new Map<string, IngestionReceiptRecord>();
+    let offset = 0;
+    while (offset < REVIEW_QUEUE_SCAN_LIMIT) {
+      const limit = Math.min(REVIEW_QUEUE_SCAN_PAGE, REVIEW_QUEUE_SCAN_LIMIT - offset);
+      const items = await this.labOrders.listReceipts(principal.tenantId, { offset, limit });
+      for (const receipt of items) {
+        const prior = latest.get(receipt.rawPayloadSha256);
+        if (!prior || receipt.receivedAt > prior.receivedAt) latest.set(receipt.rawPayloadSha256, receipt);
+      }
+      offset += items.length;
+      if (items.length < limit) break;
+    }
+    const rows: ReviewQueueReceiptRow[] = [];
+    for (const receipt of [...latest.values()].sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : 0))) {
+      if (!receipt.orderId) continue;
+      const order = await this.labOrders.findOrderById(principal.tenantId, receipt.orderId);
+      if (!order) continue;
+      const patient = await this.patients.findById(principal.tenantId, order.patientId);
+      if (!patient || patient.mergedInto) continue;
+      if (order.linkedReportId) {
+        const report = await this.reports.findById(principal.tenantId, order.linkedReportId);
+        if (report && (await this.records.hasStoredRevision(principal.tenantId, report))) continue;
+      }
+      rows.push({
+        receiptId: receipt.id,
+        orderId: receipt.orderId,
+        reportId: order.linkedReportId,
+        patientId: order.patientId,
+        patientLabel: patient.label,
+        receivedAt: receipt.receivedAt,
+        entryState: receipt.status,
+        holdReasons: receipt.holdReasons.map((hold) => ({ code: hold.code, message: hold.message, ...(hold.path ? { path: hold.path } : {}) })),
+        canDecide: false,
+      });
+    }
+    return rows;
   }
 
   /**
