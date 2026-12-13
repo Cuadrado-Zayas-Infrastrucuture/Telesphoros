@@ -25,12 +25,7 @@ const KNOWLEDGE = {
   counts: { allowlistedGenes: 18, loadedGenes: 2, therapeuticClasses: 3, guidelines: 2, verifiedCells: 10, heldCells: 1, modifiers: 0 },
 };
 const LEDGER = { state: 'ready', readiness: 'verifying', contained: false, lastVerifiedAt: null, mode: null, headSeq: null };
-const MEDICATION_REVIEW = {
-  lastRun: null,
-  currentList: { version: 'a'.repeat(64), ingredientCount: 6862 },
-  nextDueAt: '2027-01-12T13:00:00.000Z',
-  overdue: true,
-};
+const MEDICATION_REVIEW = { lastRun: null, currentList: { version: 'a'.repeat(64), ingredientCount: 6862 }, nextDueAt: '2027-01-12T13:00:00.000Z', overdue: true };
 const RECORDED = {
   ...MEDICATION_REVIEW,
   lastRun: { recordedAt: '2026-12-13T18:00:00.000Z', recordedBy: 'admin-sub', listVersion: 'a'.repeat(64), ingredientCount: 6862 },
@@ -57,8 +52,7 @@ function api(roles: Role[], failures: string[] = []) {
   });
 }
 const open = (path: string, roles: Role[], fetchImpl: ReturnType<typeof api>) => renderApp(path, { signedInAs: roles, fetchImpl: fetchImpl as unknown as typeof fetch });
-const operationsCalls = (fetchImpl: ReturnType<typeof api>) =>
-  fetchImpl.mock.calls.filter(([input]) => new URL(String(input)).pathname.startsWith('/api/v1/operations')).length;
+const operationsCalls = (fetchImpl: ReturnType<typeof api>) => fetchImpl.mock.calls.filter(([input]) => new URL(String(input)).pathname.startsWith('/api/v1/operations')).length;
 
 describe('Operations', () => {
   it('shows an administrator all five sections in counts and states only', async () => {
@@ -83,7 +77,7 @@ describe('Operations', () => {
     open('/operations', ['admin'], api(['admin']));
     const review = await screen.findByRole('region', { name: 'Medication-list review' });
     await userEvent.click(await within(review).findByRole('button', { name: 'Record a review run now' }));
-    expect(await within(review).findByText(/6,862 ingredients/)).toBeInTheDocument();
+    expect(await within(review).findByText(/· 6,862 ingredients/)).toBeInTheDocument(); // the last-run row; the current-list row starts with the count
     expect(within(review).getByText('admin-sub')).toBeInTheDocument();
   });
 
