@@ -29,7 +29,7 @@ interface Preview {
 // The async child leaves this process free to serve actual authenticated HTTP requests.
 function preview(config: unknown, selection: unknown): Promise<Preview> {
   return new Promise((resolveResult, reject) => {
-    const child = spawn(process.execPath, [resolve(root, 'packages/smart-pilot/test/run-stored-reader.mjs')], {
+    const child = spawn(process.execPath, [resolve(root, 'tests/smart-pilot/test/run-stored-reader.mjs')], {
       cwd: root,
       env: { ...process.env, NODE_ENV: 'test' },
       stdio: ['pipe', 'pipe', 'pipe'],

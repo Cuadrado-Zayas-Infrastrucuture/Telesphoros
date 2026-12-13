@@ -17,7 +17,7 @@ Ingestion channels are prioritized in four tiers:
 
 1. **Direct partner-lab JSON or XML feeds (near term):** Ingest signed structured payloads exported from partner PGx laboratories through per-lab deterministic adapters that validate against the canonical schema and hold on any unknown gene, allele format, or missing provenance.
 2. **HL7 v2 `ORU^R01` discrete `OBX` segments (near term):** For hospitals and clinics connected via interface engines, ingest LOINC-coded discrete `OBX` findings alongside the immutable PDF report file kept for audit. Per-lab `OBX` mappings remain strictly allowlisted and fail closed on unrecognized segments.
-3. **HL7 FHIR Genomics Reporting IG (medium term, EHR-native):** Expand the FHIR `DiagnosticReport` and `Observation` mapping prototyped in [`packages/smart-pilot`](../../packages/smart-pilot/src/pgx-fhir.ts) so EHR integrations can exchange discrete PGx findings directly using standard terminologies (HGNC, PharmVar, LOINC, SNOMED CT).
+3. **HL7 FHIR Genomics Reporting IG (medium term, EHR-native):** Expand the FHIR `DiagnosticReport` and `Observation` mapping prototyped in [`tests/smart-pilot`](../../tests/smart-pilot/src/pgx-fhir.ts) so EHR integrations can exchange discrete PGx findings directly using standard terminologies (HGNC, PharmVar, LOINC, SNOMED CT).
 4. **Guided structured clinician entry with PDF audit attachment (fallback):** When a clinic only has a PDF from an unintegrated laboratory, a clinician enters discrete findings through a constrained PharmVar/CPIC-validated form while storing the original PDF report file unchanged in versioned S3 Object Lock storage as audit evidence.
 
 **Boundary on PDF captures and AI:**

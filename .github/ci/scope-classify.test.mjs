@@ -55,7 +55,7 @@ test('docsPath accepts only markdown under docs/, in the repository root, and do
     '.github/pull_request_template.md',
     '.claude/skills/speckit-plan/SKILL.md',
     'specs/002-signed-image-release/spec.md',
-    'packages/smart-pilot/test/fhir-ig/README.md',
+    'tests/smart-pilot/test/fhir-ig/README.md',
     'docs/a\0b.md',
     'a.md\0.ts',
   ])

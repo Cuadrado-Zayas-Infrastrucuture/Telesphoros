@@ -26,13 +26,13 @@ function walk(dir) {
 }
 export function loadBrandInputs(root = repoRoot) {
   const policy = JSON.parse(readFileSync(join(root, policyPath), 'utf8'));
-  const sources = ['apps/frontend/src', 'packages/smart-pilot/ui'].flatMap(dir => walk(join(root, dir)))
+  const sources = ['apps/frontend/src', 'tests/smart-pilot/ui'].flatMap(dir => walk(join(root, dir)))
     .filter(path => /\.(css|tsx?|jsx?)$/.test(path) && !/\/test\/|\.test\./.test(path));
-  const configs = ['apps/frontend/vite.config.ts', 'packages/smart-pilot/vite.config.ts'];
+  const configs = ['apps/frontend/vite.config.ts', 'tests/smart-pilot/vite.config.ts'];
   const textFiles = Object.fromEntries([...sources, ...configs.map(path => join(root, path))].map(path => [relative(root, path), readFileSync(path, 'utf8')]));
   const assetHashes = Object.fromEntries(Object.keys(policy.assets).map(path => [path, hash(readFileSync(join(root, path)))]));
   // Every shipped file of any type, so retired artwork is caught under any filename.
-  const fileHashes = Object.fromEntries(['apps/frontend/src', 'apps/frontend/public', 'packages/smart-pilot/ui']
+  const fileHashes = Object.fromEntries(['apps/frontend/src', 'apps/frontend/public', 'tests/smart-pilot/ui']
     .filter(dir => existsSync(join(root, dir))).flatMap(dir => walk(join(root, dir)))
     .map(path => [relative(root, path), hash(readFileSync(path))]));
   return { policy, textFiles, assetHashes, fileHashes };
@@ -193,7 +193,7 @@ export function findBrandViolations({ policy, textFiles, assetHashes, fileHashes
       visit(ast);
     }
   }
-  for (const path of ['apps/frontend/vite.config.ts', 'packages/smart-pilot/vite.config.ts']) {
+  for (const path of ['apps/frontend/vite.config.ts', 'tests/smart-pilot/vite.config.ts']) {
     if (!/plugins\s*:\s*\[[^\]]*\bbrandingPlugin\b/.test(textFiles[path] ?? '')) errors.push(`${path}: brandingPlugin must gate every Vite build`);
   }
   if (!/font-family:\s*var\(--font-family-ui-heading\)/.test(textFiles['apps/frontend/src/styles/workspace.css'] ?? '')) errors.push('workspace.css: dashboard headings must use the shared UI font');

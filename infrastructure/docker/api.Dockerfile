@@ -21,7 +21,7 @@ COPY packages/fhir-utils/package.json packages/fhir-utils/
 COPY packages/help-content/package.json packages/help-content/
 COPY packages/jobs/package.json packages/jobs/
 COPY packages/shared-types/package.json packages/shared-types/
-COPY packages/smart-pilot/package.json packages/smart-pilot/
+COPY tests/smart-pilot/package.json tests/smart-pilot/
 COPY infrastructure/lambda/password-change-notifier/package.json infrastructure/lambda/password-change-notifier/
 COPY infrastructure/lambda/staging-freshness/package.json infrastructure/lambda/staging-freshness/
 RUN pnpm install --frozen-lockfile --offline

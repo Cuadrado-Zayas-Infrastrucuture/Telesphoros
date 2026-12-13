@@ -1,6 +1,6 @@
 # Synthetic OpenEMR SMART pilot
 
-This is a separately runnable development harness in `packages/smart-pilot`, never a production API module. It launches a standalone viewer from a real OpenEMR chart, verifies OAuth/PKCE and signed clinician identity, and reads exact patient-bound FHIR data. It displays synthetic consent/genomic fixtures only. It never invokes clinical evaluation, an LLM, prescribing or EHR writeback.
+This is a separately runnable development harness in `tests/smart-pilot`, never a production API module. It launches a standalone viewer from a real OpenEMR chart, verifies OAuth/PKCE and signed clinician identity, and reads exact patient-bound FHIR data. It displays synthetic consent/genomic fixtures only. It never invokes clinical evaluation, an LLM, prescribing or EHR writeback.
 
 ## Start
 
@@ -12,7 +12,7 @@ pnpm demo:smart:setup
 pnpm demo:smart
 ```
 
-The dedicated `telesphoros-remastered-smart-synthetic` Docker project generates credentials under `packages/smart-pilot/openemr/.runtime/` (directory 0700, files 0600). Runtime files are ignored and excluded from both the pilot image context and the repository-wide API image context. Provisioning refuses a database with non-pilot patients or conflicting patient identities. MariaDB has no published port; OpenEMR binds `127.0.0.1:8301`, and the viewer binds `127.0.0.1:8767`. No production environment file is loaded. `NODE_ENV=production` refuses startup.
+The dedicated `telesphoros-remastered-smart-synthetic` Docker project generates credentials under `tests/smart-pilot/openemr/.runtime/` (directory 0700, files 0600). Runtime files are ignored and excluded from both the pilot image context and the repository-wide API image context. Provisioning refuses a database with non-pilot patients or conflicting patient identities. MariaDB has no published port; OpenEMR binds `127.0.0.1:8301`, and the viewer binds `127.0.0.1:8767`. No production environment file is loaded. `NODE_ENV=production` refuses startup.
 
 Open [the isolated EHR](http://127.0.0.1:8301/interface/login/login.php). The user is `synthetic-admin`; retrieve its password locally from the generated runtime `docker.env` entry `PILOT_ADMIN_PASSWORD`. Never paste it into chat or reports. The test clinician uses the deliberately invalid NPI `0000000000` to produce a Practitioner identity; it represents no real clinician.
 
@@ -71,7 +71,7 @@ The HTTP fixture is test-only and is not exposed by the executable. Workspace `p
 Stop the Node viewer with Ctrl-C, then stop the dedicated EHR without deleting synthetic volumes:
 
 ```sh
-docker compose --env-file packages/smart-pilot/openemr/.runtime/docker.env -f packages/smart-pilot/openemr/compose.yml stop
+docker compose --env-file tests/smart-pilot/openemr/.runtime/docker.env -f tests/smart-pilot/openemr/compose.yml stop
 ```
 
 This pilot is local HTTP with memory-only sessions. Production requires separately reviewed TLS, durable session/audit/consent integration, user/organization mappings and clinical validation/release approval. Do not mount this harness in the production API. The original repository was deleted; the port targets Telesphoros-Remastered from a fresh main branch and carries no legacy history or gateway dependencies.

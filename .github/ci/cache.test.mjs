@@ -27,7 +27,7 @@ function cacheProblems(text, image, pin = gitleaksPin, manifests = manifestsNow)
   const verify = job(text, 'verify');
   const fhirCache = verify.indexOf('- name: Cache the FHIR validator, the IG and its packages');
   const fhirRun = verify.indexOf('FHIR_ARTIFACT_DIR="$HOME/.cache/telesphoros-fhir-ig" pnpm --filter @telesphoros/smart-pilot test:ig');
-  if (!verify.includes("key: fhir-ig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/smart-pilot/test/fhir-ig/validate.mjs') }}")) problems.push('FHIR IG cache follows the script that pins its artifacts, and architecture');
+  if (!verify.includes("key: fhir-ig-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/smart-pilot/test/fhir-ig/validate.mjs') }}")) problems.push('FHIR IG cache follows the script that pins its artifacts, and architecture');
   if (!/path: \|\n\s+~\/\.fhir\/packages\n\s+~\/\.cache\/telesphoros-fhir-ig\n/.test(verify)) problems.push('FHIR IG cache holds the validator packages and the pinned downloads');
   if (fhirCache < 0 || fhirRun < fhirCache) problems.push('the IG validation reads its artifacts from the cache restored before it');
   const build = job(text, 'image');
@@ -104,7 +104,7 @@ test('cache controls reject stale browser keys, optional scanning and invalid la
   for (const [text, image] of [
     [workflow.replace('cache: true', 'cache: false'), dockerfile],
     [workflow.replace('steps.playwright-version.outputs.version', "hashFiles('pnpm-lock.yaml')"), dockerfile],
-    [workflow.replace("hashFiles('packages/smart-pilot/test/fhir-ig/validate.mjs')", "hashFiles('pnpm-lock.yaml')"), dockerfile],
+    [workflow.replace("hashFiles('tests/smart-pilot/test/fhir-ig/validate.mjs')", "hashFiles('pnpm-lock.yaml')"), dockerfile],
     [workflow.replace('            ~/.fhir/packages\n', ''), dockerfile],
     [workflow.replace('FHIR_ARTIFACT_DIR="$HOME/.cache/telesphoros-fhir-ig" ', ''), dockerfile],
     [workflow.replace('- name: Scan the full history\n', '- name: Scan the full history\n        if: false\n'), dockerfile],
