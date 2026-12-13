@@ -59,17 +59,17 @@ describe('Operations', () => {
     open('/operations', ['admin'], api(['admin']));
     expect(await screen.findByRole('heading', { level: 1, name: 'Operations' })).toBeInTheDocument();
     const queue = await screen.findByRole('region', { name: 'Review queue' });
-    expect(within(queue).getByText(/Ingested receipts awaiting structured entry/)).toBeInTheDocument();
+    expect(await within(queue).findByText(/Ingested receipts awaiting structured entry/)).toBeInTheDocument();
     expect(within(queue).getByText(/3 · oldest waiting/)).toBeInTheDocument();
-    const dispositions = screen.getByRole('region', { name: 'Evaluation dispositions' });
-    expect(within(dispositions).getByText(/Held evaluations/)).toBeInTheDocument();
-    const knowledge = screen.getByRole('region', { name: 'Live knowledge set' });
-    expect(within(knowledge).getByText('synthetic-set-1')).toBeInTheDocument();
+    const dispositions = await screen.findByRole('region', { name: 'Evaluation dispositions' });
+    expect(await within(dispositions).findByText(/Held evaluations/)).toBeInTheDocument();
+    const knowledge = await screen.findByRole('region', { name: 'Live knowledge set' });
+    expect(await within(knowledge).findByText('synthetic-set-1')).toBeInTheDocument();
     expect(within(knowledge).getByText('Non-production')).toBeInTheDocument();
-    const ledger = screen.getByRole('region', { name: 'Ledger verification' });
-    expect(within(ledger).getByText('Never verified.')).toBeInTheDocument();
-    const review = screen.getByRole('region', { name: 'Medication-list review' });
-    expect(within(review).getByText('No medication-list review recorded.')).toBeInTheDocument();
+    const ledger = await screen.findByRole('region', { name: 'Ledger verification' });
+    expect(await within(ledger).findByText('Never verified.')).toBeInTheDocument();
+    const review = await screen.findByRole('region', { name: 'Medication-list review' });
+    expect(await within(review).findByText('No medication-list review recorded.')).toBeInTheDocument();
     expect(within(review).getByText(/Yes — no run recorded/)).toBeInTheDocument();
   });
 
@@ -87,7 +87,7 @@ describe('Operations', () => {
     expect(await within(ledger).findByRole('alert')).toHaveTextContent('could not be loaded');
     expect(within(ledger).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Review queue' })).toBeInTheDocument();
-    expect(screen.getByText(/Ingested receipts awaiting structured entry/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ingested receipts awaiting structured entry/)).toBeInTheDocument();
   });
 
   it('is offered to an administrator from the navigation and from Settings', async () => {
