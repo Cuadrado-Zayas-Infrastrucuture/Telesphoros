@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
 import { UsageCalendar } from '@/components/usage/UsageCalendar';
 import { UsageReportView } from '@/components/usage/UsageReportView';
@@ -23,7 +24,13 @@ export default function UsagePage() {
     <div className="flex max-w-4xl flex-col gap-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl leading-tight tracking-tight">Usage</h1>
-        <p className="text-pretty text-muted-foreground">Your organization&apos;s activity and storage. Months are in Puerto Rico time.</p>
+        <p className="text-pretty text-muted-foreground">
+          Your organization&apos;s activity and storage. Months are in Puerto Rico time. For queues and checks, see{' '}
+          <Link to="/operations" className="underline">
+            Operations
+          </Link>
+          .
+        </p>
       </div>
       <UsageReportView key={attempt} apiFetch={apiFetch} onRetry={() => setAttempt((n) => n + 1)} days={{ current, previous }} />
       <UsageCalendar apiFetch={apiFetch} current={current} onRetryCurrent={retryDays} />

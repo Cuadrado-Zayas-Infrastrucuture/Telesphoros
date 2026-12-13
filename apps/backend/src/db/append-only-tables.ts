@@ -175,6 +175,12 @@ export const KNOWLEDGE_PROJECTION_TABLES = [
  */
 export const LAB_ORDER_TABLES = ['assay_manifests', 'pgx_lab_orders', 'pgx_ingestion_receipts'] as const;
 
+/**
+ * Recorded medication-list review runs (migration 0082, workflow item #12, issue #246): tenant-scoped, forced RLS, truly
+ * append-only (`refuse_mutation`). An organisational record, not a ledger record: no patient, medication or result in it.
+ */
+export const OPERATIONS_TABLES = ['medication_list_reviews'] as const;
+
 export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...Object.values(APPEND_ONLY_CLASSES).flat(),
   ...LEGACY_TABLES,
@@ -196,4 +202,5 @@ export const ALL_CLASSIFIED_TABLES: readonly string[] = [
   ...HELP_MODEL_TABLES,
   ...KNOWLEDGE_PROJECTION_TABLES,
   ...LAB_ORDER_TABLES,
+  ...OPERATIONS_TABLES,
 ];
