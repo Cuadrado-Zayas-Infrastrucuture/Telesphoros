@@ -51,7 +51,7 @@ test.describe('the feature panel (CH-2, specs/034 D1)', () => {
   const cases = [
     ['alice', ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
     ['bob', ['Home', 'Patients', 'Reports', 'Recents']],
-    ['carol', ['Usage']],
+    ['carol', ['Usage', 'Operations']],
   ] as const;
   for (const [persona, expected] of cases) {
     test(`lists, in order, only what ${persona} may use`, async ({ page }) => {

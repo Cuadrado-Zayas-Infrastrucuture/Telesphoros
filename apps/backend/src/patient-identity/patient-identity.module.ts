@@ -12,5 +12,7 @@ import { PatientLinkService } from './patient-link.service';
 @Module({
   controllers: [StructuredPreviewController, PatientIdentifiersController, ReportPatientLinkController, PatientLinkQuarantineController, ReviewQueueController],
   providers: [StructuredRecordsService, StructuredPreviewService, StructuredPreviewGuard, PatientIdentityService, PatientLinkService, ReviewQueueService],
+  // Exported for the operations overview's queue counts (workflow item #12), which narrows its rows to counts and ages.
+  exports: [ReviewQueueService],
 })
 export class PatientIdentityModule {}

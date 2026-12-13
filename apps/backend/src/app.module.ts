@@ -31,6 +31,7 @@ import { HelpModule } from './help/help.module';
 import { LabOrdersModule } from './lab-orders/lab-orders.module';
 import { PgxAiContextModule } from './pgx-ai-context/pgx-ai-context.module';
 import { PgxOntologyModule } from './pgx-ontology/pgx-ontology.module';
+import { OperationsModule } from './operations/operations.module';
 
 @Module({})
 export class AppModule {
@@ -68,6 +69,7 @@ export class AppModule {
         LabOrdersModule,
         PgxAiContextModule,
         PgxOntologyModule,
+        OperationsModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: AllExceptionsFilter },

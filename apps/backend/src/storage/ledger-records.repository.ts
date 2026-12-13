@@ -59,6 +59,20 @@ export interface EvaluationListFilter {
   knowledgeChanged?: { labKnowledgeSetId: string | null; syntheticKnowledgeSetId: string | null };
 }
 
+/** One operations bucket: how many, and when the oldest arrived (workflow item #12). */
+export interface OperationsCountBucket {
+  count: number;
+  oldestAt: string | null;
+}
+
+/** Current evaluations by work state, for the operations overview (workflow item #12). Counts and ages only, never a value. */
+export interface OperationsDispositionCounts {
+  held: OperationsCountBucket;
+  abstainedResults: OperationsCountBucket;
+  noGuidelineResults: OperationsCountBucket;
+  staleKnowledge: OperationsCountBucket;
+}
+
 export abstract class LedgerRecordsRepository {
   /**
    * For a repository that owns the table of one record type (patient demographics, spec 025): appends the ledger event of a record just inserted in `client`'s
@@ -128,6 +142,15 @@ export abstract class LedgerRecordsRepository {
   abstract listEvaluations(tenantId: string, filter: EvaluationListFilter, page: PageRequest): Promise<Page<Projected>>;
   /** `listEvaluations` and everything the list shows beside the page (contexts, current ids, link states, the dispute count), in ONE transaction. */
   abstract evaluationPage(tenantId: string, filter: EvaluationListFilter, page: PageRequest): Promise<EvaluationPageView>;
+  /**
+   * The operations overview's disposition aggregate (workflow item #12): current evaluations counted by work state, with the
+   * oldest one's age. Held is the per-evaluation disposition; abstained and no-guideline are per-result outcomes over current
+   * evaluations' results; stale knowledge uses the list's own `knowledgeChanged` rule. No rows leave the store.
+   */
+  abstract operationsDispositionCounts(
+    tenantId: string,
+    knowledgeChanged: { labKnowledgeSetId: string | null; syntheticKnowledgeSetId: string | null },
+  ): Promise<OperationsDispositionCounts>;
   /** Batch the named acceptance/current-decision comparison and complete corrections for selected tenant evaluations. Unknown/foreign IDs are absent. */
   abstract evaluationContexts(tenantId: string, evaluationIds: string[]): Promise<Map<string, EvaluationReadContext>>;
   /** For each report, the id of its current evaluation (its newest, if that is active), or null when it has none. Every asked report has an entry. */

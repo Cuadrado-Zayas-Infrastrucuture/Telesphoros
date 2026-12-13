@@ -18,7 +18,14 @@ import {
 } from '../../ledger/ledger-types';
 import { loadProjections } from '../../ledger/projections';
 import { canonicalHash } from '../../services/report-adapter/canonical-json';
-import { CaptureDecisionRequestReusedError, DisputeRequestReusedError, type EvaluationListFilter, LedgerRecordsRepository } from '../ledger-records.repository';
+import {
+  CaptureDecisionRequestReusedError,
+  DisputeRequestReusedError,
+  type EvaluationListFilter,
+  LedgerRecordsRepository,
+  type OperationsCountBucket,
+  type OperationsDispositionCounts,
+} from '../ledger-records.repository';
 import type { ClinicianDecisionInput, ResultBasis } from '../clinician-decisions';
 import { assertDecisionBasis, clinicianDecisionError, insertDecisionRow, resultBasis } from './clinician-decisions';
 import type { ResultAcknowledgementInput } from '../result-acknowledgements';
@@ -660,6 +667,52 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
       const currentIds = reportIds.length === 0 ? new Map<string, string | null>() : await this.currentIdsIn(client, tenantId, reportIds);
       const links = reportIds.length === 0 ? new Map<string, PatientLinkStateValue>() : await this.linkStatesIn(client, tenantId, reportIds);
       return { items: listed.items, total: listed.total, contexts, currentIds, links, activeDisputes };
+    });
+  }
+
+  operationsDispositionCounts(
+    tenantId: string,
+    knowledgeChanged: { labKnowledgeSetId: string | null; syntheticKnowledgeSetId: string | null },
+  ): Promise<OperationsDispositionCounts> {
+    return this.read(tenantId, async (client) => {
+      const stale = `((c.structured_revision_id IS NULL AND $2::text IS NOT NULL AND COALESCE(c.binding->'overlay'->>'baseKnowledgeSetId', c.knowledge_set_id) <> $2::text)
+        OR (c.structured_revision_id IS NOT NULL AND $3::text IS NOT NULL AND COALESCE(c.binding->'overlay'->>'baseKnowledgeSetId', c.knowledge_set_id) <> $3::text))`;
+      const { rows } = await client.query<{
+        held_count: string;
+        held_oldest: Date | null;
+        abstained_count: string;
+        abstained_oldest: Date | null;
+        no_guideline_count: string;
+        no_guideline_oldest: Date | null;
+        stale_count: string;
+        stale_oldest: Date | null;
+      }>(
+        `WITH current AS MATERIALIZED (
+           SELECT e.id, e.disposition, e.created_at, e.structured_revision_id, e.knowledge_set_id, e.binding
+             FROM evaluations e WHERE e.tenant_id = $1 AND e.id IN (${CURRENT_EVALUATIONS_SQL}))
+         SELECT
+           (SELECT count(*) FROM current c WHERE c.disposition = 'held') AS held_count,
+           (SELECT min(c.created_at) FROM current c WHERE c.disposition = 'held') AS held_oldest,
+           (SELECT count(*) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
+             WHERE r.tenant_id = $1 AND r.outcome = 'abstained') AS abstained_count,
+           (SELECT min(c.created_at) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
+             WHERE r.tenant_id = $1 AND r.outcome = 'abstained') AS abstained_oldest,
+           (SELECT count(*) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
+             WHERE r.tenant_id = $1 AND r.outcome = 'no-guideline') AS no_guideline_count,
+           (SELECT min(c.created_at) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
+             WHERE r.tenant_id = $1 AND r.outcome = 'no-guideline') AS no_guideline_oldest,
+           (SELECT count(*) FROM current c WHERE ${stale}) AS stale_count,
+           (SELECT min(c.created_at) FROM current c WHERE ${stale}) AS stale_oldest`,
+        [tenantId, knowledgeChanged.labKnowledgeSetId, knowledgeChanged.syntheticKnowledgeSetId],
+      );
+      const row = rows[0]!;
+      const bucket = (count: string, oldest: Date | null): OperationsCountBucket => ({ count: Number(count), oldestAt: oldest?.toISOString() ?? null });
+      return {
+        held: bucket(row.held_count, row.held_oldest),
+        abstainedResults: bucket(row.abstained_count, row.abstained_oldest),
+        noGuidelineResults: bucket(row.no_guideline_count, row.no_guideline_oldest),
+        staleKnowledge: bucket(row.stale_count, row.stale_oldest),
+      };
     });
   }
 
