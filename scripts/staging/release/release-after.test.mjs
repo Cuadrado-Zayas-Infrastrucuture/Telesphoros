@@ -1,4 +1,4 @@
-// Tests for scripts/staging/release/{verify,frontend,state-backup}.sh (spec 027, PR 3b). Imported by infrastructure/terraform/guard.test.mjs.
+// Tests for scripts/staging/release/release.sh (verify, frontend, state-backup) (spec 027, PR 3b). Imported by infrastructure/terraform/guard.test.mjs.
 // The scripts run for real against stand-ins: `aws`, `curl`, `terraform`, `pnpm` and `hdiutil` that answer from files and STUB_* variables,
 // a publish-frontend.sh in the build worktree that records how it was called, and the real check-medication-fence-rollout.mjs judging an
 // observation built in the shape of its own fixtures. What this cannot prove: that AWS, CloudFront and hdiutil answer this way (the first
@@ -166,19 +166,19 @@ const out = (r) => r.stdout + r.stderr;
 const ok = join(rel, 'verify-ok.txt');
 
 test('verify: what it follows comes first, and an open fence is never verified', () => {
-  assert.match(out(run('verify.sh', ['IMAGE'])), /full 40-character commit id/);
-  assert.match(out(run('verify.sh', ['FENCE-OPEN', COMMIT, 'open-1'])), /checks a closed medication fence only/);
-  assert.match(out(run('verify.sh', ['ASSESSMENT-ON', COMMIT, '../x'])), /operation id must be/);
+  assert.match(out(run('release.sh', ['verify', 'IMAGE'])), /full 40-character commit id/);
+  assert.match(out(run('release.sh', ['verify', 'FENCE-OPEN', COMMIT, 'open-1'])), /checks a closed medication fence only/);
+  assert.match(out(run('release.sh', ['verify', 'ASSESSMENT-ON', COMMIT, '../x'])), /operation id must be/);
   stackEnv(['API_BASE_URL=http://api.example.test']);
-  assert.match(out(run('verify.sh', ['IMAGE', COMMIT])), /API_BASE_URL in stack\.env is not https/);
+  assert.match(out(run('release.sh', ['verify', 'IMAGE', COMMIT])), /API_BASE_URL in stack\.env is not https/);
   stackEnv();
   writeFileSync(join(rel, 'i-apply.txt'), '== apply exit status: 1\n');
-  assert.match(out(run('verify.sh', ['IMAGE', COMMIT])), /IMAGE apply has not finished with exit 0/);
+  assert.match(out(run('release.sh', ['verify', 'IMAGE', COMMIT])), /IMAGE apply has not finished with exit 0/);
   writeFileSync(join(rel, 'i-apply.txt'), '== apply exit status: 0\n');
   setCurrent(OFF);
-  assert.match(out(run('verify.sh', ['IMAGE', COMMIT])), /current\.tfvars is not this apply's var file/);
+  assert.match(out(run('release.sh', ['verify', 'IMAGE', COMMIT])), /current\.tfvars is not this apply's var file/);
   setCurrent(`${ON}medication_writes_enabled = true\n`, join(rel, 'release.tfvars'));
-  assert.match(out(run('verify.sh', ['IMAGE', COMMIT])), /opens medication writes/);
+  assert.match(out(run('release.sh', ['verify', 'IMAGE', COMMIT])), /opens medication writes/);
   setCurrent(ON, join(rel, 'release.tfvars'));
   assert.ok(!existsSync(ok));
 });
@@ -196,7 +196,7 @@ test('verify: each failed check fails the run and writes nothing', () => {
     [{}, /SYNTHETIC_ASSESSMENT is not exactly enabled/, () => observe({ assessment: false })],
   ]) {
     if (change) change();
-    const r = run('verify.sh', ['IMAGE', COMMIT], env);
+    const r = run('release.sh', ['verify', 'IMAGE', COMMIT], env);
     assert.equal(r.status, 1, JSON.stringify(env) + out(r));
     assert.match(out(r), shows);
     assert.match(r.stdout, /SOME CHECKS FAILED/);
@@ -206,7 +206,7 @@ test('verify: each failed check fails the run and writes nothing', () => {
 });
 
 test('verify: IMAGE passes and records the current.tfvars it verified; ASSESSMENT-OFF expects the settings gone', () => {
-  const r = run('verify.sh', ['IMAGE', COMMIT]);
+  const r = run('release.sh', ['verify', 'IMAGE', COMMIT]);
   assert.equal(r.status, 0, out(r));
   assert.match(r.stdout, /checker: \{"status":"observed-disabled"/);
   assert.match(r.stdout, /alarms: 36 \(staging-expected\.json on origin\/main: 36\)/);
@@ -218,44 +218,48 @@ test('verify: IMAGE passes and records the current.tfvars it verified; ASSESSMEN
   setCurrent(OFF, join(op, 'ad.tfvars'));
   writeFileSync(join(op, 'ad.tfplan'), 'plan');
   writeFileSync(join(op, 'ad-apply.txt'), '== apply exit status: 0\n');
-  const still = run('verify.sh', ['ASSESSMENT-OFF', COMMIT, 'off-1']);
+  const still = run('release.sh', ['verify', 'ASSESSMENT-OFF', COMMIT, 'off-1']);
   assert.equal(still.status, 1);
   assert.match(out(still), /SYNTHETIC_ASSESSMENT is set, but current\.tfvars switches the assessment off/);
   observe({ assessment: false });
-  const off = run('verify.sh', ['ASSESSMENT-OFF', COMMIT, 'off-1']);
+  const off = run('release.sh', ['verify', 'ASSESSMENT-OFF', COMMIT, 'off-1']);
   assert.equal(off.status, 0, out(off));
   assert.match(readFileSync(join(op, 'verify-ok.txt'), 'utf8'), /^assessment absent$/m);
-  assert.match(out(run('verify.sh', ['IMAGE', COMMIT])), /a later apply changed it; verify that one/, 'the IMAGE apply is no longer what runs');
+  assert.match(out(run('release.sh', ['verify', 'IMAGE', COMMIT])), /a later apply changed it; verify that one/, 'the IMAGE apply is no longer what runs');
 });
 
-test('frontend: publishes only what verify.sh passed for the current.tfvars that runs now, DRY first', () => {
-  assert.match(out(run('frontend.sh', ['PUBLISH', COMMIT])), /no publish-dry\.ok: run DRY first/);
+test('frontend: publishes only what release.sh verify passed for the current.tfvars that runs now, DRY first', () => {
+  assert.match(out(run('release.sh', ['frontend', 'PUBLISH', COMMIT])), /no publish-dry\.ok: run DRY first/);
   setCurrent(ON);
-  assert.match(out(run('frontend.sh', ['DRY', COMMIT])), /no verify-ok\.txt for the current\.tfvars that runs now/, 'the ON verification was for a file that has since changed');
+  assert.match(
+    out(run('release.sh', ['frontend', 'DRY', COMMIT])),
+    /no verify-ok\.txt for the current\.tfvars that runs now/,
+    'the ON verification was for a file that has since changed',
+  );
   setCurrent(OFF);
   writeFileSync(join(rel, 'assessments/off-1/ad-apply.txt'), '== apply exit status: 0\n');
-  assert.match(out(run('frontend.sh', ['DRY', COMMIT])), /newer than the last apply/, 'an apply after the verification');
-  assert.equal(run('verify.sh', ['ASSESSMENT-OFF', COMMIT, 'off-1']).status, 0);
+  assert.match(out(run('release.sh', ['frontend', 'DRY', COMMIT])), /newer than the last apply/, 'an apply after the verification');
+  assert.equal(run('release.sh', ['verify', 'ASSESSMENT-OFF', COMMIT, 'off-1']).status, 0);
   stackEnv(['APP_URL=']);
-  assert.match(out(run('frontend.sh', ['DRY', COMMIT])), /APP_URL in stack\.env is not https/);
+  assert.match(out(run('release.sh', ['frontend', 'DRY', COMMIT])), /APP_URL in stack\.env is not https/);
   stackEnv();
-  assert.match(out(run('frontend.sh', ['DRY', COMMIT], { STUB_PNPM: '9.0.0' })), /pnpm is not 10\.28\.0/);
-  assert.match(out(run('frontend.sh', ['DRY', COMMIT], { STUB_HTTP: '503' })), /the API is not ready \(503\)/);
-  assert.match(out(run('frontend.sh', ['DRY', COMMIT], { STUB_PUBLISH_EXIT: '1' })), /the dry run refused/);
+  assert.match(out(run('release.sh', ['frontend', 'DRY', COMMIT], { STUB_PNPM: '9.0.0' })), /pnpm is not 10\.28\.0/);
+  assert.match(out(run('release.sh', ['frontend', 'DRY', COMMIT], { STUB_HTTP: '503' })), /the API is not ready \(503\)/);
+  assert.match(out(run('release.sh', ['frontend', 'DRY', COMMIT], { STUB_PUBLISH_EXIT: '1' })), /the dry run refused/);
   assert.ok(!existsSync(join(rel, 'publish-dry.ok')), 'a refused DRY run leaves nothing for PUBLISH');
   rmSync(join(stubDir, 'publish.log'), { force: true });
-  const dry = run('frontend.sh', ['DRY', COMMIT]);
+  const dry = run('release.sh', ['frontend', 'DRY', COMMIT]);
   assert.equal(dry.status, 0, out(dry));
   assert.match(dry.stdout, /verified: releases\/[0-9a-f]{40}\/assessments\/off-1\/verify-ok\.txt; the synthetic assessment is off/);
   assert.equal(readFileSync(join(stubDir, 'publish.log'), 'utf8'), 'publish-frontend  api=https://api.example.test bucket=telesphoros-staging-web\n', 'no assessment flag while it is off');
   writeFileSync(join(W, 'stray.txt'), '');
-  assert.match(out(run('frontend.sh', ['PUBLISH', COMMIT])), /build worktree is not clean/);
+  assert.match(out(run('release.sh', ['frontend', 'PUBLISH', COMMIT])), /build worktree is not clean/);
   rmSync(join(W, 'stray.txt'));
-  const published = run('frontend.sh', ['PUBLISH', COMMIT]);
+  const published = run('release.sh', ['frontend', 'PUBLISH', COMMIT]);
   assert.equal(published.status, 0, out(published));
   assert.match(readFileSync(join(stubDir, 'publish.log'), 'utf8'), /^publish-frontend --yes api=/m);
   assert.match(readFileSync(join(rel, 'publish.txt'), 'utf8'), /live index after: assets\/index-Ab12_c\.js[\s\S]*PUBLISHED/);
-  assert.match(out(run('frontend.sh', ['PUBLISH', COMMIT])), /publish\.txt exists: this frontend was already published/);
+  assert.match(out(run('release.sh', ['frontend', 'PUBLISH', COMMIT])), /publish\.txt exists: this frontend was already published/);
 });
 
 test('frontend: the assessment flag follows current.tfvars, and PUBLISH refuses a DRY run made against another current.tfvars', () => {
@@ -265,16 +269,16 @@ test('frontend: the assessment flag follows current.tfvars, and PUBLISH refuses 
   setCurrent(ON, join(op, 'ae.tfvars'));
   writeFileSync(join(op, 'ae.tfplan'), 'plan');
   writeFileSync(join(op, 'ae-apply.txt'), '== apply exit status: 0\n');
-  assert.match(out(run('frontend.sh', ['PUBLISH', COMMIT])), /no verify-ok\.txt for the current\.tfvars/);
+  assert.match(out(run('release.sh', ['frontend', 'PUBLISH', COMMIT])), /no verify-ok\.txt for the current\.tfvars/);
   observe();
-  assert.equal(run('verify.sh', ['ASSESSMENT-ON', COMMIT, 'on-2']).status, 0);
-  assert.match(out(run('frontend.sh', ['PUBLISH', COMMIT])), /the DRY run was made against another current\.tfvars: run DRY again/);
+  assert.equal(run('release.sh', ['verify', 'ASSESSMENT-ON', COMMIT, 'on-2']).status, 0);
+  assert.match(out(run('release.sh', ['frontend', 'PUBLISH', COMMIT])), /the DRY run was made against another current\.tfvars: run DRY again/);
   rmSync(join(stubDir, 'publish.log'), { force: true });
-  const dry = run('frontend.sh', ['DRY', COMMIT]);
+  const dry = run('release.sh', ['frontend', 'DRY', COMMIT]);
   assert.equal(dry.status, 0, out(dry));
   assert.match(readFileSync(join(stubDir, 'publish.log'), 'utf8'), /^publish-frontend --with-synthetic-assessment api=/);
-  assert.match(out(run('frontend.sh', ['DRY', COMMIT], { STUB_PUBLISH_EXIT: '1' })), /the dry run refused/);
-  assert.match(out(run('frontend.sh', ['PUBLISH', COMMIT])), /no publish-dry\.ok: run DRY first/, 'a refused DRY run voids the one before it');
+  assert.match(out(run('release.sh', ['frontend', 'DRY', COMMIT], { STUB_PUBLISH_EXIT: '1' })), /the dry run refused/);
+  assert.match(out(run('release.sh', ['frontend', 'PUBLISH', COMMIT])), /no publish-dry\.ok: run DRY first/, 'a refused DRY run voids the one before it');
 });
 
 const STATE = (serial, extra = '') => JSON.stringify({ version: 4, serial, lineage: 'lineage-1', outputs: { db: { value: 'SENTINEL-SECRET' } }, resources: [{ a: 1 }, { b: 2 }], extra });
@@ -292,38 +296,38 @@ const dmg = () => join(priv, `tfstate-backup-${new Date().toLocaleDateString('en
 
 test('state backup: the release finished, the count holds, a newer serial and the same live content, or it stops', () => {
   backupReady();
-  assert.match(out(run('state-backup.sh', [COMMIT])), /usage: state-backup\.sh BACKUP COMMIT/);
+  assert.match(out(run('release.sh', ['state-backup', COMMIT])), /usage: release\.sh state-backup BACKUP COMMIT/);
   rmSync(join(rel, 'm-apply.txt'));
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /MIGRATE and IMAGE apply logs of this release are missing/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /MIGRATE and IMAGE apply logs of this release are missing/);
   backupReady();
   writeFileSync(join(rel, 'i.tfplan.meta.json'), '{}');
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /no state serial in the IMAGE plan's record/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /no state serial in the IMAGE plan's record/);
   backupReady();
   writeFileSync(join(stubDir, 'state-list'), 'a\nb\nc\nd\n');
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /expected 5 addresses, found 4: the state moved/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /expected 5 addresses, found 4: the state moved/);
   backupReady();
   writeFileSync(join(stubDir, 'state'), STATE(42));
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /serial 42 is not newer than the 42 recorded with the IMAGE plan/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /serial 42 is not newer than the 42 recorded with the IMAGE plan/);
   rmSync(dmg(), { force: true });
   backupReady();
   writeFileSync(join(stubDir, 'state-later'), STATE(47, 'changed'));
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /same serial, but the content differs/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /same serial, but the content differs/);
   rmSync(dmg(), { force: true });
   mkdirSync(join(priv, '.state-backup.lock'));
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /another run of this script holds/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /another run of this script holds/);
   rmSync(join(priv, '.state-backup.lock'), { recursive: true });
 });
 
 test('state backup: writes the image, prints counts and hashes but never the state; a second run the same day is refused', () => {
   backupReady();
-  const r = run('state-backup.sh', ['BACKUP', COMMIT]);
+  const r = run('release.sh', ['state-backup', 'BACKUP', COMMIT]);
   assert.equal(r.status, 0, out(r));
   assert.match(r.stdout, /live: 5 addresses; expected from the IMAGE plan: 5/);
   assert.match(r.stdout, /written: serial 47, lineage lineage-.*re-open ok[\s\S]*encrypted: YES/s);
   assert.ok(existsSync(dmg()));
   assert.ok(!out(r).includes('SENTINEL'), 'the state is never printed');
   assert.ok(!existsSync(join(priv, `mnt-tfstate-${new Date().toLocaleDateString('en-CA')}-${COMMIT.slice(0, 8)}`)), 'the mount point is gone');
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /already exists/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /already exists/);
 });
 
 const infraReady = () => {
@@ -338,27 +342,27 @@ const infraReady = () => {
 
 test('state backup after an INFRA apply alone: its own log, record and plan, and a data source read for the first time counts', () => {
   infraReady();
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT, 'FLAG'])), /usage: state-backup\.sh BACKUP COMMIT \[IMAGE\|INFRA\]/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT, 'FLAG'])), /usage: release\.sh state-backup BACKUP COMMIT \[IMAGE\|INFRA\]/);
   rmSync(join(rel, 'x-apply.txt'));
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT, 'INFRA'])), /the INFRA apply log of this release is missing or not clean/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT, 'INFRA'])), /the INFRA apply log of this release is missing or not clean/);
   writeFileSync(join(rel, 'x-apply.txt'), '== apply exit status: 3\n');
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT, 'INFRA'])), /the INFRA apply log of this release is missing or not clean/, 'a failed apply');
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT, 'INFRA'])), /the INFRA apply log of this release is missing or not clean/, 'a failed apply');
   infraReady();
   rmSync(join(rel, 'x.tfplan.meta.json'));
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT, 'INFRA'])), /no state serial in the INFRA plan's record \(x\.tfplan\.meta\.json\)/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT, 'INFRA'])), /no state serial in the INFRA plan's record \(x\.tfplan\.meta\.json\)/);
   infraReady();
   writeFileSync(join(stubDir, 'state'), STATE(44));
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT, 'INFRA'])), /serial 44 is not newer than the 44 recorded with the INFRA plan/);
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT, 'INFRA'])), /serial 44 is not newer than the 44 recorded with the INFRA plan/);
   infraReady();
   const imageLog = readFileSync(join(rel, 'i-apply.txt'), 'utf8');
   rmSync(join(rel, 'i-apply.txt'));
-  const r = run('state-backup.sh', ['BACKUP', COMMIT, 'INFRA']);
+  const r = run('release.sh', ['state-backup', 'BACKUP', COMMIT, 'INFRA']);
   assert.equal(r.status, 0, out(r));
   assert.match(r.stdout, /live: 5 addresses; expected from the INFRA plan: 5/, 'the new data source counts, the one read again does not');
   assert.ok(existsSync(dmg()));
   assert.ok(!out(r).includes('SENTINEL'), 'the state is never printed');
   rmSync(dmg(), { force: true });
-  assert.match(out(run('state-backup.sh', ['BACKUP', COMMIT])), /the MIGRATE and IMAGE apply logs of this release are missing/, 'IMAGE still needs both of its logs');
+  assert.match(out(run('release.sh', ['state-backup', 'BACKUP', COMMIT])), /the MIGRATE and IMAGE apply logs of this release are missing/, 'IMAGE still needs both of its logs');
   writeFileSync(join(rel, 'i-apply.txt'), imageLog);
 });
 
@@ -388,7 +392,7 @@ test('verify: SIGNER-KEYS-ON passes only when each signer carries the key KMS ho
     ['Terraform names no signers', signerKeysValue(), { STUB_KEY_ARNS: 'none' }, /cannot read knowledge_signer_key_arns/],
   ]) {
     observe({ assessment: false, keys });
-    const r = run('verify.sh', ['SIGNER-KEYS-ON', COMMIT, 'keys-1'], env);
+    const r = run('release.sh', ['verify', 'SIGNER-KEYS-ON', COMMIT, 'keys-1'], env);
     assert.equal(r.status, 1, `${why}: ${out(r)}`);
     assert.match(out(r), shows, why);
     assert.match(r.stdout, /SOME CHECKS FAILED/);
@@ -396,19 +400,19 @@ test('verify: SIGNER-KEYS-ON passes only when each signer carries the key KMS ho
     noKey(r);
   }
   observe({ assessment: false, keys: signerKeysValue() });
-  const good = run('verify.sh', ['SIGNER-KEYS-ON', COMMIT, 'keys-1']);
+  const good = run('release.sh', ['verify', 'SIGNER-KEYS-ON', COMMIT, 'keys-1']);
   assert.equal(good.status, 0, out(good)); noKey(good);
   assert.match(good.stdout, /== 7\. Knowledge signer public keys in the API task definition \(current\.tfvars: present\)/);
   assert.match(readFileSync(join(on, 'verify-ok.txt'), 'utf8'), /^signer keys present$/m);
 
   const off = operation('keys-off-1', 'SIGNER-KEYS-OFF', `${OFF}knowledge_signer_keys_on_api = false\n`);
-  const still = run('verify.sh', ['SIGNER-KEYS-OFF', COMMIT, 'keys-off-1']);
+  const still = run('release.sh', ['verify', 'SIGNER-KEYS-OFF', COMMIT, 'keys-off-1']);
   assert.equal(still.status, 1);
   assert.match(out(still), /KNOWLEDGE_SIGNER_KEYS is set, but current\.tfvars switches the signer keys off/); noKey(still);
   observe({ assessment: false });
   const kmsCalls = () => readFileSync(join(stubDir, 'aws.log'), 'utf8').split('\n').filter((l) => l.includes('kms get-public-key')).length;
   const before = kmsCalls();
-  const gone = run('verify.sh', ['SIGNER-KEYS-OFF', COMMIT, 'keys-off-1']);
+  const gone = run('release.sh', ['verify', 'SIGNER-KEYS-OFF', COMMIT, 'keys-off-1']);
   assert.equal(gone.status, 0, out(gone));
   assert.match(readFileSync(join(off, 'verify-ok.txt'), 'utf8'), /^signer keys absent$/m);
   assert.equal(kmsCalls(), before, 'switched off, verify reads no key from KMS');
@@ -441,14 +445,14 @@ test('verify: with ML-DSA keys, SIGNER-KEYS-ON passes only when each signer carr
     ['the KMS aliases cannot be listed', signerKeysValueBoth(), { STUB_ML_ALIASES: 'fail' }, /cannot list the KMS aliases/],
   ]) {
     observe({ assessment: false, keys });
-    const r = run('verify.sh', ['SIGNER-KEYS-ON', COMMIT, 'keys-ml-1'], env);
+    const r = run('release.sh', ['verify', 'SIGNER-KEYS-ON', COMMIT, 'keys-ml-1'], env);
     assert.equal(r.status, 1, `${why}: ${out(r)}`);
     assert.match(out(r), shows, why);
     assert.ok(!existsSync(join(op, 'verify-ok.txt')), why);
     noKey(r);
   }
   observe({ assessment: false, keys: signerKeysValueBoth() });
-  const good = run('verify.sh', ['SIGNER-KEYS-ON', COMMIT, 'keys-ml-1'], both);
+  const good = run('release.sh', ['verify', 'SIGNER-KEYS-ON', COMMIT, 'keys-ml-1'], both);
   assert.equal(good.status, 0, out(good)); noKey(good);
   assert.match(readFileSync(join(op, 'verify-ok.txt'), 'utf8'), /^signer keys present$/m);
   observe();
@@ -477,28 +481,28 @@ test('verify: HELP-ON passes only with every Help setting and the policy on the 
     ['the role cannot be read', HELP_ENV, { STUB_HELP_POLICY: 'fail' }, /cannot list the policies attached to the API task role/],
   ]) {
     observe({ assessment: false, help });
-    const r = run('verify.sh', ['HELP-ON', COMMIT, 'on-1'], env);
+    const r = run('release.sh', ['verify', 'HELP-ON', COMMIT, 'on-1'], env);
     assert.equal(r.status, 1, `${why}: ${out(r)}`);
     assert.match(out(r), shows, why);
     assert.match(r.stdout, /SOME CHECKS FAILED/);
     assert.ok(!existsSync(join(on, 'verify-ok.txt')), why);
   }
   observe({ assessment: false, help: HELP_ENV });
-  const good = run('verify.sh', ['HELP-ON', COMMIT, 'on-1'], { STUB_HELP_POLICY: 'on' });
+  const good = run('release.sh', ['verify', 'HELP-ON', COMMIT, 'on-1'], { STUB_HELP_POLICY: 'on' });
   assert.equal(good.status, 0, out(good));
   assert.match(good.stdout, /== 8\. Help's model settings in the API task definition, and Help's policy on the API task role \(current\.tfvars: present\)/);
   assert.match(readFileSync(join(on, 'verify-ok.txt'), 'utf8'), /^help model present$/m);
   assert.ok(!out(good).includes('anthropic.claude'), 'no setting value is printed');
 
   const off = operation('off-1', 'HELP-OFF', `${OFF}help_model_enabled = false\n`);
-  const still = run('verify.sh', ['HELP-OFF', COMMIT, 'off-1'], { STUB_HELP_POLICY: 'on' });
+  const still = run('release.sh', ['verify', 'HELP-OFF', COMMIT, 'off-1'], { STUB_HELP_POLICY: 'on' });
   assert.equal(still.status, 1);
   assert.match(out(still), /HELP_MODEL is set, but current\.tfvars switches Help's model off/);
   assert.match(out(still), /the API task role still carries telesphoros-staging-api-help-model/);
   observe({ assessment: false });
-  const policyLeft = run('verify.sh', ['HELP-OFF', COMMIT, 'off-1'], { STUB_HELP_POLICY: 'on' });
+  const policyLeft = run('release.sh', ['verify', 'HELP-OFF', COMMIT, 'off-1'], { STUB_HELP_POLICY: 'on' });
   assert.equal(policyLeft.status, 1, 'the settings gone but the policy still attached is not the way back');
-  const gone = run('verify.sh', ['HELP-OFF', COMMIT, 'off-1']);
+  const gone = run('release.sh', ['verify', 'HELP-OFF', COMMIT, 'off-1']);
   assert.equal(gone.status, 0, out(gone));
   assert.match(readFileSync(join(off, 'verify-ok.txt'), 'utf8'), /^help model absent$/m);
   observe();

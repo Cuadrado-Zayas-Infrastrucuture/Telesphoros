@@ -1,6 +1,7 @@
 import { IDENTITY_TABLE } from '@/lib/patientIdentity';
 import type { AnyWordTable } from './defineWords';
 import { DEMOGRAPHICS_WORDS, MEDICATIONS_WORDS, PATIENT_BANNER_WORDS, PATIENT_PAGE_WORDS, RESULTS_WORDS, TIMELINE_WORDS } from './patient';
+import { REVIEW_WORDS } from './review';
 import type { Screen } from './screens';
 import { ACCOUNT_MENU_WORDS, FRAME_WORDS, SIDEBAR_WORDS } from './shell';
 import { CALLBACK_WORDS, SIGNED_OUT_WORDS, SIGN_IN_WORDS } from './signIn';
@@ -15,6 +16,7 @@ export const SCREEN_TABLES: Readonly<Record<Screen, readonly AnyWordTable[]>> = 
   'sign-in': [SIGN_IN_WORDS, SIGNED_OUT_WORDS, CALLBACK_WORDS],
   home: [],
   patient: [IDENTITY_TABLE, PATIENT_PAGE_WORDS, PATIENT_BANNER_WORDS, DEMOGRAPHICS_WORDS, MEDICATIONS_WORDS, RESULTS_WORDS, TIMELINE_WORDS],
+  review: [REVIEW_WORDS],
 };
 
 /** Every word table, so `words.test.ts` checks each one (spec 050 R4, R7, R10). A new table is added here in the slice that adds it. */

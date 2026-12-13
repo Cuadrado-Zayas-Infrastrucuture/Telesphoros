@@ -64,6 +64,11 @@ export const routes: RouteObject[] = [
                 element: <RequireRole anyOf={CLINICAL_READ_ROLES} />,
                 children: [{ path: 'held-results', lazy: async () => ({ Component: (await import('@/pages/HeldResultsPage')).default }) }],
               },
+              // Workflow item #4: the production review surface, reviewer only (admin is deliberately absent from clinical reads).
+              {
+                element: <RequireRole anyOf={['reviewer']} />,
+                children: [{ path: 'review', handle: { screen: 'review' }, lazy: async () => ({ Component: (await import('@/pages/ReviewPage')).default }) }],
+              },
               {
                 element: <RequireRole anyOf={WRITER_ROLES} />,
                 children: [

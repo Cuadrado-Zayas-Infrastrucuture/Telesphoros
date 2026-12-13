@@ -30,17 +30,17 @@ const LOCAL_ONLY_SCRIPTS = [
 /** { literal, why }: paths that CI tests name without meaning a file in this repository. */
 const INVENTED_PATHS = [
   { literal: '.github/workflows/other.yml', why: 'staging-release.test.mjs: a CI run from another workflow, which publishing must refuse.' },
-  { literal: 'docs/.gitkeep', why: 'scope.test.mjs: a non-markdown file under docs/ that must not count as documentation.' },
-  { literal: 'docs/config/model-id.md', why: 'scope.test.mjs: the invented markdown home of a model ID, the case that must be skipped.' },
-  { literal: 'docs/design/previews/notes.md', why: 'scope.test.mjs: an invented markdown file deep under docs/ that counts as documentation.' },
+  { literal: 'docs/.gitkeep', why: 'scope-classify.test.mjs: a non-markdown file under docs/ that must not count as documentation.' },
+  { literal: 'docs/config/model-id.md', why: 'scope-classify.test.mjs: the invented markdown home of a model ID, the case that must be skipped.' },
+  { literal: 'docs/design/previews/notes.md', why: 'scope-classify.test.mjs: an invented markdown file deep under docs/ that counts as documentation.' },
   { literal: 'docs/no-such-page.md', why: 'guard.test.mjs: the broken link the documentation-link control plants on purpose.' },
-  { literal: 'docs/old.md', why: 'scope.test.mjs: a file the changed-files test creates in a temporary repository and removes.' },
-  { literal: 'docs/ops/new-note.md', why: 'scope.test.mjs: a file the changed-files test creates in a temporary repository.' },
-  { literal: 'infrastructure/lambda/x/index.js', why: 'scope.test.mjs: invented Lambda source that must count as infrastructure.' },
-  { literal: 'infrastructure/terraform/api.tf', why: 'scope.test.mjs: an invented Terraform file that must count as infrastructure.' },
-  { literal: 'knowledge/lab-report-reader/v2-handoff/ORIGIN.md', why: 'scope.test.mjs: markdown outside docs/ that must not count as documentation.' },
+  { literal: 'docs/old.md', why: 'scope-classify.test.mjs: a markdown file under docs/ that counts as documentation.' },
+  { literal: 'docs/ops/new-note.md', why: 'scope-classify.test.mjs: a markdown file under docs/ that counts as documentation.' },
+  { literal: 'infrastructure/lambda/x/index.js', why: 'scope-classify.test.mjs: invented Lambda source that must count as infrastructure.' },
+  { literal: 'infrastructure/terraform/api.tf', why: 'scope-classify.test.mjs: an invented Terraform file that must count as infrastructure.' },
+  { literal: 'knowledge/lab-report-reader/v2-handoff/ORIGIN.md', why: 'scope-classify.test.mjs: markdown outside docs/ that must not count as documentation.' },
   { literal: 'packages/example-new-pkg/package.json', why: 'cache.test.mjs: a new workspace manifest the image does not copy, which the install-input rule must report.' },
-  { literal: 'scripts/staging/run-task.mjs', why: 'scope.test.mjs: an invented script that must not count as infrastructure.' },
+  { literal: 'scripts/staging/run-task.mjs', why: 'scope-classify.test.mjs: an invented script that must not count as infrastructure.' },
   { literal: 'tests/policy.tftest.hcl', why: 'guard.test.mjs: relative to infrastructure/terraform-state, where the file exists.' },
 ];
 

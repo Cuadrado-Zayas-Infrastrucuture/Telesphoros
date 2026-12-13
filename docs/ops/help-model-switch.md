@@ -74,9 +74,9 @@ The founder turns it with the one-flag release modes ([staging-release.md](stagi
 C4d's own commit:
 
 ```
-CLAIM_OWNER=NAME scripts/staging/release/plan.sh  HELP-ON COMMIT OPERATION_ID
-CLAIM_OWNER=NAME scripts/staging/release/apply.sh HELP-ON COMMIT SHA256 OPERATION_ID
-scripts/staging/release/verify.sh HELP-ON COMMIT OPERATION_ID
+CLAIM_OWNER=NAME scripts/staging/release/release.sh plan HELP-ON COMMIT OPERATION_ID
+CLAIM_OWNER=NAME scripts/staging/release/release.sh apply HELP-ON COMMIT SHA256 OPERATION_ID
+scripts/staging/release/release.sh verify HELP-ON COMMIT OPERATION_ID
 ```
 
 - **The plan check** (`fence-plan.mjs`, `HELP_SETTINGS`) accepts only one shape. Both images stay the same. The API task definition is replaced
@@ -87,7 +87,7 @@ scripts/staging/release/verify.sh HELP-ON COMMIT OPERATION_ID
   break-glass record with a written reason), as `ASSESSMENT-ON` does.
 - **`HELP-OFF` is the way back** and waits for nothing. It removes the seven settings, whatever their values, and deletes the policy and its
   attachment. The route then answers 503 `HELP_MODEL_OFF` again.
-- **`verify.sh`** (check 8) passes only when the running API task carries exactly the seven settings and the API task role carries the policy
+- **`release.sh verify`** (check 8) passes only when the running API task carries exactly the seven settings and the API task role carries the policy
   (`HELP-ON`), or neither (`HELP-OFF` and every other verification). It reads the role's attached policies with
   `aws iam list-attached-role-policies` and prints names, never a value.
 

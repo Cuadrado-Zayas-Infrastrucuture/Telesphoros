@@ -17,7 +17,7 @@ import { PatientIdentifiersRepository } from '../storage/patient-identifiers.rep
 import type { ReportRecord } from '../storage/records';
 import { ReportsRepository } from '../storage/reports.repository';
 import { IdentifierDigest } from './identifier-digest';
-import { linkState } from './link-state';
+import { linkState, type LinkState } from './link-state';
 import { toDecisionDto, toLinkDto } from './patient-identity.mapper';
 
 /**
@@ -64,6 +64,12 @@ export class PatientLinkService {
     const report = await this.requireReport(principal, reportId);
     const newest = await this.need(this.ledger).latestPatientDecision(principal.tenantId, report.id);
     return toLinkDto(report.id, report.patientId, linkState(report, newest));
+  }
+
+  /** The link state of one report, derived the same way `get` derives it: the newest decision counts only for the file the report holds now. */
+  async linkStateFor(principal: Principal, report: ReportRecord): Promise<LinkState> {
+    const newest = await this.need(this.ledger).latestPatientDecision(principal.tenantId, report.id);
+    return linkState(report, newest);
   }
 
   /**

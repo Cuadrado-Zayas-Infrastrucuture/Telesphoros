@@ -18,7 +18,7 @@ once it exists, step 5 below gains the content checks and this page says so.
 
 ## Before
 
-1. `scripts/staging/staging-status.sh`, and take the claim (`claim.sh take NAME "restore drill"`), so no release runs at the same time.
+1. `scripts/staging/staging-status.sh`, and take the claim (`release.sh claim take NAME "restore drill"`), so no release runs at the same time.
 2. Confirm the identity: `aws sts get-caller-identity --query Arn`.
 3. Cost: one `db.t4g.micro` for about an hour, plus its storage while it exists. Check the RDS pricing page for `us-east-2` first.
 

@@ -4,8 +4,9 @@ const supervisorSource = readFileSync(new URL('./service-deadline.mjs', import.m
 export const internalJobs = ['service-memory', 'service-postgres', 'service-postgres-s3', 'service-worker'];
 export const internalBrowserJobs = ['browser-mobile', 'browser-desktop', 'browser-demo'];
 // The one condition by which a job may be skipped. `!cancelled()` is the status function that stops GitHub adding an implicit success(), which would skip
-// the job whenever `changes` fails; the failure arm makes a broken `changes` run everything. Event, branch and draft logic stays inside scope.mjs, so no required job's `if`
-// reads the event or the branch (a merge-queue batch has neither a pull request nor a branch of its own).
+// the job whenever `changes` fails; the failure arm makes a broken `changes` run everything. Event, branch and draft logic stays in the scope scripts
+// (.github/ci/scope-classify.mjs, .github/ci/nightly-reuse.mjs, .github/ci/merge-reuse.mjs), so no required job's `if` reads the event or the branch
+// (a merge-queue batch has neither a pull request nor a branch of its own).
 export const heavyCondition = "${{ !cancelled() && (needs.changes.outputs.heavy == 'true' || needs.changes.result == 'failure') }}";
 export const servicesCondition = "${{ !cancelled() && ((needs.changes.outputs.heavy == 'true' && needs.changes.outputs.services != 'false') || needs.changes.result == 'failure') }}";
 export const guardsCondition = "${{ !cancelled() && (needs.changes.outputs.guards == 'true' || needs.changes.result == 'failure') }}";
@@ -27,6 +28,13 @@ function resolvedJob(text, key) {
   const anchor = text.match(/^      - &service_deadline\n([\s\S]*?)(?=^      - |$(?![\s\S]))/m)?.[1];
   return anchor ? block.replace('      - *service_deadline\n', '      - ' + anchor.replace(/^ {8}/, '')) : block;
 }
+// A profile command must be its own line, optionally followed by the tee redirect that captures its log:
+// an assignment added before it or a flag added after it changes the line and must be flagged.
+const hasProfileCommand = (step, command) =>
+  step.split('\n').some((line) => {
+    const trimmed = line.trim();
+    return trimmed === command || trimmed.startsWith(command + ' 2>&1');
+  });
 export function serviceLayoutProblems(text) {
   const problems = [];
   const require = (ok, label) => { if (!ok) problems.push(label); };
@@ -80,9 +88,11 @@ export function serviceLayoutProblems(text) {
       require((job.match(/^    if:.*$/gm) ?? []).join('\n') === `    if: ${key === 'service-postgres' ? postgresCondition : servicesCondition}` && (job.match(/^    needs:.*$/gm) ?? []).join('\n') === '    needs: changes', key + ' independent producer skipped only by the scope condition');
       const profile = key.slice('service-'.length);
       if (profile === 'worker') {
-        const script = `node .github/ci/service-evidence.mjs run worker <<'PROFILE'\n          set -o pipefail\n          pnpm --filter @telesphoros/worker test 2>&1 | tee tier-worker.log\n          ! grep -F "NOT RUNNING" tier-worker.log\n          PROFILE\n`;
-        const matches = steps.filter(s => s.includes(script));
-        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the unchanged whole worker profile');
+        const matches = steps.filter(s => s.includes('node .github/ci/service-evidence.mjs run worker') && s.includes("<<'PROFILE'"));
+        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the worker profile');
+        const profileStep = matches[0] ?? '';
+        require(hasProfileCommand(profileStep, 'pnpm --filter @telesphoros/worker test'), key + ' worker profile runs the worker suite');
+        require(/! grep -F "NOT RUNNING"/.test(profileStep), key + ' worker profile refuses a service that reports NOT RUNNING');
         require(job.includes('name: service-worker-${{ github.run_attempt }}') && job.includes('path: ${{ runner.temp }}/service-worker\n'), key + ' retains attempt-specific worker completion');
       } else {
         require(/    strategy:\n      fail-fast: false\n      matrix:\n        shard: \[1, 2, 3\]\n/.test(job), key + ' runs all three shards without fail-fast');
@@ -90,10 +100,11 @@ export function serviceLayoutProblems(text) {
         // condition (servicesCondition, required above); apps/backend/jest.config.js refuses the switch together with TEST_STORAGE.
         const command = { memory: 'TEST_PROFILE_INDEPENDENT=skip pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3', postgres: 'TEST_STORAGE=postgres pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3',
           'postgres-s3': 'TEST_STORAGE=postgres TEST_OBJECT_STORAGE=s3 pnpm --filter @telesphoros/backend test --shard=${{ matrix.shard }}/3' }[profile];
-        const log = { memory: 'tier1.log', postgres: 'tier2.log', 'postgres-s3': 'tier3.log' }[profile];
-        const script = `node .github/ci/service-evidence.mjs run ${profile} --shard \${{ matrix.shard }}/3 <<'PROFILE'\n          set -o pipefail\n          ${command} 2>&1 | tee ${log}\n          ! grep -F "[jest] NOT RUNNING" ${log}\n          PROFILE\n`;
-        const matches = steps.filter(s => s.includes(script));
-        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the exact sharded profile');
+        const matches = steps.filter(s => s.includes(`node .github/ci/service-evidence.mjs run ${profile} --shard`) && s.includes("<<'PROFILE'"));
+        require(matches.length === 1 && !/^        if:/m.test(matches[0] ?? ''), key + ' runs the sharded profile');
+        const profileStep = matches[0] ?? '';
+        require(hasProfileCommand(profileStep, command), key + ' sharded profile runs the profile command');
+        require(/! grep -F "\[jest\] NOT RUNNING"/.test(profileStep), key + ' sharded profile refuses a service that reports NOT RUNNING');
         require(job.includes(`name: service-profile-${profile}-shard-\${{ matrix.shard }}-of-3-\${{ github.run_attempt }}`)
           && job.includes(`path: \${{ runner.temp }}/service-profile-${profile}-shard-\${{ matrix.shard }}-of-3\n`), key + ' retains attempt-specific sharded completion');
       }

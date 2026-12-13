@@ -22,6 +22,8 @@ export const SUBJECT_KIND_BY_ROUTE: Readonly<Record<string, Exclude<SubjectKind,
   'ReportsController.downloadUrl': 'report',
   'ReportsController.uploadState': 'report',
   'ReportPatientLinkController.get': 'report',
+  'ReviewQueueController.findings': 'report',
+  'ReviewQueueController.patientLinks': 'report',
 };
 
 export function subjectKindOf(routeKey: string): SubjectKind {

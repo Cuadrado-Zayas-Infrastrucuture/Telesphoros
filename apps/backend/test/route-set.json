@@ -59,6 +59,8 @@
   { "route": "GET /api/v1/reports/:id/structured-preview", "access": ["clinician", "reviewer"], "gate": "synthetic-assessment" },
   { "route": "GET /api/v1/reports/:id/structured-preview/record", "access": ["clinician", "reviewer"], "gate": "synthetic-assessment" },
   { "route": "GET /api/v1/reports/:id/upload-state", "access": ["clinician"], "gate": "always" },
+  { "route": "GET /api/v1/review/findings", "access": ["reviewer"], "gate": "synthetic-assessment" },
+  { "route": "GET /api/v1/review/patient-links", "access": ["reviewer"], "gate": "synthetic-assessment" },
   { "route": "GET /api/v1/usage", "access": ["admin"], "gate": "always" },
   { "route": "GET /api/v1/usage/days", "access": ["admin"], "gate": "always" },
   { "route": "PATCH /api/v1/reports/:id", "access": ["clinician"], "gate": "always" },

@@ -67,13 +67,13 @@ others exist. A latency threshold in A3 waits for performance-measurement slice 
 
 ### What is done today, and by whom
 
-| What | How | Evidence |
-| --- | --- | --- |
-| RDS automated backups | Automatic, kept **1 day** in staging (`profile.tf:41`); production would keep at least 7 (precondition, `database.tf:131`) | environments.md |
-| Snapshot before each migration | `scripts/staging/release/migrate.sh` creates `telesphoros-staging-pre-<commit>` and waits for it; the founder runs the release. **Never deleted:** six exist so far | `migrate.sh:85-91`; environments.md |
-| Terraform state | A versioned S3 bucket, plus a founder-run encrypted disk image (`state-backup.sh`), then a copy to Drive **by hand** | `state-backup.sh:2-11`; [staging-release.md](../../ops/staging-release.md) |
-| Logical backup (`db:backup`) | Built: encrypted, signed, uploads to any S3-compatible bucket with Object Lock. **Never run against AWS; nothing schedules it**; the API image has no `pg_dump` | [backup-and-restore.md](../../ops/backup-and-restore.md); [offsite-backups.md](../../ops/offsite-backups.md) |
-| Report files and audit log | Versioned, Object Lock; no replication | `storage.tf`, `audit.tf` |
+| What                           | How                                                                                                                                                                         | Evidence                                                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| RDS automated backups          | Automatic, kept **1 day** in staging (`profile.tf:41`); production would keep at least 7 (precondition, `database.tf:131`)                                                  | environments.md                                                                                              |
+| Snapshot before each migration | `scripts/staging/release/release.sh migrate` creates `telesphoros-staging-pre-<commit>` and waits for it; the founder runs the release. **Never deleted:** six exist so far | `release.sh` (migrate step); environments.md                                                                 |
+| Terraform state                | A versioned S3 bucket, plus a founder-run encrypted disk image (`release.sh state-backup`), then a copy to Drive **by hand**                                                | `release.sh` (state-backup step); [staging-release.md](../../ops/staging-release.md)                         |
+| Logical backup (`db:backup`)   | Built: encrypted, signed, uploads to any S3-compatible bucket with Object Lock. **Never run against AWS; nothing schedules it**; the API image has no `pg_dump`             | [backup-and-restore.md](../../ops/backup-and-restore.md); [offsite-backups.md](../../ops/offsite-backups.md) |
+| Report files and audit log     | Versioned, Object Lock; no replication                                                                                                                                      | `storage.tf`, `audit.tf`                                                                                     |
 
 ### Gaps
 
@@ -107,7 +107,7 @@ synthetic data and needs no BAA.
 **Option 3: the smallest changes, without either of the above.**
 - Staging `db_backup_retention` from 1 to 7 days (a one-line Terraform change and an `INFRA` apply). RDS backup storage up to the database's
   size costs nothing extra, as far as I know.
-- Keep the last N pre-migration snapshots, delete older ones in `migrate.sh` (N decided by the founder).
+- Keep the last N pre-migration snapshots, delete older ones in `release.sh prune-snapshots` (N decided by the founder).
 - A founder-run, scripted RDS point-in-time restore drill on staging: restore to a new `db.t4g.micro`, run the repository's own restore
   checks (row counts, schema, owners, RLS, ledger chain) against it, delete it. Roughly an hour of a micro instance.
 
