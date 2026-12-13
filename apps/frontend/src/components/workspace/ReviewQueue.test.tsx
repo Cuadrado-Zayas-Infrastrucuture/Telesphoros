@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReviewQueueReceiptRow } from '@telesphoros/shared-types';
 import { ReviewQueue } from '@/components/workspace/ReviewQueue';
 
 const auth = vi.hoisted(() => ({ apiFetch: vi.fn(), roles: ['reviewer'] as string[] }));
@@ -44,6 +45,18 @@ const findingRow = (overrides: Record<string, unknown> = {}) => ({
   unreviewedFindings: 1,
   heldFindings: 0,
   canDecide: true,
+  ...overrides,
+});
+const receiptRow = (overrides: Record<string, unknown> = {}) => ({
+  receiptId: '33333333-3333-4333-8333-333333333333',
+  orderId: '44444444-4444-4444-8444-444444444444',
+  reportId: REPORT_A,
+  patientId: PATIENT_A,
+  patientLabel: 'SYN-001',
+  receivedAt: '2026-01-02T00:00:00.000Z',
+  entryState: 'ready',
+  holdReasons: [],
+  canDecide: false,
   ...overrides,
 });
 
@@ -208,7 +221,7 @@ const state = {
   quarantineOff: false,
   quarantineFail: false,
   linkRows: [linkRow(), linkRow({ reportId: REPORT_B, patientLabel: 'SYN-002', canDecide: false })] as ReturnType<typeof linkRow>[],
-  findingRows: [findingRow()] as ReturnType<typeof findingRow>[],
+  findingRows: [findingRow()] as (ReturnType<typeof findingRow> | ReviewQueueReceiptRow)[],
   quarantineRows: [{ reportId: REPORT_A, patientId: PATIENT_A, basisCode: 'different-person', rejectedAt: '2026-01-03T00:00:00.000Z', activeEvaluationIds: [EVAL] }],
   decidedLinks: new Set<string>(),
   decidedFindings: new Set<string>(),
@@ -231,7 +244,7 @@ async function serve(path: string, init?: RequestInit) {
     if (state.findingsOff) return error('SERVICE_UNAVAILABLE', 503);
     if (state.findingsFail) return error('INTERNAL_ERROR', 500);
     const { page: pageNumber, pageSize } = query(path);
-    const rows = state.findingRows.filter((row) => !state.decidedFindings.has(row.reportId));
+    const rows = state.findingRows.filter((row) => 'receiptId' in row || !state.decidedFindings.has(row.reportId));
     return json(envelope(rows, Number(pageNumber ?? 1), Number(pageSize ?? 20)));
   }
   if (path.startsWith('/api/v1/patient-link/quarantine')) {
@@ -390,6 +403,28 @@ describe('the review queue', () => {
     expect(screen.getByRole('button', { name: 'Record patient-link decision' })).toBeDisabled();
     expect(screen.getByText('You registered or uploaded this report, so another reviewer must decide it.')).toBeInTheDocument();
     expect(postBody('/structured-preview/patient-link')).toBeNull();
+  });
+
+  it('shows a receipt row as awaiting structured entry, with its hold reasons and no review to open', async () => {
+    state.findingRows = [
+      receiptRow(),
+      receiptRow({
+        receiptId: '55555555-5555-4555-8555-555555555555',
+        reportId: null,
+        patientLabel: 'SYN-002',
+        entryState: 'held',
+        holdReasons: [{ code: 'unsupported-report-status', message: 'Report status preliminary is not supported.', path: 'status' }],
+      }),
+    ];
+    renderQueue();
+    const findings = section('Findings');
+    expect(await findings.findByText('2 waiting in all.')).toBeInTheDocument();
+    expect(findings.getByText('Result received and ready for structured entry.')).toBeInTheDocument();
+    expect(findings.getByText('Result received and held.')).toBeInTheDocument();
+    expect(findings.getByText('unsupported-report-status · status — Report status preliminary is not supported.')).toBeInTheDocument();
+    expect(findings.getAllByText('A clinician still needs to record this result as structured data before its findings can be reviewed.')).toHaveLength(2);
+    expect(findings.queryByRole('button', { name: 'Open review for SYN-001' })).toBeNull();
+    expect(findings.queryByRole('button', { name: 'Open review for SYN-002' })).toBeNull();
   });
 
   it('opens a findings row in place, records a finding review, and the row leaves on re-read', async () => {

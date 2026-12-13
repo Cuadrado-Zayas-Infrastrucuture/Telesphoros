@@ -8,6 +8,7 @@ import {
   quarantineEntryDtoSchema,
   reviewQueueFindingRowSchema,
   reviewQueuePatientLinkRowSchema,
+  reviewQueueReceiptRowSchema,
   structuredFindingReviewCreateSchema,
   structuredPatientLinkSchema,
   structuredPreviewSchema,
@@ -18,11 +19,13 @@ import {
   type QuarantineEntryDto,
   type ReviewQueueFindingRow,
   type ReviewQueuePatientLinkRow,
+  type ReviewQueueReceiptRow,
   type StructuredFindingReviewCreate,
   type StructuredPatientLink,
   type StructuredPreview,
   type StructuredRecordState,
 } from '@telesphoros/shared-types';
+import { z } from 'zod';
 import { SubmitError, type ApiFetch } from './api';
 
 /** How many rows one page of a review queue lists. */
@@ -55,18 +58,20 @@ export async function readPatientLinkQueue(apiFetch: ApiFetch, page: number, sig
 
 /**
  * One page of the finding-review queue (workflow item #4, D-1): reports with a stored structured revision whose findings still need review,
- * oldest first. Counts only, never a finding's value. The same off behaviour as the patient-link queue.
+ * plus ingested receipts still awaiting structured entry, oldest first. Counts only, never a finding's value; a receipt row carries its
+ * hold reasons verbatim instead. The same off behaviour as the patient-link queue.
  */
-export async function readFindingsQueue(apiFetch: ApiFetch, page: number, signal: AbortSignal): Promise<ReviewQueuePage<ReviewQueueFindingRow>> {
+export async function readFindingsQueue(apiFetch: ApiFetch, page: number, signal: AbortSignal): Promise<ReviewQueuePage<ReviewQueueFindingRow | ReviewQueueReceiptRow>> {
   const response = await apiFetch(`/api/v1/review/findings?page=${page}&pageSize=${REVIEW_QUEUE_PAGE_SIZE}`, { signal });
   if (!response.ok) {
     if (response.status === 503 && (await errorCode(response)) === ErrorCode.SERVICE_UNAVAILABLE) return { state: 'off' };
     throw new SubmitError('Findings could not be loaded.', response.status);
   }
-  const result = paginatedSchema(reviewQueueFindingRowSchema).parse(await response.json());
+  const result = paginatedSchema(z.union([reviewQueueFindingRowSchema, reviewQueueReceiptRowSchema])).parse(await response.json());
   if (result.meta.page !== page || result.meta.pageSize !== REVIEW_QUEUE_PAGE_SIZE || result.data.length > REVIEW_QUEUE_PAGE_SIZE)
     throw new SubmitError('Findings could not be loaded.');
-  return { state: 'listed', total: result.meta.total, rows: [...result.data].sort((a, b) => (a.uploadedAt < b.uploadedAt ? -1 : a.uploadedAt > b.uploadedAt ? 1 : 0)) };
+  const at = (row: ReviewQueueFindingRow | ReviewQueueReceiptRow) => ('receiptId' in row ? row.receivedAt : row.uploadedAt);
+  return { state: 'listed', total: result.meta.total, rows: [...result.data].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)) };
 }
 
 /**
