@@ -16,7 +16,7 @@ import { checkWordLabel, outcomeLabel, showsWording, wordLabel } from '@/lib/res
 const NOT_APPROVED = 'Not approved for clinical use.';
 const MAX_DECISION_BASIS_CHARS = 700;
 
-function formatCitationBrief(citation: unknown): string | null {
+export function formatCitationBrief(citation: unknown): string | null {
   const view = citationView(citation);
   if (!view) return null;
   const parts: string[] = [];
