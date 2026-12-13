@@ -125,6 +125,7 @@ const primaryKeys: Record<string, string> = {
   assay_manifests: 'id',
   pgx_lab_orders: 'id',
   pgx_ingestion_receipts: 'id',
+  medication_list_reviews: 'id',
   knowledge_sets: 'id',
   knowledge_genes: 'knowledge_set_id, gene',
   knowledge_alleles: 'knowledge_set_id, gene, allele',
@@ -292,6 +293,7 @@ const uniqueKeys: Record<string, string> = {
   agentic_synthetic_runs_tenant_id_requester_ref_task_key_ide_key: 'tenant_id, requester_ref, task_key, idempotency_key',
   pgx_lab_orders_id_tenant_uq: 'id, tenant_id',
   pgx_lab_orders_tenant_order_number_uq: 'tenant_id, order_number',
+  medication_list_reviews_id_tenant_uq: 'id, tenant_id',
 };
 // Complete CHECK inventory; semantic refusal/control tests remain in the existing behavior suites.
 const checkNames: Record<string, string> = {
@@ -386,6 +388,7 @@ const checkNames: Record<string, string> = {
   assay_manifests: 'id_len lab_len specimen_nonempty target_genes_arr limitations_nonempty',
   pgx_lab_orders: 'tenant_id_len created_by_len order_number_len channel_valid status_valid genes_nonempty specimen_valid priority_valid tat_tier_valid sha256_format',
   pgx_ingestion_receipts: 'tenant_id_len created_by_len channel_valid status_valid sha256_format bytes_nonneg holds_arr result_obj attachments_arr',
+  medication_list_reviews: 'tenant_id_len recorded_by_len list_version_format ingredient_count_nonneg',
 };
 for (const table of [
   'report_captures',
@@ -487,6 +490,7 @@ const queryIndexes: Record<string, string> = {
   knowledge_guidelines_rxcui_idx: 'INDEX knowledge_guidelines_rxcui_idx ON public.knowledge_guidelines USING btree (knowledge_set_id, rxcui) WHERE (rxcui IS NOT NULL)',
   knowledge_guidelines_drug_idx: 'INDEX knowledge_guidelines_drug_idx ON public.knowledge_guidelines USING btree (knowledge_set_id, drug)',
   knowledge_gene_modifiers_rxcui_idx: 'INDEX knowledge_gene_modifiers_rxcui_idx ON public.knowledge_gene_modifiers USING btree (modifier_set_id, rxcui)',
+  medication_list_reviews_tenant_recorded_idx: 'INDEX medication_list_reviews_tenant_recorded_idx ON public.medication_list_reviews USING btree (tenant_id, recorded_at DESC)',
 };
 
 /** Reusable acceptance gate for a migrated or restored database; counts/names alone are insufficient. */

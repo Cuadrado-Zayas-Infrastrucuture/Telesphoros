@@ -26,6 +26,7 @@ its row here fails the test.
 | `shell-sidebar.followupsCount` | Follow-ups ({1}) |  |
 | `shell-sidebar.review` | Review |  |
 | `shell-sidebar.usage` | Usage |  |
+| `shell-sidebar.operations` | Operations |  |
 | `shell-sidebar.recents` | Recents |  |
 | `shell-sidebar.recentReports` | Recent reports |  |
 | `shell-sidebar.reportsFailed` | Reports could not be loaded. |  |

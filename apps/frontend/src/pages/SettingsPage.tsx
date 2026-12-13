@@ -78,9 +78,14 @@ export default function SettingsPage() {
 
       {roles.some((role) => ADMIN_ROLES.includes(role)) && (
         <SettingsSection id="settings-administration" title="Administration" description="For administrators of this organization.">
-          <Button asChild variant="outline">
-            <Link to="/usage">See usage</Link>
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild variant="outline">
+              <Link to="/usage">See usage</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/operations">See operations</Link>
+            </Button>
+          </div>
         </SettingsSection>
       )}
 

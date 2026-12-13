@@ -22,6 +22,7 @@ export const SIDEBAR_WORDS = defineWords({
     followupsCount: (count: string) => `Follow-ups (${count})`,
     review: 'Review',
     usage: 'Usage',
+    operations: 'Operations',
     recents: 'Recents',
     recentReports: 'Recent reports',
     reportsFailed: 'Reports could not be loaded.',

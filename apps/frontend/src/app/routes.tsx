@@ -95,7 +95,11 @@ export const routes: RouteObject[] = [
           // Administrators only: the organization's own counts. Nothing clinical, so admin needs no clinical role for it.
           {
             element: <RequireRole anyOf={ADMIN_ROLES} />,
-            children: [{ path: 'usage', lazy: async () => ({ Component: (await import('@/pages/UsagePage')).default }) }],
+            children: [
+              { path: 'usage', lazy: async () => ({ Component: (await import('@/pages/UsagePage')).default }) },
+              // Workflow item #12: the operations overview, counts and states only, beside Usage.
+              { path: 'operations', lazy: async () => ({ Component: (await import('@/pages/OperationsPage')).default }) },
+            ],
           },
           ...(import.meta.env.DEV
             ? [

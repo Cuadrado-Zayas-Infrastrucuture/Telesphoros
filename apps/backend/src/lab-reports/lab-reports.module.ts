@@ -129,6 +129,7 @@ export const labReaderFactory = async (env: Env): Promise<ReportReader | undefin
     },
   ],
   // EvaluationsService and EvaluationReadGateGuard: for the genomic profile (spec 044), which reads current evaluations behind the same gate.
-  exports: [PipelineSwitch, PipelineGateGuard, EvaluationReadGateGuard, EvaluationsService],
+  // The knowledge tokens are exported for the operations overview's stale-knowledge count (workflow item #12).
+  exports: [PipelineSwitch, PipelineGateGuard, EvaluationReadGateGuard, EvaluationsService, LAB_KNOWLEDGE, SYNTHETIC_KNOWLEDGE],
 })
 export class LabReportsModule {}

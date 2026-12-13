@@ -21,6 +21,18 @@ import { StructuredRecordsService } from './structured-records.service';
  * tenant. Synthetic staging holds few reports; the bound is a safety valve against an unbounded per-report scan, not a page size.
  */
 export const REVIEW_QUEUE_SCAN_LIMIT = 500;
+
+/** One queue as a count and its oldest wait (workflow item #12). */
+export interface ReviewQueueBucket {
+  count: number;
+  oldestAt: string | null;
+}
+
+export interface ReviewQueueCounts {
+  patientLinks: ReviewQueueBucket;
+  findings: ReviewQueueBucket;
+  receiptsAwaitingEntry: ReviewQueueBucket;
+}
 const REVIEW_QUEUE_SCAN_PAGE = 50;
 
 /** The same self-review exclusion the structured preview's `canReview` uses: none of the people who registered or uploaded the report may decide it. */
@@ -39,7 +51,12 @@ export class ReviewQueueService {
 
   /** Reports whose link is undecided for the file they hold now: no decision, or a decision about an earlier file (stale). */
   async listPatientLinks(principal: Principal, { page, pageSize }: PaginationQuery): Promise<Paginated<ReviewQueuePatientLinkRow>> {
-    const rows = await this.scan(principal, async (report) => {
+    const rows = await this.patientLinkRows(principal);
+    return { data: rows.slice((page - 1) * pageSize, page * pageSize), meta: buildMeta(page, pageSize, rows.length) };
+  }
+
+  private async patientLinkRows(principal: Principal): Promise<ReviewQueuePatientLinkRow[]> {
+    return this.scan(principal, async (report) => {
       if (report.type !== 'structured' || !report.uploadedAt || !report.sha256 || !report.objectVersion) return null;
       const link = await this.links.linkStateFor(principal, report);
       if (link.state !== 'unverified') return null;
@@ -55,7 +72,6 @@ export class ReviewQueueService {
         canDecide: canDecide(principal, report),
       };
     });
-    return { data: rows.slice((page - 1) * pageSize, page * pageSize), meta: buildMeta(page, pageSize, rows.length) };
   }
 
   /**
@@ -64,7 +80,35 @@ export class ReviewQueueService {
    * in review, it is the wait before findings exist.
    */
   async listFindings(principal: Principal, { page, pageSize }: PaginationQuery): Promise<Paginated<ReviewQueueFindingRow | ReviewQueueReceiptRow>> {
-    const findings = await this.scan(principal, async (report) => {
+    const findings = await this.findingRows(principal);
+    const receipts = await this.scanReceipts(principal);
+    const rows = [...findings, ...receipts].sort((a, b) => {
+      const at = (row: ReviewQueueFindingRow | ReviewQueueReceiptRow) => ('receiptId' in row ? row.receivedAt : row.uploadedAt);
+      return at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0;
+    });
+    return { data: rows.slice((page - 1) * pageSize, page * pageSize), meta: buildMeta(page, pageSize, rows.length) };
+  }
+
+  /**
+   * The queues as counts and oldest waits, for the operations overview (workflow item #12). The same scans the lists use,
+   * narrowed here so no row — and no patient label — leaves this service for an administrator. Findings and receipts
+   * awaiting structured entry are counted apart; together they are the findings queue's total.
+   */
+  async counts(principal: Principal): Promise<ReviewQueueCounts> {
+    const [patientLinks, findings, receipts] = await Promise.all([this.patientLinkRows(principal), this.findingRows(principal), this.scanReceipts(principal)]);
+    const bucket = (rows: readonly { at: string }[]) => ({
+      count: rows.length,
+      oldestAt: rows.length > 0 ? rows.map((row) => row.at).sort()[0]! : null,
+    });
+    return {
+      patientLinks: bucket(patientLinks.map((row) => ({ at: row.uploadedAt }))),
+      findings: bucket(findings.map((row) => ({ at: row.uploadedAt }))),
+      receiptsAwaitingEntry: bucket(receipts.map((row) => ({ at: row.receivedAt }))),
+    };
+  }
+
+  private async findingRows(principal: Principal): Promise<ReviewQueueFindingRow[]> {
+    return this.scan(principal, async (report) => {
       if (report.type !== 'structured' || !report.uploadedAt || !report.sha256 || !report.objectVersion) return null;
       const state = await this.records.queueFindingState(principal.tenantId, report);
       if (!state) return null;
@@ -82,12 +126,6 @@ export class ReviewQueueService {
         canDecide: canDecide(principal, report),
       };
     });
-    const receipts = await this.scanReceipts(principal);
-    const rows = [...findings, ...receipts].sort((a, b) => {
-      const at = (row: ReviewQueueFindingRow | ReviewQueueReceiptRow) => ('receiptId' in row ? row.receivedAt : row.uploadedAt);
-      return at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0;
-    });
-    return { data: rows.slice((page - 1) * pageSize, page * pageSize), meta: buildMeta(page, pageSize, rows.length) };
   }
 
   /**

@@ -68,10 +68,10 @@ describe('one sidebar for every signed-in page (specs/018-unified-sidebar)', () 
     expect(sidebar()).not.toBeNull();
   });
 
-  it('gives an administrator Usage and no clinical link that would lead to "no access"', async () => {
+  it('gives an administrator Usage and Operations and no clinical link that would lead to "no access"', async () => {
     open('/usage', ['admin']);
-    expect(await linkNames()).toEqual(['Usage', 'Help']);
-    expect(await panelItems()).toEqual(['Usage']);
+    expect(await linkNames()).toEqual(['Usage', 'Operations', 'Help']);
+    expect(await panelItems()).toEqual(['Usage', 'Operations']);
   });
 
   it('keeps the site header on the public landing page, even when signed in', async () => {
@@ -242,14 +242,14 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
       [['clinician'], ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
       [['reader'], ['Home', 'Patients', 'Reports', 'Recents']],
       [['reviewer'], ['Home', 'Patients', 'Reports', 'Follow-ups', 'Review', 'Recents']],
-      [['admin'], ['Usage']],
+      [['admin'], ['Usage', 'Operations']],
       [
         ['clinician', 'reviewer'],
         ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Review', 'Recents'],
       ],
       [
         ['admin', 'clinician'],
-        ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Usage', 'Recents'],
+        ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Usage', 'Operations', 'Recents'],
       ],
       [[], []],
     ];
