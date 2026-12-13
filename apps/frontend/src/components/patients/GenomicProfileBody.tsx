@@ -176,7 +176,12 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
                 </div>
               )}
               {total === 0 ? (
-                <p className="text-sm">{PROFILE_WORDS.noMedications}</p>
+                <p className="text-sm">
+                  {PROFILE_WORDS.noMedications}{' '}
+                  <a href="#medications-heading" className="font-medium text-primary underline-offset-2 hover:underline">
+                    {PROFILE_WORDS.noMedicationsTask}
+                  </a>
+                </p>
               ) : visible.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No current medications match this filter.</p>
               ) : (

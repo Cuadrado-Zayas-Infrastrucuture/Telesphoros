@@ -9,7 +9,6 @@ import { formatHandoverSummary, type HandoverDecision, type HandoverWords } from
 import { usePatientLabel } from '@/lib/patientLabel';
 import { readFollowups } from '@/lib/patientFollowups';
 import { evaluationStanding } from '@/lib/resultStatus';
-import { syntheticStagingMode } from '@/lib/storageMode';
 import { HANDOVER_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 
@@ -19,39 +18,35 @@ const COPY_FEEDBACK_MS = 1800;
  * The reads the handover is assembled from, made when the panel opens: the results list's first page, the follow-ups
  * list's first page, and per current result its decision history and current note — the same bounded fan-out as the
  * timeline, no new endpoint. A failed history or note read is named in that result's lines; a failed list read fails
- * the panel, with a retry, rather than copying a summary that silently misses a section. In synthetic staging
- * decisions are not switched on, so no history is read and every decision section reads "No decision recorded".
+ * the panel, with a retry, rather than copying a summary that silently misses a section. Decision histories are read
+ * in the synthetic staging too, where decisions document intent only.
  */
 async function loadHandover(apiFetch: ApiFetch, patientId: string, label: string, words: HandoverWords, signal: AbortSignal): Promise<string> {
   const [results, followups] = await Promise.all([readPatientResults(apiFetch, patientId, 1, signal), readFollowups(apiFetch, patientId, 1, undefined, signal)]);
   const current = results.data.filter((evaluation) => !evaluationStanding(evaluation).fold).flatMap((evaluation) => evaluation.results.map((result) => ({ evaluation, result })));
   const decisions = new Map<string, HandoverDecision>();
-  if (syntheticStagingMode()) {
-    for (const { result } of current) decisions.set(result.id, { kind: 'off' });
-  } else {
-    await Promise.all(
-      current.map(async ({ evaluation, result }) => {
-        try {
-          const history = await readDecisionHistory(apiFetch, result.id, evaluation.id, patientId, signal);
-          const noteRef = currentDecisionEntry(history)?.note ?? null;
-          let note: DecisionNoteLoad = { status: 'none' };
-          if (noteRef) {
-            try {
-              const loaded = await readDecisionNote(apiFetch, noteRef, signal);
-              note = { status: 'ready', body: loaded.body, redacted: loaded.redacted };
-            } catch (caught) {
-              if (signal.aborted || caught instanceof SessionEndedError) throw caught;
-              note = { status: 'failed' };
-            }
+  await Promise.all(
+    current.map(async ({ evaluation, result }) => {
+      try {
+        const history = await readDecisionHistory(apiFetch, result.id, evaluation.id, patientId, signal);
+        const noteRef = currentDecisionEntry(history)?.note ?? null;
+        let note: DecisionNoteLoad = { status: 'none' };
+        if (noteRef) {
+          try {
+            const loaded = await readDecisionNote(apiFetch, noteRef, signal);
+            note = { status: 'ready', body: loaded.body, redacted: loaded.redacted };
+          } catch (caught) {
+            if (signal.aborted || caught instanceof SessionEndedError) throw caught;
+            note = { status: 'failed' };
           }
-          decisions.set(result.id, { kind: 'loaded', history, note });
-        } catch (caught) {
-          if (signal.aborted || caught instanceof SessionEndedError) throw caught;
-          decisions.set(result.id, { kind: 'failed' });
         }
-      }),
-    );
-  }
+        decisions.set(result.id, { kind: 'loaded', history, note });
+      } catch (caught) {
+        if (signal.aborted || caught instanceof SessionEndedError) throw caught;
+        decisions.set(result.id, { kind: 'failed' });
+      }
+    }),
+  );
   return formatHandoverSummary({
     label,
     generatedAt: new Date(),

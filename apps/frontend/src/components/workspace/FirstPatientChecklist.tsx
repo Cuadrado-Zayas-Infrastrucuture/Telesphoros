@@ -44,7 +44,7 @@ export function FirstPatientChecklist({ canWrite }: { canWrite: boolean }) {
       <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
         <li>{step('/patients/new', 'Add your first patient', true)}</li>
         <li>{step('/reports/upload', 'Attach a report', true)}</li>
-        <li>{step('/patients', 'Run a drug check', false)}</li>
+        <li>{step('/patients', 'Record medications, then check them', false)}</li>
         <li>{step('/patients', 'Record a decision', false)}</li>
       </ol>
     </section>

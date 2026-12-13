@@ -83,8 +83,6 @@ export interface TimelineInput {
   failures: readonly TimelineSourceKey[];
   partials: readonly TimelineSourceKey[];
   capped: readonly TimelineSourceKey[];
-  /** The synthetic staging switches decisions off: no decision reads, no decision events, and the section says so once. */
-  decisionsOff: boolean;
 }
 
 export interface TimelineBuild {
@@ -92,7 +90,6 @@ export interface TimelineBuild {
   failureLines: string[];
   partialLines: string[];
   cappedLines: string[];
-  decisionsOff: boolean;
 }
 
 /** Tie-break order among events at the same time (spec §4b, with patient-added first). */
@@ -159,23 +156,21 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
       });
     }
   }
-  if (!input.decisionsOff) {
-    for (const history of input.decisions) {
-      for (const entry of history.entries) {
-        const href = `?result=${encodeURIComponent(entry.resultId)}`;
-        if (entry.entryKind === 'entered-in-error') {
-          add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionWithdrawn(when(entry.createdAt)), href, showResults: true });
-          continue;
-        }
-        // Ordered and displayed by `createdAt`, the record time — not `occurredAt`, which is when the clinician says the decision was made.
-        if (entry.response === null) continue; // A decision or amendment without a response cannot be worded without inventing one.
-        const label = decisionLabels[entry.response];
-        if (entry.entryKind === 'amendment') {
-          add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionCorrected(label, when(entry.createdAt)), href, showResults: true });
-        } else {
-          const codes = entry.detailCodes.map((code) => CDR_CODE_LABELS[code]).join(' · ');
-          add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionRecorded(label, codes, when(entry.createdAt)), href, showResults: true });
-        }
+  for (const history of input.decisions) {
+    for (const entry of history.entries) {
+      const href = `?result=${encodeURIComponent(entry.resultId)}`;
+      if (entry.entryKind === 'entered-in-error') {
+        add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionWithdrawn(when(entry.createdAt)), href, showResults: true });
+        continue;
+      }
+      // Ordered and displayed by `createdAt`, the record time — not `occurredAt`, which is when the clinician says the decision was made.
+      if (entry.response === null) continue; // A decision or amendment without a response cannot be worded without inventing one.
+      const label = decisionLabels[entry.response];
+      if (entry.entryKind === 'amendment') {
+        add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionCorrected(label, when(entry.createdAt)), href, showResults: true });
+      } else {
+        const codes = entry.detailCodes.map((code) => CDR_CODE_LABELS[code]).join(' · ');
+        add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionRecorded(label, codes, when(entry.createdAt)), href, showResults: true });
       }
     }
   }
@@ -255,7 +250,6 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
     failureLines: unique(input.failures).map((source) => words.failed(TIMELINE_SOURCE_NAMES[source])),
     partialLines: unique(input.partials).map((source) => words.partial(TIMELINE_SOURCE_NAMES[source])),
     cappedLines: unique(input.capped).map((source) => words.capped(TIMELINE_SOURCE_NAMES[source])),
-    decisionsOff: input.decisionsOff,
   };
 }
 

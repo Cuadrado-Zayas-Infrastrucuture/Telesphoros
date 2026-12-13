@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DECISION_WORDS } from '@/lib/genomicProfileWords';
 import { when } from '@/lib/formatWhen';
 import type { DemographicsRead } from '@/lib/patientDemographics';
 import type { PatientDto } from '@telesphoros/shared-types';
@@ -281,13 +280,12 @@ describe('the patient timeline section (workflow item #11)', () => {
     expect(auth.apiFetch.mock.calls.some(([url]) => String(url).includes('threadId='))).toBe(false);
   });
 
-  it('in the synthetic staging says decisions are switched off and reads no decision history', async () => {
+  it('in the synthetic staging reads decision history too, where decisions document intent only', async () => {
     vi.stubEnv('VITE_SYNTHETIC_ASSESSMENT', 'true');
     show();
     const section = await openSection();
-    expect(await section.findByText(DECISION_WORDS.off)).toBeVisible();
     expect(await section.findByText(`Patient added · ${when('2026-10-28T12:00:00.000Z')}`)).toBeVisible();
-    expect(section.queryByText(/Decision recorded/)).not.toBeInTheDocument();
-    expect(auth.apiFetch.mock.calls.some(([url]) => String(url).includes('/clinician-decisions'))).toBe(false);
+    expect(section.getByText(/Decision recorded/)).toBeVisible();
+    expect(auth.apiFetch.mock.calls.some(([url]) => String(url).includes('/clinician-decisions'))).toBe(true);
   });
 });

@@ -13,20 +13,10 @@ type Needed = { resultId: string; drug: string };
  * is left out rather than listed as undecided: the queue never claims a decision is missing on a read it did not get.
  * Nothing renders while the histories are being read, or when none is needed.
  */
-export function DecisionsNeeded({
-  patientId,
-  evaluations,
-  decisions,
-}: {
-  patientId: string;
-  evaluations: readonly EvaluationSummaryDto[];
-  /** False in the synthetic staging, where decisions are not switched on. */
-  decisions: boolean;
-}) {
+export function DecisionsNeeded({ patientId, evaluations }: { patientId: string; evaluations: readonly EvaluationSummaryDto[] }) {
   const { apiFetch } = useAuth();
   const [needed, setNeeded] = useState<Needed[] | null>(null);
   useEffect(() => {
-    if (!decisions) return;
     const controller = new AbortController();
     let cancelled = false;
     (async () => {
@@ -54,8 +44,8 @@ export function DecisionsNeeded({
       cancelled = true;
       controller.abort();
     };
-  }, [apiFetch, patientId, evaluations, decisions]);
-  if (!decisions || !needed || needed.length === 0) return null;
+  }, [apiFetch, patientId, evaluations]);
+  if (!needed || needed.length === 0) return null;
   return (
     <section aria-label="Decisions needed" className="rounded-lg border border-border bg-panel p-4">
       <h3 className="font-medium">Decisions needed</h3>

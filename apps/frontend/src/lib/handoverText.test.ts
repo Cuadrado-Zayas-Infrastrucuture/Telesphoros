@@ -168,7 +168,7 @@ describe('formatHandoverSummary (workflow #13 full panel)', () => {
     expect(text).not.toMatch(BANNED_REASSURANCE);
   });
 
-  it('held and no-guideline results show fixed words and no recommendation; decisions off reads as no decision recorded', () => {
+  it('held and no-guideline results show fixed words and no recommendation; no decision entry reads as no decision recorded', () => {
     const held: EvaluationSummaryDto = {
       ...evaluation,
       disposition: 'held',
@@ -180,10 +180,7 @@ describe('formatHandoverSummary (workflow #13 full panel)', () => {
     const text = formatHandoverSummary(
       input({
         evaluations: [held],
-        decisions: new Map([
-          [held.results[0]!.id, { kind: 'off' }],
-          [held.results[1]!.id, { kind: 'off' }],
-        ]),
+        decisions: new Map(),
         followups: [makeFollowup({ action: 'schedule', assessment: null })],
         moreResults: true,
         moreFollowups: true,

@@ -22,6 +22,13 @@ export function UploadReceived({ reference, busy, onStartOver, patientId }: { re
           Reference <strong>{reference}</strong>. The server verified the stored file. This does not indicate clinical review or processing.
         </AlertDescription>
       </Alert>
+      <div className="flex flex-col gap-2">
+        <h2 className="text-lg font-medium">What happens next</h2>
+        <p className="text-sm">
+          A second person confirms the report belongs to the patient. Until then, the patient page shows it as waiting for review and nothing from it is
+          used. Then the report is evaluated and its results appear on the patient page.
+        </p>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button disabled={busy} onClick={onStartOver}>
           Upload another report
