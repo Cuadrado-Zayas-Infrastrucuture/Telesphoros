@@ -79,14 +79,14 @@ afterAll(async () => {
 });
 
 describe('T020: every tenant-setting policy reads the capability, for every role (0032)', () => {
-  it('no policy text reads the setting any more, and exactly 86 read the accessor (47 before H1, its three policies, the H3 completion insert, the two H4 cancellation policies, the two tenant policies of the D01b clinician decisions, the two of the D02a result acknowledgements, the one of the D02b render events, the two of the E1a data provenance, the ten of the E1b use-eligibility records, and the four of spec 025 PD-a: the tenant and ledger policies of the demographics and the two application policies of the wrapped keys; plus the tenant and ledger policies of medications, treatment follow-ups, structured report revisions, finding reviews and source resolutions, and the follow-up closure acknowledgements of spec 047)', async () => {
+  it('no policy text reads the setting any more, and exactly 87 read the accessor (47 before H1, its three policies, the H3 completion insert, the two H4 cancellation policies, the two tenant policies of the D01b clinician decisions, the two of the D02a result acknowledgements, the one of the D02b render events, the two of the E1a data provenance, the ten of the E1b use-eligibility records, and the four of spec 025 PD-a: the tenant and ledger policies of the demographics and the two application policies of the wrapped keys; plus the tenant and ledger policies of medications, treatment follow-ups, structured report revisions, finding reviews and source resolutions, and the follow-up closure acknowledgements of spec 047; plus the one of the workflow #12 medication-list reviews)', async () => {
     const rows = await owner((c) =>
       c.query<{ tablename: string; policyname: string; qual: string | null; with_check: string | null }>(
         `SELECT tablename, policyname, qual, with_check FROM pg_policies WHERE schemaname = 'public' AND (qual LIKE '%app.current_tenant_id%' OR with_check LIKE '%app.current_tenant_id%' OR qual LIKE '%app_tenant()%' OR with_check LIKE '%app_tenant()%' OR qual LIKE '%app_tenant_bound()%' OR with_check LIKE '%app_tenant_bound()%')`,
       ),
     ).then((r) => r.rows);
     expect(rows.filter((r) => `${r.qual ?? ''}${r.with_check ?? ''}`.includes('app.current_tenant_id'))).toEqual([]);
-    expect(rows).toHaveLength(88);
+    expect(rows).toHaveLength(89);
     expect(rows.every((r) => /\(\s*SELECT\s+(public\.)?app_tenant(_bound)?\(\)/.test(`${r.qual ?? ''}${r.with_check ?? ''}`))).toBe(true);
     // 0047: only the authority tables keep reading the binding of a suspended organization; every other policy reads the active-checked app_tenant().
     const bound = rows.filter((r) => `${r.qual ?? ''}${r.with_check ?? ''}`.includes('app_tenant_bound()'));
@@ -284,6 +284,8 @@ describe('T020 vacuity guard: every tenant-policy table is seeded here or listed
     // Spec 057 (0080): PGx lab orders & append-only ingestion receipts enforce forced tenant RLS via app_tenant().
     'pgx_lab_orders',
     'pgx_ingestion_receipts',
+    // Workflow #12 (0082): recorded only through the admin operations endpoint; no domain spec seeds it yet.
+    'medication_list_reviews',
   ];
 
   it('the catalog and the two lists agree, and every seeded table holds rows', async () => {

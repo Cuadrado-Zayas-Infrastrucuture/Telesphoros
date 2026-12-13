@@ -63,6 +63,7 @@ export class OperationsController {
     @CurrentPrincipal() principal: Principal,
     @Body(new ZodValidationPipe(medicationListReviewRecordSchema)) _body: MedicationListReviewRecord,
   ): Promise<OperationsMedicationListReviewDto> {
+    void _body; // The empty body contract is validated by the pipe; the server fills in the run.
     return operationsMedicationListReviewDtoSchema.parse(await this.operations.recordMedicationListReview(principal));
   }
 }

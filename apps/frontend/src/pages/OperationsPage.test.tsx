@@ -82,7 +82,7 @@ describe('Operations', () => {
   it('records a medication-list review run and shows it', async () => {
     open('/operations', ['admin'], api(['admin']));
     const review = await screen.findByRole('region', { name: 'Medication-list review' });
-    await userEvent.click(within(review).getByRole('button', { name: 'Record a review run now' }));
+    await userEvent.click(await within(review).findByRole('button', { name: 'Record a review run now' }));
     expect(await within(review).findByText(/6,862 ingredients/)).toBeInTheDocument();
     expect(within(review).getByText('admin-sub')).toBeInTheDocument();
   });
