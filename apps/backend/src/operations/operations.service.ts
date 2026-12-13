@@ -60,7 +60,7 @@ export class OperationsService {
     private readonly pipeline: PipelineSwitch,
     private readonly ledgerStatus: LedgerStatus,
     @Inject(OPERATIONS_DRUG_LIST) private readonly drugList: DrugList | null,
-    @Optional() private readonly ledger?: LedgerRecordsRepository,
+    @Optional() private readonly ledgerRecords?: LedgerRecordsRepository,
     @Optional() @Inject(LAB_KNOWLEDGE) private readonly knowledge?: KnowledgeSet,
     @Optional() @Inject(SYNTHETIC_KNOWLEDGE) private readonly syntheticKnowledge?: KnowledgeSet,
   ) {}
@@ -69,7 +69,7 @@ export class OperationsService {
   async reviewQueue(principal: Principal): Promise<OperationsReviewQueueDto> {
     if (!this.pipeline.syntheticAssessment) return { state: 'off' };
     const counts = await this.queue.counts(principal);
-    const quarantine = this.ledger ? await this.ledger.pageQuarantine(principal.tenantId, { offset: 0, limit: 1 }) : null;
+    const quarantine = this.ledgerRecords ? await this.ledgerRecords.pageQuarantine(principal.tenantId, { offset: 0, limit: 1 }) : null;
     return {
       state: 'ready',
       patientLinks: bucket(counts.patientLinks.count, counts.patientLinks.oldestAt),
@@ -81,8 +81,8 @@ export class OperationsService {
 
   /** Current evaluations by work state, from the ledger store's aggregate. Off when the evaluation reads themselves are off. */
   async dispositions(principal: Principal): Promise<OperationsDispositionsDto> {
-    if (!this.ledger || (!this.pipeline.enabled && !this.pipeline.syntheticAssessment)) return { state: 'off' };
-    const counts = await this.ledger.operationsDispositionCounts(principal.tenantId, {
+    if (!this.ledgerRecords || (!this.pipeline.enabled && !this.pipeline.syntheticAssessment)) return { state: 'off' };
+    const counts = await this.ledgerRecords.operationsDispositionCounts(principal.tenantId, {
       labKnowledgeSetId: this.knowledge?.id ?? null,
       syntheticKnowledgeSetId: this.syntheticKnowledge?.id ?? null,
     });
@@ -103,7 +103,7 @@ export class OperationsService {
 
   /** The last verification the record log earned, from its latest checkpoint. This read never verifies anything (D-3). */
   async ledger(principal: Principal): Promise<OperationsLedgerDto> {
-    if (!this.ledger) return { state: 'not-available' };
+    if (!this.ledgerRecords) return { state: 'not-available' };
     const checkpoint = await this.operations.latestLedgerCheckpoint(principal.tenantId);
     return {
       state: 'ready',
