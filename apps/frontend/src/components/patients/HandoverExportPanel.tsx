@@ -24,9 +24,7 @@ const COPY_FEEDBACK_MS = 1800;
  */
 async function loadHandover(apiFetch: ApiFetch, patientId: string, label: string, words: HandoverWords, signal: AbortSignal): Promise<string> {
   const [results, followups] = await Promise.all([readPatientResults(apiFetch, patientId, 1, signal), readFollowups(apiFetch, patientId, 1, undefined, signal)]);
-  const current = results.data
-    .filter((evaluation) => !evaluationStanding(evaluation).fold)
-    .flatMap((evaluation) => evaluation.results.map((result) => ({ evaluation, result })));
+  const current = results.data.filter((evaluation) => !evaluationStanding(evaluation).fold).flatMap((evaluation) => evaluation.results.map((result) => ({ evaluation, result })));
   const decisions = new Map<string, HandoverDecision>();
   if (syntheticStagingMode()) {
     for (const { result } of current) decisions.set(result.id, { kind: 'off' });
