@@ -3,6 +3,7 @@ import type { GenomicCheck, GenomicProfileDto } from '@telesphoros/shared-types'
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
 import { GenomicClassMatrix } from '@/components/patients/GenomicClassMatrix';
 import { GenomicConsultExportPanel } from '@/components/patients/GenomicConsultExportPanel';
+import { HandoverExportPanel } from '@/components/patients/HandoverExportPanel';
 import { GenomicDrugCheck } from '@/components/patients/GenomicDrugCheck';
 import { GenomicGeneCards } from '@/components/patients/GenomicGeneCards';
 import { GenomicGeneCoverageView } from '@/components/patients/GenomicGeneCoverageView';
@@ -11,6 +12,8 @@ import { Button } from '@/components/ui/Button';
 import { InfoButton } from '@/components/ui/InfoButton';
 import { awaitingLine, coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, untestedGenes, VIEW_WORDS } from '@/lib/genomicProfileWords';
 import { PGX_EXPORT_WORDS } from '@/lib/pgxExportWords';
+import { HANDOVER_WORDS } from '@/lib/words/patient';
+import { useWords } from '@/lib/words/screens';
 import { wordLabel } from '@/lib/resultStatus';
 
 type MedicationFilter = 'all' | 'review' | 'held' | 'other';
@@ -35,6 +38,8 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
   const [filter, setFilter] = useState<MedicationFilter>('all');
   const [view, setView] = useState<ProfileView>('medications');
   const [exportOpen, setExportOpen] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const handoverWords = useWords(HANDOVER_WORDS);
   // The scenario a medication row or a drug check asked the sandbox to open with; the key remounts the sandbox, so the seed is fresh.
   const [sandboxSeed, setSandboxSeed] = useState<{ stop: string[]; add: string[] } | null>(null);
   const [sandboxKey, setSandboxKey] = useState(0);
@@ -90,13 +95,21 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2">
         <p className="font-medium">{summaryLine(profile)}</p>
-        {!exportOpen && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setExportOpen(true)}>
-            {PGX_EXPORT_WORDS.openButton}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {!exportOpen && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setExportOpen(true)}>
+              {PGX_EXPORT_WORDS.openButton}
+            </Button>
+          )}
+          {!handoverOpen && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setHandoverOpen(true)}>
+              {handoverWords.openButton}
+            </Button>
+          )}
+        </div>
       </div>
       {exportOpen && <GenomicConsultExportPanel profile={profile} onClose={() => setExportOpen(false)} />}
+      {handoverOpen && <HandoverExportPanel patientId={patientId} onClose={() => setHandoverOpen(false)} />}
       {awaiting && (
         <p role="status" className="rounded-lg bg-warning-surface px-3 py-2 text-sm">
           {awaiting}
