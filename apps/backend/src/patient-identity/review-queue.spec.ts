@@ -5,6 +5,7 @@ import { ROLES_KEY } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
 import { AppException } from '../common/app-exception';
 import { UNLOCKED_BY_SYNTHETIC_ASSESSMENT } from '../lab-reports/pipeline-switch';
+import type { IngestionReceiptRecord, LabOrderRecord } from '../lab-orders/lab-orders.schemas';
 import type { PatientRecord, ReportRecord } from '../storage/records';
 import type {
   StoredFindingReview,
@@ -60,31 +61,93 @@ type FindingState = { status: 'awaiting-review' | 'in-progress' | 'attention'; t
 const setup = () => {
   const linkStates = new Map<string, LinkState>();
   const findingStates = new Map<string, FindingState>();
+  const storedRevisions = new Map<string, boolean>();
   const patientsById = new Map<string, PatientRecord | undefined>();
   let rows: ReportRecord[] = [];
+  let receipts: IngestionReceiptRecord[] = [];
+  const ordersById = new Map<string, LabOrderRecord>();
   const reportsList = jest.fn(async (_tenant: string, { offset, limit }: { offset: number; limit: number }) => ({ items: rows.slice(offset, offset + limit), total: rows.length }));
+  const reportsFind = jest.fn(async (_tenant: string, id: string) => rows.find((r) => r.id === id));
   const linksState = jest.fn(async (_principal: Principal, r: ReportRecord) => linkStates.get(r.id) ?? { state: 'unverified', decision: null, stale: false });
   const patientsFind = jest.fn(async (_tenant: string, id: string) => patientsById.get(id));
   const recordsState = jest.fn(async (_tenant: string, r: ReportRecord) => findingStates.get(r.id) ?? null);
+  const recordsHasRevision = jest.fn(async (_tenant: string, r: ReportRecord) => storedRevisions.get(r.id) ?? false);
+  const labOrdersList = jest.fn(async (_tenant: string, { offset, limit }: { offset: number; limit: number }) => receipts.slice(offset, offset + limit));
+  const labOrdersFind = jest.fn(async (_tenant: string, id: string) => ordersById.get(id) ?? null);
   const service = new ReviewQueueService(
-    { list: reportsList } as never,
+    { list: reportsList, findById: reportsFind } as never,
     { findById: patientsFind } as never,
     { linkStateFor: linksState } as never,
-    { queueFindingState: recordsState } as never,
+    { queueFindingState: recordsState, hasStoredRevision: recordsHasRevision } as never,
+    { listReceipts: labOrdersList, findOrderById: labOrdersFind } as never,
   );
   return {
     service,
     reportsList,
+    reportsFind,
     linksState,
     recordsState,
+    recordsHasRevision,
+    labOrdersList,
+    labOrdersFind,
     linkStates,
     findingStates,
+    storedRevisions,
     patientsById,
+    ordersById,
     setRows: (r: ReportRecord[]) => {
       rows = r;
     },
+    setReceipts: (r: IngestionReceiptRecord[]) => {
+      receipts = r;
+    },
   };
 };
+
+const labOrder = (over: Partial<LabOrderRecord> = {}): LabOrderRecord => ({
+  id: '44444444-4444-4444-8444-444444444444',
+  tenantId: TENANT,
+  patientId: PATIENT,
+  createdBy: 'creator-1',
+  orderNumber: 'ORD-001',
+  fillerOrderNumber: null,
+  channel: 'fhir-r4',
+  status: 'resulted',
+  panelCode: 'TEL-PGX-1',
+  panelDisplay: 'Synthetic PGx Panel',
+  targetGenes: ['CYP2C19'],
+  specimenType: 'buccal-swab',
+  priority: 'routine',
+  tatTier: 'standard-5d',
+  consentRecordId: 'syn-consent-1',
+  assayManifestId: null,
+  outboundPayloadSha256: 'b'.repeat(64),
+  linkedReportId: null,
+  tatBreachedAt: null,
+  submittedAt: '2026-12-01T00:00:00.000Z',
+  resultedAt: '2026-12-01T00:00:00.000Z',
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  ...over,
+});
+const receipt = (over: Partial<IngestionReceiptRecord> = {}): IngestionReceiptRecord => ({
+  id: '33333333-3333-4333-8333-333333333333',
+  tenantId: TENANT,
+  orderId: '44444444-4444-4444-8444-444444444444',
+  createdBy: 'creator-1',
+  channel: 'fhir-r4-genomics-3.0.0',
+  status: 'ready',
+  rawPayloadSha256: 'c'.repeat(64),
+  rawPayloadBytes: 100,
+  sourceReportId: 'syn-dr-1',
+  placerOrderNumber: 'ORD-001',
+  fillerOrderNumber: 'FILL-9001',
+  holdReasons: [],
+  canonicalResult: {} as IngestionReceiptRecord['canonicalResult'],
+  auditAttachments: [],
+  receivedAt: '2026-12-01T00:00:00.000Z',
+  ...over,
+});
 
 describe('ReviewQueueService.listPatientLinks', () => {
   it('lists only undecided reports, oldest first, with the patient label and the stale flag', async () => {
@@ -228,6 +291,133 @@ describe('ReviewQueueService.listFindings', () => {
       meta: { page: 1, pageSize: 20, total: 3, totalPages: 1 },
     });
     expect(s.recordsState.mock.calls.map((c) => (c[1] as ReportRecord).id)).toEqual([r1.id, r2.id, r3.id, r4.id]);
+  });
+
+  it('lists a ready receipt as awaiting structured entry, beside a findings row, oldest first', async () => {
+    const s = setup();
+    const r1 = report(uuid(1));
+    const r2 = report(uuid(2));
+    s.setRows([r1, r2]);
+    s.findingStates.set(r1.id, { status: 'awaiting-review', total: 1, unreviewed: 1, held: 0 });
+    s.findingStates.set(r2.id, null);
+    const order = labOrder({ linkedReportId: r2.id });
+    s.ordersById.set(order.id, order);
+    s.setReceipts([receipt({ receivedAt: '2026-12-02T00:00:00.000Z' })]);
+    s.patientsById.set(PATIENT, patient());
+    const page = await s.service.listFindings(reviewer('syn-reviewer'), { page: 1, pageSize: 20 });
+    expect(page).toEqual({
+      data: [
+        {
+          reportId: r1.id,
+          patientId: PATIENT,
+          patientLabel: 'SYN-001',
+          uploadedAt: '2026-12-01T00:00:00.000Z',
+          reviewStatus: 'awaiting-review',
+          totalFindings: 1,
+          unreviewedFindings: 1,
+          heldFindings: 0,
+          canDecide: true,
+        },
+        {
+          receiptId: '33333333-3333-4333-8333-333333333333',
+          orderId: '44444444-4444-4444-8444-444444444444',
+          reportId: r2.id,
+          patientId: PATIENT,
+          patientLabel: 'SYN-001',
+          receivedAt: '2026-12-02T00:00:00.000Z',
+          entryState: 'ready',
+          holdReasons: [],
+          canDecide: false,
+        },
+      ],
+      meta: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+    });
+  });
+
+  it('lists a held receipt with its hold reasons verbatim and no report id', async () => {
+    const s = setup();
+    s.setRows([]);
+    s.ordersById.set('44444444-4444-4444-8444-444444444444', labOrder({ linkedReportId: null, status: 'submitted' }));
+    s.setReceipts([
+      receipt({
+        status: 'held',
+        holdReasons: [{ code: 'unsupported-report-status', message: 'Report status preliminary is not supported.', path: 'status' }],
+      }),
+    ]);
+    s.patientsById.set(PATIENT, patient());
+    const page = await s.service.listFindings(reviewer('syn-reviewer'), { page: 1, pageSize: 20 });
+    expect(page.data).toEqual([
+      {
+        receiptId: '33333333-3333-4333-8333-333333333333',
+        orderId: '44444444-4444-4444-8444-444444444444',
+        reportId: null,
+        patientId: PATIENT,
+        patientLabel: 'SYN-001',
+        receivedAt: '2026-12-01T00:00:00.000Z',
+        entryState: 'held',
+        holdReasons: [{ code: 'unsupported-report-status', message: 'Report status preliminary is not supported.', path: 'status' }],
+        canDecide: false,
+      },
+    ]);
+    expect(page.meta.total).toBe(1);
+  });
+
+  it('shows one row for a re-ingested payload, the newest receipt', async () => {
+    const s = setup();
+    s.setRows([]);
+    s.ordersById.set('44444444-4444-4444-8444-444444444444', labOrder({ linkedReportId: null, status: 'submitted' }));
+    s.setReceipts([
+      receipt({ id: '33333333-3333-4333-8333-333333333331', receivedAt: '2026-12-01T00:00:00.000Z' }),
+      receipt({ id: '33333333-3333-4333-8333-333333333332', receivedAt: '2026-12-03T00:00:00.000Z' }),
+    ]);
+    s.patientsById.set(PATIENT, patient());
+    const page = await s.service.listFindings(reviewer('syn-reviewer'), { page: 1, pageSize: 20 });
+    expect(page.data).toHaveLength(1);
+    expect(page.data[0]).toMatchObject({ receiptId: '33333333-3333-4333-8333-333333333332', receivedAt: '2026-12-03T00:00:00.000Z' });
+    expect(page.meta.total).toBe(1);
+  });
+
+  it('leaves no receipt row once a structured revision is stored for the report', async () => {
+    const s = setup();
+    const r1 = report(uuid(1));
+    s.setRows([r1]);
+    s.findingStates.set(r1.id, { status: 'awaiting-review', total: 1, unreviewed: 1, held: 0 });
+    s.storedRevisions.set(r1.id, true);
+    s.ordersById.set('44444444-4444-4444-8444-444444444444', labOrder({ linkedReportId: r1.id }));
+    s.setReceipts([receipt()]);
+    s.patientsById.set(PATIENT, patient());
+    const page = await s.service.listFindings(reviewer('syn-reviewer'), { page: 1, pageSize: 20 });
+    // The findings row stays (the revision still needs review); the receipt row leaves, because the wait is over.
+    expect(page.data).toHaveLength(1);
+    expect(page.data[0]).toMatchObject({ reportId: r1.id, reviewStatus: 'awaiting-review' });
+    expect(s.recordsHasRevision).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips a receipt whose patient is gone or merged into another', async () => {
+    const s = setup();
+    s.setRows([]);
+    s.ordersById.set('44444444-4444-4444-8444-444444444444', labOrder({ patientId: '44444444-4444-4444-8444-444444444444', linkedReportId: null }));
+    s.setReceipts([receipt()]);
+    s.patientsById.set('44444444-4444-4444-8444-444444444444', patient({ id: '44444444-4444-4444-8444-444444444444', mergedInto: PATIENT }));
+    const page = await s.service.listFindings(reviewer('syn-reviewer'), { page: 1, pageSize: 20 });
+    expect(page.data).toEqual([]);
+    expect(page.meta.total).toBe(0);
+  });
+
+  it('never examines more than REVIEW_QUEUE_SCAN_LIMIT receipts', async () => {
+    const s = setup();
+    s.setRows([]);
+    const many = Array.from({ length: 600 }, (_v, i) =>
+      receipt({ id: `33333333-3333-4333-8333-33333333${String(i).padStart(4, '0')}`, orderId: `44444444-4444-4444-8444-44444444${String(i).padStart(4, '0')}`, rawPayloadSha256: i.toString(16).padStart(64, '0') }),
+    );
+    s.setReceipts(many);
+    s.labOrdersFind.mockImplementation(async (_tenant: string, id: string) => labOrder({ id, linkedReportId: null, status: 'submitted' }));
+    s.patientsById.set(PATIENT, patient());
+    const page = await s.service.listFindings(reviewer('syn-reviewer'), { page: 1, pageSize: 20 });
+    expect(s.labOrdersList).toHaveBeenCalledTimes(Math.ceil(REVIEW_QUEUE_SCAN_LIMIT / 50));
+    expect(s.labOrdersList.mock.calls.at(-1)?.[1]).toEqual({ offset: 450, limit: 50 });
+    expect(page.meta.total).toBe(REVIEW_QUEUE_SCAN_LIMIT);
+    expect(page.data).toHaveLength(20);
   });
 });
 

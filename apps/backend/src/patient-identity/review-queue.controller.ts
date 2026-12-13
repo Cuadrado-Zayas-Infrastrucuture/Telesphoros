@@ -7,6 +7,7 @@ import {
   type PaginationQuery,
   type ReviewQueueFindingRow,
   type ReviewQueuePatientLinkRow,
+  type ReviewQueueReceiptRow,
 } from '@telesphoros/shared-types';
 import { CurrentPrincipal, Roles } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
@@ -36,11 +37,11 @@ export class ReviewQueueController {
     return reviewQueuePatientLinksResponseSchema.parse(await this.queue.listPatientLinks(principal, query));
   }
 
-  /** Reports with a stored structured revision whose findings still need review. */
+  /** Reports with a stored structured revision whose findings still need review, plus ingested receipts still awaiting structured entry. */
   @Get('findings')
   @Roles('reviewer')
   @RateLimitClass('expensive')
-  async findings(@CurrentPrincipal() principal: Principal, @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery): Promise<Paginated<ReviewQueueFindingRow>> {
+  async findings(@CurrentPrincipal() principal: Principal, @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery): Promise<Paginated<ReviewQueueFindingRow | ReviewQueueReceiptRow>> {
     return reviewQueueFindingsResponseSchema.parse(await this.queue.listFindings(principal, query));
   }
 }

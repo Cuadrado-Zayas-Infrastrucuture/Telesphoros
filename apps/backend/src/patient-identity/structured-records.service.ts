@@ -117,6 +117,22 @@ export class StructuredRecordsService {
     };
   }
 
+  /**
+   * Whether any structured revision is stored for the report. The receipt queue reads this to leave a receipt once its findings are
+   * stored; a snapshot that cannot be read because the source or patient changed (409) holds no stored revision for this report.
+   */
+  async hasStoredRevision(tenantId: string, report: ReportRecord): Promise<boolean> {
+    if (!report.uploadedAt || !report.sha256 || !report.objectVersion) return false;
+    let snapshot: StructuredSnapshot;
+    try {
+      snapshot = await this.records.readForReport(tenantId, { patientId: report.patientId, reportId: report.id, sha256: report.sha256, objectVersion: report.objectVersion });
+    } catch (error) {
+      if (error instanceof AppException && error.getStatus() === 409) return false;
+      throw error;
+    }
+    return snapshot.revisions.some((r) => r.reportId === report.id);
+  }
+
   /** Pure reconciliation of one patient's complete stored set: conflicts, the resolutions still current, and each source's disposition. */
   private evaluate(tenantId: string, patientId: string, snapshot: StructuredSnapshot) {
     return reconcileStructured(tenantId, patientId, snapshot);

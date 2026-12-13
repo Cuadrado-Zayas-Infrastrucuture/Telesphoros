@@ -23,6 +23,8 @@ export abstract class LabOrdersRepository {
   abstract sweepTatBreaches(tenantId: string, nowIso: string): Promise<TatSweepResult>;
   abstract createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord>;
   abstract listReceiptsForOrder(tenantId: string, orderId: string): Promise<IngestionReceiptRecord[]>;
+  /** One tenant's ingestion receipts, oldest first, in fixed-size pages. */
+  abstract listReceipts(tenantId: string, page: { offset: number; limit: number }): Promise<IngestionReceiptRecord[]>;
 }
 
 const OPEN_TAT_STATUSES = new Set<LabOrderStatus>(['submitted', 'specimen-received', 'in-progress']);
@@ -107,6 +109,14 @@ export class InMemoryLabOrdersRepository extends LabOrdersRepository {
     return Array.from(this.receipts.values())
       .filter((r) => r.tenantId === tenantId && r.orderId === orderId)
       .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+      .map((r) => structuredClone(r));
+  }
+
+  async listReceipts(tenantId: string, page: { offset: number; limit: number }): Promise<IngestionReceiptRecord[]> {
+    return Array.from(this.receipts.values())
+      .filter((r) => r.tenantId === tenantId)
+      .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
+      .slice(page.offset, page.offset + page.limit)
       .map((r) => structuredClone(r));
   }
 }
@@ -370,6 +380,19 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
           WHERE tenant_id = $1 AND order_id = $2
           ORDER BY received_at DESC`,
         [tenantId, orderId],
+      );
+      return rows.map(mapReceiptRow);
+    });
+  }
+
+  async listReceipts(tenantId: string, page: { offset: number; limit: number }): Promise<IngestionReceiptRecord[]> {
+    return this.db.withTenant(tenantId, async (c) => {
+      const { rows } = await c.query<ReceiptRow>(
+        `SELECT * FROM pgx_ingestion_receipts
+          WHERE tenant_id = $1
+          ORDER BY received_at ASC
+          LIMIT $2 OFFSET $3`,
+        [tenantId, page.limit, page.offset],
       );
       return rows.map(mapReceiptRow);
     });
