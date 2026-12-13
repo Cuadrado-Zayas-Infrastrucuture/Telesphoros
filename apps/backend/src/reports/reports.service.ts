@@ -80,9 +80,22 @@ export class ReportsService {
       throw AppException.validation([{ field: 'contentType', message: 'The content type does not match the report type.' }]);
     if (bytes.length < 1 || bytes.length > 10_485_760) throw AppException.validation([{ field: 'sizeBytes', message: 'The file must be between 1 byte and 10 MB.' }]);
     const sha256 = sha256Hex(bytes);
-    if (report.uploadedAt && report.storageKey && report.objectVersion && report.sha256 === sha256 && report.sizeBytes === bytes.length && report.contentType === contentType) {
+    if (
+      report.uploadedAt &&
+      report.storageKey &&
+      report.objectVersion &&
+      report.sha256 === sha256 &&
+      report.sizeBytes === bytes.length &&
+      report.contentType === contentType
+    ) {
       const stored = await this.storage.inspect(report.storageKey, { version: report.objectVersion });
-      if (!stored || stored.version !== report.objectVersion || stored.sha256 !== report.sha256 || stored.sizeBytes !== report.sizeBytes || stored.contentType !== report.contentType)
+      if (
+        !stored ||
+        stored.version !== report.objectVersion ||
+        stored.sha256 !== report.sha256 ||
+        stored.sizeBytes !== report.sizeBytes ||
+        stored.contentType !== report.contentType
+      )
         throw AppException.conflictBecause('source-changed', 'The stored version is missing or does not match the verified file.');
       return report;
     }

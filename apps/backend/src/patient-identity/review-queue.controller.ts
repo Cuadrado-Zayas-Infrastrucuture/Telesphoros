@@ -41,7 +41,10 @@ export class ReviewQueueController {
   @Get('findings')
   @Roles('reviewer')
   @RateLimitClass('expensive')
-  async findings(@CurrentPrincipal() principal: Principal, @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery): Promise<Paginated<ReviewQueueFindingRow | ReviewQueueReceiptRow>> {
+  async findings(
+    @CurrentPrincipal() principal: Principal,
+    @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery,
+  ): Promise<Paginated<ReviewQueueFindingRow | ReviewQueueReceiptRow>> {
     return reviewQueueFindingsResponseSchema.parse(await this.queue.listFindings(principal, query));
   }
 }

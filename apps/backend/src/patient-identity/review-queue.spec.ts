@@ -407,9 +407,14 @@ describe('ReviewQueueService.listFindings', () => {
   it('never examines more than REVIEW_QUEUE_SCAN_LIMIT receipts', async () => {
     const s = setup();
     s.setRows([]);
-    const many = Array.from({ length: 600 }, (_v, i) =>
-      receipt({ id: `33333333-3333-4333-8333-33333333${String(i).padStart(4, '0')}`, orderId: `44444444-4444-4444-8444-44444444${String(i).padStart(4, '0')}`, rawPayloadSha256: i.toString(16).padStart(64, '0') }),
-    );
+    const many = Array.from({ length: 600 }, (_v, i) => {
+      const suffix = String(i).padStart(4, '0');
+      return receipt({
+        id: `33333333-3333-4333-8333-33333333${suffix}`,
+        orderId: `44444444-4444-4444-8444-44444444${suffix}`,
+        rawPayloadSha256: i.toString(16).padStart(64, '0'),
+      });
+    });
     s.setReceipts(many);
     s.labOrdersFind.mockImplementation(async (_tenant: string, id: string) => labOrder({ id, linkedReportId: null, status: 'submitted' }));
     s.patientsById.set(PATIENT, patient());

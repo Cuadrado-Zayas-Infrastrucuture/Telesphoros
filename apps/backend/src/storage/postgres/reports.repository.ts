@@ -346,7 +346,13 @@ export class PostgresReportsRepository extends ReportsRepository {
         if (!r) return false;
         // A file already pinned replays only the same full identity; any other file is refused, never overwritten.
         if (r.uploaded_at)
-          return r.storage_key === pin.storageKey && r.object_version === pin.objectVersion && r.sha256 === pin.sha256 && r.content_type === pin.contentType && Number(r.size_bytes) === pin.sizeBytes;
+          return (
+            r.storage_key === pin.storageKey &&
+            r.object_version === pin.objectVersion &&
+            r.sha256 === pin.sha256 &&
+            r.content_type === pin.contentType &&
+            Number(r.size_bytes) === pin.sizeBytes
+          );
         const pinned = await c.query(
           `UPDATE reports SET storage_key=$3,content_type=$4,sha256=$5,size_bytes=$6,uploaded_at=$7,uploaded_by=$8,object_version=$9,updated_at=$7
         WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL AND uploaded_at IS NULL`,
