@@ -47,7 +47,7 @@ const findingRow = (overrides: Record<string, unknown> = {}) => ({
   canDecide: true,
   ...overrides,
 });
-const receiptRow = (overrides: Record<string, unknown> = {}) => ({
+const receiptRow = (overrides: Partial<ReviewQueueReceiptRow> = {}): ReviewQueueReceiptRow => ({
   receiptId: '33333333-3333-4333-8333-333333333333',
   orderId: '44444444-4444-4444-8444-444444444444',
   reportId: REPORT_A,
