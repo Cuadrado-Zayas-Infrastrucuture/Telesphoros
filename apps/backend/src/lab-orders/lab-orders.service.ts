@@ -250,6 +250,8 @@ export class LabOrdersService {
 
     // Fail-closed invariant: only advance an order to `resulted` and register an unverified structured report link when ingestion is `ready`.
     if (canonical.status === 'ready') {
+      const canonicalJson = JSON.stringify(canonical);
+      const canonicalBytes = Buffer.from(canonicalJson, 'utf8');
       let linkedReportId: string | null = matchedOrder.linkedReportId;
       if (!linkedReportId && this.reportsService) {
         const createdReport = await this.reportsService.create(
@@ -258,11 +260,16 @@ export class LabOrdersService {
             patientId: matchedOrder.patientId,
             type: 'structured',
             filename: safeReportFilename(matchedOrder.orderNumber),
-            sizeBytes: Math.max(1, Math.min(10_485_760, canonical.provenance.rawPayloadBytes)),
+            sizeBytes: Math.max(1, Math.min(10_485_760, canonicalBytes.length)),
             requestId: deterministicUuid(`${matchedOrder.id}:${canonical.provenance.rawPayloadSha256}`),
           },
         );
         linkedReportId = createdReport.id;
+      }
+      // The canonical JSON is the report's file: pin the exact bytes the lab sent, content-addressed, before the order advances. A pin
+      // failure leaves the order unresulted, and a later ingest replays the shell and retries the pin. No findings are parsed here.
+      if (linkedReportId && this.reportsService) {
+        await this.reportsService.pinServerFile({ sub: actor, tenantId, roles: ['clinician'] }, linkedReportId, canonicalBytes, 'application/json');
       }
 
       await this.repository.markOrderResulted(tenantId, matchedOrder.id, canonical.provenance.fillerOrderNumber, receivedAt, linkedReportId);

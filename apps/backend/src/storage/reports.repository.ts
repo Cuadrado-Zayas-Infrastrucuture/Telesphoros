@@ -9,6 +9,17 @@ export interface ReportFilter {
   patientId?: string;
 }
 
+/** The stored file a server-side pin establishes: the full identity the intake path verifies a file against. */
+export interface ServerFilePin {
+  storageKey: string;
+  contentType: string;
+  sha256: string;
+  sizeBytes: number;
+  objectVersion: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
 /** See PatientsRepository: every method is tenant-scoped. */
 export abstract class ReportsRepository {
   abstract list(tenantId: string, page: PageRequest, filter: ReportFilter): Promise<Page<ReportRecord>>;
@@ -19,6 +30,8 @@ export abstract class ReportsRepository {
   abstract insertOrReplay(record: ReportRecord): Promise<ReportRecord>;
   /** Changes only what a person may edit: type, file name, status. Never the stored file's identity. */
   abstract update(record: ReportRecord): Promise<void>;
+  /** Pins a server-written file as the report's file: sets its identity once, replays the same identity, refuses any other. */
+  abstract pinServerFile(tenantId: string, reportId: string, pin: ServerFilePin): Promise<boolean>;
   abstract declareAttempt(attempt: UploadAttempt, expectedRevision: string): Promise<UploadAttempt | undefined>;
   abstract findAttempt(identity: AttemptIdentity): Promise<UploadAttempt | undefined>;
   abstract beginAttempt(identity: AttemptIdentity, writer: string): Promise<boolean>;
@@ -101,6 +114,31 @@ export class InMemoryReportsRepository extends ReportsRepository {
       updatedAt: record.updatedAt,
       uploadRevision: row.type !== record.type ? randomUUID() : row.uploadRevision,
     });
+  }
+  async pinServerFile(tenantId: string, reportId: string, pin: ServerFilePin) {
+    const r = this.rows.get(reportId);
+    if (!r || r.tenantId !== tenantId || r.deletedAt) return false;
+    // A file already pinned replays only the same full identity; any other file is refused, never overwritten.
+    if (r.uploadedAt)
+      return (
+        r.storageKey === pin.storageKey &&
+        r.objectVersion === pin.objectVersion &&
+        r.sha256 === pin.sha256 &&
+        r.contentType === pin.contentType &&
+        r.sizeBytes === pin.sizeBytes
+      );
+    this.rows.set(reportId, {
+      ...r,
+      storageKey: pin.storageKey,
+      contentType: pin.contentType,
+      sha256: pin.sha256,
+      sizeBytes: pin.sizeBytes,
+      uploadedAt: pin.uploadedAt,
+      uploadedBy: pin.uploadedBy,
+      objectVersion: pin.objectVersion,
+      updatedAt: pin.uploadedAt,
+    });
+    return true;
   }
   async declareAttempt(a: UploadAttempt, expectedRevision: string) {
     const prior = [...this.attempts.values()].find((x) => x.tenantId === a.tenantId && x.reportId === a.reportId && x.principal === a.principal && x.requestId === a.requestId);

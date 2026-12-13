@@ -7,7 +7,7 @@ import type { ReportStatus, ReportType } from '@telesphoros/shared-types';
 import { Database } from '../../db/database';
 import { IntegrityError, toStorageError } from '../errors';
 import type { Page, PageRequest, ReportRecord } from '../records';
-import { type ReportFilter, ReportsRepository } from '../reports.repository';
+import { type ReportFilter, type ServerFilePin, ReportsRepository } from '../reports.repository';
 import { retryOnConflict } from './retry-conflict';
 
 interface ReportRow {
@@ -335,6 +335,24 @@ export class PostgresReportsRepository extends ReportsRepository {
         await c.query("UPDATE report_upload_attempts SET state='committed',updated_at=now() WHERE tenant_id=$1 AND id=$2 AND state='stored'", [i.tenantId, a.id]);
         await c.query('UPDATE report_upload_runs SET reserved_bytes=reserved_bytes-$3,updated_at=now() WHERE tenant_id=$1 AND run_id=$2', [i.tenantId, a.runId, a.sizeBytes]);
         return true;
+      }),
+    );
+  }
+  async pinServerFile(tenantId: string, reportId: string, pin: ServerFilePin) {
+    return retryOnConflict(() =>
+      this.db.withTenant(tenantId, async (c) => {
+        const report = await c.query('SELECT * FROM reports WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE', [tenantId, reportId]);
+        const r = report.rows[0];
+        if (!r) return false;
+        // A file already pinned replays only the same full identity; any other file is refused, never overwritten.
+        if (r.uploaded_at)
+          return r.storage_key === pin.storageKey && r.object_version === pin.objectVersion && r.sha256 === pin.sha256 && r.content_type === pin.contentType && Number(r.size_bytes) === pin.sizeBytes;
+        const pinned = await c.query(
+          `UPDATE reports SET storage_key=$3,content_type=$4,sha256=$5,size_bytes=$6,uploaded_at=$7,uploaded_by=$8,object_version=$9,updated_at=$7
+        WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL AND uploaded_at IS NULL`,
+          [tenantId, reportId, pin.storageKey, pin.contentType, pin.sha256, pin.sizeBytes, pin.uploadedAt, pin.uploadedBy, pin.objectVersion],
+        );
+        return !!pinned.rowCount;
       }),
     );
   }

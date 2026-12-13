@@ -9,6 +9,7 @@ import {
   TELESPHOROS_NAMESPACE,
   assayCoverageManifestSchema,
   computeAssayManifestSha256,
+  sha256Hex,
   type AssayCoverageManifest,
 } from '@telesphoros/fhir-utils';
 import { InMemoryPatientsRepository } from '../storage/patients.repository';
@@ -86,10 +87,11 @@ describe('LabOrdersService', () => {
   async function setup() {
     const patients = new InMemoryPatientsRepository();
     const reports = new InMemoryReportsRepository();
+    const storage = new InMemoryObjectStorage();
     const reportsService = new ReportsService(
       reports,
       patients,
-      new InMemoryObjectStorage(),
+      storage,
       new PipelineSwitch({ NODE_ENV: 'test', LAB_REPORT_PIPELINE: 'disabled', SYNTHETIC_ASSESSMENT: 'disabled', DOWNLOAD_URL_TTL_SECONDS: 120 } as Env),
     );
     const repo = new InMemoryLabOrdersRepository();
@@ -97,7 +99,7 @@ describe('LabOrdersService', () => {
     const now = new Date().toISOString();
     const patient = { id: crypto.randomUUID(), tenantId: tenantA, label: 'SYN-PAT-001', createdBy: actor, createdAt: now, updatedAt: now };
     await patients.insert(patient);
-    return { patients, reports, repo, service, patient };
+    return { patients, reports, repo, service, patient, storage, reportsService };
   }
 
   it('creates a FHIR R4 PGx order, correlates a ready DiagnosticReport, and advances status to resulted', async () => {
@@ -268,6 +270,136 @@ describe('LabOrdersService', () => {
       type: 'structured',
       status: 'received',
     });
+  });
+
+  it('pins the canonical ingestion JSON as the linked report file, verifiable by its SHA-256', async () => {
+    const { service, patient, reports, storage } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-PIN-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'urgent',
+      tatTier: 'rapid-24h',
+      consentRecordId: 'syn-consent-pin',
+    });
+
+    const receipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PIN-001'));
+    expect(receipt.status).toBe('ready');
+
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.order.linkedReportId).toBeTruthy();
+    const storedReport = await reports.findById(tenantA, fetched.order.linkedReportId!);
+    const canonicalJson = JSON.stringify(receipt.canonicalResult);
+    expect(storedReport?.sha256).toBe(sha256Hex(canonicalJson));
+    expect(storedReport?.sizeBytes).toBe(Buffer.byteLength(canonicalJson, 'utf8'));
+    expect(storedReport?.contentType).toBe('application/json');
+    expect(storedReport?.uploadedAt).not.toBeNull();
+    expect(storedReport?.objectVersion).toBeTruthy();
+    expect(storedReport?.storageKey).toContain('/canonical/');
+    // The stored file verifies the same way the intake path verifies a file, and the bytes read back are the canonical JSON.
+    const inspected = await storage.inspect(storedReport!.storageKey!, { version: storedReport!.objectVersion! });
+    expect(inspected?.sha256).toBe(storedReport?.sha256);
+    expect(inspected?.sizeBytes).toBe(storedReport?.sizeBytes);
+    expect(inspected?.contentType).toBe('application/json');
+    const fetchedBytes = await storage.getObject(storedReport!.storageKey!, { version: storedReport!.objectVersion!, maxBytes: 10_485_760 });
+    expect(fetchedBytes?.bytes.toString('utf8')).toBe(canonicalJson);
+  });
+
+  it('pins no file for a held receipt: the order keeps no linked report', async () => {
+    const { service, patient, reports } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-PIN-HOLD-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'saliva',
+      priority: 'routine',
+      tatTier: 'standard-5d',
+      consentRecordId: 'syn-consent-pin-hold',
+    });
+
+    const receipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PIN-HOLD-001', 'preliminary'));
+    expect(receipt.status).toBe('held');
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.order.linkedReportId).toBeNull();
+    expect(await reports.countByPatient(tenantA, patient.id)).toBe(0);
+  });
+
+  it('replays a duplicate ready ingest onto the same pinned file, with no duplicate report or file', async () => {
+    const { service, patient, reports, storage } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-PIN-DUP-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'urgent',
+      tatTier: 'rapid-24h',
+      consentRecordId: 'syn-consent-pin-dup',
+    });
+
+    const first = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PIN-DUP-001'));
+    const second = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PIN-DUP-001'));
+    // The same payload, received twice: the receipts are append-only, but the report file is the first ingest's canonical JSON.
+    expect(first.rawPayloadSha256).toBe(second.rawPayloadSha256);
+    const fetched = await service.getOrder(tenantA, created.order.id);
+    expect(fetched.receipts).toHaveLength(2);
+    expect(await reports.countByPatient(tenantA, patient.id)).toBe(1);
+    const storedReport = await reports.findById(tenantA, fetched.order.linkedReportId!);
+    expect(storedReport?.sha256).toBe(sha256Hex(JSON.stringify(first.canonicalResult)));
+    const fetchedBytes = await storage.getObject(storedReport!.storageKey!, { version: storedReport!.objectVersion!, maxBytes: 10_485_760 });
+    expect(fetchedBytes?.bytes.toString('utf8')).toBe(JSON.stringify(first.canonicalResult));
+  });
+
+  it('fails a ready ingest when the store assigns no version, and a retry repairs the shell', async () => {
+    const { service, patient, reports, storage } = await setup();
+
+    const created = await service.createOrder(tenantA, actor, {
+      patientId: patient.id,
+      orderNumber: 'ORD-PIN-NOVER-001',
+      channel: 'fhir-r4',
+      orderingOrganization: 'Synthetic Clinic',
+      panelCode: 'TEL-PGX-1',
+      panelDisplay: 'Synthetic PGx Panel',
+      targetGenes: ['CYP2C19'],
+      specimenType: 'buccal-swab',
+      priority: 'urgent',
+      tatTier: 'rapid-24h',
+      consentRecordId: 'syn-consent-pin-nover',
+    });
+
+    storage.versioned = false;
+    await expect(service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PIN-NOVER-001'))).rejects.toMatchObject({ status: 503 });
+    const failed = await service.getOrder(tenantA, created.order.id);
+    expect(failed.order.status).toBe('submitted');
+    expect(failed.order.linkedReportId).toBeNull();
+    // The shell was registered before the pin failed, but it holds no file.
+    const shells = await reports.list(tenantA, { offset: 0, limit: 10 }, { patientId: patient.id });
+    expect(shells.items).toHaveLength(1);
+    expect(shells.items[0]?.uploadedAt).toBeFalsy();
+
+    storage.versioned = true;
+    const receipt = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PIN-NOVER-001'));
+    expect(receipt.status).toBe('ready');
+    const repaired = await service.getOrder(tenantA, created.order.id);
+    expect(repaired.order.status).toBe('resulted');
+    expect(repaired.order.linkedReportId).toBe(shells.items[0]?.id);
+    const storedReport = await reports.findById(tenantA, repaired.order.linkedReportId!);
+    expect(storedReport?.sha256).toBe(sha256Hex(JSON.stringify(receipt.canonicalResult)));
   });
 
   it('computes TAT SLA remaining hours and status (on-track, at-risk, breached) and records TAT breach stamps', async () => {
