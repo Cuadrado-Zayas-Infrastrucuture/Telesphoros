@@ -25,6 +25,9 @@ export const PROFILE_WORDS = {
   noMedicationsTask: 'Add their medications below to check them against the loaded guidelines.',
   checkHeading: 'Check a drug before prescribing',
   checkNothingSaved: 'Nothing is saved.',
+  checkCoverage:
+    'This check covers the drugs in the loaded guidelines. No guideline for this drug means only that the loaded guidelines do not cover the drug. It does not mean genes do not matter for it.',
+  heldClinicianLine: 'A reviewer needs to act on this hold. You do not need to do anything.',
   checkChecking: 'Checking…',
   genesHeading: 'Genomic profile',
   noGenes: 'No confirmed report includes a gene result for this patient.',

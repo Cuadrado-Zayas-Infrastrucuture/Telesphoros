@@ -31,8 +31,8 @@ export function AssessmentResult({ evaluation, created }: { evaluation: Evaluati
             fold={standing.fold}
             provenance={
               <>
-                <p>Knowledge: {evaluation.knowledgeSetId}</p>
-                <p>Engine: {evaluation.engineVersion}</p>
+                <p>Knowledge set (the guidelines used): {evaluation.knowledgeSetId}</p>
+                <p>Engine version (the software that made this result): {evaluation.engineVersion}</p>
               </>
             }
           />

@@ -6,12 +6,23 @@ import { readWorklistChecklistDismissed, writeWorklistChecklistDismissed } from 
 
 /**
  * Four steps, in order, for an account with no patients yet. Each step links to the page where it happens; the last two happen on a
- * patient's page, once a patient is added. Dismissed once, it stays dismissed in this browser, like the sidebar state.
+ * patient's page, once a patient is added. Dismissed once, it stays dismissed in this browser, like the sidebar state — but a "Get
+ * started" button keeps the steps reachable afterwards, for the next clinician in the workspace as much as the first.
  */
 export function FirstPatientChecklist({ canWrite }: { canWrite: boolean }) {
   const { patients, loading, error, hasMore } = useWorkspacePatients();
   const [dismissed, setDismissed] = useState(() => readWorklistChecklistDismissed());
-  if (dismissed || loading || error || patients === null || patients.length > 0 || hasMore) return null;
+  const [reopened, setReopened] = useState(false);
+  if (loading || error || patients === null) return null;
+  const firstRun = patients.length === 0 && !hasMore;
+  if (!reopened && (dismissed || !firstRun))
+    return (
+      <div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setReopened(true)}>
+          Get started
+        </Button>
+      </div>
+    );
   const step = (to: string, label: string, needsWriter: boolean) =>
     canWrite || !needsWriter ? (
       <Link className="font-medium text-primary underline-offset-2 hover:underline" to={to}>
@@ -35,6 +46,7 @@ export function FirstPatientChecklist({ canWrite }: { canWrite: boolean }) {
           onClick={() => {
             writeWorklistChecklistDismissed(true);
             setDismissed(true);
+            setReopened(false);
           }}
         >
           Dismiss

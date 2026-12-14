@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useId, useRef, useState } from 'react';
-import type { GenomicCheck, GenomicProfileDto } from '@telesphoros/shared-types';
+import type { GenomicCheck, GenomicCheckWord, GenomicProfileDto } from '@telesphoros/shared-types';
 import { GenomicCheckRow } from '@/components/patients/GenomicCheckRow';
 import { GenomicClassMatrix } from '@/components/patients/GenomicClassMatrix';
 import { GenomicConsultExportPanel } from '@/components/patients/GenomicConsultExportPanel';
@@ -16,14 +16,11 @@ import { HANDOVER_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 import { wordLabel } from '@/lib/resultStatus';
 
-type MedicationFilter = 'all' | 'review' | 'held' | 'other';
+type MedicationFilter = 'all' | GenomicCheckWord;
 type ProfileView = 'medications' | 'classes' | 'genes' | 'what-if';
 
 function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'review') return check.word === 'review';
-  if (filter === 'held') return check.word === 'held';
-  return check.word === 'no-recommendation' || check.word === 'no-guideline-loaded';
+  return filter === 'all' || check.word === filter;
 }
 
 /**
@@ -57,15 +54,13 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
   };
 
   const total = profile.medications.length;
-  const reviewCount = profile.medications.filter((check) => check.word === 'review').length;
-  const heldCount = profile.medications.filter((check) => check.word === 'held').length;
-  const otherCount = total - reviewCount - heldCount;
+  const countFor = (word: GenomicCheckWord) => profile.medications.filter((check) => check.word === word).length;
   const visible = profile.medications.filter((check) => matchesFilter(check, filter));
+  // One bucket per outcome word, in the rows' own labels: the two no-guidance words mean different things and are never lumped as "Other".
+  const filterWords: GenomicCheckWord[] = ['review', 'held', 'no-recommendation', 'no-guideline-loaded'];
   const filterChoices: { key: MedicationFilter; label: string }[] = [
     { key: 'all', label: `All (${total})` },
-    { key: 'review', label: `${wordLabel('review')} (${reviewCount})` },
-    { key: 'held', label: `${wordLabel('held')} (${heldCount})` },
-    { key: 'other', label: `Other (${otherCount})` },
+    ...filterWords.map((word) => ({ key: word, label: `${wordLabel(word)} (${countFor(word)})` })),
   ];
 
   const views: ReadonlyArray<{ key: ProfileView; label: string; ref: React.RefObject<HTMLButtonElement | null> }> = [
@@ -152,7 +147,11 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
                   </h3>
                   <InfoButton label={NOTICE_WORDS.aboutLabel} open={about} controls="genomic-medications-about" onToggle={() => setAbout((value) => !value)} />
                 </div>
-                <p className="text-sm text-muted-foreground">{coverageLine(profile)}</p>
+                {profile.modifierLists?.loaded === true ? (
+                  <p className="text-sm text-muted-foreground">{coverageLine(profile)}</p>
+                ) : (
+                  <p className="rounded-lg bg-warning-surface px-3 py-2 text-sm font-medium">{coverageLine(profile)}</p>
+                )}
                 {about && (
                   <p id="genomic-medications-about" className="text-sm text-muted-foreground">
                     {NOTICE_WORDS.about}

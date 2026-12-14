@@ -79,7 +79,7 @@ describe('GenomicConsultExportPanel (Spec 060)', () => {
       </main>,
     );
 
-    expect(screen.getByRole('heading', { level: 3, name: 'Consult summary & patient wallet card' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'SBAR summary & patient wallet card' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 4, name: 'Prescriber SBAR consult summary' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Prescriber SBAR consult summary' })).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('heading', { level: 4, name: 'Patient PGx wallet card' })).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('GenomicConsultExportPanel (Spec 060)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Print wallet card' }));
     expect(printSpy).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close consult & wallet card' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close SBAR summary & wallet card' }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     const bodyText = (document.body.textContent ?? '').replaceAll(NOT_SAFE_SENTENCE, '');
