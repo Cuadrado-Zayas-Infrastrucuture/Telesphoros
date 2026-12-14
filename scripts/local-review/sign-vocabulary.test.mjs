@@ -44,8 +44,9 @@ function createTempRepo() {
 }
 
 describe('sign-vocabulary-core validation rules', () => {
-  it('requires at least two distinct pharmacists with valid ISO dates', () => {
-    assert.equal(validateSigners([SIGNERS[0]]).valid, false);
+  it('requires at least one pharmacist with a valid ISO date, and rejects duplicate signers', () => {
+    assert.equal(validateSigners([]).valid, false);
+    assert.equal(validateSigners([SIGNERS[0]]).valid, true);
     assert.equal(validateSigners([SIGNERS[0], { ...SIGNERS[0], name: '  synthetic   pharmacist alpha ' }]).valid, false);
     assert.equal(validateSigners([SIGNERS[0], { ...SIGNERS[1], date: '2026-02-30' }]).valid, false);
     assert.equal(validateSigners(SIGNERS).valid, true);
@@ -59,6 +60,11 @@ describe('sign-vocabulary-core validation rules', () => {
     assert.ok(checkSafetyText('<b>Bold</b> text.', 'glossary').length > 0);
     assert.deepEqual(
       checkSafetyText('The report lists multiple possible allele combinations for this gene that lead to different guideline recommendations.', 'amendment'),
+      [],
+    );
+    // Signed anti-reassurance wording warns against false reassurance; it is not reassurance.
+    assert.deepEqual(
+      checkSafetyText('Holding is a safety stop—it does not mean the medication is safe, and it does not mean it is unsafe.', 'glossary'),
       [],
     );
   });
@@ -116,10 +122,10 @@ describe('markdown amendment & clinical validation sign-off', () => {
 });
 
 describe('glossary & help-content signing', () => {
-  it('signs and reverts glossary entries while blocking reassurance wording and single signers', () => {
+  it('signs and reverts glossary entries with one pharmacist while blocking reassurance wording', () => {
     const tmp = createTempRepo();
     try {
-      assert.throws(() => signGlossaryEntries(tmp, { ids: ['cpic'], signers: [SIGNERS[0]] }), /two distinct pharmacists/i);
+      assert.throws(() => signGlossaryEntries(tmp, { ids: ['cpic'], signers: [] }), /at least one pharmacist/i);
       assert.throws(
         () => signGlossaryEntries(tmp, { ids: ['cpic'], signers: SIGNERS, edits: { cpic: { body: 'This result is safe.' } } }),
         /reassurance/i,
@@ -127,7 +133,7 @@ describe('glossary & help-content signing', () => {
 
       const res = signGlossaryEntries(tmp, {
         ids: ['cpic', 'phenotype'],
-        signers: SIGNERS,
+        signers: [SIGNERS[0]],
         edits: { cpic: { reviewedAgainst: ['CPIC Term Standardization 2016'] } },
       });
       assert.deepEqual(res.updatedIds, ['cpic', 'phenotype']);
@@ -136,7 +142,7 @@ describe('glossary & help-content signing', () => {
       const raw = JSON.parse(readFileSync(join(tmp, DEFAULT_PATHS.glossary), 'utf8'));
       const cpic = raw.entries.find((e) => e.id === 'cpic');
       assert.equal(cpic.status, 'signed');
-      assert.equal(cpic.signedBy.length, 2);
+      assert.equal(cpic.signedBy.length, 1);
       assert.deepEqual(cpic.reviewedAgainst, ['CPIC Term Standardization 2016']);
 
       unsignGlossaryEntries(tmp, { ids: ['cpic'] });
@@ -181,8 +187,6 @@ describe('CLI and localhost HTTP signing server', () => {
           'all',
           '--signer1',
           'Synthetic Pharmacist Alpha|Pharmacist (PharmD)|2026-12-09',
-          '--signer2',
-          'Synthetic Pharmacist Beta|Pharmacist (PharmD)|2026-12-09',
           '--dry-run',
         ],
         tmp,
@@ -198,7 +202,7 @@ describe('CLI and localhost HTTP signing server', () => {
     }
   });
 
-  it('serves the local UI on 127.0.0.1 and enforces two-pharmacist signing over HTTP', async () => {
+  it('serves the local UI on 127.0.0.1 and enforces pharmacist signing over HTTP', async () => {
     const tmp = createTempRepo();
     const server = createSigningServer(tmp);
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -207,7 +211,7 @@ describe('CLI and localhost HTTP signing server', () => {
     try {
       const page = await fetch(`${base}/`);
       assert.equal(page.status, 200);
-      assert.match(await page.text(), /Local Two-Pharmacist Signing Workbench/);
+      assert.match(await page.text(), /Local Pharmacist Signing Workbench/);
 
       const stateRes = await fetch(`${base}/api/state`);
       assert.equal(stateRes.status, 200);
@@ -217,14 +221,14 @@ describe('CLI and localhost HTTP signing server', () => {
       const badSign = await fetch(`${base}/api/sign/doc`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId: 'vocabulary-amendment', signers: [SIGNERS[0]] }),
+        body: JSON.stringify({ docId: 'vocabulary-amendment', signers: [] }),
       });
       assert.equal(badSign.status, 400);
 
       const goodSign = await fetch(`${base}/api/sign/doc`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId: 'vocabulary-amendment', signers: SIGNERS }),
+        body: JSON.stringify({ docId: 'vocabulary-amendment', signers: [SIGNERS[0]] }),
       });
       assert.equal(goodSign.status, 200);
       assert.equal(loadMarkdownDoc(tmp, 'vocabulary-amendment').status, 'signed');
