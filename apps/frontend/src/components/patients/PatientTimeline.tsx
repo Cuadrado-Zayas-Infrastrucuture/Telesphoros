@@ -7,14 +7,12 @@ import { Button } from '@/components/ui/Button';
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { type ApiFetch } from '@/lib/api';
 import { readDecisionHistory, readPatientResults } from '@/lib/clinicianDecisions';
-import { DECISION_WORDS } from '@/lib/genomicProfileWords';
 import { listReports } from '@/lib/ownedStorageApi';
 import { readMedications } from '@/lib/patientMedications';
 import { readPatientLink } from '@/lib/patientLink';
 import type { DemographicsRead } from '@/lib/patientDemographics';
 import { readFollowups } from '@/lib/patientFollowups';
 import { buildTimeline, pageTimeline, TIMELINE_PAGE_SIZE, type TimelineBuild, type TimelineInput, type TimelineSourceKey } from '@/lib/patientTimeline';
-import { syntheticStagingMode } from '@/lib/storageMode';
 import { TIMELINE_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 
@@ -30,7 +28,6 @@ const PER_ITEM_READ_CAP = 50;
  * new endpoint. A failed read of one source names that source and leaves the rest standing.
  */
 async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: AbortSignal, selectedThreadId: string | null): Promise<TimelineLoad> {
-  const decisionsOff = syntheticStagingMode();
   const failures: TimelineSourceKey[] = [];
   const partials: TimelineSourceKey[] = [];
   const capped: TimelineSourceKey[] = [];
@@ -91,7 +88,7 @@ async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: Abort
   }
 
   const decisions: ClinicianDecisionHistoryDto[] = [];
-  if (evaluationsPage && !decisionsOff) {
+  if (evaluationsPage) {
     const candidates = evaluationsPage.data.flatMap((evaluation) => evaluation.results.map((result) => ({ evaluation, result })));
     const allowed = candidates.slice(0, take('decisions', candidates.length));
     const settled = await Promise.all(
@@ -161,7 +158,6 @@ async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: Abort
     failures,
     partials,
     capped,
-    decisionsOff,
   };
 }
 
@@ -220,7 +216,6 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
       <h2 id="timeline-heading" className="text-lg font-semibold">
         {words.heading}
       </h2>
-      {build.decisionsOff && <p className="text-sm text-muted-foreground">{DECISION_WORDS.off}</p>}
       <p className="text-sm text-muted-foreground">{words.updated(readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
       {build.failureLines.map((line) => (
         <p key={line} role="alert" className="text-sm text-destructive">

@@ -9,11 +9,10 @@ import type { HANDOVER_WORDS } from '@/lib/words/patient';
 export type HandoverWords = Words<typeof HANDOVER_WORDS.en>;
 
 /**
- * What the handover knows about one result's decision: `off` where decisions are not switched on in this environment
- * (synthetic staging — every decision section then reads "No decision recorded"), `failed` where the history read
- * failed and is named as such, or the loaded history with its note read.
+ * What the handover knows about one result's decision: `failed` where the history read failed and is named as such,
+ * or the loaded history with its note read.
  */
-export type HandoverDecision = { kind: 'off' } | { kind: 'failed' } | { kind: 'loaded'; history: ClinicianDecisionHistoryDto; note: DecisionNoteLoad };
+export type HandoverDecision = { kind: 'failed' } | { kind: 'loaded'; history: ClinicianDecisionHistoryDto; note: DecisionNoteLoad };
 
 export interface HandoverInput {
   /** The patient's synthetic label, never a name. */
@@ -36,7 +35,7 @@ export interface HandoverInput {
 }
 
 function decisionLines(decision: HandoverDecision | undefined, actor: string, words: HandoverWords): string[] {
-  if (!decision || decision.kind === 'off') return ['No decision recorded.'];
+  if (!decision) return ['No decision recorded.'];
   if (decision.kind === 'failed') return [words.decisionFailed];
   // The surviving head only (D-4): a withdrawn entry never appears, and the full history stays in the panel.
   const current = currentDecisionEntry(decision.history);

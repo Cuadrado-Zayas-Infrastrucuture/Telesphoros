@@ -1,6 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DECISION_WORDS } from '@/lib/genomicProfileWords';
 import { PatientAtAGlance } from './PatientAtAGlance';
 
 const auth = vi.hoisted(() => ({ apiFetch: vi.fn(), roles: ['clinician'] as string[] }));
@@ -172,12 +171,11 @@ it('shows the counts the page already reads, each linking to its section', async
   expect(screen.getByRole('link', { name: '1 active medication' })).toHaveAttribute('href', '#medications-heading');
 });
 
-it('says decisions are not switched on in the synthetic staging, instead of counting them', async () => {
+it('counts decisions in the synthetic staging too, where they document intent only', async () => {
   vi.stubEnv('VITE_SYNTHETIC_ASSESSMENT', 'true');
   render(<PatientAtAGlance patientId={patientId} />);
   const strip = await screen.findByRole('navigation', { name: 'Patient at a glance' });
-  expect(within(strip).getByText(DECISION_WORDS.off)).toBeVisible();
-  expect(within(strip).queryByRole('link', { name: /decision/ })).not.toBeInTheDocument();
+  expect(within(strip).getByRole('link', { name: '1 decision recorded' })).toBeVisible();
   expect(within(strip).getByRole('link', { name: '2 current results' })).toBeVisible();
 });
 

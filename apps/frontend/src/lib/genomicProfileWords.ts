@@ -22,6 +22,7 @@ export const PROFILE_WORDS = {
   loading: 'Reading the genomic profile…',
   medicationsHeading: 'Current medications, checked',
   noMedications: 'No current medications are recorded for this patient.',
+  noMedicationsTask: 'Add their medications below to check them against the loaded guidelines.',
   checkHeading: 'Check a drug before prescribing',
   checkNothingSaved: 'Nothing is saved.',
   checkChecking: 'Checking…',
@@ -206,7 +207,6 @@ export function glossaryFoot(entry: Pick<GlossaryEntry, 'status' | 'signedBy'>):
 export const DECISION_WORDS = {
   record: 'Record a decision',
   recordHere: 'Record a decision on this result',
-  off: 'Decisions are not switched on in this environment.',
 } as const;
 
 /** One line of a row's notice evidence: who is listed, and the list's own terms and source (N3, N4). */

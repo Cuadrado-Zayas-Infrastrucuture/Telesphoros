@@ -36,7 +36,7 @@ const en = {
   hero: {
     eyebrow: 'Pharmacogenomic report software',
     headline: ['PGx reports,', 'interpreted with care.'],
-    copy: 'Telesphoros is being built to help clinicians interpret pharmacogenomic reports, with every statement traced to the report. Today’s prototype takes in synthetic reports and tracks their status.',
+    copy: "Telesphoros checks a patient's recorded medications against loaded CPIC guidance and quotes the recommendation exactly. It makes no prescribing recommendation of its own. Today's prototype uses synthetic data only and is not for clinical use.",
     note: ['Prototype. Synthetic data only.', ' Not for clinical use.'],
     product: 'A product of Cuadrado Zayas Infrastructure',
     index: 'See what the prototype does ',
@@ -54,7 +54,7 @@ const en = {
     p2: 'Our goal is to help clinicians and pharmacists bring pharmacogenomic information into prescribing decisions.',
     todayTitle: 'Where we are today',
     today:
-      'The prototype starts with patient-linked reports, verified file storage and a worklist home that shows what needs a person today. Clinical interpretation and prescribing recommendations are not available yet.',
+      "The prototype starts with patient-linked reports, verified file storage and a worklist home that shows what needs a person today. Telesphoros checks a patient's recorded medications against loaded CPIC guidance and quotes the recommendation exactly. It makes no prescribing recommendation of its own. Today's prototype uses synthetic data only and is not for clinical use.",
     source: 'About pharmacogenomics · NHGRI',
   },
   capabilities: {
@@ -103,7 +103,7 @@ const en = {
       },
       {
         q: 'Does Telesphoros recommend a medication?',
-        a: 'No. Less trial-and-error prescribing is our direction, not an outcome established by this prototype. It does not recommend medications or doses, and is not for clinical use.',
+        a: "No. Telesphoros checks a patient's recorded medications against loaded CPIC guidance and quotes the recommendation exactly; the prescribing decision stays with the clinician. It does not recommend medications or doses, and is not for clinical use.",
       },
       {
         q: 'Does Help answer questions about a patient?',
@@ -151,6 +151,7 @@ const es: LandingCopy = {
   hero: {
     eyebrow: 'Software de informes farmacogenómicos',
     headline: ['Informes PGx,', 'interpretados con cuidado.'],
+    // Waiting for the founders' rewrite: the English now states the medication check (first-use review F1); Spanish is founder-written, never machine translated.
     copy: 'Telesphoros se está construyendo para ayudar a los clínicos a interpretar informes farmacogenómicos, con cada afirmación vinculada al informe. El prototipo actual recibe informes sintéticos y muestra su estado.',
     note: ['Prototipo. Solo datos sintéticos.', ' No apto para uso clínico.'],
     product: 'Un producto de Cuadrado Zayas Infrastructure',
@@ -168,7 +169,7 @@ const es: LandingCopy = {
     p1: 'Las personas responden de manera distinta a los medicamentos. La farmacogenómica estudia cómo las diferencias genéticas influyen en esa respuesta, junto con otros factores que importan en la atención.',
     p2: 'Nuestro objetivo es ayudar a clínicos y farmacéuticos a incorporar la información farmacogenómica en las decisiones de prescripción.',
     todayTitle: 'Dónde estamos hoy',
-    // Waiting for the founders' rewrite: still describes the chat (landing copy refresh, LC-D3).
+    // Waiting for the founders' rewrite: the English now states the medication check (first-use review F1); Spanish is founder-written, never machine translated.
     today:
       'El prototipo comienza con informes vinculados a pacientes, almacenamiento de archivos verificado y un inicio de chat que muestra el estado de cada informe. La interpretación clínica y las recomendaciones de prescripción aún no están disponibles.',
     source: 'Acerca de la farmacogenómica · NHGRI',
@@ -222,6 +223,7 @@ const es: LandingCopy = {
         a: 'Significa que el servidor verificó el archivo almacenado. No indica revisión clínica: el informe no ha sido interpretado clínicamente y no se ha establecido una recomendación de tratamiento.',
       },
       {
+        // Waiting for the founders' rewrite: the English now states the medication check (first-use review F1); Spanish is founder-written, never machine translated.
         q: '¿Telesphoros recomienda un medicamento?',
         a: 'No. Reducir la prescripción por ensayo y error es nuestra dirección, no un resultado establecido por este prototipo. No recomienda medicamentos ni dosis, y no es para uso clínico.',
       },

@@ -533,6 +533,11 @@ export default function UploadReportPage() {
               .
             </li>
           </ul>
+          <h3 className="mt-5 text-base font-medium">What happens next</h3>
+          <p className="mt-2 text-sm">
+            A second person confirms the report belongs to the patient. Until then, the patient page shows it as waiting for review and nothing from it is used. Then the report is
+            evaluated and its results appear on the patient page.
+          </p>
         </aside>
       </div>
     </div>

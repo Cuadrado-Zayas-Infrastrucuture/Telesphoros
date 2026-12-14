@@ -109,7 +109,7 @@ it('shows the first-patient checklist when the account has no patients yet, and 
   const checklist = await screen.findByRole('region', { name: 'Get started with your first patient' });
   expect(within(checklist).getByRole('link', { name: 'Add your first patient' })).toHaveAttribute('href', '/patients/new');
   expect(within(checklist).getByRole('link', { name: 'Attach a report' })).toHaveAttribute('href', '/reports/upload');
-  expect(within(checklist).getByRole('link', { name: 'Run a drug check' })).toHaveAttribute('href', '/patients');
+  expect(within(checklist).getByRole('link', { name: 'Record medications, then check them' })).toHaveAttribute('href', '/patients');
   expect(within(checklist).getByRole('link', { name: 'Record a decision' })).toHaveAttribute('href', '/patients');
   expect(await axe(container)).toHaveNoViolations();
   await userEvent.click(within(checklist).getByRole('button', { name: 'Dismiss the first-patient checklist' }));

@@ -23,7 +23,6 @@ export function StoredResult({
   followupBusy,
   onFollowup,
   onStale,
-  decisions = true,
   selected = true,
   onSelect,
   renders = false,
@@ -36,8 +35,6 @@ export function StoredResult({
   onFollowup: (link: DecisionLink) => void;
   /** The server refused a decision because the result changed: re-read the list. */
   onStale: () => void;
-  /** False in the synthetic staging, where decisions on results are not switched on: the result is shown and nothing can be recorded about it. */
-  decisions?: boolean;
   /** Whether this result's detail is open. The list keeps one result selected at a time. */
   selected?: boolean;
   /** Absent when the result stands alone and cannot be closed. */
@@ -130,21 +127,19 @@ export function StoredResult({
             {evaluation.advisory.knowledge?.status === 'changed' && <KnowledgeDiffPanel evaluationId={evaluation.id} />}
           </div>
           <ResultEvidence evaluation={evaluation} result={result} historical={fold} className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1" />
-          {decisions && (
-            <div className="flex min-w-0 flex-col gap-3">
-              {standing.open ? (
-                panel
-              ) : (
-                <>
-                  <p className="text-sm text-muted-foreground">{standing.reason}</p>
-                  <Button variant="ghost" size="sm" className="self-start" aria-expanded={history} onClick={() => setHistory((value) => !value)}>
-                    Decision history
-                  </Button>
-                  {history && panel}
-                </>
-              )}
-            </div>
-          )}
+          <div className="flex min-w-0 flex-col gap-3">
+            {standing.open ? (
+              panel
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">{standing.reason}</p>
+                <Button variant="ghost" size="sm" className="self-start" aria-expanded={history} onClick={() => setHistory((value) => !value)}>
+                  Decision history
+                </Button>
+                {history && panel}
+              </>
+            )}
+          </div>
         </div>
       )}
     </section>

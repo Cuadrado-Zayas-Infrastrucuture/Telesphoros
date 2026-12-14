@@ -71,7 +71,7 @@ it('the fixture is a valid evaluation summary, so the cases below test the list 
 // Specs/038 D4: a result a decision can be recorded on shows its decision controls with the result, without a click. `PANEL` is the stand-in above.
 const PANEL = { name: 'report stale result' };
 
-it('shows the decision controls with a current recommendation in an ordinary build, without a click (control for the staging case below)', async () => {
+it('shows the decision controls with a current recommendation in an ordinary build, without a click (and in the staging case below)', async () => {
   show();
   expect(await screen.findByText('Z normal-low.')).toBeVisible();
   expect(screen.getByRole('button', PANEL)).toBeVisible();
@@ -79,15 +79,14 @@ it('shows the decision controls with a current recommendation in an ordinary bui
   expect(screen.getByText(/Decisions below document intent only/)).toBeVisible();
 });
 
-it('shows the result and its source but offers no decisions in the synthetic staging, where they are not switched on', async () => {
+it('offers decisions in the synthetic staging too, documenting intent only', async () => {
   vi.stubEnv('VITE_SYNTHETIC_ASSESSMENT', 'true');
   show();
   expect(await screen.findByText('Z normal-low.')).toBeVisible();
   expect(within(screen.getByLabelText('Source')).getByText('drugz-genea-geneb · version not recorded')).toBeVisible();
   expect(screen.getByText('Technical details')).toBeVisible();
-  expect(screen.queryByRole('button', PANEL)).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Decision history' })).not.toBeInTheDocument();
-  expect(screen.queryByText(/Decisions below document intent only/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', PANEL)).toBeVisible();
+  expect(screen.getByText(/Decisions below document intent only/)).toBeVisible();
   expect(screen.getByText(/Clinical use is not approved/)).toBeVisible();
 });
 

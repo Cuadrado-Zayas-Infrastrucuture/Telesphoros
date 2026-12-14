@@ -35,9 +35,10 @@ export function ResultsList({
   // result of the first evaluation the API marks current. After that only the reader moves it: a re-read that finds the open result
   // withdrawn leaves it open, now marked not current, instead of taking it away.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
-  // In the synthetic staging a result can be read but nothing can be recorded about it: decisions are not switched on there, and neither
-  // is the route that records render events (it needs the report pipeline), so neither is mounted.
-  const decisions = !syntheticStagingMode();
+  // Decisions are recordable in every environment that shows results, the synthetic staging included (the API opens them under
+  // SYNTHETIC_ASSESSMENT there, and they document intent only). Render events still need the report pipeline, so that route is
+  // not mounted in the synthetic staging.
+  const renders = !syntheticStagingMode();
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
   // A correction can land while the page is open: re-read in place (no skeleton) on focus, when the tab is shown again, and after a decision
@@ -94,9 +95,9 @@ export function ResultsList({
   const selected = chosen ?? null;
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">Stored synthetic results. Clinical use is not approved.{decisions ? ' Decisions below document intent only.' : ''}</p>
+      <p className="text-sm text-muted-foreground">Stored synthetic results. Clinical use is not approved. Decisions below document intent only.</p>
       <p className="text-sm text-muted-foreground">Updated {data.readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
-      <DecisionsNeeded patientId={patientId} evaluations={data.list.data} decisions={decisions} />
+      <DecisionsNeeded patientId={patientId} evaluations={data.list.data} />
       {data.list.data.length === 0 && <p>No stored evaluations for this patient.</p>}
       {data.list.data.map((evaluation) => {
         const standing = evaluationStanding(evaluation);
@@ -120,8 +121,7 @@ export function ResultsList({
                 followupBusy={followupBusy}
                 onFollowup={onFollowup}
                 onStale={() => setRefresh((value) => value + 1)}
-                decisions={decisions}
-                renders={decisions}
+                renders={renders}
                 selected={selected === result.id}
                 onSelect={(select) => setChosen(select ? result.id : null)}
               />

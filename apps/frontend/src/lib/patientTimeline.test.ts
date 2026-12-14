@@ -188,7 +188,6 @@ function input(overrides: Partial<TimelineInput> = {}): TimelineInput {
     failures: [],
     partials: [],
     capped: [],
-    decisionsOff: false,
     ...overrides,
   };
 }
@@ -431,12 +430,6 @@ describe('the patient timeline assembly (workflow item #11)', () => {
     expect(built.failureLines).toEqual(['Timeline: stored results could not be loaded.', 'Timeline: reports could not be loaded.']);
     expect(built.partialLines).toEqual(['Timeline: only the first page of follow-ups is shown.', 'Timeline: only the first page of stored results is shown.']);
     expect(built.cappedLines).toEqual(['Timeline: decision history reads stopped at the limit, so some events are missing.']);
-  });
-
-  it('in the synthetic staging shows no decision events and says decisions are switched off', () => {
-    const built = buildTimeline(input({ decisions: [history([decisionEntry()])], decisionsOff: true }), words);
-    expect(built.decisionsOff).toBe(true);
-    expect(built.events.filter((event) => event.kind === 'decision')).toHaveLength(0);
   });
 
   it('pages twenty events at a time', () => {
