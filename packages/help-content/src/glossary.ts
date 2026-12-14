@@ -4,8 +4,8 @@ import glossaryEn from './glossary.en.json';
 /**
  * Spec 044 slice B part 2 (decisions B-D4, B2-D1, B2-D2): the glossary. General education about a term, the same for every patient and
  * never about one. The screens and the help assistant read this one file, so they cannot say different things. An entry is `draft` until
- * two pharmacists have reviewed it and are named, with the date, in `signedBy`; the screen says which it is. This is a recorded sign-off,
- * not a cryptographic signature (B2-D1).
+ * a pharmacist has reviewed it and is named, with the date, in `signedBy` (single-pharmacist governance, signed packet 2026-12-14); the
+ * screen says which it is. This is a recorded sign-off, not a cryptographic signature (B2-D1).
  */
 export const signerSchema = z.strictObject({
   name: z.string().min(1),
@@ -14,7 +14,7 @@ export const signerSchema = z.strictObject({
 });
 
 export function signersMatchStatus(entry: { status: 'draft' | 'signed'; signedBy: readonly unknown[] }): boolean {
-  return entry.status === 'signed' ? entry.signedBy.length >= 2 : entry.signedBy.length === 0;
+  return entry.status === 'signed' ? entry.signedBy.length >= 1 : entry.signedBy.length === 0;
 }
 
 export const glossaryEntrySchema = z
@@ -30,7 +30,7 @@ export const glossaryEntrySchema = z
     /** What a reviewer read the entry against, when they record it. */
     reviewedAgainst: z.array(z.string().min(1)).optional(),
   })
-  .refine(signersMatchStatus, { message: 'A signed entry names at least two pharmacists, and a draft names none.' });
+  .refine(signersMatchStatus, { message: 'A signed entry names at least one pharmacist, and a draft names none.' });
 
 export type GlossaryEntry = z.infer<typeof glossaryEntrySchema>;
 

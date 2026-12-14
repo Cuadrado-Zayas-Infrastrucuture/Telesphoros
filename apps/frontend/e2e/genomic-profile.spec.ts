@@ -217,7 +217,7 @@ test('by keyboard: open the evidence, a glossary word and the list of words, and
   await page.keyboard.press('Enter');
   const drawer = page.locator('#genomic-glossary');
   await expect(drawer.getByRole('heading', { name: 'Poor Metabolizer' })).toBeFocused();
-  await expect(drawer.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  await expect(drawer.getByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(drawer).not.toBeVisible();
   await expect(word).toBeFocused();

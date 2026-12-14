@@ -5,9 +5,9 @@ import helpEs from './help.es.json';
 
 /**
  * Spec 051 (the curated help assistant, slice H1): the help articles. How the product works, what a screen, word or status means in
- * general, and why a control may be unavailable: the same for every patient and never about one. Each article is `draft` until two
- * pharmacists have reviewed it and are named, with the date, in `signedBy` (H-D1, as the glossary, B2-D1). The founders write the Spanish;
- * nothing is machine translated (spec 050).
+ * general, and why a control may be unavailable: the same for every patient and never about one. Each article is `draft` until a
+ * pharmacist has reviewed it and is named, with the date, in `signedBy` (H-D1, as the glossary, B2-D1; single-pharmacist governance,
+ * signed packet 2026-12-14). The founders write the Spanish; nothing is machine translated (spec 050).
  */
 
 /** The screens an article can belong to, with their routes. `patient` has a parameter, so an article can be about it but cannot link to it. */
@@ -47,7 +47,7 @@ export const helpArticleSchema = z
     status: z.enum(['draft', 'signed']),
     signedBy: z.array(signerSchema),
   })
-  .refine(signersMatchStatus, { message: 'A signed article names at least two pharmacists, and a draft names none.' });
+  .refine(signersMatchStatus, { message: 'A signed article names at least one pharmacist, and a draft names none.' });
 
 export type HelpArticle = z.infer<typeof helpArticleSchema>;
 
@@ -58,7 +58,7 @@ export const helpRefusalSchema = z
     status: z.enum(['draft', 'signed']),
     signedBy: z.array(signerSchema),
   })
-  .refine(signersMatchStatus, { message: 'A signed sentence names at least two pharmacists, and a draft names none.' });
+  .refine(signersMatchStatus, { message: 'A signed sentence names at least one pharmacist, and a draft names none.' });
 
 export const helpFileSchema = z
   .strictObject({

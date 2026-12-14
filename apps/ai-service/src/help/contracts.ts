@@ -56,9 +56,9 @@ export const glossaryCitationId = (entry: Pick<GlossaryEntry, 'id'>): string => 
 
 export const TEST_SIGNERS: readonly string[] = ['TEST SIGNER A', 'TEST SIGNER B'];
 type Signed = Pick<HelpArticle, 'status' | 'signedBy'> | Pick<GlossaryEntry, 'status' | 'signedBy'>;
-/** Signed by two pharmacists, and, unless the evaluation runner asks for its fixtures, by no test signer (HC-D4, C2-D1). */
+/** Signed by a pharmacist (single-pharmacist governance, signed packet 2026-12-14), and, unless the evaluation runner asks for its fixtures, by no test signer (HC-D4, C2-D1). */
 export function signedForModel(item: Signed, allowTestSigners = false): boolean {
-  if (item.status !== 'signed' || item.signedBy.length < 2) return false;
+  if (item.status !== 'signed' || item.signedBy.length < 1) return false;
   return allowTestSigners || item.signedBy.every((signer) => !TEST_SIGNERS.includes(signer.name));
 }
 

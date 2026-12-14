@@ -5,7 +5,7 @@ import { answerFor, answerForHit, MORE_HITS, type HelpAnswer } from './answer';
 import { searchHelp, type HelpHit } from './search';
 
 // Spec 053 slice C1: Help's answer to one question. Hand-written expectations from spec 051 sections 4 and 5 and the C1 plan, section 2,
-// against the real draft articles. The engine is the real one, wrapped so a test can see whether it ran.
+// against the real signed articles. The engine is the real one, wrapped so a test can see whether it ran.
 vi.mock('./search', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./search')>();
   return { ...actual, searchHelp: vi.fn(actual.searchHelp) };

@@ -9,8 +9,8 @@
         "Clinical Pharmacogenetics Implementation Consortium"
       ],
       "body": "The Clinical Pharmacogenetics Implementation Consortium: experts who publish peer-reviewed guidelines on using genetic test results when prescribing some medications. The guidance in this app quotes CPIC's own wording.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "phenotype",
@@ -19,8 +19,8 @@
         "Phenotype"
       ],
       "body": "A phenotype says how well a gene's protein is expected to work, worked out from the genetic test result: for example \"Poor Metabolizer\" or \"Decreased Function\". It is a prediction from the genes alone. Other medications, illness and age can change how the body actually responds.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "diplotype",
@@ -29,8 +29,8 @@
         "Diplotype"
       ],
       "body": "A diplotype is the pair of versions of a gene that a person carries, one from each parent, written for example as *1/*2. The phenotype is worked out from it.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "star-allele",
@@ -38,9 +38,9 @@
       "aliases": [
         "Star allele"
       ],
-      "body": "A star allele is a named version of a gene, written with a star and a number, such as *2 or *17. Each one has a known effect on how well the gene's protein works: normal, decreased, increased, or no function.",
-      "status": "draft",
-      "signedBy": []
+      "body": "A star allele is a named version of a gene, written with a star and a number, such as *2 or *17. Each one has a known effect on how well the gene's protein works: normal, decreased, poor/no, or increased function.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "activity-score",
@@ -49,8 +49,8 @@
         "Activity score"
       ],
       "body": "For some genes, such as CYP2D6, each of the two versions a person carries is given a value for how well it works, and the two values are added up. The total places the person in a phenotype group.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "normal-metabolizer",
@@ -59,8 +59,8 @@
         "Normal Metabolizer"
       ],
       "body": "The enzyme this gene makes is expected to work at the usual rate. CPIC can still give guidance for this group, so read the recommendation on the row.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "intermediate-metabolizer",
@@ -69,8 +69,8 @@
         "Intermediate Metabolizer"
       ],
       "body": "The enzyme this gene makes is expected to work more slowly than usual. Drugs it breaks down can build up, and drugs it turns into their active form can work less well.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "poor-metabolizer",
@@ -79,8 +79,8 @@
         "Poor Metabolizer"
       ],
       "body": "The enzyme this gene makes is expected to work very little or not at all. Drugs it breaks down can build up to higher levels, and drugs that need it to become active may not work.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "rapid-metabolizer",
@@ -89,8 +89,8 @@
         "Rapid Metabolizer"
       ],
       "body": "The enzyme this gene makes is expected to work faster than usual. Drugs it breaks down can be cleared sooner and have less effect.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "ultrarapid-metabolizer",
@@ -99,8 +99,8 @@
         "Ultrarapid Metabolizer"
       ],
       "body": "The enzyme this gene makes is expected to work much faster than usual. Drugs it breaks down can be cleared before they work, and drugs it turns into their active form can reach higher levels than intended.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "normal-function",
@@ -109,8 +109,8 @@
         "Normal Function"
       ],
       "body": "The protein this gene makes, often a transporter that moves drugs into or out of cells, is expected to work as usual. CPIC can still give guidance, so read the recommendation on the row.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "decreased-function",
@@ -119,8 +119,8 @@
         "Decreased Function"
       ],
       "body": "The protein this gene makes is expected to work less than usual. Depending on the drug, that can mean more of it stays in the blood, or that it has a weaker effect. The recommendation on the row says what CPIC advises.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "poor-function",
@@ -129,8 +129,8 @@
         "Poor Function"
       ],
       "body": "The protein this gene makes is expected to work very little. The effect on a drug is usually larger than with decreased function.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "increased-function",
@@ -139,8 +139,8 @@
         "Increased Function"
       ],
       "body": "The protein this gene makes is expected to work more than usual. The recommendation on the row says what that means for the drug.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "guidance-to-review",
@@ -149,9 +149,19 @@
         "Recommendation",
         "Guidance to review"
       ],
-      "body": "CPIC has a recommendation for this medication and this patient's genetic result. Read it, and how strong it is, before prescribing or dispensing.",
-      "status": "draft",
-      "signedBy": []
+      "body": "CPIC provides clinical guidance for this medication and genetic result. Review both the recommendation and its Strength before prescribing or dispensing.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
+    },
+    {
+      "id": "strength",
+      "term": "Strength",
+      "aliases": [
+        "Strength"
+      ],
+      "body": "Strength indicates how firmly CPIC makes a recommendation. It grades the quality of the underlying evidence and how clearly the benefits outweigh the harms. It does not grade how large the gene's effect is, and it does not grade how urgent the clinical decision is. Strong: The evidence is high quality, and the benefits clearly outweigh the harms. Moderate: The balance is close or uncertain—either the evidence is less certain, or it is less clear that the benefits outweigh the harms. Optional: The benefits and harms are closely balanced, or the evidence is weak or based on extrapolation, so reasonable clinicians may choose different options depending on the patient. Review the guidance before deciding—do not skip it automatically. No recommendation: CPIC does not have enough evidence, confidence, or agreement to make a recommendation for this case. It does not mean the genetic result has no effect; use standard clinical judgment and non-genetic factors.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "held",
@@ -160,9 +170,9 @@
         "On hold: needs review",
         "Held"
       ],
-      "body": "A result is held when it cannot be used as it stands, for example when a report lists a gene twice with different values. The row says why and what a reviewer can do. Nothing from a held result is used for guidance.",
-      "status": "draft",
-      "signedBy": []
+      "body": "A result is held when this product cannot display guidance until a person reviews or resolves an issue. The row always explains why it is held and, where a follow-up step applies, what a reviewer can do next. For example, a report may list a gene twice with different values, a required gene result may be missing, or the guideline entry for the case may still be under review. Nothing from a held result is used for guidance. Holding is a safety stop—it does not mean the medication is safe, and it does not mean it is unsafe.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "no-guideline-loaded",
@@ -172,8 +182,8 @@
         "No guideline loaded"
       ],
       "body": "The guidelines loaded in this app do not cover this medication. That does not mean genes do not matter for it: a guideline may not exist yet, or may not be loaded here.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "no-recommendation",
@@ -183,8 +193,8 @@
         "No recommendation"
       ],
       "body": "The loaded guideline covers this medication and this genetic result, but publishes no recommendation for it. The row gives the guideline's own reason. It does not mean the genetic result has no effect.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "not-tested",
@@ -193,8 +203,8 @@
         "Not tested"
       ],
       "body": "A guideline for one of this patient's medications uses this gene, but no confirmed report for this patient includes a result for it. It does not mean the gene is normal.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     },
     {
       "id": "phenoconversion",
@@ -203,8 +213,68 @@
         "Phenoconversion"
       ],
       "body": "Phenoconversion is when another medication, or a condition such as liver disease, makes a gene's protein work differently from what the genetic test predicts. For example, a strong inhibitor can make a Normal Metabolizer respond like a Poor Metabolizer while it is taken. The genetic result does not change; how the body responds now can.",
-      "status": "draft",
-      "signedBy": []
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
+    },
+    {
+      "id": "report",
+      "term": "Report",
+      "aliases": [
+        "Report"
+      ],
+      "body": "A laboratory pharmacogenomic report attached to a patient. It is used only after independent verification confirms it belongs to this patient; until then, nothing from it is applied.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
+    },
+    {
+      "id": "assessment",
+      "term": "Assessment",
+      "aliases": [
+        "Assessment"
+      ],
+      "body": "The evaluation of a patient's medications against the loaded guidelines, taken as a whole. \"Assessment complete\" means checking has finished; the guidance for each medication appears in its individual result.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
+    },
+    {
+      "id": "evaluation",
+      "term": "Evaluation",
+      "aliases": [
+        "Evaluation"
+      ],
+      "body": "A single timestamped run of an assessment against a confirmed report and loaded guidelines. A newer evaluation supersedes an older one when reports or guidelines change; the prior record stays visible in history and is never overwritten.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
+    },
+    {
+      "id": "result",
+      "term": "Result",
+      "aliases": [
+        "Result"
+      ],
+      "body": "What an assessment says about one medication: a CPIC recommendation, or a status explaining why no recommendation is shown.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
+    },
+    {
+      "id": "could-not-be-evaluated",
+      "term": "Could not be evaluated",
+      "aliases": [
+        "Could not be evaluated"
+      ],
+      "body": "Could not be evaluated means the product could not reliably match the values in a report to the genes they belong to, so it did not assign them and shows no guidance for this medication. It does not mean the gene result is normal, and it does not mean the medication is safe.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
+    },
+    {
+      "id": "not-resolved",
+      "term": "Not resolved",
+      "aliases": [
+        "Not resolved"
+      ],
+      "body": "Not resolved means a confirmed report names this gene, but the product could not extract a usable genotype or phenotype from it (for example, due to unrecognized formatting or an incomplete result). It differs from Not tested, which means no confirmed report includes the gene at all. Neither status means the gene is normal.",
+      "status": "signed",
+      "signedBy": [{ "name": "Jan", "role": "Founder / Pharmacist", "date": "2026-12-14" }]
     }
   ]
 }

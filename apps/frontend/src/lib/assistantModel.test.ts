@@ -4,20 +4,22 @@ import { askHelpRoute, MODEL_LABEL, modelMayAnswer } from './assistantModel';
 
 // Spec 053 slice C4c (plan-slice-c4.md section 6): when Help asks the server's help lane, and how it reads the reply. Hand-written
 // expectations from help-lane.md section 2 (the lane's own rule) and FR-H6 (the label).
-const draft = HELP_EN.articles.find((article) => article.id === 'held-results')!;
+const signedArticle = HELP_EN.articles.find((article) => article.id === 'held-results')!;
+const draft: HelpArticle = { ...signedArticle, status: 'draft', signedBy: [] };
 const signer = (name: string) => ({ name, role: 'pharmacist', date: '2026-12-01' });
-const signedBy = (count: number): HelpArticle => ({ ...draft, status: 'signed', signedBy: Array.from({ length: count }, (_, i) => signer(`Pharmacist ${i + 1}`)) });
+const signedBy = (count: number): HelpArticle => ({ ...signedArticle, status: 'signed', signedBy: Array.from({ length: count }, (_, i) => signer(`Pharmacist ${i + 1}`)) });
 const quoting = (article: HelpArticle): HelpAnswer => answerForHit({ kind: 'article', article });
 
 const MODEL = { kind: 'model', label: MODEL_LABEL, sentences: ['A held result is not shown until it is reviewed.'], cited: ['held-results'], links: [] };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('when the model may answer (help-lane.md section 2)', () => {
-  it('only for a good match with an article signed by two pharmacists, in English', () => {
+  it('only for a good match with an article signed by a pharmacist, in English', () => {
+    expect(modelMayAnswer(quoting(signedBy(1)), 'en')).toBe(true);
     expect(modelMayAnswer(quoting(signedBy(2)), 'en')).toBe(true);
     expect(modelMayAnswer(quoting(draft), 'en')).toBe(false);
-    expect(modelMayAnswer(quoting(signedBy(1)), 'en')).toBe(false);
-    expect(modelMayAnswer(quoting(signedBy(2)), 'es')).toBe(false);
+    expect(modelMayAnswer(quoting(signedBy(0)), 'en')).toBe(false);
+    expect(modelMayAnswer(quoting(signedBy(1)), 'es')).toBe(false);
   });
 
   it('never for a refusal or the closest three', () => {
@@ -25,8 +27,8 @@ describe('when the model may answer (help-lane.md section 2)', () => {
     expect(modelMayAnswer({ kind: 'closest', hits: [{ kind: 'article', article: signedBy(2) }] }, 'en')).toBe(false);
   });
 
-  it('is never true for the product’s articles today: every one is a draft, so the page never calls the route', () => {
-    expect(HELP_EN.articles.some((article) => modelMayAnswer(quoting(article), 'en'))).toBe(false);
+  it('is true for the product’s articles today: every one is signed (2026-12-14), so a good English match may call the route', () => {
+    expect(HELP_EN.articles.every((article) => modelMayAnswer(quoting(article), 'en'))).toBe(true);
   });
 });
 

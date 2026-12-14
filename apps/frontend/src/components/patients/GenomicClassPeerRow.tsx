@@ -144,7 +144,9 @@ export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: Ge
                       ) : found.status === 'conflict' ? (
                         <span className="font-medium text-warning">Report disagreement</span>
                       ) : (
-                        <span className="text-muted-foreground">{PROFILE_WORDS.notResolved}</span>
+                        <span className="text-muted-foreground">
+                          <GlossaryTerm text={PROFILE_WORDS.notResolved} />
+                        </span>
                       )}
                     </li>
                   );

@@ -45,8 +45,9 @@ export function GenomicGeneCoverageCard({ entry }: { entry: GeneCoverageEntry })
           ) : (
             <>
               <p className={entry.status === 'conflict' ? 'font-medium text-warning' : 'font-medium'}>
-                {value ? <GlossaryTerm text={value} /> : entry.status === 'conflict' ? GENE_COVERAGE_WORDS.conflictNote : PROFILE_WORDS.notResolved}
+                {value ? <GlossaryTerm text={value} /> : entry.status === 'conflict' ? GENE_COVERAGE_WORDS.conflictNote : <GlossaryTerm text={PROFILE_WORDS.notResolved} />}
               </p>
+              {!value && entry.status !== 'conflict' && <p className="text-sm text-muted-foreground">{PROFILE_WORDS.notResolvedDetail}</p>}
               {sourceGene?.sources.map((source) => (
                 <p key={source.evaluationId} className="text-sm text-muted-foreground">
                   Evaluated {when(source.evaluatedAt)}. {PROFILE_WORDS.confirmed}.

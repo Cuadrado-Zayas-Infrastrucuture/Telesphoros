@@ -19,12 +19,12 @@ export const MODEL_LABEL = 'Written by an assistant from the articles below.';
 
 /**
  * The lane's own rule for asking its model (help-lane.md section 2): a good match, not a refusal or the closest three, with at least one
- * article signed by two pharmacists among the hits (HC-D4). English only (HC-D3). While every article is a draft, this is never true, so the page
- * never calls the route. The server applies the same rule again; this only saves a call that could not be answered.
+ * article signed by a pharmacist among the hits (HC-D4; single-pharmacist governance, signed packet 2026-12-14). English only (HC-D3).
+ * The server applies the same rule again; this only saves a call that could not be answered.
  */
 export function modelMayAnswer(answer: HelpAnswer, language: AppLanguage): boolean {
   if (language !== 'en' || answer.kind !== 'quote') return false;
-  return [answer.hit, ...answer.more].some((hit) => hit.kind === 'article' && hit.article.status === 'signed' && hit.article.signedBy.length >= 2);
+  return [answer.hit, ...answer.more].some((hit) => hit.kind === 'article' && hit.article.status === 'signed' && hit.article.signedBy.length >= 1);
 }
 
 const modelAnswerSchema = z.strictObject({

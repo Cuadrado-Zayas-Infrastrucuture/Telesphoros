@@ -11,8 +11,9 @@ import { bearer, signToken } from './helpers/tokens';
 
 /**
  * POST /help/answer (spec 053 C3b, plan-slice-c3.md section 4). Off by default: 503 after sign-in and role, before the body is read. With the switch on and a
- * scripted model, the route answers from the help lane with the person's roles from the session. Every product article is still a draft, so no question reaches
- * the model yet, whatever is asked: the curated answer comes back. Nothing typed is logged (FR-H9). Synthetic data only.
+ * scripted model, the route answers from the help lane with the person's roles from the session. The product articles are signed
+ * (2026-12-14), so a good match reaches the scripted model, which refuses: the curated answer comes back. Nothing typed is logged
+ * (FR-H9). Synthetic data only.
  */
 const suffix = randomUUID().slice(0, 8);
 const ORG = `tenant-help-${suffix}`;
@@ -27,7 +28,7 @@ const port: ModelPort = {
   identity: { modelId: 'scripted-v1', invocationPath: 'scripted', sdkVersion: 'none' },
   complete: (modelRequest) => {
     calls.push(modelRequest);
-    return Promise.reject(new Error('the scripted model is never reached while every article is a draft'));
+    return Promise.reject(new Error('the scripted model refuses, so the curated answer stands'));
   },
 };
 
@@ -99,13 +100,13 @@ describe('with the switch on and a scripted model (tests only)', () => {
     expect(calls).toEqual([]);
   });
 
-  it("answers a good match with the curated article while no article is signed, and never says why the model's answer was not used", async () => {
+  it("answers a good match with the curated article when the model fails, and never says why the model's answer was not used", async () => {
     const response = await ask({ question: 'what is a held result', pathname: '/workspace' }, ['reader']);
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ kind: 'curated', answer: { kind: 'quote' } });
     expect(response.body).not.toHaveProperty('reason');
-    expect(JSON.stringify(response.body)).not.toContain('NO_SIGNED_ARTICLE');
-    expect(calls).toEqual([]);
+    expect(JSON.stringify(response.body)).not.toContain('MODEL_ERROR');
+    expect(calls).toHaveLength(1);
   });
 
   it('keeps no question or answer text: the one log line per question is the receipt (FR-H9, decision C3-D3)', async () => {
@@ -116,7 +117,7 @@ describe('with the switch on and a scripted model (tests only)', () => {
       const lines = logged.flatMap((spy) => spy.mock.calls.map((call) => JSON.stringify(call)));
       for (const question of questions) expect(lines.filter((line) => line.includes(question))).toEqual([]);
       const receipts = logged[0].mock.calls.map((call) => call[0] as { event?: string; outcome?: string; reason?: string }).filter((fields) => fields?.event === 'help-answer');
-      expect(receipts.map((r) => r.reason)).toEqual(['NO_SIGNED_ARTICLE', 'REFUSED_BY_RULE', 'NO_SIGNED_ARTICLE', 'NO_GOOD_MATCH']);
+      expect(receipts.map((r) => r.reason)).toEqual(['MODEL_ERROR', 'REFUSED_BY_RULE', 'MODEL_ERROR', 'NO_GOOD_MATCH']);
       // The staging monitor's metric filters read `event`, `outcome` and `reason` at the top level of this line (infrastructure/terraform/help-model.tf).
       expect(receipts.map((r) => r.outcome)).toEqual(['curated', 'curated', 'curated', 'curated']);
     } finally {

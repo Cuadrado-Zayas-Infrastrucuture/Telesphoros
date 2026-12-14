@@ -30,7 +30,7 @@ const counting = (): ModelPort & { calls: () => number } => {
   };
 };
 
-test('the built package carries Help and answers exactly as the source does, with no call to a model (spec 053 C3a)', async () => {
+test('the built package carries Help and answers exactly as the source does (spec 053 C3a)', async () => {
   await build({ entry: [resolve(root, 'src/index.ts')], outDir, format: ['cjs'], dts: false, clean: true, silent: true });
   const body = readFileSync(resolve(outDir, 'index.cjs'), 'utf8');
   // Compiled in, not required at run time; the drug list stays a dependency, loaded from the built shared-types.
@@ -44,8 +44,11 @@ test('the built package carries Help and answers exactly as the source does, wit
     const sourcePort = scripted(() => null);
     const fromBuild = await built.runHelpAnswer(question, port);
     expect(fromBuild).toEqual(await runHelpAnswer(question, sourcePort));
-    expect(port.calls(), question.question).toBe(0);
+    // The articles are signed (2026-12-14), so only the good match reaches the scripted model.
+    expect(port.calls(), question.question).toBe(question === HELD ? 1 : 0);
   }
-  // Every product article is still a draft, so even a good match never reaches a model.
-  expect((await built.runHelpAnswer(HELD, counting())).outcome).toMatchObject({ kind: 'curated', reason: 'NO_SIGNED_ARTICLE' });
+  // The signed product articles satisfy the lane's gate: a good match is sent to the model, whose empty reply falls back curated.
+  const held = await built.runHelpAnswer(HELD, counting());
+  expect(held.outcome.kind).toBe('curated');
+  expect(held.outcome).not.toMatchObject({ reason: 'NO_SIGNED_ARTICLE' });
 });

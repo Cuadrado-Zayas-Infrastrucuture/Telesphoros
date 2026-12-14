@@ -4,7 +4,7 @@ import { HELP_EN, type HelpArticle } from '../help';
 import { articlesFor, helpScreenOf, isPatientQuestion, normalizeHelpText, queryWords, searchHelp } from './search';
 
 // Spec 051 slice H2: the help panel's search and its patient-question rule. Hand-written expectations; synthetic articles where the order is
-// the point, so a change to the real drafts cannot hide a change to the rule.
+// the point, so a change to the real signed articles cannot hide a change to the rule.
 const article = (id: string, extra: Partial<HelpArticle> = {}): HelpArticle => ({
   id,
   title: `Synthetic ${id}`,
@@ -52,7 +52,7 @@ describe('the articles for this screen and these roles', () => {
     expect(articlesFor(list, null, ['clinician'])).toEqual([]);
   });
 
-  it('on the real drafts: a reader on the worklist is not offered follow-ups or attaching a report, a clinician is', () => {
+  it('on the real signed articles: a reader on the worklist is not offered follow-ups or attaching a report, a clinician is', () => {
     const reader = articlesFor(HELP_EN.articles, 'worklist', ['reader']).map((item) => item.id);
     expect(reader).toContain('held-results');
     expect(reader).not.toContain('follow-ups');
@@ -108,7 +108,7 @@ describe('searching', () => {
     expect(searchHelp('zebra', [article('one')], [], 'worklist', ['reader'])).toEqual({ hits: [], weak: true });
   });
 
-  it('finds the real drafts by the words people use', () => {
+  it('finds the real signed articles by the words people use', () => {
     expect(ids(searchHelp('what is a held result', HELP_EN.articles, GLOSSARY_EN, 'worklist', ['reader']))[0]).toBe('held-results');
     expect(ids(searchHelp('how do I add a patient', HELP_EN.articles, GLOSSARY_EN, 'patients', ['clinician']))[0]).toBe('find-or-add-a-patient');
     expect(ids(searchHelp('what does phenotype mean', HELP_EN.articles, GLOSSARY_EN, 'patient', ['reader']))).toContain('word:phenotype');
