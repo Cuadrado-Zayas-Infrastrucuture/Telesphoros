@@ -53,8 +53,8 @@ export function isValidIsoDate(value) {
 
 export function validateSigners(signers) {
   const errors = [];
-  if (!Array.isArray(signers) || signers.length < 2) {
-    errors.push('At least two distinct pharmacists are required to sign.');
+  if (!Array.isArray(signers) || signers.length < 1) {
+    errors.push('At least one pharmacist is required to sign.');
     return { valid: false, errors, normalized: [] };
   }
   const normalized = [];
@@ -69,7 +69,7 @@ export function validateSigners(signers) {
     if (!isValidIsoDate(date)) errors.push(`Signer ${i + 1}: date must be a valid YYYY-MM-DD date.`);
     const key = normalizeTextKey(name);
     if (key) {
-      if (seenNames.has(key)) errors.push(`Duplicate signer "${name}": two independent pharmacists must sign.`);
+      if (seenNames.has(key)) errors.push(`Duplicate signer "${name}": each signer must be a distinct pharmacist.`);
       seenNames.add(key);
     }
     normalized.push({ name, role, date });
@@ -87,7 +87,11 @@ export function checkSafetyText(text, mode = 'help') {
     issues.push('Plain text only: markup, Markdown links, and URLs are not allowed.');
   }
   const reassuranceRe = mode === 'amendment' ? AMENDMENT_REASSURANCE_RE : HELP_REASSURANCE_RE;
-  const match = text.match(reassuranceRe);
+  // Signed anti-reassurance wording ("does not mean the medication is safe") warns against
+  // false reassurance; strip that exact phrase before scanning so genuinely reassuring
+  // wording is still blocked.
+  const scanned = text.replace(/does not mean (the medication is safe|it is unsafe)/gi, '');
+  const match = scanned.match(reassuranceRe);
   if (match) {
     issues.push(`Forbidden reassurance wording detected: "${match[0]}".`);
   }
@@ -454,13 +458,13 @@ function updateChecklistLines(markdown, signers) {
       if (/^- \[[ xX]\] Founder \(PharmD\) wording review & approval/.test(line)) {
         return `- [x] Founder (PharmD) wording review & approval — ${s1.name} (${s1.role}), ${s1.date}`;
       }
-      if (/^- \[[ xX]\] Co-founder \(PharmD\) wording review & approval/.test(line)) {
+      if (s2 && /^- \[[ xX]\] Co-founder \(PharmD\) wording review & approval/.test(line)) {
         return `- [x] Co-founder (PharmD) wording review & approval — ${s2.name} (${s2.role}), ${s2.date}`;
       }
       if (/^- \[[ xX]\] \*\*Founder \(PharmD\):\*\*/.test(line)) {
         return `- [x] **Founder (PharmD):** ${s1.name} (${s1.role})  Date: ${s1.date}`;
       }
-      if (/^- \[[ xX]\] \*\*Co-founder \(PharmD\):\*\*/.test(line)) {
+      if (s2 && /^- \[[ xX]\] \*\*Co-founder \(PharmD\):\*\*/.test(line)) {
         return `- [x] **Co-founder (PharmD):** ${s2.name} (${s2.role})  Date: ${s2.date}`;
       }
       return line;
@@ -518,7 +522,7 @@ export function signMarkdownDoc(repoRoot, { docId, signers, notes = '', dryRun =
   const block = [
     '',
     SIGNOFF_START,
-    '### Recorded Two-Pharmacist Sign-Off',
+    '### Recorded Pharmacist Sign-Off',
     '',
     '```json',
     JSON.stringify(record, null, 2),

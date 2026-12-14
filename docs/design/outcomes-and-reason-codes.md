@@ -68,7 +68,7 @@ value from a report.
 | `no-phenotype-mapping` | held | The available guideline tables do not define a phenotype for this allele combination | Request the phenotype from the lab |
 | `no-gene-definition` | held | This system has no definitions available for this gene | Request the phenotype from the lab; a reviewed definition is also needed for this gene |
 | `knowledge-gap` | held | The available guideline data have no entry (cell) for this combination; a pharmacist must review the case | Use the knowledge review process to add an entry or sign off that this case is not covered |
-| `association-abstained` | abstained | The report does not clearly link values to genes; this system did not assign them | Request a report that clearly links each value to its gene |
+| `association-abstained` | abstained | This result could not be evaluated: the report does not clearly link its values to genes, so none of them were assigned | Request a report that clearly links each value to its gene |
 | `no-published-recommendation` | no-published-recommendation | A verified cell says "No recommendation" for this case | none |
 | `no-guideline-for-drug` | no-guideline | The guidelines available in this system do not cover the drug | none |
 

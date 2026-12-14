@@ -40,7 +40,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(forThisPage.getByRole('button', { name: 'What the home page shows', exact: true })).toBeFocused();
     await forThisPage.getByRole('button', { name: 'What does a held result mean?', exact: true }).click();
     await expect(answers(page).last().getByRole('article', { name: 'From: What a held result means' })).toBeVisible();
-    await expect(answers(page).last().getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+    await expect(answers(page).last().getByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toBeVisible();
     await expect(answers(page).last().getByText('From the help articles', { exact: true })).toBeVisible();
     await ask(page, 'zebra');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -86,18 +86,21 @@ test('from the Reports page: its questions, an answer by keyboard, back to Repor
   await expect(conversation(page)).toHaveCount(0);
 });
 
-test('a question about a patient is refused before any search, and nothing is sent while asking', async ({ page }) => {
+test('a question about a patient is refused before any search, and nothing is sent for it; a product question is sent to the help endpoint', async ({ page }) => {
   await openAssistance(page, 'light');
   const requests: string[] = [];
-  // Only calls to the API count: the page's code is already loaded, and nothing typed may leave the browser.
+  // Only calls to the API count: the page's code is already loaded, and nothing typed about a patient may leave the browser.
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url());
   });
   await ask(page, 'can my patient take clopidogrel');
   await expect(answers(page).last()).toContainText('It does not answer questions about a patient.');
   await expect(answers(page).last().getByRole('article')).toHaveCount(0);
-  await ask(page, 'held result');
   expect(requests).toEqual([]);
+  // The help articles are pharmacist-signed, so a product question goes to the help endpoint for its answer.
+  await ask(page, 'held result');
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toContain('/api/v1/help/answer');
 });
 
 test('at 375 px, three exchanges: the newest answer is in view, the box stays in view, and nothing scrolls sideways', async ({ page }) => {

@@ -7,7 +7,8 @@ import type { ModelPort } from '../src/model-clients/port';
 import { TEST_CORPUS } from './helpers/help-corpus';
 
 // Spec 053 slice C2b, help-lane.md sections 2 and 4: when the model is asked, what a released answer carries, and that every failure shows
-// exactly the curated answer. A scripted port only; no network. The product articles are drafts, so the tests use the test-signed copy.
+// exactly the curated answer. A scripted port only; no network. The tests use the test-signed copy so they do not depend on the
+// product articles' signing state (signed 2026-12-14).
 const PATIENT = '/patients/0f8fad5b-d9cb-469f-a165-70867728950e';
 const HELD: HelpQuestion = { question: 'what is a held result', pathname: '/workspace', roles: ['reader'] };
 const GOOD_SENTENCE = { text: 'A held result shows no guidance.', articleId: 'held-results', passage: 'A held result shows no guidance.' };
@@ -43,9 +44,10 @@ describe('when the model is asked at all (help-lane.md section 2)', () => {
     expect(outcome).toMatchObject({ kind: 'curated', reason: 'NO_GOOD_MATCH', answer: { kind: 'closest' } });
   });
 
-  test('with only draft articles, as the product has today, the model is never asked', async () => {
+  test('with only draft articles, the model is never asked', async () => {
     const port = counting(GOOD);
-    const { outcome } = await runHelpAnswer(HELD, port);
+    const drafts = { articles: HELP_EN.articles.map((article) => ({ ...article, status: 'draft' as const, signedBy: [] })), glossary: GLOSSARY_EN };
+    const { outcome } = await runHelpAnswer(HELD, port, { corpus: drafts });
     expect(port.calls()).toBe(0);
     expect(outcome).toMatchObject({ kind: 'curated', reason: 'NO_SIGNED_ARTICLE' });
   });
@@ -138,7 +140,9 @@ describe('the caps (FR-H10, spec 053 C3b)', () => {
     const admit = vi.fn(() => Promise.resolve(true));
     await runHelpAnswer({ question: 'can my patient take clopidogrel', pathname: PATIENT, roles: ['clinician'] }, counting(GOOD), { ...fixtures, admit });
     await runHelpAnswer({ ...HELD, question: 'zebra' }, counting(GOOD), { ...fixtures, admit });
-    await runHelpAnswer(HELD, counting(GOOD), { admit });
+    // No signed article: a draft copy, so the leg does not depend on the product articles' signing state (signed 2026-12-14).
+    const drafts = { articles: HELP_EN.articles.map((article) => ({ ...article, status: 'draft' as const, signedBy: [] })), glossary: GLOSSARY_EN };
+    await runHelpAnswer(HELD, counting(GOOD), { corpus: drafts, admit });
     expect(admit).not.toHaveBeenCalled();
     const port = counting({ outOfScope: false, sentences: [FOLLOW_UP] });
     const { outcome } = await runHelpAnswer({ question: 'overdue follow-up reminder', pathname: '/workspace', roles: ['clinician'] }, port, { ...fixtures, admit });

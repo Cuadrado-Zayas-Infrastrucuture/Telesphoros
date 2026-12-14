@@ -81,7 +81,8 @@ export const REASON_PRECEDENCE: readonly ReasonCode[] = [
 
 /**
  * What the reason means, in plain words. Messages and reviewer actions were reviewed and approved by the founder and the co-founder,
- * both pharmacists, in the spec 038 D11 wording review (2026-11-14); `knowledge-gap` was first approved in audit T3 (2026-11-07).
+ * both pharmacists, in the spec 038 D11 wording review (2026-11-14); `knowledge-gap` was first approved in audit T3 (2026-11-07). The
+ * `association-abstained` message was replaced under the pharmacist sign-off packet signed 2026-12-14 (F22).
  */
 export const REASON_MESSAGES: Readonly<Record<ReasonCode, string>> = {
   'duplicate-gene-conflict': 'The report lists this gene more than once with different values.',
@@ -96,7 +97,7 @@ export const REASON_MESSAGES: Readonly<Record<ReasonCode, string>> = {
   'no-phenotype-mapping': 'The available guideline tables do not define a phenotype for this allele combination.',
   'no-gene-definition': 'This system has no definitions available for this gene.',
   'knowledge-gap': 'The available guideline data have no entry for this result combination. A pharmacist must review the case before a recommendation can be provided.',
-  'association-abstained': 'The report does not clearly link values to genes. This system did not assign them.',
+  'association-abstained': 'This result could not be evaluated: the report does not clearly link its values to genes, so none of them were assigned.',
   'no-published-recommendation': 'This guideline provides no recommendation for this case.',
   'no-guideline-for-drug': 'The guidelines available in this system do not cover this drug.',
 };

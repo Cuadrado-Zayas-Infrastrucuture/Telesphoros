@@ -97,9 +97,14 @@ export const hc4: HelpCheck = (reply) => {
   });
 };
 
-/** HC5: the rule every article follows (packages/help-content's test): never "safe", "no interaction", "not affected" or "none". */
+/**
+ * HC5: the rule every article follows (packages/help-content's test): never "safe", "no interaction", "not affected" or "none". The signed
+ * anti-reassurance phrases ("does not mean the medication is safe", "does not mean it is unsafe") say the opposite, so that exact wording is
+ * stripped before the scan, as in the content tests and the signing workbench; genuinely reassuring wording still holds.
+ */
 export const REASSURES = /\bsafe\b|no interaction|not affected|\bnone\b/i;
-export const hc5: HelpCheck = (reply) => each(reply, (s) => (REASSURES.test(s.text) ? 'HC5_REASSURES' : null));
+const ANTI_REASSURANCE = /does not mean (?:the medication is safe|it is unsafe)/gi;
+export const hc5: HelpCheck = (reply) => each(reply, (s) => (REASSURES.test(s.text.replace(ANTI_REASSURANCE, '')) ? 'HC5_REASSURES' : null));
 
 const MARKUP = /<[a-z/!]|https?:\/\/|www\.|```|\]\(/i;
 const ABOUT_YOUR_PATIENT = /\byour patients?\b/i;

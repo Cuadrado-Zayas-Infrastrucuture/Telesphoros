@@ -14,7 +14,7 @@ export const PGX_EXPORT_WORDS = {
   sbarBackground: 'B — Background (Verified gene basis)',
   sbarAssessment: 'A — Assessment (Active medications & modifiers)',
   sbarRecommendation: 'R — Next steps',
-  sbarNextStepDefault: 'Review verified CPIC guidance, gene basis, and active medication modifiers against the current chart before changing therapy.',
+  sbarNextStepDefault: 'Review verified CPIC guidance, the supporting genetic results, and active medication modifiers against the current chart before changing therapy.',
   sbarNextStepHold: 'Resolve every held medication, gene conflict, or report awaiting link review before relying on those entries.',
   sbarModifiersNotLoaded: 'Medication modifiers are not checked yet in this environment.',
   copySbar: 'Copy SBAR summary',

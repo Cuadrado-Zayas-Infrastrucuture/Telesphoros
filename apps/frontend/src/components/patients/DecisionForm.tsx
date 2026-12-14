@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
-import { DecisionUnconfirmed, decisionLabels, saveDecision } from '@/lib/clinicianDecisions';
+import { DecisionUnconfirmed, decisionGlosses, decisionLabels, decisionQuestionLine, saveDecision } from '@/lib/clinicianDecisions';
 import { SubmitError } from '@/lib/api';
 import { usePatientLabel } from '@/lib/patientLabel';
 
@@ -27,11 +27,14 @@ export function DecisionForm({
   onSaved,
   onStale,
   subject,
+  restingOn,
   basisText,
   followup,
 }: {
   /** What the entry is about, in display words (the drug). The patient's label comes from the page. */
   subject?: string;
+  /** The gene and phenotype the guidance rests on, for the F11 signed question line; absent uses its signed fallback. */
+  restingOn?: string;
   /** Deterministic verified PGx basis summary the clinician can optionally insert into their decision note (Slice 4). */
   basisText?: string;
   /**
@@ -125,6 +128,14 @@ export function DecisionForm({
       <fieldset disabled={busy || uncertain || refused} className="flex min-w-0 flex-col gap-3">
         {kind !== 'entered-in-error' && (
           <>
+            {kind === 'decision' && subject && <p className="text-sm">{decisionQuestionLine(subject, restingOn)}</p>}
+            <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+              {Object.entries(decisionLabels).map(([value, label]) => (
+                <li key={value}>
+                  <span className="font-medium text-foreground">{label}:</span> {decisionGlosses[value as CdrResponse]}
+                </li>
+              ))}
+            </ul>
             <label className="flex flex-col gap-1 text-sm">
               Decision
               <select

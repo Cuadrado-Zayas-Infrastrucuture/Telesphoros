@@ -20,6 +20,26 @@ export const decisionLabels: Record<CdrResponse, string> = {
   'clarification-requested': 'Clarification requested',
 };
 /**
+ * F11 of the pharmacist sign-off packet signed 2026-12-14: what each decision option means, shown before a choice is made so Modified
+ * is never confused with Rejected, nor Deferred with Clarification requested. Signed wording, verbatim.
+ */
+export const decisionGlosses: Record<CdrResponse, string> = {
+  accepted: 'Following the CPIC recommendation as written.',
+  modified: 'Following the guidance with an adjustment (different drug, dose, or monitoring). Choosing this opens specific change options.',
+  rejected: 'Not following the recommendation based on clinical judgment or patient factors.',
+  deferred: 'Postponing a decision until a later review or additional clinical data.',
+  'clarification-requested': 'Pausing to consult a pharmacist, lab, or prescriber before deciding.',
+};
+/**
+ * F11 signed question line above the decision dropdown. `restingOn` names the gene and phenotype the guidance rests on where the caller
+ * has them; without it the signed fallback line is used. No environment write-back capability exists to bind the
+ * no-prescription-change clause to, so the signed sentence ships as written in every environment.
+ */
+export function decisionQuestionLine(drug: string, restingOn?: string): string {
+  const anchor = restingOn ? ` (resting on ${restingOn})` : '';
+  return `Record your clinical decision regarding the CPIC guidance shown for ${drug}${anchor}. Recording a decision documents your intent here and does not place or change a prescription.`;
+}
+/**
  * The state of one decision note read, shared by the DecisionPanel and the history list so a note is read once:
  * `none` where the current decision carries no note, `loading` while the read is in flight, `ready` with the body
  * (or the redaction tombstone), `failed` where the read failed.

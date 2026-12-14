@@ -57,7 +57,9 @@ it('names the patient and the drug on the form that records the decision', () =>
 it('control: away from a patient page the form names only what it was given, and invents no patient', () => {
   render(<DecisionForm history={history} kind="decision" subject="drugz" onCancel={() => undefined} onSaved={() => undefined} onStale={() => undefined} />);
   expect(screen.getByText('For drugz')).toBeVisible();
-  expect(screen.queryByText(/patient/i)).not.toBeInTheDocument();
+  // No patient is named or invented: the subject line carries no patient label. (The signed decision glosses mention "patient factors", so
+  // this scopes to the subject line rather than the word patient anywhere on the form.)
+  expect(screen.queryByText(/^For patient/)).not.toBeInTheDocument();
 });
 
 it('inserts verified PGx basis into the decision note without clobbering existing text (Slice 4)', () => {

@@ -13,7 +13,7 @@ import { HELP_WORDS } from '@/lib/helpWords';
 import AssistantPage, { HELP_QUESTION_LIMIT } from './AssistantPage';
 
 // Spec 053 slice C1b: Help, made the assistance page (AI-D1 to AI-D3). The drawer's cases (spec 051 slice H2, spec 053 slice C1, UI slice 3)
-// are carried over one by one; the articles are the real drafts. Hand-written expectations from plan-slice-c1b.md sections 3 to 6.
+// are carried over one by one; the articles are the real signed ones (2026-12-14). Hand-written expectations from plan-slice-c1b.md sections 3 to 6.
 const titleOf = (id: string) => HELP_EN.articles.find((item) => item.id === id)!.title;
 const page = () => within(screen.getByRole('main'));
 const box = () => page().getByRole('textbox', { name: HELP_WORDS.ask });
@@ -27,10 +27,12 @@ vi.mock('@/auth/AuthProvider', async (original) => {
   const actual = await original<typeof import('@/auth/AuthProvider')>();
   return { ...actual, useAuth: () => mockAuth };
 });
-// Spec 053 C4c: the rule for asking the server is the real one unless a test says otherwise (every product article is a draft, so it never asks).
+// Spec 053 C4c: the rule for asking the server is mocked off unless a test says otherwise, so these curated-rendering cases do not
+// depend on the articles' signing state (signed 2026-12-14, which would otherwise let a good match call the route). The real rule
+// is held in assistantModel.test.ts.
 vi.mock('@/lib/assistantModel', async (original) => {
   const actual = await original<typeof import('@/lib/assistantModel')>();
-  return { ...actual, modelMayAnswer: vi.fn(actual.modelMayAnswer) };
+  return { ...actual, modelMayAnswer: vi.fn(() => false) };
 });
 const apiFetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 let mockAuth: { roles: Role[]; status: 'signedIn' | 'signedOut'; apiFetch: typeof apiFetch; preferredName?: string | null } = { roles: ['reader'], status: 'signedIn', apiFetch };
@@ -62,6 +64,7 @@ afterEach(() => {
   mockAuth = { roles: ['reader'], status: 'signedIn', apiFetch };
   apiFetch.mockReset();
   vi.mocked(modelMayAnswer).mockClear();
+  vi.mocked(modelMayAnswer).mockReturnValue(false);
 });
 
 it('opens on the questions and articles for the page the person came from, before anything is asked', async () => {
@@ -191,22 +194,22 @@ it("Enter sends: the question shows as the person's message and the best article
   expect(asked()[0]).toHaveTextContent('what is a held result');
   const quoted = within(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` }));
   for (const paragraph of HELP_EN.articles.find((item) => item.id === 'held-results')!.body) expect(quoted.getByText(paragraph)).toBeVisible();
-  expect(quoted.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  expect(quoted.getByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toBeVisible();
   expect(lastAnswer().getByText(HELP_WORDS.source)).toBeVisible();
   expect(lastAnswer().getByText(HELP_WORDS.alsoInHelp)).toBeVisible();
   expect(box()).toHaveValue('');
   expect(box()).toHaveFocus();
 });
 
-// The founder, 2026-12-05 ("Yes, do 1, 3, 4"): every article is a draft and its foot says so, so the words above it may not call it reviewed
-// (AI-D2 as amended in plan-slice-c1b.md).
-it('never calls the articles reviewed: the intro and the source line name the help articles, and only the foot says whether one was reviewed', async () => {
+// The founder, 2026-12-05 ("Yes, do 1, 3, 4"): the words above an article may not call it reviewed; only its foot says whether one
+// was reviewed (AI-D2 as amended in plan-slice-c1b.md). The articles are signed now (2026-12-14), and the foot says by whom.
+it('never calls the articles reviewed above the foot: the intro and the source line name the help articles, and only the foot says who signed one', async () => {
   show('/workspace', ['reader']);
   expect(page().getByText(HELP_WORDS.intro)).not.toHaveTextContent(/review/i);
   await userEvent.type(box(), 'what is a held result{Enter}');
   const source = lastAnswer().getByText(HELP_WORDS.source);
   expect(source).toHaveTextContent(/^From the help articles$/);
-  expect(lastAnswer().getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  expect(lastAnswer().getByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toBeVisible();
 });
 
 it('Shift+Enter starts a new line instead of sending; Send sends too; a blank box sends nothing', async () => {
@@ -341,11 +344,11 @@ it('has no WCAG A/AA violation, before anything is asked and with three exchange
   expect(await axe(container)).toHaveNoViolations();
 });
 
-it('expands source citation details from a citation pill while keeping the draft/signer foot visible (UI slice 4)', async () => {
+it('expands source citation details from a citation pill while keeping the signer foot visible (UI slice 4)', async () => {
   show('/workspace', ['reader']);
   await userEvent.type(box(), 'what is a held result{Enter}');
   const quoted = within(lastAnswer().getByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` }));
-  expect(quoted.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  expect(quoted.getByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toBeVisible();
   const pill = quoted.getByRole('button', { name: /Source details/ });
   expect(pill).toHaveAttribute('aria-expanded', 'false');
   await userEvent.click(pill);
@@ -376,7 +379,7 @@ const released = {
   links: [{ screen: 'worklist', label: 'Open the worklist' }],
 };
 
-it('asks nothing of the server while the curated engine says no model may answer: every product article is a draft (spec 053 C4c)', async () => {
+it('asks nothing of the server while the curated engine says no model may answer (spec 053 C4c)', async () => {
   show('/workspace', ['reader']);
   await userEvent.type(box(), 'what is a held result{Enter}');
   expect(apiFetch).not.toHaveBeenCalled();
@@ -403,7 +406,7 @@ it('when the model may answer: "Writing an answer…", then exactly one answer, 
   expect(lastAnswer().queryByRole('status')).not.toBeInTheDocument();
   const cited = within(lastAnswer().getByRole('region', { name: HELP_WORDS.citedArticles }));
   expect(cited.getByText(titleOf('held-results'))).toBeVisible();
-  expect(cited.getByText('Draft: not yet reviewed by a pharmacist.')).toBeVisible();
+  expect(cited.getByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toBeVisible();
   expect(lastAnswer().getByRole('link', { name: 'Open the worklist' })).toHaveAttribute('href', '/workspace');
   expect(answers()).toHaveLength(1);
 });
@@ -417,7 +420,7 @@ it('lists a cited glossary entry beside the cited articles, by its term and its 
   const cited = within(lastAnswer().getByRole('region', { name: HELP_WORDS.citedArticles }));
   expect(cited.getByText(titleOf('held-results'))).toBeVisible();
   expect(cited.getByText('On hold: needs review')).toBeVisible();
-  expect(cited.getAllByText('Draft: not yet reviewed by a pharmacist.')).toHaveLength(2);
+  expect(cited.getAllByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toHaveLength(2);
 });
 
 it('when the server does not answer with a model answer (503 while off, an error), shows the curated answer at once, with no error (C4c)', async () => {

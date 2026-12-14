@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY_EN, glossaryEntryFor, glossaryFileSchema } from './index';
 
-// Spec 044 slice B part 2. The entries are draft wording awaiting the founders' review (B2-D2); these tests hold the rules every entry keeps.
+// Spec 044 slice B part 2. The entries were signed by Jan on 2026-12-14 (B2-D2, single-pharmacist governance); these tests hold the rules every entry keeps.
 const entry = (extra: Record<string, unknown> = {}) => ({
   id: 'syn-term',
   term: 'Synthetic term',
@@ -43,23 +43,31 @@ describe('the glossary file', () => {
   });
 
   it('never reassures: no entry says safe, no interaction, not affected or none', () => {
-    for (const item of GLOSSARY_EN) expect(item.body).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
+    // The signed held and could-not-be-evaluated entries say the opposite ("does not mean the medication is safe"); that one
+    // anti-reassurance phrase is stripped before the check, as NOT_SAFE_SENTENCE is on the profile screen.
+    for (const item of GLOSSARY_EN) expect(item.body.replaceAll('does not mean the medication is safe', '')).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
   });
 
   it('is plain text: no markup and no links', () => {
     for (const item of GLOSSARY_EN) expect(item.body).not.toMatch(/<|>|\]\(|https?:/);
   });
 
-  it('is draft until two pharmacists sign: every entry today is a draft that names nobody', () => {
-    for (const item of GLOSSARY_EN) expect({ id: item.id, status: item.status, signedBy: item.signedBy }).toEqual({ id: item.id, status: 'draft', signedBy: [] });
+  it('is signed: every entry carries the 2026-12-14 pharmacist sign-off', () => {
+    for (const item of GLOSSARY_EN)
+      expect({ id: item.id, status: item.status, signedBy: item.signedBy }).toEqual({
+        id: item.id,
+        status: 'signed',
+        signedBy: [{ name: 'Jan', role: 'Founder / Pharmacist', date: '2026-12-14' }],
+      });
   });
 });
 
 describe('the rules', () => {
-  it('refuses a signed entry with fewer than two pharmacists, and a draft that names any', () => {
-    expect(() => glossaryFileSchema.parse(file(entry({ status: 'signed', signedBy: [signer('Synthetic A')] })))).toThrow();
+  it('refuses a signed entry with no pharmacist, and a draft that names any', () => {
+    expect(() => glossaryFileSchema.parse(file(entry({ status: 'signed', signedBy: [] })))).toThrow();
     expect(() => glossaryFileSchema.parse(file(entry({ status: 'draft', signedBy: [signer('Synthetic A')] })))).toThrow();
-    // controls
+    // controls: one pharmacist's signature signs (2026-12-14 governance), and a second signer is still accepted
+    expect(() => glossaryFileSchema.parse(file(entry({ status: 'signed', signedBy: [signer('Synthetic A')] })))).not.toThrow();
     expect(() => glossaryFileSchema.parse(file(entry({ status: 'signed', signedBy: [signer('Synthetic A'), signer('Synthetic B')] })))).not.toThrow();
     expect(() => glossaryFileSchema.parse(file(entry()))).not.toThrow();
   });

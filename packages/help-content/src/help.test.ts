@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HELP_EN, HELP_ES, HELP_SCREENS, helpFileSchema, untwinnedIds } from './index';
 
-// Spec 051 slice H1. The articles are draft wording awaiting the founders' review (H-D1); these tests hold the rules every article keeps.
+// Spec 051 slice H1. The articles were signed by Jan on 2026-12-14 (H-D1, single-pharmacist governance); these tests hold the rules every article keeps.
 const article = (extra: Record<string, unknown> = {}) => ({
   id: 'syn-article',
   title: 'Synthetic title',
@@ -45,7 +45,10 @@ describe('the English help', () => {
   });
 
   it('never reassures: no article and not the refusal says safe, no interaction, not affected or none', () => {
-    for (const item of HELP_EN.articles) for (const text of words(item)) expect(text, item.id).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
+    // The signed held-results article says the opposite ("does not mean the medication is safe"); that one anti-reassurance
+    // phrase is stripped before the check.
+    for (const item of HELP_EN.articles)
+      for (const text of words(item)) expect(text.replaceAll('does not mean the medication is safe', ''), item.id).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
     expect(HELP_EN.refusal!.body).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
   });
 
@@ -55,9 +58,10 @@ describe('the English help', () => {
     expect(policies.links).toEqual([]);
   });
 
-  it('is draft until two pharmacists sign: every article and the refusal sentence are drafts that name nobody', () => {
-    for (const item of HELP_EN.articles) expect({ id: item.id, status: item.status, signedBy: item.signedBy }).toEqual({ id: item.id, status: 'draft', signedBy: [] });
-    expect(HELP_EN.refusal).toEqual({ body: expect.any(String), status: 'draft', signedBy: [] });
+  it('is signed: every article and the refusal sentence carry the 2026-12-14 pharmacist sign-off', () => {
+    const signedBy = [{ name: 'Jan', role: 'Founder / Pharmacist', date: '2026-12-14' }];
+    for (const item of HELP_EN.articles) expect({ id: item.id, status: item.status, signedBy: item.signedBy }).toEqual({ id: item.id, status: 'signed', signedBy });
+    expect(HELP_EN.refusal).toEqual({ body: expect.any(String), status: 'signed', signedBy });
   });
 
   it('links only to screens without a parameter, by their routes', () => {
@@ -81,17 +85,19 @@ describe('the Spanish help', () => {
 });
 
 describe('the rules', () => {
-  it('refuses a signed article with fewer than two pharmacists, and a draft that names any', () => {
-    expect(() => helpFileSchema.parse(file([article({ status: 'signed', signedBy: [signer('Synthetic A')] })]))).toThrow();
+  it('refuses a signed article with no pharmacist, and a draft that names any', () => {
+    expect(() => helpFileSchema.parse(file([article({ status: 'signed', signedBy: [] })]))).toThrow();
     expect(() => helpFileSchema.parse(file([article({ status: 'draft', signedBy: [signer('Synthetic A')] })]))).toThrow();
-    // controls
+    // controls: one pharmacist's signature signs (2026-12-14 governance), and a second signer is still accepted
+    expect(() => helpFileSchema.parse(file([article({ status: 'signed', signedBy: [signer('Synthetic A')] })]))).not.toThrow();
     expect(() => helpFileSchema.parse(file([article({ status: 'signed', signedBy: [signer('Synthetic A'), signer('Synthetic B')] })]))).not.toThrow();
     expect(() => helpFileSchema.parse(file([article()]))).not.toThrow();
   });
 
   it('holds the refusal sentence to the same rule', () => {
-    expect(() => helpFileSchema.parse(file([], { refusal: { body: 'Synthetic.', status: 'signed', signedBy: [signer('Synthetic A')] } }))).toThrow();
-    // control
+    expect(() => helpFileSchema.parse(file([], { refusal: { body: 'Synthetic.', status: 'signed', signedBy: [] } }))).toThrow();
+    // controls
+    expect(() => helpFileSchema.parse(file([], { refusal: { body: 'Synthetic.', status: 'signed', signedBy: [signer('Synthetic A')] } }))).not.toThrow();
     expect(() => helpFileSchema.parse(file([], { refusal: { body: 'Synthetic.', status: 'draft', signedBy: [] } }))).not.toThrow();
   });
 

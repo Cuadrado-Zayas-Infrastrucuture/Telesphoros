@@ -218,13 +218,13 @@
   {
     "id": "B2-1",
     "slice": "B2 (spec 044)",
-    "rule": "A glossary entry marked signed must name at least two pharmacists.",
+    "rule": "A signed glossary entry names at least one pharmacist (single-pharmacist governance, 2026-12-14).",
     "file": "packages/help-content/src/glossary.ts",
-    "find": "entry.signedBy.length >= 2",
-    "replace": "entry.signedBy.length >= 1",
+    "find": "entry.signedBy.length >= 1",
+    "replace": "entry.signedBy.length >= 0",
     "tier": "package-unit",
     "command": "pnpm --filter @telesphoros/help-content exec vitest run src/glossary.test.ts",
-    "expectRed": "refuses a signed entry with fewer than two pharmacists",
+    "expectRed": "refuses a signed entry with no pharmacist",
     "source": "designed (plan-slice-b2.md section 1)"
   },
   {
@@ -236,7 +236,7 @@
     "replace": "true;",
     "tier": "package-unit",
     "command": "pnpm --filter @telesphoros/help-content exec vitest run src/glossary.test.ts",
-    "expectRed": "refuses a signed entry with fewer than two pharmacists, and a draft that names any",
+    "expectRed": "refuses a signed entry with no pharmacist, and a draft that names any",
     "source": "designed (plan-slice-b2.md section 1)"
   },
   {
@@ -284,7 +284,7 @@
     "replace": "if (entry.status === 'signed') return GLOSSARY_WORDS.draft;",
     "tier": "frontend-unit",
     "command": "pnpm --filter @telesphoros/frontend exec vitest run src/components/patients/GenomicProfileSection.test.tsx",
-    "expectRed": "opens a word on the row in the glossary drawer, says the entry is a draft",
+    "expectRed": "opens a word on the row in the glossary drawer, says who signed the entry",
     "source": "designed (plan-slice-b2.md section 2, B2-D2)"
   },
   {
@@ -458,13 +458,13 @@
   {
     "id": "H1-1",
     "slice": "H1 (spec 051)",
-    "rule": "An article that says signed names at least two pharmacists, and a draft names none.",
+    "rule": "An article that says signed names at least one pharmacist, and a draft names none.",
     "file": "packages/help-content/src/help.ts",
-    "find": ".refine(signersMatchStatus, { message: 'A signed article names at least two pharmacists, and a draft names none.' });",
-    "replace": ".refine(() => true, { message: 'A signed article names at least two pharmacists, and a draft names none.' });",
+    "find": ".refine(signersMatchStatus, { message: 'A signed article names at least one pharmacist, and a draft names none.' });",
+    "replace": ".refine(() => true, { message: 'A signed article names at least one pharmacist, and a draft names none.' });",
     "tier": "package-unit",
     "command": "pnpm --filter @telesphoros/help-content exec vitest run src/help.test.ts",
-    "expectRed": "refuses a signed article with fewer than two pharmacists, and a draft that names any",
+    "expectRed": "refuses a signed article with no pharmacist, and a draft that names any",
     "source": "designed (spec 051 sections 3 and 9)"
   },
   {
@@ -472,8 +472,8 @@
     "slice": "H1 (spec 051)",
     "rule": "The patient-question refusal sentence follows the same signing rule as an article.",
     "file": "packages/help-content/src/help.ts",
-    "find": ".refine(signersMatchStatus, { message: 'A signed sentence names at least two pharmacists, and a draft names none.' });",
-    "replace": ".refine(() => true, { message: 'A signed sentence names at least two pharmacists, and a draft names none.' });",
+    "find": ".refine(signersMatchStatus, { message: 'A signed sentence names at least one pharmacist, and a draft names none.' });",
+    "replace": ".refine(() => true, { message: 'A signed sentence names at least one pharmacist, and a draft names none.' });",
     "tier": "package-unit",
     "command": "pnpm --filter @telesphoros/help-content exec vitest run src/help.test.ts",
     "expectRed": "holds the refusal sentence to the same rule",
@@ -508,7 +508,7 @@
     "slice": "H1 (spec 051)",
     "rule": "No article reassures: none says safe, no interaction, not affected or none.",
     "file": "packages/help-content/src/help.en.json",
-    "find": "Holding is how the product avoids showing guidance it cannot back up.",
+    "find": "Holding is how the product avoids showing guidance it cannot back up—it does not mean the medication is safe, and it does not mean it is unsafe.",
     "replace": "Holding is how the product avoids showing guidance it cannot back up. Until then the patient is safe on their current medication.",
     "tier": "package-unit",
     "command": "pnpm --filter @telesphoros/help-content exec vitest run src/help.test.ts",

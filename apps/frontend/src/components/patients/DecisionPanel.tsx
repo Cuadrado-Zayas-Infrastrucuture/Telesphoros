@@ -181,6 +181,14 @@ export function DecisionPanel({
           kind={editing}
           initial={head}
           subject={drugPresentation({ name: result.drug }).displayName}
+          restingOn={
+            result.genes
+              .map((geneName) => {
+                const state = evaluation.geneStates.find((entry) => entry.gene === geneName);
+                return state?.phenotype ? `${geneName} ${state.phenotype}` : geneName;
+              })
+              .join('; ') || undefined
+          }
           basisText={formatStoredResultBasis(evaluation, result)}
           followup={editing !== 'decision' ? undefined : recording === 'paused' ? 'paused' : followupBusy ? undefined : 'offer'}
           onCancel={() => reload()}

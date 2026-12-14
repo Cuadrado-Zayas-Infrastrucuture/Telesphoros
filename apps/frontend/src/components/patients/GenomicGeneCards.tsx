@@ -21,7 +21,10 @@ export function GenomicGeneCards({ genes, untested }: { genes: readonly GenomicG
           return (
             <li key={gene.gene} className="flex flex-col gap-1 rounded-lg border border-border bg-panel p-4">
               <h4 className="font-semibold">{gene.gene}</h4>
-              <p className={gene.status === 'conflict' ? 'font-medium text-warning' : 'font-medium'}>{value ? <GlossaryTerm text={value} /> : geneStatusText(gene)}</p>
+              <p className={gene.status === 'conflict' ? 'font-medium text-warning' : 'font-medium'}>
+                {value ? <GlossaryTerm text={value} /> : gene.status === 'conflict' ? geneStatusText(gene) : <GlossaryTerm text={PROFILE_WORDS.notResolved} />}
+              </p>
+              {!value && gene.status !== 'conflict' && <p className="text-sm text-muted-foreground">{PROFILE_WORDS.notResolvedDetail}</p>}
               {gene.sources.map((source) => (
                 <p key={source.evaluationId} className="text-sm text-muted-foreground">
                   Evaluated {when(source.evaluatedAt)}. {PROFILE_WORDS.confirmed}.

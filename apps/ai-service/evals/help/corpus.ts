@@ -14,7 +14,7 @@ export const fixtureArticle = (id: string): HelpArticle => {
   if (!found) throw new Error(`no fixture article ${id}`);
   return found;
 };
-/** The product articles two pharmacists have really signed. Empty today. */
+/** The product articles a pharmacist has really signed (all of them, 2026-12-14). */
 export const signedProductArticles = (): HelpArticle[] => HELP_EN.articles.filter(a => a.status === 'signed');
 
 /**

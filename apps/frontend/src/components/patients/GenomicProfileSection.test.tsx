@@ -159,7 +159,8 @@ it('quotes the recommendation with its strength and the gene it rests on (layer 
   await show();
   const simvastatin = within(row('simvastatin'));
   expect(simvastatin.getByText('[Synthetic recommendation text]').tagName).toBe('BLOCKQUOTE');
-  expect(simvastatin.getByText('Strength: Strong')).toBeInTheDocument();
+  expect(simvastatin.getByRole('button', { name: 'Strength' })).toBeInTheDocument();
+  expect(simvastatin.getByText(/: Strong/)).toBeInTheDocument();
   expect(simvastatin.getByText("Because GENEA is Synthetic Poor in this patient's report.")).toBeInTheDocument();
   // a held result has no wording to quote
   expect(within(row('sertraline')).queryByRole('blockquote')).not.toBeInTheDocument();
@@ -432,7 +433,7 @@ it('never reassures with or without notices: no text says safe, no interaction, 
   }
 });
 
-// Spec 044 slice B part 2: the glossary. Its entries are the draft ones in packages/help-content (B2-D2); the fixture's genes stay invented.
+// Spec 044 slice B part 2: the glossary. Its entries are the signed ones in packages/help-content (B2-D2, signed 2026-12-14); the fixture's genes stay invented.
 const entryOf = (id: string) => GLOSSARY_EN.find((item) => item.id === id)!;
 const drawer = () => within(document.getElementById('genomic-glossary')!);
 const withGlossaryPhenotype: GenomicProfileDto = {
@@ -440,7 +441,7 @@ const withGlossaryPhenotype: GenomicProfileDto = {
   genes: profile.genes.map((gene) => (gene.gene === 'GENEA' ? { ...gene, sources: [source(EVALUATION, 'Poor Metabolizer')] } : gene)),
 };
 
-it('opens a word on the row in the glossary drawer, says the entry is a draft, and returns focus to the word when closed', async () => {
+it('opens a word on the row in the glossary drawer, says who signed the entry, and returns focus to the word when closed', async () => {
   // The check row's word is now the outcome badge (C2/C3/M3), so the glossary word on a row is the class peer's word.
   const withClassProfile: GenomicProfileDto = {
     ...profile,
@@ -475,7 +476,7 @@ it('opens a word on the row in the glossary drawer, says the entry is a draft, a
   expect(screen.queryByText(entryOf('guidance-to-review').body)).not.toBeInTheDocument();
   await userEvent.click(word);
   expect(drawer().getByText(entryOf('guidance-to-review').body)).toBeInTheDocument();
-  expect(drawer().getByText(GLOSSARY_WORDS.draft)).toBeInTheDocument();
+  expect(drawer().getByText('Reviewed and signed by Jan, Founder / Pharmacist, on 2026-12-14.')).toBeInTheDocument();
   await userEvent.click(drawer().getByRole('button', { name: GLOSSARY_WORDS.close }));
   expect(screen.queryByText(entryOf('guidance-to-review').body)).not.toBeInTheDocument();
   expect(word).toHaveFocus();

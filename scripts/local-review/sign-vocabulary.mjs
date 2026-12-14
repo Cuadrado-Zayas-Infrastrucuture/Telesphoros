@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Local two-pharmacist signing tool for Telesphoros:
+ * Local pharmacist signing tool for Telesphoros (one pharmacist signature signs; a second is optional):
  *   - Frozen vocabulary amendments (docs/design/plans/vocabulary-amendment-*.md)
  *   - Clinical validation notes (docs/clinical-validation/*.md)
  *   - Help-content glossary & articles (packages/help-content/src/glossary.en.json & help.en.json)
@@ -10,10 +10,10 @@
  *   pnpm vocab:sign -- --port 4320                    Start web UI on a custom localhost port
  *   pnpm vocab:sign -- --status                       Print signed/draft counts and items
  *   pnpm vocab:sign -- --verify                       Verify all schemas, safety rules, and sign-off digests
- *   pnpm vocab:sign -- --sign-amendment --ids all --signer1 "Name|PharmD|YYYY-MM-DD" --signer2 "Name|PharmD|YYYY-MM-DD"
- *   pnpm vocab:sign -- --sign-validation --ids validation-phenoconversion --signer1 ... --signer2 ...
- *   pnpm vocab:sign -- --sign-glossary --ids cpic,phenotype --signer1 ... --signer2 ...
- *   pnpm vocab:sign -- --sign-help --ids __refusal__,what-help-answers --signer1 ... --signer2 ...
+ *   pnpm vocab:sign -- --sign-amendment --ids all --signer1 "Name|PharmD|YYYY-MM-DD" [--signer2 "Name|PharmD|YYYY-MM-DD"]
+ *   pnpm vocab:sign -- --sign-validation --ids validation-phenoconversion --signer1 ... [--signer2 ...]
+ *   pnpm vocab:sign -- --sign-glossary --ids cpic,phenotype --signer1 ... [--signer2 ...]
+ *   pnpm vocab:sign -- --sign-help --ids __refusal__,what-help-answers --signer1 ... [--signer2 ...]
  *   Add --dry-run to preview without writing files.
  */
 import http from 'node:http';
@@ -167,10 +167,10 @@ export function renderHtmlUi() {
   <header>
     <div class="header-top">
       <div>
-        <h1>Telesphoros — Local Two-Pharmacist Signing Workbench</h1>
+        <h1>Telesphoros — Local Pharmacist Signing Workbench</h1>
         <div class="subtitle">Localhost-only · Synthetic/documentation governance · Writes directly to working tree for git diff &amp; PR</div>
       </div>
-      <div id="signer-status" class="badge badge-warn">Enter two distinct pharmacists</div>
+      <div id="signer-status" class="badge badge-warn">Enter a pharmacist signer</div>
     </div>
     <div class="signers">
       <div class="signer-box">
@@ -182,7 +182,7 @@ export function renderHtmlUi() {
         </div>
       </div>
       <div class="signer-box">
-        <h2>Pharmacist 2 (Co-founder)</h2>
+        <h2>Pharmacist 2 (Co-founder, optional)</h2>
         <div class="row">
           <label>Full Name<input id="s2-name" placeholder="Dr. Co-founder Name" /></label>
           <label>Role<input id="s2-role" value="Pharmacist (PharmD)" /></label>
@@ -236,16 +236,17 @@ export function renderHtmlUi() {
       return [
         { name: document.getElementById('s1-name').value.trim(), role: document.getElementById('s1-role').value.trim(), date: document.getElementById('s1-date').value.trim() },
         { name: document.getElementById('s2-name').value.trim(), role: document.getElementById('s2-role').value.trim(), date: document.getElementById('s2-date').value.trim() },
-      ];
+      ].filter((s) => s.name);
     }
 
     function signersReady() {
-      const [a, b] = getSigners();
-      if (!a.name || !a.role || !a.date || !b.name || !b.role || !b.date) return { ok: false, msg: 'Enter two distinct pharmacists' };
-      if (a.name.toLowerCase().replace(/\\s+/g, ' ') === b.name.toLowerCase().replace(/\\s+/g, ' ')) {
-        return { ok: false, msg: 'Signers must be two distinct pharmacists' };
+      const signers = getSigners();
+      if (signers.length === 0 || signers.some((s) => !s.name || !s.role || !s.date)) return { ok: false, msg: 'Enter a pharmacist signer' };
+      const names = signers.map((s) => s.name.toLowerCase().replace(/\\s+/g, ' '));
+      if (new Set(names).size !== names.length) {
+        return { ok: false, msg: 'Signers must be distinct pharmacists' };
       }
-      return { ok: true, msg: 'Ready: 2 independent pharmacists' };
+      return { ok: true, msg: signers.length === 1 ? 'Ready: 1 pharmacist' : 'Ready: 2 independent pharmacists' };
     }
 
     function updateSignerBadge() {
@@ -524,7 +525,7 @@ export async function runCli(argv, defaultRepoRoot = DEFAULT_REPO_ROOT) {
     const state = loadWorkspaceState(repoRoot);
     const s = state.summary;
     const lines = [
-      'Telesphoros Two-Pharmacist Sign-Off Status',
+      'Telesphoros Pharmacist Sign-Off Status',
       `  Frozen vocabulary amendments : ${s.amendments.signed}/${s.amendments.total} signed`,
       `  Clinical validation notes    : ${s.validations.signed}/${s.validations.total} signed`,
       `  Help glossary entries        : ${s.glossary.signed}/${s.glossary.total} signed`,
@@ -543,7 +544,7 @@ export async function runCli(argv, defaultRepoRoot = DEFAULT_REPO_ROOT) {
 
   const signMode = ['sign-amendment', 'sign-validation', 'sign-glossary', 'sign-help'].find((f) => args.flags.has(f));
   if (signMode) {
-    const signers = [parseSignerArg(args.values.signer1), parseSignerArg(args.values.signer2)];
+    const signers = [parseSignerArg(args.values.signer1), ...(args.values.signer2 ? [parseSignerArg(args.values.signer2)] : [])];
     const ids = parseIdsArg(args.values.ids);
     const notes = args.values.notes || '';
     if (signMode === 'sign-amendment' || signMode === 'sign-validation') {

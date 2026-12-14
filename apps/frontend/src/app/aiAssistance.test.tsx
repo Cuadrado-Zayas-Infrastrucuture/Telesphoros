@@ -9,7 +9,8 @@ import { preferenceStorage } from '@/lib/storageConsent';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
 
 // Spec 053 slice C1b in the whole app: the sidebar's Help opens the page for the page the person is on, an article asked for opens it
-// at that article, and nothing typed is sent, stored or put in the address. Carried over from the drawer's cases (spec 053 C1, UI slice 3).
+// at that article, and nothing typed is stored or put in the address; a refused question is not sent anywhere either. Carried over from
+// the drawer's cases (spec 053 C1, UI slice 3).
 const titleOf = (id: string) => HELP_EN.articles.find((item) => item.id === id)!.title;
 const EMPTY_COUNTS = { overdue: 0, today: 0, upcoming: 0, unassigned: 0 };
 const EMPTY_PAGE = { data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } };
@@ -55,7 +56,7 @@ it('opens from the sidebar as a page for the page the person is on, and goes bac
   expect(at().pathname).toBe('/reports');
 });
 
-it('sends nothing and stores nothing while the person asks, refused questions included (spec 053 section 4)', async () => {
+it('sends only a product question to the help lane, nothing for a refused question, and stores nothing (spec 053 section 4)', async () => {
   const { fetchImpl, at } = openApp('/workspace', ['clinician']);
   await userEvent.click((await sidebarNav()).getByRole('link', { name: HELP_WORDS.button }));
   const box = await screen.findByRole('textbox', { name: HELP_WORDS.ask });
@@ -64,9 +65,15 @@ it('sends nothing and stores nothing while the person asks, refused questions in
   const stored = { local: JSON.stringify({ ...window.localStorage }), session: JSON.stringify({ ...window.sessionStorage }) };
   const address = `${at().pathname}${at().search}${at().hash}`;
   await userEvent.type(box, 'held result{Enter}');
+  // The articles are pharmacist-signed (single-pharmacist governance), so a product question goes to the help lane exactly once.
+  await vi.waitFor(() => expect(fetchImpl.mock.calls.length).toBe(before + 1));
+  const sent = fetchImpl.mock.calls.slice(before);
+  expect(sent).toHaveLength(1);
+  expect(new URL(String(sent[0][0]), 'http://synthetic').pathname).toBe('/api/v1/help/answer');
   await userEvent.type(box, 'can my patient take clopidogrel{Enter}');
   expect(screen.getAllByRole('listitem', { name: HELP_WORDS.helpSays })).toHaveLength(2);
-  expect(fetchImpl.mock.calls.length).toBe(before);
+  // The refused patient question is answered on the page: it sends nothing at all.
+  expect(fetchImpl.mock.calls.length).toBe(before + 1);
   expect({ local: JSON.stringify({ ...window.localStorage }), session: JSON.stringify({ ...window.sessionStorage }) }).toEqual(stored);
   expect(`${at().pathname}${at().search}${at().hash}`).toBe(address);
 });
