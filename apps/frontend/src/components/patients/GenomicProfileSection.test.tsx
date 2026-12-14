@@ -144,6 +144,12 @@ it('gives each medication its word and the sentence the word always carries (G3 
   const held = within(row('sertraline'));
   expect(held.getByText('On hold: needs review')).toBeInTheDocument();
   expect(held.getByText(`${REASON_MESSAGES[HELD_REASON]} ${REVIEWER_ACTIONS[HELD_REASON]}`)).toBeInTheDocument();
+  expect(held.getByText('A reviewer needs to act on this hold. You do not need to do anything.')).toBeInTheDocument();
+  // The filter buckets are the outcome words themselves; the two no-guidance words are never lumped as "Other".
+  expect(screen.getByRole('button', { name: 'The guideline gives no recommendation for this case (0)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'No guideline for this drug (2)' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Other \(/ })).not.toBeInTheDocument();
+  expect(screen.getByText(/No guideline for this drug means only that the loaded guidelines do not cover the drug/)).toBeInTheDocument();
   const none = within(row('clopidogrel'));
   expect(none.getByText('No guideline for this drug')).toBeInTheDocument();
   expect(none.getByText('The loaded guidelines do not cover this drug. This does not mean it is safe.')).toBeInTheDocument();

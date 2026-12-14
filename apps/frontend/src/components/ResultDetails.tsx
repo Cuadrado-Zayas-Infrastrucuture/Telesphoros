@@ -77,6 +77,7 @@ export function ResultDetails({
       <details>
         <summary className="flex min-h-control cursor-pointer items-center text-sm">Technical details</summary>
         <div className="flex flex-col gap-1 text-xs wrap-anywhere">
+          <p>Audit provenance for this result: identifiers for tracing where it came from, not guidance.</p>
           <p>
             Outcome code: {result.outcome}
             {result.reasonCode ? ` · Reason code: ${result.reasonCode}` : ''}

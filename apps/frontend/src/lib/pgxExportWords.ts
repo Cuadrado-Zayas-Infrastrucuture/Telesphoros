@@ -3,10 +3,10 @@
  * (**draft wording, awaiting founder G3 review**; zero reassurance terms; zero machine-translated Spanish).
  */
 export const PGX_EXPORT_WORDS = {
-  openButton: 'Consult & wallet card',
-  closeButton: 'Close consult & wallet card',
-  panelHeading: 'Consult summary & patient wallet card',
-  panelIntro: 'Deterministic summaries built only from confirmed reports shown above. Not approved for clinical use.',
+  openButton: 'Copy SBAR summary & patient wallet card',
+  closeButton: 'Close SBAR summary & wallet card',
+  panelHeading: 'SBAR summary & patient wallet card',
+  panelIntro: 'Summaries built only from confirmed reports shown above. SBAR is Situation, Background, Assessment, Recommendation. Not approved for clinical use.',
   sbarHeading: 'Prescriber SBAR consult summary',
   sbarTitle: 'PGx Consult Summary (SBAR)',
   sbarBanner: 'Synthetic data only. Not approved for clinical use.',

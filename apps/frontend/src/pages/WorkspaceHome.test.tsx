@@ -114,4 +114,6 @@ it('shows the first-patient checklist when the account has no patients yet, and 
   expect(await axe(container)).toHaveNoViolations();
   await userEvent.click(within(checklist).getByRole('button', { name: 'Dismiss the first-patient checklist' }));
   expect(screen.queryByRole('region', { name: 'Get started with your first patient' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Get started' }));
+  expect(await screen.findByRole('region', { name: 'Get started with your first patient' })).toBeInTheDocument();
 });

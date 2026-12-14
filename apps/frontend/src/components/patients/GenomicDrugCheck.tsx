@@ -38,6 +38,7 @@ export function GenomicDrugCheck({ patientId, onTryAdding }: { patientId: string
       <h3 id="genomic-check-heading" className="font-semibold">
         {PROFILE_WORDS.checkHeading}
       </h3>
+      <p className="text-sm text-muted-foreground">{PROFILE_WORDS.checkCoverage}</p>
       <DrugPicker
         patientId={patientId}
         value={rxcui}

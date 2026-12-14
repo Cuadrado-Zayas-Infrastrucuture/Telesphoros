@@ -96,6 +96,7 @@ export function ResultsList({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">Stored synthetic results. Clinical use is not approved. Decisions below document intent only.</p>
+      <p className="text-sm text-muted-foreground">The stored results below are the records behind the medication check above.</p>
       <p className="text-sm text-muted-foreground">Updated {data.readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
       <DecisionsNeeded patientId={patientId} evaluations={data.list.data} />
       {data.list.data.length === 0 && <p>No stored evaluations for this patient.</p>}

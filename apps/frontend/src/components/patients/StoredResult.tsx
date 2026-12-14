@@ -82,8 +82,8 @@ export function StoredResult({
       lead={false}
       provenance={
         <>
-          <p>Knowledge: {evaluation.knowledgeSetId}</p>
-          <p>Engine: {evaluation.engineVersion}</p>
+          <p>Knowledge set (the guidelines used): {evaluation.knowledgeSetId}</p>
+          <p>Engine version (the software that made this result): {evaluation.engineVersion}</p>
           <p>Report: {evaluation.reportId}</p>
           {evaluation.corrections.map((correction) => (
             <p key={correction.id}>

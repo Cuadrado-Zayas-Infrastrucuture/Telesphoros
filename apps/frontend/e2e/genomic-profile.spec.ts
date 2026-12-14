@@ -262,8 +262,8 @@ test('switches to By clinical class and By gene & panel coverage with no sideway
   expect(await sectionViolations(page)).toEqual([]);
 
   // Spec 060: Prescriber SBAR consult summary & Patient PGx Wallet Card renders cleanly with zero sideways scroll and zero WCAG A/AA violations.
-  await profile.getByRole('button', { name: 'Consult & wallet card' }).click();
-  await expect(profile.getByRole('heading', { name: 'Consult summary & patient wallet card' })).toBeVisible();
+  await profile.getByRole('button', { name: 'Copy SBAR summary & patient wallet card' }).click();
+  await expect(profile.getByRole('heading', { name: 'SBAR summary & patient wallet card' })).toBeVisible();
   await expect(profile.getByRole('article', { name: 'Patient PGx wallet card' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await sectionViolations(page)).toEqual([]);

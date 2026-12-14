@@ -89,6 +89,7 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
           {sentence.nextStep && ` ${sentence.nextStep}`}
         </p>
       )}
+      {check.word === 'held' && <p className="text-sm font-medium">{PROFILE_WORDS.heldClinicianLine}</p>}
       {combination && <p className="text-sm">{PROFILE_WORDS.combination}</p>}
       {check.knowledgeChanged && (
         <div className="flex flex-col gap-2">
