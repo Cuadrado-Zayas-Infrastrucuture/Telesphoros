@@ -202,10 +202,7 @@ it('says when no medication is recorded, and points to recording them instead of
   serve({ ...profile, medications: [], awaitingLinkReview: [] });
   render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
   expect(await screen.findByText('No current medications are recorded for this patient.')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Add their medications below to check them against the loaded guidelines.' })).toHaveAttribute(
-    'href',
-    '#medications-heading',
-  );
+  expect(screen.getByRole('link', { name: 'Add their medications below to check them against the loaded guidelines.' })).toHaveAttribute('href', '#medications-heading');
 });
 
 it('answers in place when the environment does not serve the profile (503)', async () => {

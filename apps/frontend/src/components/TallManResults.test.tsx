@@ -128,13 +128,7 @@ describe.each(cases)('$plain', ({ tall, plain }) => {
   it(`the stored result shows ${tall}; its heading and section keep the plain name`, () => {
     const evaluation = summary(plain) as never;
     render(
-      <StoredResult
-        evaluation={evaluation}
-        result={(evaluation as { results: never[] }).results[0]}
-        followupBusy={false}
-        onFollowup={() => undefined}
-        onStale={() => undefined}
-      />,
+      <StoredResult evaluation={evaluation} result={(evaluation as { results: never[] }).results[0]} followupBusy={false} onFollowup={() => undefined} onStale={() => undefined} />,
     );
     const section = screen.getByRole('region', { name: `Stored result ${plain}` });
     const heading = within(section).getByRole('heading', { name: plain });
