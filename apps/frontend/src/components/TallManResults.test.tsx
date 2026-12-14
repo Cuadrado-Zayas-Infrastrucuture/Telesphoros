@@ -134,7 +134,6 @@ describe.each(cases)('$plain', ({ tall, plain }) => {
         followupBusy={false}
         onFollowup={() => undefined}
         onStale={() => undefined}
-        decisions={false}
       />,
     );
     const section = screen.getByRole('region', { name: `Stored result ${plain}` });
