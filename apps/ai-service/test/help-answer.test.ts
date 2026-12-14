@@ -140,7 +140,9 @@ describe('the caps (FR-H10, spec 053 C3b)', () => {
     const admit = vi.fn(() => Promise.resolve(true));
     await runHelpAnswer({ question: 'can my patient take clopidogrel', pathname: PATIENT, roles: ['clinician'] }, counting(GOOD), { ...fixtures, admit });
     await runHelpAnswer({ ...HELD, question: 'zebra' }, counting(GOOD), { ...fixtures, admit });
-    await runHelpAnswer(HELD, counting(GOOD), { admit });
+    // No signed article: a draft copy, so the leg does not depend on the product articles' signing state (signed 2026-12-14).
+    const drafts = { articles: HELP_EN.articles.map((article) => ({ ...article, status: 'draft' as const, signedBy: [] })), glossary: GLOSSARY_EN };
+    await runHelpAnswer(HELD, counting(GOOD), { corpus: drafts, admit });
     expect(admit).not.toHaveBeenCalled();
     const port = counting({ outOfScope: false, sentences: [FOLLOW_UP] });
     const { outcome } = await runHelpAnswer({ question: 'overdue follow-up reminder', pathname: '/workspace', roles: ['clinician'] }, port, { ...fixtures, admit });

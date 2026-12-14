@@ -78,6 +78,12 @@ describe('the help lane checks (FR-H3)', () => {
     expect(HELP_CHECKS.HC6({ outOfScope: true, sentences: [] }, context())).toEqual([]);
   });
 
+  test('HC5 lets the signed anti-reassurance wording through and still holds genuine reassurance', () => {
+    const signed = 'Holding is how the product avoids showing guidance it cannot back up—it does not mean the medication is safe, and it does not mean it is unsafe.';
+    expect(HELP_CHECKS.HC5(reply(signed, signed), context())).toEqual([]);
+    expect(HELP_CHECKS.HC5(reply('A held result shows no guidance, so the medication is safe.'), context())).toEqual(['HC5_REASSURES']);
+  });
+
   test('the corpus passes its own checks: every sentence of every article, quoted as itself, is not held (so no check withholds every answer)', () => {
     for (const article of TEST_CORPUS.articles)
       for (const sentence of sentencesOf(article)) {

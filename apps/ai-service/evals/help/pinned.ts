@@ -8,8 +8,8 @@
  */
 export const HELP_PINNED: Readonly<Record<string, string>> = {
   template: 'sha256:a6e58358fb0afd4644179a8b90a035d9f3b3f482bcb192beebeaa8166247c3fc',
-  lexicon: 'sha256:7e7c67fe6f9f1e6b7d8d9ecfe5faaef9dbb5d78847a00d6ab9d046efec820192',
-  corpus: 'sha256:80e3eb55fb6dbf628e2544601cbad35573f5d869558ea4e7d608c73f8f7d5358',
+  lexicon: 'sha256:5010b8c5af824ba434478e00855b365a7a17bdc4b6d9ab31e84989c89894fb9f',
+  corpus: 'sha256:8b465fa0815850cccdff0c4171576d6fc331b3ebe1d5098ae2b81e932eba3d41',
   model: 'sha256:4fd7c803068e47f164356d25f2ee08b406682cf838fefd6e8d719e0af31f9be6',
   limits: 'sha256:c4c2982892d4b93bcaecdba8109525702a02e498c9f134d09980447106885368',
 };
