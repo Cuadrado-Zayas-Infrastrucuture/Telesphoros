@@ -170,10 +170,10 @@ export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: Ge
             )}
             <Button type="button" variant="outline" size="sm" onClick={copyBasis}>
               {copyState === 'copied' ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-              {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy verified PGx basis'}
+              {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy the evidence for this drug'}
             </Button>
             <span className="sr-only" role="status" aria-live="polite">
-              {copyState === 'copied' ? 'Verified PGx basis copied.' : copyState === 'failed' ? 'Could not copy PGx basis.' : ''}
+              {copyState === 'copied' ? 'Evidence for this drug copied.' : copyState === 'failed' ? 'Could not copy the evidence for this drug.' : ''}
             </span>
           </div>
         )}

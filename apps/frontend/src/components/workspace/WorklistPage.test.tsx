@@ -151,7 +151,7 @@ it('an answer that is not a list of current held results is a failure, not a lis
 it('a route switched off in this environment is a state, with no retry and no empty sentence (WL-7)', async () => {
   open(['clinician'], { evaluations: () => json({ error: { code: 'PIPELINE_DISABLED', message: 'Lab report processing is switched off.' } }, 503) });
   const section = await heldSection();
-  expect(await section.findByText('Held results are not available in this environment.')).toBeVisible();
+  expect(await section.findByText('Held results cannot be shown in this environment. This does not mean no results are held.')).toBeVisible();
   expect(section.queryByRole('button')).not.toBeInTheDocument();
   expect(section.queryByText('No results are held.')).not.toBeInTheDocument();
 });

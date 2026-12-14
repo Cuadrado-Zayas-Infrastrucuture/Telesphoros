@@ -11,6 +11,8 @@ import { SubmitError } from '@/lib/api';
 import type { DecisionLink } from '@/lib/clinicianDecisions';
 import { clinicianLabel } from '@/lib/clinicianLabel';
 const selectClass = 'min-h-control w-full rounded-md border border-border bg-background px-3 py-2 text-base';
+// The reminder timezone is picked from the IANA list, never typed: a typo would silently schedule the reminder in the wrong zone.
+const TIMEZONES = Intl.supportedValuesOf('timeZone');
 function localDate(offset = 0) {
   const date = new Date();
   date.setDate(date.getDate() + offset);
@@ -262,7 +264,14 @@ export function FollowupForm({
                     </label>
                     <label htmlFor="followup-timezone" className="flex flex-col gap-1 text-sm">
                       Reminder timezone
-                      <Input id="followup-timezone" required value={timezone} onChange={(event) => setTimezone(event.target.value)} />
+                      <select id="followup-timezone" className={selectClass} required value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+                        {TIMEZONES.map((zone) => (
+                          <option key={zone} value={zone}>
+                            {zone}
+                          </option>
+                        ))}
+                        {!TIMEZONES.includes(timezone) && <option value={timezone}>{timezone}</option>}
+                      </select>
                     </label>
                   </>
                 )}

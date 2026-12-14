@@ -84,7 +84,7 @@ it('offers decisions in the synthetic staging too, documenting intent only', asy
   show();
   expect(await screen.findByText('Z normal-low.')).toBeVisible();
   expect(within(screen.getByLabelText('Source')).getByText('drugz-genea-geneb · version not recorded')).toBeVisible();
-  expect(screen.getByText('Technical details')).toBeVisible();
+  expect(screen.getByText('Technical details (audit provenance)')).toBeVisible();
   expect(screen.getByRole('button', PANEL)).toBeVisible();
   expect(screen.getByText(/Decisions below document intent only/)).toBeVisible();
   expect(screen.getByText(/Clinical use is not approved/)).toBeVisible();
@@ -216,12 +216,12 @@ it('twenty-two drugs: every row says its outcome, one result is open, and one de
   // A closed row shows its one-line recommendation, so drug21's text is visible in its row even before it is opened; exactly one
   // detail is open, so the technical details appear once.
   expect(screen.getByText('Text for drug21. · Strong')).toBeVisible();
-  expect(screen.getAllByText('Technical details')).toHaveLength(1);
+  expect(screen.getAllByText('Technical details (audit provenance)')).toHaveLength(1);
   openRow('drug21', 'Recommendation');
   expect(screen.getByText('Text for drug21.')).toBeVisible();
   expect(screen.getByText('Text for drug0. · Strong')).toBeVisible();
   expect(screen.getAllByRole('button', PANEL)).toHaveLength(1);
-  expect(screen.getAllByText('Technical details')).toHaveLength(1);
+  expect(screen.getAllByText('Technical details (audit provenance)')).toHaveLength(1);
   // A re-read (the window regains focus) does not move the reader's choice.
   act(() => window.dispatchEvent(new Event('focus')));
   expect(await screen.findByText('Text for drug21.')).toBeVisible();
@@ -229,7 +229,7 @@ it('twenty-two drugs: every row says its outcome, one result is open, and one de
   openRow('drug21', 'Recommendation');
   expect(screen.getByText('Text for drug21. · Strong')).toBeVisible();
   expect(screen.queryByRole('button', PANEL)).not.toBeInTheDocument();
-  expect(screen.queryByText('Technical details')).not.toBeInTheDocument();
+  expect(screen.queryByText('Technical details (audit provenance)')).not.toBeInTheDocument();
 });
 
 // UI review #5: a closed row shows the first line of the recommendation and its strength, so a long list scans without opening each
@@ -310,7 +310,7 @@ it('opens the result a link named, when it is on the page read', async () => {
   expect(await screen.findByText('Second text.')).toBeVisible();
   // The first result is closed, so its text shows only as its row's one-line recommendation; exactly one detail is open.
   expect(screen.getByText('First text. · Strong')).toBeVisible();
-  expect(screen.getAllByText('Technical details')).toHaveLength(1);
+  expect(screen.getAllByText('Technical details (audit provenance)')).toHaveLength(1);
 });
 
 it('an assessment on hold says so with each result, and its decision history stays one click away', async () => {

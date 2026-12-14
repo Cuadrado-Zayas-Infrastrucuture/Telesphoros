@@ -343,7 +343,7 @@ it('a wanted second step that never starts is a visible miss, not a quiet line',
   await deferDecision(result, { followup: true });
   const checklist = within(await result.findByRole('list', { name: 'Decision and follow-up' }));
   expect(checklist.getByText('Decision saved.')).toBeVisible();
-  expect(checklist.getByText('Follow-up: not yet scheduled. Refresh the decision history to try again.')).toBeVisible();
+  expect(checklist.getByText('Follow-up: not yet scheduled. Reopen this decision and try scheduling the follow-up again.')).toBeVisible();
   expect(screen.queryByRole('form', { name: 'Schedule follow-up' })).not.toBeInTheDocument();
 });
 

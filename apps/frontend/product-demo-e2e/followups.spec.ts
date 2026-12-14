@@ -30,7 +30,7 @@ test('a treatment follow-up saves its reminder, opens from the Follow-ups page a
   await form.getByRole('combobox', { name: 'Recorded medication' }).selectOption({ label: 'hydrALAZINE · active' });
   await form.getByLabel('Reason or treatment goal').fill('Synthetic treatment response check');
   await form.getByLabel('Next follow-up date').fill('2026-01-01');
-  await form.getByLabel('Reminder timezone').fill('America/Puerto_Rico');
+  await form.getByLabel('Reminder timezone').selectOption('America/Puerto_Rico');
   await form.getByRole('button', { name: 'Schedule follow-up', exact: true }).click();
   await expect(followups.getByText('Follow-up saved.', { exact: true })).toBeVisible();
   await expect(followups.getByText('Overdue: 2026-01-01 (America/Puerto_Rico)', { exact: true })).toBeVisible();

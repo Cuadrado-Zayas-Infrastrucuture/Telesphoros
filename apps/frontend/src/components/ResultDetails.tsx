@@ -10,7 +10,7 @@ type GeneState = EvaluationDto['geneStates'][number];
 /**
  * One result's body, shared by the assessment and the stored results: the outcome in plain words, the phenotype it rests on, its wording
  * and where that wording comes from (both folded behind "View result text (not current)" when the evaluation is not current), and the raw
- * codes and the citation as stored under "Technical details" (specs/038 D5). Guideline wording is shown only for an outcome that carries it
+ * codes and the citation as stored under "Technical details (audit provenance)" (specs/038 D5). Guideline wording is shown only for an outcome that carries it
  * (`showsWording`).
  */
 export function ResultDetails({
@@ -75,7 +75,7 @@ export function ResultDetails({
           </>
         ))}
       <details>
-        <summary className="flex min-h-control cursor-pointer items-center text-sm">Technical details</summary>
+        <summary className="flex min-h-control cursor-pointer items-center text-sm">Technical details (audit provenance)</summary>
         <div className="flex flex-col gap-1 text-xs wrap-anywhere">
           <p>
             Outcome code: {result.outcome}
