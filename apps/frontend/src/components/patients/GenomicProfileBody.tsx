@@ -25,7 +25,7 @@ function matchesFilter(check: GenomicCheck, filter: MedicationFilter): boolean {
 
 /**
  * The loaded profile, in the order of decision B-D1, paired with the accessible view switcher (`Medications & checks` |
- * `By clinical class` | `By gene & panel coverage` | `What-if sandbox`) and read-only SBAR / Patient PGx Wallet Card export (Spec 060).
+ * `By clinical class` | `By gene & panel coverage` | `What-if sandbox (simulation)`) and read-only SBAR / Patient PGx Wallet Card export (Spec 060).
  * Under the medications heading, one line always says what the medication check covers, or that it is not running yet (spec 045 N3-D2),
  * so a row with no notice never reads as "no interaction"; the ⓘ gives the full text.
  */
@@ -193,10 +193,10 @@ export function GenomicProfileBody({ profile, patientId }: { profile: GenomicPro
                         size="sm"
                         variant="ghost"
                         className="self-start"
-                        aria-label={`Try stopping ${name} in the what-if sandbox`}
+                        aria-label={`Simulate stopping ${name} in the what-if sandbox (simulation)`}
                         onClick={() => openSandbox({ stop: [check.rxcui], add: [] })}
                       >
-                        Try stopping this
+                        Simulate stopping this
                       </Button>
                     </div>
                   );

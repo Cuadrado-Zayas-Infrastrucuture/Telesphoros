@@ -67,7 +67,7 @@ function knownReason(code: string | null): ReasonCode | null {
   return RETIRED_REASON_CODES[code] ?? null;
 }
 
-const UNKNOWN_REASON = 'This item was not used. This view cannot interpret the reason code. See “Technical details”.';
+const UNKNOWN_REASON = 'This item was not used. This view cannot interpret the reason code. See “Technical details (audit provenance)”.';
 
 function missingFor(code: string | null, gene: string | null): MissingItem {
   const reason = knownReason(code);

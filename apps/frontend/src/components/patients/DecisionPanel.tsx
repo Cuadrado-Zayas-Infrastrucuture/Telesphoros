@@ -151,7 +151,7 @@ export function DecisionPanel({
               {recording === 'paused' ? (
                 <span>Follow-up: not available here. Follow-ups cannot be recorded in this environment.</span>
               ) : stepMissed ? (
-                <span>Follow-up: not yet scheduled. Refresh the decision history to try again.</span>
+                <span>Follow-up: not yet scheduled. Reopen this decision and try scheduling the follow-up again.</span>
               ) : guidedStarted ? (
                 <>
                   <span>Follow-up: scheduling started. Its result is reported below.</span>

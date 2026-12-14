@@ -266,7 +266,7 @@ export const VIEW_WORDS = {
   medicationsTab: 'Medications & checks',
   classesTab: 'By clinical class',
   genesTab: 'By gene & panel coverage',
-  whatIfTab: 'What-if sandbox',
+  whatIfTab: 'What-if sandbox (simulation)',
 } as const;
 
 export const GENE_COVERAGE_WORDS = {

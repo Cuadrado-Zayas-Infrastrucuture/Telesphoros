@@ -41,7 +41,7 @@ export function HomeHeldResults() {
       ) : !held ? (
         <p className="text-muted-foreground">Loading held results…</p>
       ) : held.state === 'off' ? (
-        <p className="text-muted-foreground">Held results are not available in this environment.</p>
+        <p className="text-muted-foreground">Held results cannot be shown in this environment. This does not mean no results are held.</p>
       ) : held.rows.length === 0 ? (
         <p className="text-muted-foreground">No results are held.</p>
       ) : (

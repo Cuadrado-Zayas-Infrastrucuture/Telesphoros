@@ -40,7 +40,7 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
   const signed = check.results.some((result) => usesSignedKnowledge({ scope: result.scope ?? null }));
   const outcome = checkOutcome(check);
   const noGuidance = isNoGuidanceOutcome(outcome);
-  // Layer 1 offers the decision on the first shown result, beside "Copy verified PGx basis", so recording one does not wait for
+  // Layer 1 offers the decision on the first shown result, beside "Copy the evidence for this drug", so recording one does not wait for
   // the evidence to open; the layers below still offer it per result.
   const firstShown = check.results.find((result) => result.outcome === 'shown');
   const accent = check.word === 'review' ? 'border-l-4 border-l-primary' : check.word === 'held' ? 'border-l-4 border-l-warning' : 'border-l-4 border-l-border';
@@ -117,14 +117,14 @@ export function GenomicCheckRow({ check, name, genes, combination }: { check: Ge
             ) : (
               <>
                 <Copy aria-hidden="true" className="size-4" />
-                Copy verified PGx basis
+                Copy the evidence for this drug
               </>
             )}
           </Button>
           {firstShown && <GenomicDecisionControl resultId={firstShown.resultId} />}
           {copyState !== 'idle' && (
             <span role="status" className="sr-only">
-              {copyState === 'copied' ? 'Verified PGx basis copied.' : 'Could not copy to clipboard.'}
+              {copyState === 'copied' ? 'Evidence for this drug copied.' : 'Could not copy to clipboard.'}
             </span>
           )}
         </div>

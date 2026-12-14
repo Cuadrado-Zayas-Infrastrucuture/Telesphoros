@@ -539,7 +539,7 @@ const withSignedSimvastatin: GenomicProfileDto = {
 it('offers "Record a decision" under the evidence, as a link to the result in the results list where decisions are on', async () => {
   await show();
   const simvastatin = within(row('simvastatin'));
-  // Layer 1 offers it beside "Copy verified PGx basis", before the evidence is opened; the layers offer it again, per result.
+  // Layer 1 offers it beside "Copy the evidence for this drug", before the evidence is opened; the layers offer it again, per result.
   expect(simvastatin.getByRole('link', { name: DECISION_WORDS.recordHere })).toHaveAttribute('href', '/?result=55555555-5555-4555-8555-555555555551');
   await userEvent.click(simvastatin.getByRole('button', { name: 'Why, and the evidence' }));
   expect(simvastatin.getAllByRole('link', { name: DECISION_WORDS.recordHere })).toHaveLength(2);
@@ -686,7 +686,7 @@ it('copies a deterministic verified PGx basis summary with inline Copied confirm
   serve(profile);
   await show();
   const simvastatin = within(row('simvastatin'));
-  await userEvent.click(simvastatin.getByRole('button', { name: 'Copy verified PGx basis' }));
+  await userEvent.click(simvastatin.getByRole('button', { name: 'Copy the evidence for this drug' }));
   expect(writeText).toHaveBeenCalledTimes(1);
   const copied = writeText.mock.calls[0][0] as string;
   expect(copied).toContain('simvastatin');
@@ -695,7 +695,7 @@ it('copies a deterministic verified PGx basis summary with inline Copied confirm
   expect(copied).toContain('[Synthetic recommendation text]');
   expect(copied).toContain('Not approved for clinical use.');
   expect(simvastatin.getByRole('button', { name: 'Copied' })).toBeVisible();
-  expect(simvastatin.getByRole('status')).toHaveTextContent('Verified PGx basis copied.');
+  expect(simvastatin.getByRole('status')).toHaveTextContent('Evidence for this drug copied.');
 });
 
 it('dispatches contextual Help articles from Learn why triggers and Glossary handoff (Slice 3)', async () => {
@@ -902,11 +902,11 @@ it('renders By clinical class comparison matrix with active meds, unevaluated pe
   expect(matrix.getByText('Compare medications by clinical class')).toBeInTheDocument();
   expect(matrix.getByText(/WHO ATC C10AA/)).toBeInTheDocument();
 
-  // Active peer row: simvastatin with Current medication badge, Recommendation, and Copy verified PGx basis.
+  // Active peer row: simvastatin with Current medication badge, Recommendation, and Copy the evidence for this drug.
   const simvastatinPeer = within(matrix.getByRole('article', { name: 'simvastatin' }));
   expect(simvastatinPeer.getByText('Current medication')).toBeInTheDocument();
   expect(simvastatinPeer.getByText('Recommendation')).toBeInTheDocument();
-  await userEvent.click(simvastatinPeer.getByRole('button', { name: 'Copy verified PGx basis' }));
+  await userEvent.click(simvastatinPeer.getByRole('button', { name: 'Copy the evidence for this drug' }));
   expect(writeText).toHaveBeenCalledTimes(1);
   expect(writeText.mock.calls[0][0]).toContain('simvastatin');
 
@@ -1008,8 +1008,8 @@ it('simulates stopping and adding modifiers in the What-if sandbox tab, renders 
   const { container } = render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
   await screen.findByText('1 of 4 current medications has guidance to review');
 
-  await userEvent.click(screen.getByRole('tab', { name: 'What-if sandbox' }));
-  const panel = screen.getByRole('tabpanel', { name: 'What-if sandbox' });
+  await userEvent.click(screen.getByRole('tab', { name: 'What-if sandbox (simulation)' }));
+  const panel = screen.getByRole('tabpanel', { name: 'What-if sandbox (simulation)' });
   const sandbox = within(panel);
 
   expect(sandbox.getByText(/Hypothetical scenario only/)).toBeInTheDocument();

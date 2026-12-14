@@ -256,7 +256,7 @@ test('switches to By clinical class and By gene & panel coverage with no sideway
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await sectionViolations(page)).toEqual([]);
 
-  await profile.getByRole('tab', { name: 'What-if sandbox' }).click();
+  await profile.getByRole('tab', { name: 'What-if sandbox (simulation)' }).click();
   await expect(profile.getByRole('heading', { name: 'Phenoconversion what-if sandbox' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await sectionViolations(page)).toEqual([]);

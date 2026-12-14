@@ -110,7 +110,7 @@ it('a failed read says so, never looks empty, and its Retry reads held results a
 
 it('a route switched off in this environment is a state, with no retry and no empty sentence', async () => {
   open(['clinician'], { evaluations: () => json({ error: { code: 'PIPELINE_DISABLED', message: 'Lab report processing is switched off.' } }, 503) });
-  expect(await screen.findByText('Held results are not available in this environment.')).toBeVisible();
+  expect(await screen.findByText('Held results cannot be shown in this environment. This does not mean no results are held.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Retry held results' })).not.toBeInTheDocument();
   expect(screen.queryByText('No results are held.')).not.toBeInTheDocument();
 });
