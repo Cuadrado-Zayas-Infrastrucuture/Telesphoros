@@ -111,7 +111,10 @@ function jsonResponse(body: unknown, status = 200) {
 
 type NoteBehaviour = 'ready' | 'failed' | 'pending';
 
-function installApi(history: ClinicianDecisionHistoryDto | 'fail', note: NoteBehaviour, onNoteRequest?: (resolve: (response: Response) => void) => void) {
+// A pending note returns the caller's own deferred promise, created before render: the loading UI can
+// appear before the note effect fires, so a resolver captured inside this mock may not exist yet when
+// the test tries to resolve it.
+function installApi(history: ClinicianDecisionHistoryDto | 'fail', note: NoteBehaviour, pendingNote?: Promise<Response>) {
   auth.apiFetch.mockImplementation(async (path: unknown) => {
     // Every reader passes a string path; a call without one is a wiring bug, not a route this mock can answer.
     // Fail loudly with the received value and the caller frames, so a miss names its call site as well as its cause:
@@ -125,7 +128,7 @@ function installApi(history: ClinicianDecisionHistoryDto | 'fail', note: NoteBeh
     if (path === '/api/v1/followups/availability') return jsonResponse({ recording: 'paused' });
     if (path.startsWith('/api/v1/notes/')) {
       if (note === 'failed') return new Response(null, { status: 500 });
-      if (note === 'pending') return new Promise<Response>((resolve) => onNoteRequest?.(resolve));
+      if (note === 'pending') return pendingNote ?? new Promise<Response>(() => undefined);
       return jsonResponse(noteBody);
     }
     throw new Error(`unexpected request: ${path}`);
@@ -239,9 +242,10 @@ describe('DecisionPanel copy decision record (workflow #13 first slice)', () => 
     mockClipboard(vi.fn().mockResolvedValue(undefined));
     const entry = makeEntry({});
     let resolveNote!: (response: Response) => void;
-    installApi(makeHistory([entry], entry.id), 'pending', (resolve) => {
+    const pendingNote = new Promise<Response>((resolve) => {
       resolveNote = resolve;
     });
+    installApi(makeHistory([entry], entry.id), 'pending', pendingNote);
     renderPanel();
 
     const copyButton = await screen.findByRole('button', { name: 'Copy decision record' });
