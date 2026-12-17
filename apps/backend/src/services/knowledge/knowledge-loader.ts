@@ -7,6 +7,18 @@ import { checkSignatures, type SignerKeys } from './signatures';
 
 export type KnowledgeMode = 'production' | 'non-production';
 
+/**
+ * The origins whose content production may load. An allowlist, so an origin added to the schema stays out of production until it is approved
+ * here, in a reviewed change: there is no setting for it. `dpwg` and `fda` are not approved.
+ */
+const PRODUCTION_ORIGINS: ReadonlySet<string> = new Set(['cpic', 'pharmgkb', 'pharmvar']);
+
+/** Every distinct origin a file states, sorted: the gene map's, or those of a guideline's cells. Empty for schema 1.2, which states none. */
+function statedOrigins(file: KnowledgeFile): string[] {
+  const origins = file.kind === 'guideline' ? file.recommendations.map((row) => row.origin) : [file.origin];
+  return [...new Set(origins.filter((origin) => origin !== undefined))].sort();
+}
+
 export interface LoadKnowledgeOptions {
   /** The knowledge directory, e.g. <repo>/knowledge/cpic. */
   directory: string;
@@ -77,6 +89,9 @@ export async function loadKnowledge(options: LoadKnowledgeOptions): Promise<Know
       if (file.review.status !== 'reviewed') problems.push(`${path}: unreviewed content is not allowed in production.`);
       // Spec 033 K2-4: a 1.2 file has no origin, which counts as "unknown". Synthetic and unreviewed files are refused above anyway.
       if (file.schemaVersion === '1.2') problems.push(`${path}: schema 1.2 states no origin; production needs schema 1.3 with a stated origin.`);
+      for (const origin of statedOrigins(file)) {
+        if (!PRODUCTION_ORIGINS.has(origin)) problems.push(`${path}: content of origin "${origin}" is not approved for production.`);
+      }
     }
     // Two signers, with keys configured outside the repository, stand behind every real reviewed file (audit CLIN-01). A synthetic, unreviewed or
     // schema 1.2 file is refused above, so its signatures are not checked as well.
