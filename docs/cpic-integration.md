@@ -68,7 +68,7 @@ required on a 1.3 file and refused on a 1.2 file.
 | Field             | Where                                    | Meaning                                                                                                                                 |
 | ----------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `rxcui`           | guideline                                | The drug's RxNorm ingredient id. One per file, because a file covers one drug.                                                          |
-| `origin`          | every guideline cell, and every gene map | `cpic`, `pharmgkb`, `pharmvar` or `unknown`: which source's content this is, so the terms that apply to each cell are recorded with it. |
+| `origin`          | every guideline cell, and every gene map | `cpic`, `pharmgkb`, `pharmvar`, `dpwg`, `fda` or `unknown`: which source's content this is, so the terms that apply to each cell are recorded with it. |
 | `hgncId`          | gene map                                 | The gene's HGNC id, e.g. `HGNC:` followed by digits.                                                                                    |
 | `pharmvarVersion` | gene map that lists `alleles`            | The PharmVar release the alleles were defined in. Absent on a phenotype-only gene.                                                      |
 
@@ -116,7 +116,8 @@ context, 3309 bytes, as a KMS `ML_DSA_65` key makes it with `ML_DSA_SHAKE_256` o
 - `supersedes` is checked: the replaced guidelines must exist, be for the same drug, cover a smaller subset of the
   genes, not themselves supersede others (no chains), and be replaced by only one table.
 - **Production** (`mode: "production"`, and also any mode that is not exactly `"non-production"`):
-  refuses `synthetic` files, anything not `reviewed`, and any schema 1.2 file (it states no origin). A reviewed 1.3 file needs valid
+  refuses `synthetic` files, anything not `reviewed`, any schema 1.2 file (it states no origin), and any file with content of an origin that is
+  not on the loader's approved list (`PRODUCTION_ORIGINS`: `cpic`, `pharmgkb` and `pharmvar`, so not `dpwg` or `fda`). A reviewed 1.3 file needs valid
   signatures from two distinct signers in `KNOWLEDGE_SIGNER_KEYS`; an unknown signer, the same signer twice, a signature over other
   content or another file's id, or no configured keys are each refused. All problems are listed together.
   Two signers are two keys: a trust list in which two key ids hold the same key is refused when it is read, and two signatures made

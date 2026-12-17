@@ -10,8 +10,11 @@ export const KNOWLEDGE_SCHEMA_VERSION = '1.4';
  * maps, CPIC pair levels, and external regulatory/guideline references (spec 054).
  */
 export const KNOWLEDGE_SCHEMA_VERSIONS = ['1.2', '1.3', '1.4'] as const;
-/** Which source a cell or gene map came from. "unknown" is a draft state: a reviewed, non-synthetic file may not use it. */
-export const KNOWLEDGE_ORIGINS = ['cpic', 'pharmgkb', 'pharmvar', 'unknown'] as const;
+/**
+ * Which source a cell or gene map came from. "unknown" is a draft state: a reviewed, non-synthetic file may not use it. Being listed here lets
+ * a file state its source; it does not let the file into production, which accepts only the origins the backend's loader approves.
+ */
+export const KNOWLEDGE_ORIGINS = ['cpic', 'pharmgkb', 'pharmvar', 'dpwg', 'fda', 'unknown'] as const;
 /** CPIC pair evidence levels (schema 1.4). */
 export const CPIC_LEVELS = ['A', 'A/B', 'B', 'C', 'D'] as const;
 /** External guideline/label cross-references (schema 1.4). */

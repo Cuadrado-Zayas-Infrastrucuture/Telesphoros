@@ -681,7 +681,7 @@ describe('schema 1.3 identifiers and origin (spec 033 K2)', () => {
     const unknownMap = realFile(map13(), { hgncId: REAL.hgncId, pharmvarVersion: REAL.pharmvarVersion, origin: 'unknown' });
     expect(issuesOf(geneMapFileSchema, unknownMap)).toContain('origin: A reviewed file must state the origin of its content (not "unknown").');
     // every stated origin is accepted
-    for (const origin of ['cpic', 'pharmgkb', 'pharmvar']) {
+    for (const origin of ['cpic', 'pharmgkb', 'pharmvar', 'dpwg', 'fda']) {
       expect(guidelineFileSchema.safeParse({ ...unknownCell, recommendations: [cell({ GENEA: 'Normal' }, { origin })] }).success, origin).toBe(true);
     }
   });
