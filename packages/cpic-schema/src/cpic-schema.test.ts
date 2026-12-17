@@ -681,9 +681,19 @@ describe('schema 1.3 identifiers and origin (spec 033 K2)', () => {
     const unknownMap = realFile(map13(), { hgncId: REAL.hgncId, pharmvarVersion: REAL.pharmvarVersion, origin: 'unknown' });
     expect(issuesOf(geneMapFileSchema, unknownMap)).toContain('origin: A reviewed file must state the origin of its content (not "unknown").');
     // every stated origin is accepted
-    for (const origin of ['cpic', 'pharmgkb', 'pharmvar', 'dpwg', 'fda']) {
+    for (const origin of ['cpic', 'pharmgkb', 'pharmvar']) {
       expect(guidelineFileSchema.safeParse({ ...unknownCell, recommendations: [cell({ GENEA: 'Normal' }, { origin })] }).success, origin).toBe(true);
     }
+  });
+
+  it.each(['dpwg', 'fda'])('accepts origin %s in schema 1.4 only (spec 054)', (origin) => {
+    const refusal = 'Not part of schema 1.2 or 1.3: declare schemaVersion "1.4" to use it.';
+    const guidelineFile = realFile(guideline13(), { rxcui: REAL.rxcui, recommendations: [cell({ GENEA: 'Normal' }, { origin })] });
+    expect(issuesOf(guidelineFileSchema, guidelineFile)).toEqual([`recommendations.0.origin: ${refusal}`]);
+    expect(issuesOf(guidelineFileSchema, { ...guidelineFile, schemaVersion: '1.4' })).toEqual([]);
+    const mapFile = realFile(map13(), { hgncId: REAL.hgncId, pharmvarVersion: REAL.pharmvarVersion, origin });
+    expect(issuesOf(geneMapFileSchema, mapFile)).toEqual([`origin: ${refusal}`]);
+    expect(issuesOf(geneMapFileSchema, { ...mapFile, schemaVersion: '1.4' })).toEqual([]);
   });
 
   it('still allows "unknown" origin on a draft or a synthetic file', () => {

@@ -68,7 +68,7 @@ required on a 1.3 file and refused on a 1.2 file.
 | Field             | Where                                    | Meaning                                                                                                                                 |
 | ----------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `rxcui`           | guideline                                | The drug's RxNorm ingredient id. One per file, because a file covers one drug.                                                          |
-| `origin`          | every guideline cell, and every gene map | `cpic`, `pharmgkb`, `pharmvar`, `dpwg`, `fda` or `unknown`: which source's content this is, so the terms that apply to each cell are recorded with it. |
+| `origin`          | every guideline cell, and every gene map | `cpic`, `pharmgkb`, `pharmvar`, `dpwg` and `fda` (both schema 1.4 only) or `unknown`: which source's content this is, so the terms that apply to each cell are recorded with it. |
 | `hgncId`          | gene map                                 | The gene's HGNC id, e.g. `HGNC:` followed by digits.                                                                                    |
 | `pharmvarVersion` | gene map that lists `alleles`            | The PharmVar release the alleles were defined in. Absent on a phenotype-only gene.                                                      |
 
