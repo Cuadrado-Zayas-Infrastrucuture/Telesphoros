@@ -15,6 +15,9 @@ export const KNOWLEDGE_SCHEMA_VERSIONS = ['1.2', '1.3', '1.4'] as const;
  * a file state its source; it does not let the file into production, which accepts only the origins the backend's loader approves.
  */
 export const KNOWLEDGE_ORIGINS = ['cpic', 'pharmgkb', 'pharmvar', 'dpwg', 'fda', 'unknown'] as const;
+/** The origins schema 1.4 added (spec 054): a 1.2 or 1.3 file may not state one. */
+const ORIGINS_14: ReadonlySet<string> = new Set(['dpwg', 'fda']);
+const needs14 = (origin: string | undefined): boolean => origin !== undefined && ORIGINS_14.has(origin);
 /** CPIC pair evidence levels (schema 1.4). */
 export const CPIC_LEVELS = ['A', 'A/B', 'B', 'C', 'D'] as const;
 /** External guideline/label cross-references (schema 1.4). */
@@ -337,6 +340,7 @@ export const geneMapFileSchema = z
     refuse14FieldsBefore14(
       file,
       [
+        { path: ['origin'], given: needs14(file.origin) },
         { path: ['copyNumberSupport'], given: file.copyNumberSupport !== undefined },
         { path: ['method', 'type'], given: is14Method },
       ],
@@ -546,6 +550,7 @@ export const guidelineFileSchema = z
         { path: ['cpicLevel'], given: file.cpicLevel !== undefined },
         { path: ['context'], given: file.context !== undefined },
         { path: ['externalRefs'], given: file.externalRefs !== undefined },
+        ...file.recommendations.map((row, index) => ({ path: ['recommendations', index, 'origin'], given: needs14(row.origin) })),
       ],
       ctx,
     );

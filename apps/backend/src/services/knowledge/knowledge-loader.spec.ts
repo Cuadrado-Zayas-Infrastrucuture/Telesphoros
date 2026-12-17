@@ -211,8 +211,10 @@ describe('loadKnowledge: production rules', () => {
 
   it.each(['dpwg', 'fda'] as const)('refuses signed-off content of origin %s in production, naming each file once, and loads it outside production', async (origin) => {
     const dir = await reviewedCopyOf(SYNTHETIC_DIR, (file) => {
-      if (file.kind === 'guideline' && file.id === 'drugx-genea') for (const row of file.recommendations) row.origin = origin;
-      if (file.kind === 'gene-phenotype-map' && file.id === 'gened') file.origin = origin;
+      if (file.id !== 'drugx-genea' && file.id !== 'gened') return;
+      file.schemaVersion = '1.4';
+      if (file.kind === 'guideline') for (const row of file.recommendations) row.origin = origin;
+      else file.origin = origin;
     });
     expect(await problemsOf(dir, 'production')).toEqual([
       `guidelines/drugx-genea.json: content of origin "${origin}" is not approved for production.`,
@@ -224,7 +226,9 @@ describe('loadKnowledge: production rules', () => {
 
   it('refuses a guideline in production when only one of its cells has an origin that is not approved', async () => {
     const dir = await reviewedCopyOf(SYNTHETIC_DIR, (file) => {
-      if (file.kind === 'guideline' && file.id === 'drugx-genea') file.recommendations.at(-1)!.origin = 'dpwg';
+      if (file.kind !== 'guideline' || file.id !== 'drugx-genea') return;
+      file.schemaVersion = '1.4';
+      file.recommendations.at(-1)!.origin = 'dpwg';
     });
     expect(await problemsOf(dir, 'production')).toEqual(['guidelines/drugx-genea.json: content of origin "dpwg" is not approved for production.']);
   });
