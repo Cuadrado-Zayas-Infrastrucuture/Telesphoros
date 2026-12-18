@@ -40,6 +40,6 @@
     "test:product-demo:ci": "node scripts/local-storage/product-demo-ci.cjs pnpm test:product-demo"
   },
   "devDependencies": {
-    "prettier": "3.10.2"
+    "prettier": "3.10.3"
   }
 }
