@@ -91,7 +91,7 @@ describe('parseHl7OruR01', () => {
   });
 
   it('holds on unallowlisted OBX LOINC code', () => {
-    const raw = makeSyntheticHl7OruR01().replace('81263-6^Star Allele Diplotype^LN|1|*1/*2', '99999-9^Custom Local Code^L|1|*1/*2');
+    const raw = makeSyntheticHl7OruR01().replace('84413-4^Genotype display name^LN|1|*1/*2', '99999-9^Custom Local Code^L|1|*1/*2');
     const res = parseHl7OruR01(raw, { receivedAt: fixedReceivedAt });
 
     expect(res.status).toBe('held');
@@ -99,7 +99,7 @@ describe('parseHl7OruR01', () => {
   });
 
   it('holds on conflicting diplotypes for the same gene', () => {
-    const raw = `${makeSyntheticHl7OruR01()}OBX|10|CWE|48018-6^Gene Studied^LN|3|HGNC:2621^CYP2C19^HGNC||||||F\rOBX|11|ST|81263-6^Star Allele Diplotype^LN|3|*1/*17||||||F\r`;
+    const raw = `${makeSyntheticHl7OruR01()}OBX|10|CWE|48018-6^Gene Studied^LN|3|HGNC:2621^CYP2C19^HGNC||||||F\rOBX|11|ST|84413-4^Genotype display name^LN|3|*1/*17||||||F\r`;
     const res = parseHl7OruR01(raw, { receivedAt: fixedReceivedAt });
 
     expect(res.status).toBe('held');

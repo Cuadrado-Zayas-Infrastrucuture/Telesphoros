@@ -87,7 +87,7 @@ export function buildFhirPgxOrderBundle(input: PgxLabOrderRequest): FhirOrderBun
     priority: req.priority,
     code: {
       coding: [
-        { system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT, display: 'Genetic analysis summary panel' },
+        { system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code, display: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.publishedName },
         { system: `${TELESPHOROS_NAMESPACE}/panels`, code: req.panelCode, display: req.panelDisplay },
       ],
       text: req.panelDisplay,

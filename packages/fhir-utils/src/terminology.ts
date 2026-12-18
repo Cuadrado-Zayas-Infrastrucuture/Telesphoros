@@ -19,31 +19,33 @@ export const V2_DIAGNOSTIC_SERVICE_SYSTEM = 'http://terminology.hl7.org/CodeSyst
 export const OBSERVATION_CATEGORY_SYSTEM = 'http://terminology.hl7.org/CodeSystem/observation-category' as const;
 export const TELESPHOROS_NAMESPACE = 'https://telesphoros.app' as const;
 
+/**
+ * Each code with the name LOINC publishes for it, so a code used for something else is visible in review. Names confirmed in the US National
+ * Library of Medicine's LOINC service (Clinical Table Search Service) on the date given. Confirm a new code there or on loinc.org first.
+ */
 export const PGX_LOINC_CODES = {
-  GENETIC_ANALYSIS_REPORT: '51969-4',
-  MASTER_GENETIC_PANEL: '81247-9',
-  GENOTYPE_DISPLAY: '84413-4',
-  GENE_STUDIED: '48018-6',
-  STAR_ALLELE_DIPLOTYPE: '81263-6',
-  METABOLIZER_PHENOTYPE: '81252-9',
-  GENOMIC_DNA_CHANGE: '81290-9',
-  COPY_NUMBER: '82309-6',
-  THERAPEUTIC_IMPLICATION: '53037-8',
-  ASSAY_METHOD: '82122-3',
+  GENETIC_ANALYSIS_REPORT: { code: '51969-4', publishedName: 'Genetic analysis report', confirmedOn: '2026-12-18' },
+  MASTER_GENETIC_PANEL: { code: '81247-9', publishedName: 'Master HL7 genetic variant reporting panel', confirmedOn: '2026-12-18' },
+  /** Star-allele diplotypes too: LOINC has no code of its own for them, and the Genomics Reporting IG uses this one for a genotype. */
+  GENOTYPE_DISPLAY: { code: '84413-4', publishedName: 'Genotype display name', confirmedOn: '2026-12-18' },
+  GENE_STUDIED: { code: '48018-6', publishedName: 'Gene studied [ID]', confirmedOn: '2026-12-18' },
+  /** Its answers are the five metabolizer phenotypes. It does not fit a transporter such as SLCO1B1. */
+  METABOLIZER_PHENOTYPE: { code: '53040-2', publishedName: "Genetic variation's effect on drug metabolism", confirmedOn: '2026-12-18' },
+  GENOMIC_DNA_CHANGE: { code: '81290-9', publishedName: 'Genomic DNA change (gHGVS)', confirmedOn: '2026-12-18' },
+  COPY_NUMBER: { code: '82155-3', publishedName: 'Genomic structural variant copy number', confirmedOn: '2026-12-18' },
+  ASSAY_METHOD: { code: '81304-8', publishedName: 'Variant analysis method [Type]', confirmedOn: '2026-12-18' },
 } as const;
 
-export type PgxLoincCode = (typeof PGX_LOINC_CODES)[keyof typeof PGX_LOINC_CODES];
+export type PgxLoincCode = (typeof PGX_LOINC_CODES)[keyof typeof PGX_LOINC_CODES]['code'];
 
 export const ALLOWLISTED_OBSERVATION_LOINC_CODES: ReadonlySet<string> = new Set<string>([
-  PGX_LOINC_CODES.MASTER_GENETIC_PANEL,
-  PGX_LOINC_CODES.GENOTYPE_DISPLAY,
-  PGX_LOINC_CODES.GENE_STUDIED,
-  PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE,
-  PGX_LOINC_CODES.METABOLIZER_PHENOTYPE,
-  PGX_LOINC_CODES.GENOMIC_DNA_CHANGE,
-  PGX_LOINC_CODES.COPY_NUMBER,
-  PGX_LOINC_CODES.THERAPEUTIC_IMPLICATION,
-  PGX_LOINC_CODES.ASSAY_METHOD,
+  PGX_LOINC_CODES.MASTER_GENETIC_PANEL.code,
+  PGX_LOINC_CODES.GENOTYPE_DISPLAY.code,
+  PGX_LOINC_CODES.GENE_STUDIED.code,
+  PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code,
+  PGX_LOINC_CODES.GENOMIC_DNA_CHANGE.code,
+  PGX_LOINC_CODES.COPY_NUMBER.code,
+  PGX_LOINC_CODES.ASSAY_METHOD.code,
 ]);
 
 export interface AllowlistedGene {

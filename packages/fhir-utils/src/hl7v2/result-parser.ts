@@ -270,7 +270,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         continue;
       }
 
-      if (obxLoinc === PGX_LOINC_CODES.ASSAY_METHOD) {
+      if (obxLoinc === PGX_LOINC_CODES.ASSAY_METHOD.code) {
         const methodText = component(rawVal, 1) || component(rawVal, 0);
         if (methodText) assayMethod = methodText;
         lastSubId = null;
@@ -281,9 +281,9 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       group.status = obxStatus;
       lastSubId = subId;
 
-      if (obxLoinc === PGX_LOINC_CODES.GENE_STUDIED) {
+      if (obxLoinc === PGX_LOINC_CODES.GENE_STUDIED.code) {
         group.geneToken = component(rawVal, 0) || component(rawVal, 1) || null;
-      } else if (obxLoinc === PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE || obxLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY) {
+      } else if (obxLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code) {
         const val = component(rawVal, 1) || component(rawVal, 0);
         if (group.diplotypeText && val && group.diplotypeText !== val) {
           holdReasons.push({
@@ -295,14 +295,14 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
           group.diplotypeText = val;
           group.diplotypeLoinc = obxLoinc;
         }
-      } else if (obxLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE || obxLoinc === PGX_LOINC_CODES.THERAPEUTIC_IMPLICATION) {
+      } else if (obxLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code) {
         group.phenotypeText = component(rawVal, 1) || component(rawVal, 0) || null;
-      } else if (obxLoinc === PGX_LOINC_CODES.COPY_NUMBER) {
+      } else if (obxLoinc === PGX_LOINC_CODES.COPY_NUMBER.code) {
         const parsedInt = Number.parseInt(component(rawVal, 0), 10);
         if (Number.isInteger(parsedInt) && parsedInt >= 0 && parsedInt <= 20) {
           group.copyNumber = parsedInt;
         }
-      } else if (obxLoinc === PGX_LOINC_CODES.GENOMIC_DNA_CHANGE) {
+      } else if (obxLoinc === PGX_LOINC_CODES.GENOMIC_DNA_CHANGE.code) {
         group.variantHgvs = component(rawVal, 1) || component(rawVal, 0) || null;
       }
     }
@@ -386,7 +386,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       findingId: `hl7-obx-${group.subId}`,
       gene: resolvedGene.symbol,
       hgncId: resolvedGene.hgncId,
-      loincCode: group.diplotypeLoinc ?? PGX_LOINC_CODES.GENOTYPE_DISPLAY,
+      loincCode: group.diplotypeLoinc ?? PGX_LOINC_CODES.GENOTYPE_DISPLAY.code,
       status: group.status,
       analyticalState,
       reportedCall,
