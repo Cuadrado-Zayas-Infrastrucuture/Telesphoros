@@ -24,7 +24,7 @@ One schema covers both channels: [`packages/fhir-utils/src/contracts.ts`](../pac
 
 **Allowlisted genes (18 Tier-1 CPIC/FDA genes, with HGNC ids):** CYP2C19 (HGNC:2621), CYP2D6 (HGNC:2625), CYP2C9 (HGNC:2623), CYP3A5 (HGNC:2638), CYP4F2 (HGNC:2645), SLCO1B1 (HGNC:10959), VKORC1 (HGNC:23663), TPMT (HGNC:12014), NUDT15 (HGNC:23063), DPYD (HGNC:3012), UGT1A1 (HGNC:12530), HLA-A (HGNC:4931), HLA-B (HGNC:4932), G6PD (HGNC:4057), IFNL3 (HGNC:18365), MT-RNR1 (HGNC:7470), RYR1 (HGNC:10483), CACNA1S (HGNC:1397). Anything outside the allowlist holds.
 
-**Allowlisted LOINC codes (9 observation codes, plus the report code):** `51969-4` (genetic analysis report), `81247-9` (master genetic panel), `84413-4` (genotype display), `48018-6` (gene studied), `81263-6` (star allele diplotype), `81252-9` (metabolizer phenotype), `81290-9` (genomic DNA change), `82309-6` (copy number), `53037-8` (therapeutic implication), `82122-3` (assay method).
+**Allowlisted LOINC codes (7 observation codes, plus the report code), by their published names:** `51969-4` (Genetic analysis report), `81247-9` (Master HL7 genetic variant reporting panel), `84413-4` (Genotype display name; star-allele diplotypes go here), `48018-6` (Gene studied [ID]), `53040-2` (Genetic variation's effect on drug metabolism; the metabolizer phenotype), `81290-9` (Genomic DNA change (gHGVS)), `82155-3` (Genomic structural variant copy number), `81304-8` (Variant analysis method [Type]). Anything else holds. Until 2026-12-18 this list gave `81263-6`, `81252-9`, `82309-6`, `82122-3` and `53037-8` meanings LOINC does not; a message that uses one of them now holds.
 
 ## Per-channel expectations
 

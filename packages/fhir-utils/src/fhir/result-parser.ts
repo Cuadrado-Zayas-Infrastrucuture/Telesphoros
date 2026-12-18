@@ -254,10 +254,10 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
   }
 
   const reportLoinc = findLoincCode(report.code);
-  if (reportLoinc !== PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT) {
+  if (reportLoinc !== PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code) {
     holdReasons.push({
       code: 'unrecognized-loinc-code',
-      message: `DiagnosticReport.code must include LOINC ${PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT} (got "${reportLoinc ?? 'missing'}").`,
+      message: `DiagnosticReport.code must include LOINC ${PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code} (got "${reportLoinc ?? 'missing'}").`,
       path: 'DiagnosticReport.code',
     });
   }
@@ -321,7 +321,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     const members = asArray(obs.hasMember)
       .map((m) => extractReferenceId(m))
       .filter((m): m is string => m !== null);
-    if (loinc === PGX_LOINC_CODES.MASTER_GENETIC_PANEL && members.length > 0) {
+    if (loinc === PGX_LOINC_CODES.MASTER_GENETIC_PANEL.code && members.length > 0) {
       for (const memberRef of members) enqueueObservation(memberRef);
       return;
     }
@@ -356,7 +356,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     const obsMethod = extractCodeableText(obs.method);
     if (obsMethod && !assayMethod) assayMethod = obsMethod;
 
-    if (obsLoinc === PGX_LOINC_CODES.ASSAY_METHOD) {
+    if (obsLoinc === PGX_LOINC_CODES.ASSAY_METHOD.code) {
       const val = asNonBlankString(obs.valueString) ?? extractCodeableText(obs.valueCodeableConcept);
       if (val) assayMethod = val;
       for (const note of extractNoteTexts(obs)) assayLimitations.push(note);
@@ -386,21 +386,21 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
         continue;
       }
 
-      if (compLoinc === PGX_LOINC_CODES.GENE_STUDIED) {
+      if (compLoinc === PGX_LOINC_CODES.GENE_STUDIED.code) {
         const codings = extractCodings(comp.valueCodeableConcept);
         const hgncCoding = codings.find((c) => c.system === HGNC_SYSTEM || c.code?.startsWith('HGNC:'));
         rawGeneToken = hgncCoding?.code ?? hgncCoding?.display ?? extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
-      } else if (compLoinc === PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE || compLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY) {
+      } else if (compLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code) {
         componentDiplotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
-      } else if (compLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE || compLoinc === PGX_LOINC_CODES.THERAPEUTIC_IMPLICATION) {
+      } else if (compLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code) {
         componentPhenotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
-      } else if (compLoinc === PGX_LOINC_CODES.COPY_NUMBER) {
+      } else if (compLoinc === PGX_LOINC_CODES.COPY_NUMBER.code) {
         const qty = asRecord(comp.valueQuantity)?.value;
         const intVal = typeof comp.valueInteger === 'number' ? comp.valueInteger : typeof qty === 'number' ? qty : null;
         if (intVal !== null && Number.isInteger(intVal) && intVal >= 0 && intVal <= 20) {
           componentCopyNumber = intVal;
         }
-      } else if (compLoinc === PGX_LOINC_CODES.GENOMIC_DNA_CHANGE) {
+      } else if (compLoinc === PGX_LOINC_CODES.GENOMIC_DNA_CHANGE.code) {
         componentVariantHgvs = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
       }
     }
@@ -436,8 +436,8 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     const obsStatus = KNOWN_FINDING_STATUSES.has(obsStatusRaw) ? (obsStatusRaw as PgxCanonicalFinding['status']) : 'unknown';
 
     const topLevelValue = extractCodeableText(obs.valueCodeableConcept) ?? asNonBlankString(obs.valueString);
-    const diplotypeText = componentDiplotype ?? (obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY || obsLoinc === PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE ? topLevelValue : null);
-    const phenotypeText = componentPhenotype ?? (obsLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE || obsLoinc === PGX_LOINC_CODES.THERAPEUTIC_IMPLICATION ? topLevelValue : null);
+    const diplotypeText = componentDiplotype ?? (obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code ? topLevelValue : null);
+    const phenotypeText = componentPhenotype ?? (obsLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code ? topLevelValue : null);
 
     let analyticalState: PgxCanonicalFinding['analyticalState'] = 'no-call';
     let reportedCall: PgxCanonicalFinding['reportedCall'] = null;

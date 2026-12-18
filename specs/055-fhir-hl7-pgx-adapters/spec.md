@@ -19,7 +19,7 @@ Implement the pure, deterministic, fail-closed interchange layer in `packages/fh
 ## 2. Clinical-Safety & Determinism Invariants
 
 - **Zero network / zero DB / zero randomness:** Pure functions only. FHIR order `urn:uuid:*` references are derived deterministically via SHA-256 of `orderId` + resource role.
-- **Strict allowlists:** Only allowlisted LOINC codes (`51969-4`, `81247-9`, `84413-4`, `48018-6`, `81263-6`, `81252-9`, `81290-9`, `82309-6`, `53037-8`, `82122-3`) and Tier-1 CPIC/FDA HGNC pharmacogenes are accepted.
+- **Strict allowlists:** Only allowlisted LOINC codes (`51969-4`, `81247-9`, `84413-4`, `48018-6`, `53040-2`, `81290-9`, `82155-3`, `81304-8`; corrected 2026-12-18) and Tier-1 CPIC/FDA HGNC pharmacogenes are accepted.
 - **Fail-closed holds:** Any missing provenance, non-final/unsupported status, unrecognized LOINC code, unallowlisted gene, conflicting duplicate target call, ambiguous/no-call value, missing assay limitations, malformed payload, or oversized payload (>2 MiB default) produces `status: "held"` with coded `holdReasons[]`.
 - **Verbatim original text:** Every discrete call retains `originalText` exactly as reported by the laboratory.
 - **No LLM/vision PDF parsing:** Embedded PDFs are hashed (`sha256` + `sizeBytes`) as `auditAttachments` only.

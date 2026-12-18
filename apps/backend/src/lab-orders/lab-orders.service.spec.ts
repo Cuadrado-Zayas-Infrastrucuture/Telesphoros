@@ -38,7 +38,7 @@ function makeFhirBundle(placerOrderNumber: string, status = 'final') {
             { system: 'https://syn-lab.example/filler-order', value: 'FILL-9001' },
           ],
           status,
-          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT }] },
+          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code }] },
           subject: { reference: 'Patient/syn-pat-1' },
           issued: '2026-12-01T14:30:00Z',
           result: [{ reference: 'Observation/obs-1' }],
@@ -51,11 +51,11 @@ function makeFhirBundle(placerOrderNumber: string, status = 'final') {
           resourceType: 'Observation',
           id: 'obs-1',
           status: 'final',
-          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE }] },
+          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENOTYPE_DISPLAY.code }] },
           valueCodeableConcept: { text: '*1/*2' },
           component: [
             {
-              code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENE_STUDIED }] },
+              code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENE_STUDIED.code }] },
               valueCodeableConcept: { coding: [{ system: HGNC_SYSTEM, code: 'HGNC:2621', display: 'CYP2C19' }] },
             },
           ],
@@ -69,11 +69,11 @@ function makeHl7Oru(placerOrderNumber: string) {
   return [
     'MSH|^~\\&|SYN_LAB|SYN_FAC|TELESPHOROS|tenant-a|20261201143000||ORU^R01^ORU_R01|CTRL-1|T|2.5.1',
     'PID|1||syn-pat-1^^^TELESPHOROS||SYNTHETIC^PATIENT',
-    `OBR|1|${placerOrderNumber}|FILL-HL7-1|51969-4^Genetic analysis summary panel^LN|||20261201100000|||||||||||||||20261201143000|||F`,
+    `OBR|1|${placerOrderNumber}|FILL-HL7-1|51969-4^Genetic analysis report^LN|||20261201100000|||||||||||||||20261201143000|||F`,
     'NTE|1|L|SYNTHETIC ONLY. GRCh38 PharmVar v6.1.',
     'OBX|1|CWE|48018-6^Gene Studied^LN|1|HGNC:2625^CYP2D6^HGNC||||||F',
-    'OBX|2|ST|81263-6^Star Allele Diplotype^LN|1|*1/*2x2||||||F',
-    'OBX|3|NM|82309-6^Copy Number^LN|1|3||||||F',
+    'OBX|2|ST|84413-4^Genotype display name^LN|1|*1/*2x2||||||F',
+    'OBX|3|NM|82155-3^Genomic structural variant copy number^LN|1|3||||||F',
     `OBX|4|ED|51969-4^Synthetic PDF^LN||SYN_LAB^application^pdf^Base64^${SYNTHETIC_PDF_B64}||||||F`,
   ].join('\r');
 }

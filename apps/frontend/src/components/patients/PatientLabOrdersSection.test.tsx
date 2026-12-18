@@ -156,7 +156,7 @@ it('ingests FHIR R4 (ready) and HL7 v2 (held) structured results fail-closed, in
           findingId: 'F-1',
           gene: 'CYP2C19',
           hgncId: 'HGNC:2621',
-          loincCode: '81263-6',
+          loincCode: '84413-4',
           status: 'final',
           analyticalState: 'resolved',
           reportedCall: { kind: 'diplotype', originalText: '*2/*2', value: '*2/*2', copyNumber: null },

@@ -70,7 +70,7 @@ export function buildHl7OmlO21(input: PgxLabOrderRequest): string {
     `MSH|^~\\&|TELESPHOROS|${escapeHl7Value(req.tenantId)}|PGX_LAB|${escapeHl7Value(req.orderingOrganization)}|${ts}||OML^O21^OML_O21|${escapeHl7Value(req.orderId)}|${processingId}|2.5.1`,
     `PID|1||${escapeHl7Value(req.patientRef)}^^^TELESPHOROS||SYNTHETIC^PATIENT||${dob}`,
     `ORC|NW|${escapeHl7Value(req.orderId)}|||||^^^${ts}^^${HL7_PRIORITY_MAP[req.priority]}||${ts}|||${npiField}`,
-    `OBR|1|${escapeHl7Value(req.orderId)}||${PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT}^${escapeHl7Value(req.panelDisplay)}^LN^${escapeHl7Value(req.panelCode)}^${escapeHl7Value(req.panelDisplay)}^L|||${ts}|||||||||${npiField}`,
+    `OBR|1|${escapeHl7Value(req.orderId)}||${PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code}^${escapeHl7Value(req.panelDisplay)}^LN^${escapeHl7Value(req.panelCode)}^${escapeHl7Value(req.panelDisplay)}^L|||${ts}|||||||||${npiField}`,
     `NTE|1|L|${escapeHl7Value(`TARGETS:${geneList};TAT:${req.tatTier};CONSENT:${req.consentRecordId}`)}`,
     `SPM|1|${escapeHl7Value(req.orderId)}-SPM-1||${specimenCoding.code}^${escapeHl7Value(specimenCoding.display)}^SCT`,
   ];

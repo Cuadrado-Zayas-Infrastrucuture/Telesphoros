@@ -23,7 +23,7 @@ function makeReadyFhirBundle(placerOrderNumber: string) {
             { system: 'https://syn-lab.example/filler-order', value: 'FILL-PG-1' },
           ],
           status: 'final',
-          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT }] },
+          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code }] },
           subject: { reference: 'Patient/syn-pat-1' },
           issued: '2026-12-01T14:30:00Z',
           result: [{ reference: 'Observation/obs-1' }],
@@ -36,11 +36,11 @@ function makeReadyFhirBundle(placerOrderNumber: string) {
           resourceType: 'Observation',
           id: 'obs-1',
           status: 'final',
-          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.STAR_ALLELE_DIPLOTYPE }] },
+          code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENOTYPE_DISPLAY.code }] },
           valueCodeableConcept: { text: '*1/*2' },
           component: [
             {
-              code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENE_STUDIED }] },
+              code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENE_STUDIED.code }] },
               valueCodeableConcept: { coding: [{ system: HGNC_SYSTEM, code: 'HGNC:2621', display: 'CYP2C19' }] },
             },
           ],
