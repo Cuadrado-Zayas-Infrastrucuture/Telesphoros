@@ -2,7 +2,7 @@
 # Layer order follows how often each input changes, so an edit reruns only the steps that read it: a docs, spec, Terraform, CI, frontend or test edit
 # reruns nothing here, a worker edit only the worker bundle, a backend edit the backend build and the steps after it. Every COPY names its files; the
 # build stage never copies the whole context (.github/ci/cache.test.mjs and guard.test.mjs hold this order and these inputs).
-FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 WORKDIR /workspace
 RUN npm install --global pnpm@10.28.0
 # Dependency fetch depends only on reviewed lock/workspace inputs.
@@ -66,7 +66,7 @@ COPY infrastructure/docker/runtime-rootfs.cjs infrastructure/docker/
 RUN node infrastructure/docker/runtime-rootfs.cjs check /output
 
 # Reads nothing from the build stage, so it stays cached across application changes and builds beside the build stage.
-FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS runtime_files
+FROM node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS runtime_files
 # Fixed versions from the blocking scan; unavailable fixes fail the build. glibc and dpkg are below the gate (Debian rates them medium/low) but
 # the registry scan reports them high, and Debian has fixes (2026-10-30), so they are pinned too.
 RUN apt-get update && apt-get install --yes --no-install-recommends --only-upgrade \

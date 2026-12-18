@@ -9,7 +9,7 @@ Instructions for AI coding agents working in this repository, for any tool. Peop
 - [docs/architecture.md](docs/architecture.md): module boundaries and data flows.
 
 ## Stack & key directories
-`pnpm@10.28.0` monorepo on Node `22.23.5` (`.nvmrc`), TypeScript 6, ESLint 10, Prettier 3.9.
+`pnpm@10.28.0` monorepo on Node `22.24.0` (`.nvmrc`), TypeScript 6, ESLint 10, Prettier 3.9.
 - `apps/backend`: NestJS 12 API, PostgreSQL 16 (forced RLS, append-only hash-chained ledger), S3 versioned intake, Jest 30.
 - `apps/frontend`: React 19, Vite 8, Tailwind 4, Vitest 5, Playwright, axe-core, strict branding gate (`apps/frontend/AGENTS.md`).
 - `apps/worker`: PostgreSQL job queue, transactional outbox, verification and sweep workers.
@@ -18,7 +18,7 @@ Instructions for AI coding agents working in this repository, for any tool. Peop
 - `tests/smart-pilot`: local, synthetic-only SMART/FHIR rehearsal with its own entry (`src/start.ts`); the package you run rather than import.
 - `infrastructure/`: Terraform (`terraform/`, `terraform-state/`), Docker guards; `knowledge/`: versioned clinical knowledge (`cpic/` empty until clinical sign-off); `sidecars/report-reader/`: Python test-only reader wrapper; `specs/` and `docs/status/`.
 
-## Exact commands (run from repo root, Node `22.23.5`)
+## Exact commands (run from repo root, Node `22.24.0`)
 - Install: `pnpm install --frozen-lockfile`
 - Core checks: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`
 - Guards & status: `pnpm test:infra`, `pnpm test:ci-config`, `pnpm check:workflows`, `pnpm status:index`
