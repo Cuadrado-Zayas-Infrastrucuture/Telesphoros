@@ -317,7 +317,7 @@ export function terraformJobProblems(text) {
   if (!policyStep.includes('FD7A_TEST_EVIDENCE_DIR: ${{ runner.temp }}')) problems.push('the policy test must keep its evidence directory');
   if (/^ {4}(?:if|continue-on-error|defaults|env):/m.test(withoutScopeGate(job)) || /^defaults:/m.test(text.split(/^jobs:\s*$/m)[0])) problems.push('Terraform gate must be unconditional and run from the repository root');
   if (!/^ {4}timeout-minutes: 15$/m.test(job)) problems.push('retain the existing Terraform timeout');
-  if (!/^ {2}NODE_VERSION: "22\.23\.5"$/m.test(text)) problems.push('retain the exact Node runtime');
+  if (!/^ {2}NODE_VERSION: "22\.24\.0"$/m.test(text)) problems.push('retain the exact Node runtime');
   const runtime = (uses, version, extra) => {
     const step = blocks.find(b => b.includes(uses) && b.includes(version)) ?? '';
     if (blocks.filter(b => b.includes(uses)).length !== 1 || !step || !step.includes(extra) || /^        (?:if|continue-on-error):/m.test(step)) problems.push('pinned runtime setup: ' + uses);
@@ -806,8 +806,8 @@ test('Terraform gate refuses optional, swallowed, filtered, cached or misplaced 
   ])
     variants.push([`job-level ${setting}`, workflow.replace(terraformJobHead, '  terraform:\n    ' + setting + '\n    name: terraform\n')]);
   variants.push(['top-level defaults', workflow.replace('jobs:\n', 'defaults:\n  run:\n    working-directory: infrastructure/terraform\njobs:\n')]);
-  variants.push(['NODE_VERSION 22', workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22"')]);
-  variants.push(['TF_CLI_ARGS_test', workflow.replace('  NODE_VERSION: "22.23.5"', '  NODE_VERSION: "22.23.5"\n  TF_CLI_ARGS_test: -filter=tests/policy.tftest.hcl')]);
+  variants.push(['NODE_VERSION 22', workflow.replace('  NODE_VERSION: "22.24.0"', '  NODE_VERSION: "22"')]);
+  variants.push(['TF_CLI_ARGS_test', workflow.replace('  NODE_VERSION: "22.24.0"', '  NODE_VERSION: "22.24.0"\n  TF_CLI_ARGS_test: -filter=tests/policy.tftest.hcl')]);
   variants.push([
     'adversarial cached result step',
     workflow.replace(
