@@ -9,7 +9,7 @@ import {
   type PgxCanonicalIngestionResult,
   type PgxHoldReason,
 } from '../contracts';
-import { isSameGene, isSameText, readExactCopyNumber } from '../lab-values';
+import { genomeVersionsIn, isSameGene, isSameText, namesOtherGene, readExactCopyNumber } from '../lab-values';
 import { ALLOWLISTED_OBSERVATION_LOINC_CODES, PGX_LOINC_CODES, resolveAllowlistedGene } from '../terminology';
 import { unescapeHl7Value } from './order-builder';
 
@@ -24,7 +24,14 @@ const OBR_STATUS_MAP: Record<string, PgxCanonicalFinding['status']> = {
 /** For OBR-25 and for each OBX-11: a final report can still carry a result the laboratory has withdrawn. */
 const ACCEPTED_STATUSES = new Set(['F', 'C', 'A']);
 
-function buildHl7Hold(rawBytes: number, rawSha256: string, receivedAt: string, synthetic: boolean, holdReasons: PgxHoldReason[]): PgxCanonicalIngestionResult {
+function buildHl7Hold(
+  rawBytes: number,
+  rawSha256: string,
+  receivedAt: string,
+  synthetic: boolean,
+  holdReasons: PgxHoldReason[],
+  placerOrderNumber: string | null = null,
+): PgxCanonicalIngestionResult {
   return pgxCanonicalIngestionResultSchema.parse({
     schemaVersion: PGX_INGESTION_SCHEMA_VERSION,
     channel: 'hl7-v2-oru-r01',
@@ -37,7 +44,7 @@ function buildHl7Hold(rawBytes: number, rawSha256: string, receivedAt: string, s
       rawPayloadSha256: rawSha256,
       rawPayloadBytes: rawBytes,
       sourceReportId: null,
-      placerOrderNumber: null,
+      placerOrderNumber,
       fillerOrderNumber: null,
       laboratoryId: null,
       issuedAt: null,
@@ -73,6 +80,8 @@ interface SubGroup {
   variantHgvs: string | null;
   /** Two segments of the group name different genes. */
   genesDisagree: boolean;
+  /** Gene names sent beside the gene id. */
+  geneNames: string[];
   /** Two segments of the group state different variants. */
   variantsDisagree: boolean;
   status: PgxCanonicalFinding['status'];
@@ -127,6 +136,15 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
     ]);
   }
 
+  // Nothing in a later segment says which patient or message it belongs to, so a mixed payload stores no result at all.
+  const segments = lines.map((line) => line.split('|'));
+  const patients = new Set(segments.filter((fields) => fields[0] === 'PID').map((fields) => component(fields[3], 0)));
+  if (segments.filter((fields) => fields[0] === 'MSH').length > 1 || patients.size > 1) {
+    const firstOrder = component(segments.find((fields) => fields[0] === 'OBR')?.[2], 0) || null; // shows the hold on that order
+    const reason = { code: 'malformed-payload', message: 'HL7 v2 payload holds more than one message or patient; send each on its own.', path: 'PID-3' } as const;
+    return buildHl7Hold(rawBytes, rawSha, receivedAt, synthetic, [reason], firstOrder);
+  }
+
   const holdReasons: PgxHoldReason[] = [];
   const laboratoryId = component(mshFields[2], 0) || component(mshFields[3], 0) || null;
   const msgDateTime = (mshFields[6] ?? '').trim() || null;
@@ -160,7 +178,6 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
   let observedAt: string | null = null;
   let obrStatusRaw: string | null = null;
   let assayMethod: string | null = null;
-  let referenceAssembly: string | null = null;
   let nomenclatureVersion: string | null = null;
   const reportLimitations: string[] = [];
   const auditAttachments: PgxAuditAttachment[] = [];
@@ -180,6 +197,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         copyNumber: null,
         variantHgvs: null,
         genesDisagree: false,
+        geneNames: [],
         variantsDisagree: false,
         status: 'final',
         withdrawn: false,
@@ -204,8 +222,17 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
 
     if (seg === 'OBR') {
       hasObr = true;
-      placerOrderNumber = component(fields[2], 0) || placerOrderNumber;
-      fillerOrderNumber = component(fields[3], 0) || fillerOrderNumber;
+      const placer = component(fields[2], 0) || null;
+      const filler = component(fields[3], 0) || null;
+      if ((placer && placerOrderNumber && placer !== placerOrderNumber) || (filler && fillerOrderNumber && filler !== fillerOrderNumber)) {
+        holdReasons.push({
+          code: 'malformed-payload',
+          message: 'HL7 v2 message holds results of more than one order; send each order on its own.',
+          path: `OBR[${i}]`,
+        });
+      }
+      placerOrderNumber ??= placer;
+      fillerOrderNumber ??= filler;
       const obrObsTime = (fields[22] ?? fields[7] ?? '').trim();
       if (obrObsTime) issuedAt = obrObsTime;
       observedAt = (fields[7] ?? '').trim() || observedAt;
@@ -223,8 +250,6 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
     if (seg === 'NTE') {
       const noteText = unescapeHl7Value((fields[3] ?? '').trim());
       if (noteText) {
-        const refMatch = noteText.match(/GRCh\d{2}/i);
-        if (refMatch && !referenceAssembly) referenceAssembly = refMatch[0];
         const nomMatch = noteText.match(/PharmVar\s+v?\d+(?:\.\d+)*/i);
         if (nomMatch && !nomenclatureVersion) nomenclatureVersion = nomMatch[0];
         if (lastSubId && groups.has(lastSubId)) {
@@ -285,7 +310,13 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
 
       if (obxLoinc === PGX_LOINC_CODES.ASSAY_METHOD.code) {
         const methodText = component(rawVal, 1) || component(rawVal, 0);
-        if (methodText) assayMethod = methodText;
+        if (!ACCEPTED_STATUSES.has(obxStatusRaw)) {
+          holdReasons.push({
+            code: 'unsupported-report-status',
+            message: `OBX[${setId}]-11 method status "${obxStatus}" is not final/amended/corrected.`,
+            path: `OBX[${setId}]-11`,
+          });
+        } else if (methodText) assayMethod = methodText;
         lastSubId = null;
         continue;
       }
@@ -312,6 +343,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         const gene = component(rawVal, 0) || component(rawVal, 1) || null;
         if (group.geneToken && gene && !isSameGene(group.geneToken, gene)) group.genesDisagree = true;
         group.geneToken ??= gene;
+        group.geneNames.push(...[component(rawVal, 1), component(rawVal, 4)].filter((name) => name.length > 0)); // CWE.2 and CWE.5
       } else if (obxLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code) {
         const val = component(rawVal, 1) || component(rawVal, 0);
         if (group.diplotypeText && val && group.diplotypeText !== val) {
@@ -399,6 +431,14 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       holdReasons.push({
         code: 'unrecognized-gene',
         message: `OBX group "${group.subId}" references unallowlisted gene "${group.geneToken}".`,
+        path: `OBX[subId=${group.subId}]`,
+      });
+      continue;
+    }
+    if ([...group.geneNames, group.diplotypeText, group.phenotypeText].some((text) => text && namesOtherGene(text, resolvedGene.symbol))) {
+      holdReasons.push({
+        code: 'conflicting-target-calls',
+        message: `OBX group "${group.subId}" names another gene than ${resolvedGene.symbol}.`,
         path: `OBX[subId=${group.subId}]`,
       });
       continue;
@@ -500,6 +540,15 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
   }
 
   const dedupLimitations = Array.from(new Set([...reportLimitations, ...findings.flatMap((f) => f.limitations)]));
+  const genomeVersions = genomeVersionsIn(dedupLimitations);
+  const referenceAssembly = genomeVersions[0] ?? null;
+  if (genomeVersions.length > 1) {
+    holdReasons.push({
+      code: 'conflicting-target-calls',
+      message: `NTE notes name two genome versions: ${genomeVersions.join(' and ')}.`,
+      path: 'NTE',
+    });
+  }
   if (dedupLimitations.length === 0) {
     holdReasons.push({
       code: 'missing-assay-limitations',

@@ -18,3 +18,22 @@ export function isSameGene(a: string, b: string): boolean {
   const gene = resolveAllowlistedGene(a);
   return gene ? gene === resolveAllowlistedGene(b) : isSameText(a, b);
 }
+
+/** True when the text names a gene other than the one its result is filed under, such as "CYP2C19 *1/*2" sent for CYP2D6. */
+export function namesOtherGene(text: string, symbol: string): boolean {
+  const words = text
+    .trim()
+    .toUpperCase()
+    .split(/[\s*/:,;()[\]]+/)
+    .filter((word) => word.length > 0);
+  if (words.some((word) => (resolveAllowlistedGene(word)?.symbol ?? symbol) !== symbol)) return true;
+  // A leading symbol outside the allowlist, such as CYP1A2. An rs number names a variant, not a gene.
+  const first = words[0] ?? '';
+  return /^(?!RS\d)(?=.*\d)[A-Z][A-Z0-9-]{3,11}$/.test(first) && !resolveAllowlistedGene(first);
+}
+
+/** The genome versions (GRCh37, GRCh38) that the notes mention, each once, in the order found. */
+export function genomeVersionsIn(notes: readonly string[]): string[] {
+  const found = notes.flatMap((note) => note.match(/GRCh\d{2}/gi) ?? []);
+  return found.filter((version, i) => found.findIndex((other) => isSameText(other, version)) === i);
+}
