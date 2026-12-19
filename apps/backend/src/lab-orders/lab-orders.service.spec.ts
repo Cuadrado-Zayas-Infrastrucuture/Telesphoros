@@ -18,7 +18,9 @@ import { PipelineSwitch } from '../lab-reports/pipeline-switch';
 import { InMemoryObjectStorage } from '../object-storage/in-memory-object-storage';
 import { ReportsService } from '../reports/reports.service';
 import { InMemoryLabOrdersRepository } from './lab-orders.repository';
+import type { LabOrderRecord } from './lab-orders.schemas';
 import { LabOrdersService } from './lab-orders.service';
+import { compareReportTimes } from './later-results';
 
 const SYNTHETIC_PDF_B64 = Buffer.from('%PDF-1.4\n% SYNTHETIC\n%%EOF\n', 'utf8').toString('base64');
 
@@ -297,6 +299,167 @@ describe('LabOrdersService', () => {
     });
   });
 
+  describe('a result for an order that already has one', () => {
+    const DAY_1 = '2026-12-01T14:30:00Z';
+    const DAY_2 = '2026-12-02T14:30:00Z';
+    const changed = /already has a different result/;
+    const older = /issued before/;
+
+    function report(status: string, issued: string, call = '*1/*2', extra: { note?: string; id?: string } = {}) {
+      const bundle = makeFhirBundle('ORD-LATER', status);
+      const [dr, obs] = bundle.entry.map((entry) => entry.resource as unknown as Record<string, unknown>);
+      dr!.issued = issued;
+      if (extra.id) dr!.id = extra.id;
+      if (extra.note) dr!.note = [{ text: extra.note }];
+      obs!.valueCodeableConcept = { text: call };
+      return bundle;
+    }
+    async function ordered() {
+      const context = await setup();
+      const { order } = await context.service.createOrder(tenantA, actor, {
+        patientId: context.patient.id,
+        orderNumber: 'ORD-LATER',
+        channel: 'fhir-r4',
+        orderingOrganization: 'Synthetic Clinic',
+        panelCode: 'TEL-PGX-1',
+        panelDisplay: 'Synthetic PGx Panel',
+        targetGenes: ['CYP2C19'],
+        specimenType: 'buccal-swab',
+        priority: 'stat',
+        tatTier: 'rapid-24h',
+        consentRecordId: 'syn-consent-later',
+      });
+      const change = (over: Partial<LabOrderRecord>) => void Object.assign(context.repo['orders'].get(order.id)!, over);
+      const send = (payload: Record<string, unknown>) => context.service.ingestFhir(tenantA, actor, payload);
+      const read = () => context.service.getOrder(tenantA, order.id);
+      return { ...context, order, change, send, read };
+    }
+
+    it.each([
+      ['a different final result', report('final', DAY_1), report('final', DAY_2, '*2/*2'), changed],
+      ['a final result whose limits differ', report('final', DAY_1), report('final', DAY_2, '*1/*2', { note: 'SYNTHETIC ONLY. GRCh38 PharmVar v6.1. *3 not tested.' }), changed],
+      ['the first result, after its correction', report('corrected', DAY_2, '*2/*2'), report('final', DAY_1), changed],
+      ['an older correction', report('corrected', DAY_2, '*2/*2'), report('corrected', DAY_1, '*1/*3'), older],
+      ['a second, different correction of the same time', report('amended', DAY_2, '*2/*2'), report('corrected', DAY_2, '*1/*3'), /same report time/],
+      ['a correction whose time has another form', report('final', DAY_1), report('corrected', '2026-12-02', '*2/*2'), /differ in form/],
+    ])('holds %s', async (_name, first, second, message) => {
+      const { send, read } = await ordered();
+      expect((await send(first)).status).toBe('ready');
+      const before = (await read()).order;
+      const receipt = await send(second);
+      expect(receipt.status).toBe('held');
+      expect(receipt.holdReasons).toEqual([{ code: 'unsupported-report-status', message: expect.stringMatching(message), path: expect.any(String) }]);
+      expect(receipt.canonicalResult.status).toBe('held');
+      const after = await read();
+      expect(after.order).toEqual({ ...before, elapsedHours: after.order.elapsedHours, slaRemainingHours: after.order.slaRemainingHours });
+      expect(after.receipts).toHaveLength(2);
+      // Sent again, it is the same held message and not a third one.
+      expect((await send(second)).id).toBe(receipt.id);
+      expect((await read()).receipts).toHaveLength(2);
+    });
+
+    it.each([
+      ['a newer correction', report('corrected', DAY_2, '*2/*2')],
+      ['a newer amendment', report('amended', DAY_2, '*2/*2')],
+      ['a correction that keeps the time of the first report', report('corrected', DAY_1, '*2/*2')],
+      ['the same result in a new message', report('final', DAY_2, '*1/*2', { id: 'syn-dr-2' })],
+    ])('accepts %s, and keeps the time of the first result', async (_name, second) => {
+      const { send, read, reports, patient } = await ordered();
+      await send(report('final', DAY_1));
+      const { order } = await read();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect((await send(second)).status).toBe('ready');
+      const after = await read();
+      expect(after.receipts).toHaveLength(2);
+      expect(after.order).toMatchObject({ status: 'resulted', resultedAt: order.resultedAt, linkedReportId: order.linkedReportId });
+      expect(await reports.countByPatient(tenantA, patient.id)).toBe(1);
+    });
+
+    it('compares a later result with the newest one, not with the one received last', async () => {
+      const { send } = await ordered();
+      await send(report('final', DAY_1));
+      await send(report('corrected', DAY_2, '*2/*2'));
+      // The newest result again, under an older time: the same content, so it is accepted, but it is not what the order stands on.
+      expect((await send(report('corrected', DAY_1, '*2/*2'))).status).toBe('ready');
+      expect((await send(report('corrected', '2026-12-01T20:00:00Z', '*1/*3'))).holdReasons[0]?.message).toMatch(older);
+    });
+
+    it('gives an identical resend its original receipt, also after a correction', async () => {
+      const { repo, send, read } = await ordered();
+      const first = await send(report('final', DAY_1));
+      await send(report('corrected', DAY_2, '*2/*2'));
+      const before = await read();
+      const mark = jest.spyOn(repo, 'markOrderResulted');
+      expect(await send(report('final', DAY_1))).toEqual(first);
+      expect((await read()).receipts).toEqual(before.receipts);
+      expect(mark).not.toHaveBeenCalled();
+    });
+
+    it('accepts a first result again when an assay manifest is added to it', async () => {
+      const { service, send } = await ordered();
+      const first = await send(report('final', DAY_1));
+      const bound = await service.ingestFhir(tenantA, actor, report('final', DAY_1), { assayManifest: makeSyntheticAcm() });
+      expect(bound.status).toBe('ready');
+      expect(bound.id).not.toBe(first.id);
+    });
+
+    it.each(['cancelled', 'failed'] as const)('holds a result for an order that is %s, and leaves it so', async (status) => {
+      const { change, send, read, reports, patient } = await ordered();
+      change({ status });
+      const receipt = await send(report('final', DAY_1));
+      expect(receipt.holdReasons).toEqual([{ code: 'unsupported-report-status', message: `The order is ${status}. It takes no result.`, path: 'order.status' }]);
+      expect((await read()).order).toMatchObject({ status, resultedAt: null, linkedReportId: null });
+      expect(await reports.countByPatient(tenantA, patient.id)).toBe(0);
+    });
+
+    it('does not reopen a cancelled order when its first result is sent again', async () => {
+      const { change, send, read } = await ordered();
+      const first = await send(report('final', DAY_1));
+      change({ status: 'cancelled' });
+      expect((await send(report('final', DAY_1))).id).toBe(first.id);
+      expect((await read()).order.status).toBe('cancelled');
+    });
+
+    it('completes the order on a resend when the first attempt stopped after its receipt', async () => {
+      const { repo, send, read } = await ordered();
+      const mark = jest.spyOn(repo, 'markOrderResulted').mockRejectedValueOnce(new Error('database went away'));
+      await expect(send(report('final', DAY_1))).rejects.toThrow('database went away');
+      expect((await read()).order.status).toBe('submitted');
+      const receipt = await send(report('final', DAY_1));
+      const { order, receipts } = await read();
+      expect(receipts).toHaveLength(1);
+      expect(order).toMatchObject({ status: 'resulted', resultedAt: receipt.receivedAt });
+      expect(order.linkedReportId).not.toBeNull();
+      expect(mark).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a late result late', async () => {
+      const { change, send, read } = await ordered();
+      change({ submittedAt: new Date(Date.now() - 30 * 3_600_000).toISOString() });
+      expect((await read()).order.slaStatus).toBe('breached');
+      await send(report('final', DAY_1));
+      expect((await read()).order).toMatchObject({ status: 'resulted', slaStatus: 'breached', tatBreachedAt: null });
+    });
+
+    it.each([
+      ['2026-12-01T14:30:00Z', '2026-12-01T10:30:00-05:00', -1],
+      ['20261201143000', '20261201143001', -1],
+      ['202612011430', '20261201143000', 0],
+      ['20261201143000-0500', '2026-12-01T19:30:00Z', 0],
+      ['20261201143000.1234+0000', '2026-12-01T14:29:00Z', 1],
+      ['20261202', '2026-12-01', 1],
+      ['20261201143000', '2026-12-01T14:30:00Z', null],
+      ['2026-12-01', '2026-12-01T14:30:00Z', null],
+      ['yesterday', '2026-12-01T14:30:00Z', null],
+      ['20261399', '20261201', null],
+      [null, '20261201', null],
+    ])('puts the report times %s and %s in order', (a, b, expected) => {
+      const [forward, back] = [compareReportTimes(a, b), compareReportTimes(b, a)];
+      expect(forward === null ? null : Math.sign(forward)).toBe(expected);
+      expect(back === null ? null : Math.sign(back) + 0).toBe(expected === null ? null : 0 - expected);
+    });
+  });
+
   it('bridges a ready ingestion receipt to a linked unverified structured report without forging two-person links', async () => {
     const { service, patient, reports } = await setup();
 
@@ -373,10 +536,10 @@ describe('LabOrdersService', () => {
 
     const first = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-DUP-001'));
     const second = await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-DUP-001'));
-    // The same payload, received twice: the receipts are append-only, but the linked report shell is created once.
-    expect(first.rawPayloadSha256).toBe(second.rawPayloadSha256);
+    // The same file, received twice, is one result: the resend gets the receipt of the first.
+    expect(second).toEqual(first);
     const fetched = await service.getOrder(tenantA, created.order.id);
-    expect(fetched.receipts).toHaveLength(2);
+    expect(fetched.receipts).toHaveLength(1);
     expect(await reports.countByPatient(tenantA, patient.id)).toBe(1);
     // The shell holds no file: the canonical JSON lives in the receipts, not on the report row.
     const storedReport = await reports.findById(tenantA, fetched.order.linkedReportId!);

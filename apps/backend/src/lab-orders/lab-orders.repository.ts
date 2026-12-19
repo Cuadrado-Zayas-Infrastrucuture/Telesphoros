@@ -8,6 +8,8 @@ export interface TatSweepResult {
   breachedOrderIds: string[];
 }
 
+export type ReceiptDecision = (order: LabOrderRecord, receipts: readonly IngestionReceiptRecord[]) => IngestionReceiptRecord;
+
 export abstract class LabOrdersRepository {
   abstract createOrder(record: LabOrderRecord): Promise<LabOrderRecord>;
   abstract findOrderById(tenantId: string, id: string): Promise<LabOrderRecord | null>;
@@ -21,7 +23,11 @@ export abstract class LabOrdersRepository {
     linkedReportId?: string | null,
   ): Promise<LabOrderRecord | null>;
   abstract sweepTatBreaches(tenantId: string, nowIso: string): Promise<TatSweepResult>;
-  abstract createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord>;
+  /**
+   * Stores the receipt `decide` returns, unless it is one the order already has. `decide` sees the order and its receipts, newest first,
+   * while the order is locked, so two messages that arrive together are decided one after the other.
+   */
+  abstract recordReceipt(tenantId: string, orderId: string, decide: ReceiptDecision): Promise<{ order: LabOrderRecord; receipt: IngestionReceiptRecord; isNew: boolean } | null>;
   abstract listReceiptsForOrder(tenantId: string, orderId: string): Promise<IngestionReceiptRecord[]>;
   /** One tenant's ingestion receipts, oldest first, in fixed-size pages. */
   abstract listReceipts(tenantId: string, page: { offset: number; limit: number }): Promise<IngestionReceiptRecord[]>;
@@ -76,7 +82,7 @@ export class InMemoryLabOrdersRepository extends LabOrdersRepository {
     existing.status = 'resulted';
     existing.fillerOrderNumber = fillerOrderNumber ?? existing.fillerOrderNumber;
     existing.linkedReportId = linkedReportId ?? existing.linkedReportId;
-    existing.resultedAt = resultedAt;
+    existing.resultedAt = existing.resultedAt ?? resultedAt;
     existing.updatedAt = resultedAt;
     return structuredClone(existing);
   }
@@ -99,10 +105,18 @@ export class InMemoryLabOrdersRepository extends LabOrdersRepository {
     return { breachedCount: breachedOrderIds.length, breachedOrderIds };
   }
 
-  async createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord> {
-    const copy = structuredClone(record);
-    this.receipts.set(record.id, copy);
-    return structuredClone(copy);
+  async recordReceipt(tenantId: string, orderId: string, decide: ReceiptDecision) {
+    const order = this.orders.get(orderId);
+    if (!order || order.tenantId !== tenantId) return null;
+    // Insertion order reversed, then a stable sort: newest first, also for two receipts of the same millisecond.
+    const receipts = Array.from(this.receipts.values())
+      .filter((r) => r.tenantId === tenantId && r.orderId === orderId)
+      .reverse()
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+    const receipt = decide(structuredClone(order), structuredClone(receipts));
+    const isNew = !this.receipts.has(receipt.id);
+    if (isNew) this.receipts.set(receipt.id, structuredClone(receipt));
+    return { order: structuredClone(order), receipt: structuredClone(receipt), isNew };
   }
 
   async listReceiptsForOrder(tenantId: string, orderId: string): Promise<IngestionReceiptRecord[]> {
@@ -304,7 +318,7 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
             SET status = 'resulted',
                 filler_order_number = COALESCE($3, filler_order_number),
                 linked_report_id = COALESCE($5, linked_report_id),
-                resulted_at = $4,
+                resulted_at = COALESCE(resulted_at, $4),
                 updated_at = $4
           WHERE tenant_id = $1 AND id = $2
           RETURNING *`,
@@ -339,8 +353,15 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
     });
   }
 
-  async createReceipt(record: IngestionReceiptRecord): Promise<IngestionReceiptRecord> {
-    return this.db.withTenant(record.tenantId, async (c) => {
+  async recordReceipt(tenantId: string, orderId: string, decide: ReceiptDecision) {
+    return this.db.withTenant(tenantId, async (c) => {
+      const locked = await c.query<OrderRow>('SELECT * FROM pgx_lab_orders WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenantId, orderId]);
+      if (!locked.rows[0]) return null;
+      const order = mapOrderRow(locked.rows[0]);
+      const stored = await c.query<ReceiptRow>('SELECT * FROM pgx_ingestion_receipts WHERE tenant_id = $1 AND order_id = $2 ORDER BY received_at DESC', [tenantId, orderId]);
+      const receipts = stored.rows.map(mapReceiptRow);
+      const record = decide(order, receipts);
+      if (receipts.some((receipt) => receipt.id === record.id)) return { order, receipt: record, isNew: false };
       const { rows } = await c.query<ReceiptRow>(
         `INSERT INTO pgx_ingestion_receipts (
            id, tenant_id, order_id, created_by, channel, status, raw_payload_sha256, raw_payload_bytes,
@@ -369,7 +390,7 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
           record.receivedAt,
         ],
       );
-      return mapReceiptRow(rows[0]!);
+      return { order, receipt: mapReceiptRow(rows[0]!), isNew: true };
     });
   }
 
