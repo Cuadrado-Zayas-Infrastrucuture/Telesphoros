@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type PoolClient } from 'pg';
 import { JobQueue, retryDelaySeconds, type ClaimedJob } from '@telesphoros/jobs';
-import { bindTenant } from '../../backend/test/helpers/tenant-pass';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { PERSON, TENANT_A, TENANT_B, TENANT_SUSPENDED, attemptsOf, createFixture, enqueueAs, jobRow, type Fixture } from './support';
 
 let f: Fixture;

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
 import { JobQueue } from '@telesphoros/jobs';
-import { bindTenant } from '../../backend/test/helpers/tenant-pass';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { TENANT_A, TENANT_B, TENANT_SUSPENDED, createFixture, jobRow, type Fixture } from './support';
 
 let f: Fixture;

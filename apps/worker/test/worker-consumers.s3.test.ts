@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
-import { bindTenant } from '../../backend/test/helpers/tenant-pass';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { REPORTS_BUCKET, TENANT_A, TENANT_B, createFixture, s3Client, seedReport, startWorker, until, type Fixture, type WorkerProcess } from './support';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { holdSettlements } from './settlement-gate';

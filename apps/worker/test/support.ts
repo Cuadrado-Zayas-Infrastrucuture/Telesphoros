@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, Pool } from 'pg';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../../backend/test/helpers/database';
-import { bindOrLeaveOut } from '../../backend/test/helpers/tenant-pass';
+import { bindOrLeaveOut } from '../../backend/test/helpers/tenant-binding';
 
 export const TENANT_A = 'worker-test-alpha';
 export const TENANT_B = 'worker-test-beta';

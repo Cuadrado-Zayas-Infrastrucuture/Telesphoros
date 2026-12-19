@@ -7,7 +7,7 @@ import { filesVerifyJobs } from '../src/handlers/files-verify';
 import { uploadsSweepJob } from '../src/handlers/uploads-sweep';
 import { PgJobData } from '../src/job-data';
 import { S3ObjectInspector } from '../src/storage';
-import { bindTenant } from '../../backend/test/helpers/tenant-pass';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { PERSON, REPORTS_BUCKET, TENANT_A, TENANT_B, TENANT_SUSPENDED, createFixture, enqueueAs, jobRow, s3Client, seedReport, until, type Fixture } from './support';
 
 let f: Fixture;
