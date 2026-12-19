@@ -100,7 +100,7 @@ What Telesphoros does with a submission, in order:
 
 ### What happens after ingest (current state)
 
-Today, an ingested `ready` result ends at the receipt: the order is `resulted`, the structured report shell is linked, and the findings are visible on the order's receipt card. Findings do **not** yet flow automatically into the finding-review queue or the structured assessment — that receipt-to-revision handoff is the next build, after this guide. Nothing in this guide promises it. Until it lands, findings reach review and evaluation through the existing structured-record flow.
+Today, an ingested `ready` result ends at the receipt: the order is `resulted`, the structured report shell is linked, and the findings are visible on the order's receipt card. The result also waits in the review queue until someone enters it as a structured report. A correction or a held result that arrives after that waits there too, until a later report of the same laboratory series is entered. Findings do **not** yet flow automatically into the finding-review queue or the structured assessment — that receipt-to-revision handoff is the next build, after this guide. Nothing in this guide promises it. Until it lands, findings reach review and evaluation through the existing structured-record flow.
 
 ## Assay manifests
 

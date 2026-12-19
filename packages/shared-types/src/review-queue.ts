@@ -50,7 +50,7 @@ export const reviewQueueReceiptHoldReasonSchema = z.strictObject({
 export type ReviewQueueReceiptHoldReason = z.infer<typeof reviewQueueReceiptHoldReasonSchema>;
 
 /**
- * One ingested lab result that still awaits structured entry: the receipt arrived, but no structured revision was ever stored for it, so
+ * One ingested lab result that still awaits structured entry: the receipt arrived, but no structured revision was stored after it, so
  * its findings are not in review. `reportId` is null while the receipt is held (no report shell exists yet). `canDecide` is always
  * false — there is nothing to decide on this row, and no decision control reads it.
  */
