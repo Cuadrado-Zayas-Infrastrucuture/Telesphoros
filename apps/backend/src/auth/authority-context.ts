@@ -25,6 +25,8 @@ interface RequestStore {
   capability?: RequestCapability;
   /** Why the request has no capability, once the guard has tried (`not-configured`, `issuer-unavailable`, ...). Only a label for the count. */
   capabilityAbsent?: string;
+  /** The issuer REFUSED this person (removed, unknown, or their organization is suspended), so the missing capability is an answer, not a fault. */
+  capabilityPersonRefused?: boolean;
   /** The request's correlation id, so a security event can be matched to the diagnostic log line for the same request. */
   requestId?: string;
   /** Work that has no request (the evaluation worker, spec 012): every `withTenant` call asks this for a new capability, so each transaction has its own. */
@@ -98,10 +100,17 @@ export function currentRequestCapability(): RequestCapability | undefined {
   return storage.getStore()?.capability;
 }
 
-/** Records why this request has no capability. */
-export function noteCapabilityAbsent(reason: string): void {
+/** Records why this request has no capability. `personRefused` is for the issuer's answer that this person is not current, and for nothing else. */
+export function noteCapabilityAbsent(reason: string, personRefused = false): void {
   const store = storage.getStore();
-  if (store) store.capabilityAbsent = reason;
+  if (!store) return;
+  store.capabilityAbsent = reason;
+  store.capabilityPersonRefused = personRefused;
+}
+
+/** True when the issuer refused the person. Their lookup may then run unbound: it finds nothing, and the caller is told 403, not 503. */
+export function capabilityPersonRefused(): boolean {
+  return storage.getStore()?.capabilityPersonRefused === true;
 }
 
 export function capabilityAbsentReason(): string | undefined {
@@ -116,6 +125,9 @@ export function asOrganizationWork<T>(work: () => T): T {
   // The work is not the person's, so the authority goes. The capability stays: it is the request's proof that the organization may be acted for, a fresh
   // issuance for a removed person would be refused, and a request that has none keeps the reason so its count stays labelled.
   const store = storage.getStore();
-  const kept = store?.capability || store?.capabilityAbsent ? { capability: store.capability, capabilityAbsent: store.capabilityAbsent } : undefined;
+  const kept =
+    store?.capability || store?.capabilityAbsent
+      ? { capability: store.capability, capabilityAbsent: store.capabilityAbsent, capabilityPersonRefused: store.capabilityPersonRefused }
+      : undefined;
   return storage.exit(() => (kept ? storage.run(kept, work) : work()));
 }

@@ -2,10 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { Client } from 'pg';
 import { authorityContextMiddleware, bindRequestCapability } from '../../src/auth/authority-context';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresSecurityEvents } from '../../src/security-events/security-events';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registerTenantRow } from '../helpers/membership';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Audit A3, the security-events half: a refusal recorded after the request's capability expired (an upload rejected as slow, a long write refused at
@@ -61,7 +62,7 @@ const recorded = (reason: string) =>
 
 beforeAll(async () => {
   db = await createEphemeralDatabase();
-  database = new Database({ url: db.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
   events = new PostgresSecurityEvents(database);
   await owner(async (c) => {
     await registerTenantRow(c, 'org-alpha');

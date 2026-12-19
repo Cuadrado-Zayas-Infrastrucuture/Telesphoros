@@ -42,6 +42,8 @@ process.once('message', async config => {
       const { startFakeIdp } = await import(path.join(o.root, 'packages/fake-idp/dist/index.js'));
       const app = `http://127.0.0.1:${m.ports.web}`;
       const idp = await startFakeIdp({ port: m.ports.idp, clientId: 'e2e-client', redirectUris: [app + '/auth/callback'], logoutUris: [app + '/signed-out'] }); close = () => idp.stop();
+    } else if (name === 'issuer') {
+      close = await require('./services.cjs').issuer(m);
     } else if (name === 'web') {
       const req = require('node:module').createRequire(path.join(o.root, 'apps/frontend/package.json'));
       const { preview } = await import(req.resolve('vite'));

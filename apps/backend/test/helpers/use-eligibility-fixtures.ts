@@ -1,6 +1,7 @@
 import { Client } from 'pg';
 import { appendEvent, newId } from '../../src/ledger/ledger-writer';
 import type { RecordTable } from '../../src/ledger/ledger-types';
+import { bindTenant } from './tenant-pass';
 
 /**
  * TEST AND SEED FIXTURES ONLY (spec 020 E1b, T207). The use-eligibility records have no application writer: no controller, route, service or repository
@@ -133,8 +134,7 @@ export async function writeUseRecord(appUrl: string, table: UseRecordTable, row:
   await client.connect();
   try {
     await client.query('BEGIN');
-    await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [row.tenant_id]);
-    await client.query(`SELECT set_config('app.current_actor', $1, true)`, [row.created_by]);
+    await bindTenant(client, appUrl, row.tenant_id as string, row.created_by as string);
     const written = await insertUseRecord(client, table, row);
     await client.query('COMMIT');
     return written;
@@ -172,8 +172,7 @@ export async function askUse(appUrl: string, tenantId: string, q: Question, acto
   await client.connect();
   try {
     await client.query('BEGIN');
-    await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
-    await client.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    await bindTenant(client, appUrl, tenantId, actor);
     const result = await client.query<Answer>(`SELECT * FROM use_eligibility($1, $2, $3, $4, $5, $6, $7, $8)`, [
       tenantId,
       q.patient,

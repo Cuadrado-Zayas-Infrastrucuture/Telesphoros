@@ -153,7 +153,7 @@ async function settle(w: World, runId: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase();
+  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it asserts the migrated mode and sets others itself
 });
 afterAll(async () => {
   await setMode('guc').catch(() => undefined);

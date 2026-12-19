@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { LedgerCompromisedError } from '../../src/ledger/ledger-types';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
@@ -8,6 +8,7 @@ import { Session, untilBlocked } from '../helpers/barrier';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, seedLabReport } from '../helpers/ledger-fixtures';
 import { attempt, type PgError, uuid } from '../helpers/ledger-sql';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Shared ledger containment (migration 0011, FD-2) against a REAL database: what each login may call, what `ledger_append` refuses and
 // when, the rules for clearing an incident, and the order of an in-flight write and a new incident. Synthetic data only.
@@ -19,7 +20,7 @@ let verifier: LedgerVerifier;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   verifier = LedgerVerifier.connect(pg.verifierUrl);
 }, 60_000);

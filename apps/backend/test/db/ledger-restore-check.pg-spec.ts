@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from 'pg';
 import { createBackup } from '../../src/db/backup';
-import { Database } from '../../src/db/database';
 import { MIGRATIONS_DIR, migrateUp } from '../../src/db/migrator';
 import { restoreAndVerify } from '../../src/db/restore';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { adminUrl, createEphemeralDatabase, type EphemeralDatabase, serializeRestoreSuites, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Native migrations/dumps/restores and checkpoint cleanup share this bounded service budget.
 jest.setTimeout(30_000);
@@ -42,7 +42,7 @@ const sources: EphemeralDatabase[] = [];
 async function populated(damage?: (c: Client, ids: { capture: string; tenantId: string }) => Promise<unknown>) {
   const pg = await createEphemeralDatabase();
   sources.push(pg);
-  const database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  const database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   const repo = new PostgresLedgerRecordsRepository(database);
   const verifier = LedgerVerifier.connect(pg.verifierUrl);
   const tenantId = `tenant-${randomUUID()}`;

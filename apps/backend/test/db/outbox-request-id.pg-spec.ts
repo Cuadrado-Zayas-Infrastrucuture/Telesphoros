@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { Client } from 'pg';
 import { authorityContextMiddleware } from '../../src/auth/authority-context';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import { PostgresReportsRepository } from '../../src/storage/postgres/reports.repository';
 import type { ReportRecord } from '../../src/storage/records';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registerTenantRow } from '../helpers/membership';
 import { commitUpload } from '../helpers/uploads';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Audit item 50: a job could not be traced to the request that caused it. The upload commit writes its outbox event with the request's id, and the relay
@@ -21,7 +22,7 @@ let patients: PostgresPatientsRepository;
 const HASH = 'a'.repeat(64);
 beforeAll(async () => {
   db = await createEphemeralDatabase();
-  database = new Database({ url: db.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
   reports = new PostgresReportsRepository(database);
   patients = new PostgresPatientsRepository(database);
 });

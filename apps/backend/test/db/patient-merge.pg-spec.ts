@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { LedgerIntegrityError, MergeAlreadyDecidedError, MergeRefusedError } from '../../src/ledger/ledger-types';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { seedLabReport } from '../helpers/ledger-fixtures';
+import { bindOrLeaveOut, TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Possible-duplicate flags and the merge of two patient records, at the database (migration 0021): who may write what, the graph rules the
@@ -17,7 +18,7 @@ let repo: PostgresLedgerRecordsRepository;
 let verifier: LedgerVerifier;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   verifier = LedgerVerifier.connect(pg.verifierUrl);
 });
@@ -43,8 +44,7 @@ async function asApplication<T>(tenantId: string | null, actor: string, work: (c
   await client.connect();
   try {
     await client.query('BEGIN');
-    if (tenantId !== null) await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
-    await client.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    await bindOrLeaveOut(client, pg.appUrl, tenantId, actor);
     const result = await work(client);
     await client.query('COMMIT');
     return result;

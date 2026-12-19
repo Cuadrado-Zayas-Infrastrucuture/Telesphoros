@@ -22,6 +22,9 @@ export interface IssuedCapability {
   membershipVersion: number;
 }
 
+/** The issuer's refusals that are about the PERSON: they are not a current member, or their organization is not active. Every other failure is a fault. */
+export const isPersonRefusal = (refusal: string | undefined): boolean => refusal === 'membership-not-current' || refusal === 'tenant-inactive';
+
 /** The purpose of a job capability (spec 012, migration 0056): issued to the worker holding an evaluation's job, for the person who asked. */
 export const JOB_PURPOSE = 'evaluation-job';
 

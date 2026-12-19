@@ -2,6 +2,7 @@ import { Client } from 'pg';
 import { appendEvent, newId } from '../../src/ledger/ledger-writer';
 import { captureFor, type SeededReport } from './ledger-fixtures';
 import type { PgError } from './ledger-sql';
+import { bindTenant } from './tenant-pass';
 
 /** The barrier tooling exercises the ledger itself, not the watch: its gate never closes. */
 const OPEN_GATE = { assertOpen: (): void => undefined };
@@ -25,8 +26,7 @@ export class Session {
     const client = new Client({ connectionString: url, application_name: name });
     await client.connect();
     await client.query('BEGIN');
-    await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
-    await client.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    await bindTenant(client, url, tenantId, actor);
     return new Session(client, name, actor, tenantId);
   }
 

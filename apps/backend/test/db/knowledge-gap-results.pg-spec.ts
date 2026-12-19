@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Client } from 'pg';
 import type { DrugResult, GeneInput } from '@telesphoros/cpic-schema';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { migrateDown, migrateUp } from '../../src/db/migrator';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { loadKnowledge } from '../../src/services/knowledge/knowledge-loader';
@@ -12,6 +12,7 @@ import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../h
 import { SYNTHETIC_DIR } from '../helpers/knowledge';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
 import { revertThrough } from '../helpers/migration-history';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Audit DATA-01, migration 0074: a combination with no cell is stored as `held` / `knowledge-gap`, and a result stored before the change under
 // `no-published-recommendation` with no citation stays valid. In data/fixtures/knowledge/synthetic-identifiers, drugz has no cell for GENEA
@@ -27,7 +28,7 @@ const tenant = () => `tenant-${randomUUID()}`;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   verifier = LedgerVerifier.connect(pg.verifierUrl);
 });

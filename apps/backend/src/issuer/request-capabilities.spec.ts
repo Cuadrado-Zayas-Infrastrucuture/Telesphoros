@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { authorityContextMiddleware, capabilityAbsentReason, currentRequestCapability } from '../auth/authority-context';
+import { authorityContextMiddleware, capabilityAbsentReason, capabilityPersonRefused, currentRequestCapability } from '../auth/authority-context';
 import { CapabilityIssueError, type CapabilityIssueRequest, CapabilityIssuerPort, type IssuedCapability, NullCapabilityIssuer } from './capability-issuer.port';
 import { RequestCapabilities } from './request-capabilities';
 
@@ -92,6 +92,8 @@ describe('RequestCapabilities.obtain', () => {
         await expect(new RequestCapabilities(port).obtain(ask())).resolves.toEqual({ status: 'absent', reason: expected, ...(refusal ? { refusal } : {}) });
         expect(currentRequestCapability()).toBeUndefined();
         expect(capabilityAbsentReason()).toBe(expected);
+        // Only these two answers are about the person; a busy or broken issuer must not read as "you are not a member".
+        expect(capabilityPersonRefused()).toBe(detail === 'membership-not-current' || detail === 'tenant-inactive');
       });
     },
   );

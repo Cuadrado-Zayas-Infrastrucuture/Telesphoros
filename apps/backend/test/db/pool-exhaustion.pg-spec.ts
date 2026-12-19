@@ -1,13 +1,14 @@
 import { AppException } from '../../src/common/app-exception';
 import { mapException } from '../../src/common/error-mapping';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 let ephemeral: EphemeralDatabase;
 let db: Database;
 beforeAll(async () => {
   ephemeral = await createEphemeralDatabase();
-  db = new Database({ url: ephemeral.appUrl, ssl: 'disable', max: 1 });
+  db = new TestDatabase({ url: ephemeral.appUrl, ssl: 'disable', max: 1 });
 });
 afterAll(async () => {
   await db.onModuleDestroy();

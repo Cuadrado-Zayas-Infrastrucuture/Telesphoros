@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto';
 import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { MIGRATIONS_DIR, migrateDown, migrateUp } from '../../src/db/migrator';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
 import { lastVersion, revertThrough } from '../helpers/migration-history';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Migration 0043 drops the legacy `recommendations` table (its code went in #19 and #39). Each test builds a throwaway database and replays history.
 jest.setTimeout(60_000);
@@ -159,7 +160,7 @@ describe('the report soft-delete guard after the drop', () => {
   let ledger: PostgresLedgerRecordsRepository;
   beforeAll(async () => {
     pg = await createEphemeralDatabase();
-    app = new Database({ url: pg.appUrl, ssl: 'disable' });
+    app = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
     ledger = new PostgresLedgerRecordsRepository(app);
   });
   afterAll(async () => {

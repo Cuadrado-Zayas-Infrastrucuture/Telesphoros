@@ -1,8 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /** Migration 0046: size caps on the evaluation JSON, upload policies named to roles, row-level security on security_events (assessment items 7, 11, 12). */
 let pg: EphemeralDatabase;
@@ -11,7 +12,7 @@ let repo: PostgresLedgerRecordsRepository;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
 });
 afterAll(async () => {

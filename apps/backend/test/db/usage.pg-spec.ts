@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { PostgresUsageRepository } from '../../src/storage/postgres/usage.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Usage counts (specs/010-usage) against a REAL database, read through the APPLICATION role: row-level security is part of what is tested.
 // Rows are written as the administrator so each can carry a chosen upload time. Synthetic data only.
@@ -48,7 +49,7 @@ async function report(tenant: string, sizeBytes: number, uploadedAt: Date | null
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   usage = new PostgresUsageRepository(database);
   ledger = new PostgresLedgerRecordsRepository(database);
 });

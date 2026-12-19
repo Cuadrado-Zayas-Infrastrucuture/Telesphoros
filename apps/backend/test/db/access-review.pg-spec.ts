@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 046 at the database: security_audit_review() as the application role, with the organisation and person bound as a request binds them. The
 // expected rows are written by hand; audit rows are seeded through the administrator connection, as the writer would store them. Synthetic ids only.
@@ -10,7 +11,7 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
   let database: Database;
   beforeAll(async () => {
     db = await createEphemeralDatabase();
-    database = new Database({ url: db.appUrl, ssl: 'disable' });
+    database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
   }, 60_000);
   afterAll(async () => {
     await database.onModuleDestroy();

@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { IntegrityError } from '../../src/storage/errors';
 import { PostgresPatientIdentifiersRepository } from '../../src/storage/postgres/patient-identifiers.repository';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import { seedLabReport } from '../helpers/ledger-fixtures';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * A deleted patient's identifiers used to stay active: nothing withdrew them, and the active-identifier unique index kept the value, so the same
@@ -18,7 +19,7 @@ let patients: PostgresPatientsRepository;
 let identifiers: PostgresPatientIdentifiersRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   patients = new PostgresPatientsRepository(database);
   identifiers = new PostgresPatientIdentifiersRepository(database);
 });

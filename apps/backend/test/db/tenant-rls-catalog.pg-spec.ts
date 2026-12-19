@@ -159,6 +159,46 @@ describe('tenant isolation holds for every table with a tenant_id column, whiche
   });
 });
 
+/**
+ * FR-010, over EVERY policy and function, whoever may use it (the checks above judge only what an application role can reach). Policies are already clean.
+ * The functions listed here still read a setting; enforcement needs this list to hold the binding primitives alone, or a reason for each other one.
+ */
+describe('FR-010: what in the whole schema still reads the tenant or actor setting', () => {
+  /** Not callable by an application role, so not in READS_SETTING: only the owner of security_event_append() may run it. */
+  const INTERNAL_READERS: Readonly<Record<string, string>> = {
+    'security_event_capability()': '0059: the organization and person of a security event; reads the settings only in guc and dual mode with no capability',
+  };
+  const ALL_READERS = `SELECT DISTINCT p.oid::regprocedure::text AS fn FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ $1 ORDER BY 1`;
+
+  it('no policy for any role reads the setting', async () => {
+    const all = await q<{ policy: string; text: string }>(
+      `SELECT tablename || '.' || policyname AS policy, coalesce(qual, '') || coalesce(with_check, '') AS text FROM pg_policies`,
+    );
+    expect(all.length).toBeGreaterThanOrEqual(80);
+    expect(all.filter((p) => /app\.current_(tenant_id|actor)/.test(p.text)).map((p) => p.policy)).toEqual([]);
+  });
+
+  it('only the binding primitives read it, among all functions', async () => {
+    const readers = await q<{ fn: string }>(ALL_READERS, [READS_TENANT_OR_ACTOR]);
+    expect(readers.map((r) => r.fn)).toEqual(Object.keys({ ...READS_SETTING, ...INTERNAL_READERS }).sort());
+  });
+
+  it('control: a reader that no application role may run is found here', async () => {
+    const found = await withAdmin(pg.adminUrl, async (c: Client) => {
+      await c.query('BEGIN');
+      try {
+        await c.query(
+          `CREATE FUNCTION zz_control_private() RETURNS text LANGUAGE sql AS $$ SELECT current_setting('app.current_tenant_id', true) $$; REVOKE ALL ON FUNCTION zz_control_private() FROM PUBLIC`,
+        );
+        return (await c.query<{ fn: string }>(ALL_READERS, [READS_TENANT_OR_ACTOR])).rows.map((r) => r.fn);
+      } finally {
+        await c.query('ROLLBACK');
+      }
+    });
+    expect(found).toContain('zz_control_private()');
+  });
+});
+
 describe('controls: the guard goes red on the mistakes it exists to catch', () => {
   // Each control makes its mistake inside a transaction that is rolled back, and runs the same queries the guard runs.
   const inRollback = <T>(setup: string, read: (c: Client) => Promise<T>) =>

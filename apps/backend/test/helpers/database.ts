@@ -35,6 +35,17 @@ const PRIVILEGE_ROLES = [
 ];
 const ROLE_LOCK = 4242;
 
+/**
+ * TEST_BINDING_MODE=capability (opt-in): every fixture is built in the mode that enforces tenant capabilities (DATA-01), where the bare tenant setting binds
+ * nothing, and every test application gets a real issuer. Unset, fixtures are in the mode the migrations leave. Only a migration moves the mode in a real
+ * database; here the owner of a disposable one does it, so that the suites can be run as they will be once it is enforced.
+ */
+export const bindingEnforced = (): boolean => {
+  const wanted = process.env.TEST_BINDING_MODE;
+  if (wanted !== undefined && wanted !== 'capability') throw new Error('TEST_BINDING_MODE can only be "capability" (leave it unset otherwise).');
+  return wanted === 'capability';
+};
+
 function withDatabase(url: string, database: string, credentials?: { user: string; password: string }): string {
   const parsed = new URL(url);
   parsed.pathname = `/${database}`;
@@ -56,6 +67,21 @@ export function verifierUrlFor(appUrl: string): string {
 /** The owner (superuser) URL for the database an application URL points at: what the operator command's login would use. */
 export function ownerUrlFor(appUrl: string): string {
   return withDatabase(adminUrl(), new URL(appUrl).pathname.slice(1));
+}
+
+/** The issuer login's URL for the database an application URL points at. */
+export function issuerUrlFor(appUrl: string): string {
+  return withDatabase(adminUrl(), new URL(appUrl).pathname.slice(1), { user: ISSUER_LOGIN, password: APP_LOGIN_PASSWORD });
+}
+
+export interface EphemeralDatabaseOptions {
+  migrate?: boolean;
+  signal?: AbortSignal;
+  /**
+   * `as-migrated`: in the binding mode the migrations leave, whatever TEST_BINDING_MODE says. For a spec that asserts that mode, sets the mode itself, or
+   * reverts migrations (0032 refuses to revert in any other). Each use says which.
+   */
+  binding?: 'as-migrated';
 }
 
 export interface EphemeralDatabase {
@@ -115,6 +141,8 @@ const TEMPLATE_BUILD_PREFIX = 'tplbuild_';
 export function migratedTemplateName(migrations: ReadonlyArray<Pick<Migration, 'version' | 'checksum'>> = loadMigrations()): string {
   const hash = createHash('sha256');
   for (const migration of migrations) hash.update(`${migration.version}:${migration.checksum}\n`);
+  // Its own template, so a run in one mode can never copy a database built for the other.
+  if (bindingEnforced()) hash.update('binding-mode:capability\n');
   return `${TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
 }
 
@@ -148,6 +176,7 @@ export async function ensureMigratedTemplate(base: string = adminUrl(), signal?:
       await withAdmin(withDatabase(base, build), async (migrator) => {
         signal?.throwIfAborted();
         await migrateUp(migrator);
+        if (bindingEnforced()) await migrator.query(`UPDATE tenant_binding_mode SET mode = 'capability'`);
       });
       signal?.throwIfAborted();
       await admin.query(`ALTER DATABASE ${build} RENAME TO ${template}`);
@@ -178,14 +207,14 @@ export async function ensureMigratedTemplate(base: string = adminUrl(), signal?:
  * The database, or the failure that unwound it. Registered like createTestApp's application: a caller whose hook timed out never receives
  * it, and the end of the test file cancels the build and drops what it created (see fixture-registry.ts).
  */
-export async function createEphemeralDatabase(options: { migrate?: boolean; signal?: AbortSignal } = {}): Promise<EphemeralDatabase> {
+export async function createEphemeralDatabase(options: EphemeralDatabaseOptions = {}): Promise<EphemeralDatabase> {
   let forget = () => {};
   const database = await trackedBuild((signal) => buildEphemeralDatabase({ ...options, signal }, () => forget()), options.signal);
   forget = trackLive(() => database.drop());
   return database;
 }
 
-async function buildEphemeralDatabase(options: { migrate?: boolean; signal?: AbortSignal }, onDropped: () => void): Promise<EphemeralDatabase> {
+async function buildEphemeralDatabase(options: EphemeralDatabaseOptions, onDropped: () => void): Promise<EphemeralDatabase> {
   const base = adminUrl();
   const name = `test_${randomBytes(6).toString('hex')}`;
   let created = false;
@@ -216,6 +245,8 @@ async function buildEphemeralDatabase(options: { migrate?: boolean; signal?: Abo
     });
     options.signal?.throwIfAborted();
     const url = withDatabase(base, name);
+    if (bindingEnforced() && options.binding === 'as-migrated' && options.migrate !== false)
+      await withAdmin(url, (owner) => owner.query(`UPDATE tenant_binding_mode SET mode = 'dual'`));
 
     return {
       name,

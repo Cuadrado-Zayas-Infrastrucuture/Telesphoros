@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { migrateDown } from '../../src/db/migrator';
 import { newId } from '../../src/ledger/ledger-writer';
 import { LedgerIntegrityError, SourceChangedError } from '../../src/ledger/ledger-types';
@@ -9,6 +9,7 @@ import { revertAbove } from '../helpers/migration-history';
 import { acceptanceFor, captureFor, type SeededReport, seedLabReport, sha } from '../helpers/ledger-fixtures';
 import { attempt, type PgError } from '../helpers/ledger-sql';
 import { Session, untilBlocked as untilBlockedOn } from '../helpers/barrier';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Migration 0010: the stored file of a lab report is evidence, and the database itself keeps it from changing under a capture.
 // Synthetic data only. Every refusal here has a control that must succeed, so a refusal cannot be an artefact of a broken fixture.
@@ -20,7 +21,7 @@ const tenant = () => `tenant-${randomUUID()}`;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
 });
 afterAll(async () => {
@@ -312,7 +313,7 @@ describe('a capture racing a change to the same report (decided by the lock queu
 
 describe('reverting 0010', () => {
   it('refuses to drop identities that hold data unless the session says so on purpose, and restores the 3.1 checks', async () => {
-    const db = await createEphemeralDatabase();
+    const db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
     try {
       await seedLabReport(db.adminUrl, tenant());
       await withAdmin(db.adminUrl, async (c) => {

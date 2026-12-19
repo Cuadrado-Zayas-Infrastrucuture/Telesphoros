@@ -20,7 +20,7 @@ Downloads obtain a fresh signed attachment link, validate its contract, expiry a
 
 ## Verification entry points
 
-`pnpm --filter @telesphoros/frontend e2e:storage` builds and runs the L2 suite. It requires `E2E_DATABASE_URL` supplied privately for an already provisioned, migrated disposable loopback database using a non-owner application role. Set `CHROMIUM_PATH` and `MOTO_SERVER` where needed. The test config refuses a missing database, non-loopback host, non-disposable name or the postgres login. Verify the supplied application's actual role privileges separately; a username check is not an RLS proof.
+`pnpm --filter @telesphoros/frontend e2e:storage` builds and runs the L2 suite. It requires `E2E_DATABASE_URL` supplied privately for an already provisioned, migrated disposable loopback database using a non-owner application role, and `E2E_ISSUER_DATABASE_URL`, the session issuer's own login (a member of `telesphoros_issuer` only) on the same database: the suite starts the issuer on port 3012 and the API asks it for each request's tenant capability, as when deployed. Set `CHROMIUM_PATH` and `MOTO_SERVER` where needed. The test config refuses a missing database, non-loopback host, non-disposable name or the postgres login. Verify the supplied application's actual role privileges separately; a username check is not an RLS proof.
 
 The existing browser fixture owns a fresh in-memory Moto process and refuses occupied ports. L2 tests use one worker, a generated run/bucket identity, disabled processing, and synthetic inputs. The final version-pin test deliberately adds a newer version only after other tests: L1's complete-inventory invariant must continue to reject subsequent intake in such a run. The fixture stops only its own children. This is test harness configuration, not L3 product setup, scheduler, teardown, multipart rehearsal, or production readiness.
 
@@ -30,7 +30,7 @@ Run the existing `pnpm --filter @telesphoros/frontend e2e` separately to verify 
 
 Since M1.5 the API reads each person's standing from the database, so the PostgreSQL browser suite needs its personas granted once, after the
 database is migrated and before `e2e:storage` (the in-memory browser suite needs nothing: there the development mirror grants whoever signs in).
-The nightly CI run does all of this with `scripts/e2e-storage/provision.sh` (database, migrations, application login, organizations, personas; it prints nothing secret and appends `E2E_DATABASE_URL` to the file named in `E2E_ENV_FILE`), and you can run the same script on a local server. To do it by hand instead, use the owner connection of the same disposable database (`E2E_OWNER_URL` below is the loopback superuser or table-owner URL, never the application role's):
+The nightly CI run does all of this with `scripts/e2e-storage/provision.sh` (database, migrations, application and issuer logins, organizations, personas; it prints nothing secret and appends `E2E_DATABASE_URL` and `E2E_ISSUER_DATABASE_URL` to the file named in `E2E_ENV_FILE`), and you can run the same script on a local server. To do it by hand instead, use the owner connection of the same disposable database (`E2E_OWNER_URL` below is the loopback superuser or table-owner URL, never the application role's):
 
 ```
 CLI="node apps/backend/dist/db/cli.js"; export DATABASE_MIGRATOR_URL="$E2E_OWNER_URL"

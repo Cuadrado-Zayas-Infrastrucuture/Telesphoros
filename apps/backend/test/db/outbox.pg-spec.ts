@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import { PostgresReportsRepository } from '../../src/storage/postgres/reports.repository';
 import type { ReportRecord } from '../../src/storage/records';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { commitUpload, declareUpload } from '../helpers/uploads';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // M2.3b: the upload commit writes its follow-up event INSIDE its own transaction, and the migration seeds the route and the schedules the consumers rely on.
 let db: EphemeralDatabase;
@@ -16,7 +17,7 @@ const HASH = 'a'.repeat(64);
 
 beforeAll(async () => {
   db = await createEphemeralDatabase();
-  database = new Database({ url: db.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
   reports = new PostgresReportsRepository(database);
   patients = new PostgresPatientsRepository(database);
 });

@@ -375,3 +375,39 @@ The class (a) row above for `security_audit_record` ("neither: tenant and actor 
 **R5.** It does not apply in production. `PostgresSyntheticStore` is built only in tests, and nothing outside `apps/ai-service` imports it. Its application-side calls have required a capability since 0030, and its worker side is R2.
 
 **Not run.** The ai-service's own durable PostgreSQL suites (`test:durable:pg`). They need the owned PostgreSQL runtime and its sealed manifest outside this repository, and CI does not run them either. Nothing in AWS.
+
+## Slice 5, step 1: ready to be enforced, enforcement still off, 2026-12-19
+
+No migration. Run in an offline sandbox on PostgreSQL 16.15 and Moto, Node 22.24.0; the database suites ran in two halves, each in both binding modes.
+
+| Check | Result |
+| --- | --- |
+| PostgreSQL and object-storage suites, enforced (`TEST_BINDING_MODE=capability`) | 2,645 passed, 0 failed, 2 skipped |
+| The same suites, `dual` (as CI runs them) | 2,645 passed, 0 failed, 2 skipped |
+| Backend without a database | 2,699 passed, 0 failed, 580 skipped (they need a database) |
+| Type check, lint, format, `.github/ci` (267), Terraform guards | pass |
+| Local storage rehearsal, its browser step left out | 38 checks recorded (see below) |
+| `provision.sh`, then the local issuer on the login it makes | answers on loopback, refused on another interface, stops with 0 |
+
+Four tests are marked `it.failing` in the enforced run only: they pin the known gap R7 in `tasks.md`. Suites that assert the migrated mode itself ask for `binding: 'as-migrated'`.
+
+**Deliberate faults, each run once and reverted:**
+
+| Fault | Result |
+| --- | --- |
+| a transaction without a capability is not checked | red: 1 failed |
+| a person the issuer refused gets 503, not 403 | red: 1 failed |
+| every issuer failure counts as the person's refusal | red: 1 failed |
+| the restore check ignores the binding mode | red: 2 failed |
+| the restore check skips the capability | red: 1 failed |
+| `tenant-use-terms` binds no capability | red: 2 failed |
+| `patient_identifiers_guard` reads the setting | red: 1 failed |
+| `tenant_memberships_audit` reads the setting | red: 1 failed |
+| organization work loses the request's capability | red: 2 failed |
+| a new file in the API starts work by itself | red: 1 failed |
+
+**A fault in the suite, found on the way.** `ledger-pass-lock.pg-spec.ts` simulated a killed task by ending every session on the server that held an advisory lock, other suites' included; it broke two races in `capture-decision-order.pg-spec.ts` in one run. It now ends only its own. With an unrelated session holding a lock in another database, the old statement killed it and the new one did not. The half that failed was then rerun in both modes.
+
+**The rehearsal.** The sandbox has no browser and no `lsof`, so the browser step was left out and a stand-in read the same listener facts from `/proc`. The first run that got past setup stopped once at `load()`, "Local ownership verification refused", after the crashed-staging check; the next run completed. The line that refused rejects any unexpected file in the run's folder, and the API worker writes its sweep record through a temporary file there, so a race is likely. It was not reproduced, so the cause is unproven.
+
+**Not run here.** The browser suites, `launcher-cors` and the container rehearsal (they need Chromium or Docker). A pull request's CI runs `launcher-cors` and the container rehearsal; the nightly `e2e-storage` runs the browser suite on PostgreSQL. Nothing ran in AWS, and the issuer's response time was not measured.

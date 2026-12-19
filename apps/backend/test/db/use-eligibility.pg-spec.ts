@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { Session, untilBlocked } from '../helpers/barrier';
@@ -26,6 +26,7 @@ import {
   withdrawalRow,
   writeUseRecord,
 } from '../helpers/use-eligibility-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 020 E1b at the database: the five records and the policy `use-eligibility-v1`. The expected values are written by hand; the oracle is the database's
 // own refusal (its error code and constraint name), the stored rows, or the policy's answer. Synthetic data only.
@@ -39,7 +40,7 @@ const VALIDATOR = 'syn-validator';
   let repo: PostgresLedgerRecordsRepository;
   beforeAll(async () => {
     db = await createEphemeralDatabase();
-    database = new Database({ url: db.appUrl, ssl: 'disable' });
+    database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
     repo = new PostgresLedgerRecordsRepository(database);
   }, 60_000);
   afterAll(async () => {

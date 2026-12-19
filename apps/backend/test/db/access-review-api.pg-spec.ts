@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createTestApp } from '../helpers/app';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
 import { bearer, signToken } from '../helpers/tokens';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 046 T-4 and T-5 through the API on PostgreSQL: a clinician's reads are written by the existing audit, and an admin's review resolves each one to
 // its patient. Expected values are written by hand. Synthetic ids and labels only.
@@ -23,7 +24,7 @@ let seeded: { patientId: string; reportId: string; evaluationId: string; label: 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
   app = await createTestApp({ postgresUrl: pg.appUrl, labReportPipeline: true }); // so the evaluation reads pass their gate and reach the audit
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   const ledger = new PostgresLedgerRecordsRepository(database);
   const label = `SYN-AR-${randomUUID().slice(0, 6)}`;
   const report = await seedLabReport(pg.adminUrl, ORG, { label });

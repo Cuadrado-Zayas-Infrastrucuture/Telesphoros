@@ -8,7 +8,7 @@ const net = require('node:net');
 const root = path.resolve(__dirname, '../..');
 const base = path.join(root, '.local-storage');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const names = ['postgres', 'moto', 'api', 'idp', 'web'];
+const names = ['postgres', 'moto', 'api', 'idp', 'issuer', 'web'];
 function refuse() { throw new Error('Local ownership verification refused; resources retained.'); }
 function privateDir(dir) {
   const s = fs.lstatSync(dir);
@@ -84,8 +84,8 @@ function validate(m) {
   if (m.schema !== 1 || m.synthetic !== true || !uuid.test(m.id) || m.root !== location(m.id) || m.clinicalProcessing !== 'disabled' || m.host !== '127.0.0.1') refuse();
   if (m.database !== 'synthetic_storage_' + m.id.replaceAll('-', '') || m.bucket !== 'synthetic-storage-' + m.id || m.role !== 'storage_app') refuse();
   if (!['preparing', 'ready', 'stopping', 'failed', 'removed'].includes(m.phase)) refuse();
-  if (names.some(n => !Number.isInteger(m.ports[n]) || m.ports[n] < 1024 || m.ports[n] > 65535) || new Set(Object.values(m.ports)).size !== 5) refuse();
-  if (!Array.isArray(m.processes) || m.processes.length > 5) refuse();
+  if (names.some(n => !Number.isInteger(m.ports[n]) || m.ports[n] < 1024 || m.ports[n] > 65535) || new Set(Object.values(m.ports)).size !== names.length) refuse();
+  if (!Array.isArray(m.processes) || m.processes.length > names.length) refuse();
   for (const p of m.processes) {
     if (!names.includes(p.name) || typeof p.identity !== 'string' || !p.identity.includes(path.join(__dirname, 'worker.cjs') + ' ' + m.id + ' ' + p.name)) refuse();
   }

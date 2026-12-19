@@ -30,6 +30,8 @@ export function provisionProblems({ script, doc, workflow }) {
   need(fromScript.length >= 9, `the script must create two organizations and grant the personas (found ${fromScript.length} lines)`);
   need(JSON.stringify(fromScript) === JSON.stringify(fromDoc), `the script and docs/ops/local-storage-browser.md must create the same organizations and grants\n  script only: ${fromScript.filter((l) => !fromDoc.includes(l)).join('; ') || '-'}\n  doc only: ${fromDoc.filter((l) => !fromScript.includes(l)).join('; ') || '-'}`);
   need(/^CREATE ROLE \$APP_LOGIN LOGIN [^\n]*\bNOSUPERUSER\b[^\n]*\bNOBYPASSRLS\b[^\n]* IN ROLE telesphoros_app;$/m.test(script), 'the CREATE ROLE statement must make the application login NOSUPERUSER, NOBYPASSRLS and a member of telesphoros_app (a mention in a comment does not count)');
+  need(/^CREATE ROLE \$ISSUER_LOGIN LOGIN [^\n]*\bNOSUPERUSER\b[^\n]*\bNOBYPASSRLS\b[^\n]* IN ROLE telesphoros_issuer;$/m.test(script), 'the session issuer must have its own plain login, a member of telesphoros_issuer only');
+  need(/^echo "E2E_ISSUER_DATABASE_URL=\$ISSUER_URL" >> "\$E2E_ENV_FILE"$/m.test(script), 'the script must hand the issuer URL to the suite through the file, never its output');
   need(/\[ "\$COUNTS" = "7,2" \]/.test(script), 'the script must read the membership count back from the database');
   need(/scripts\/e2e-storage\/provision\.sh/.test(workflow), 'the workflow must run scripts/e2e-storage/provision.sh');
   need(/E2E_ENV_FILE="\$GITHUB_ENV"/.test(workflow), 'the workflow must take the database URL from the script through $GITHUB_ENV, never from its log');
@@ -50,8 +52,10 @@ test('the checks report each way the three could drift (controls)', () => {
     ['a persona only in the document', { doc: real.doc.replace('grant alpha 99999999-9999-4999-8999-999999999999 admin,reviewer', 'grant alpha 99999999-9999-4999-8999-999999999999 admin,reviewer\ngrant beta 55555555-5555-4555-8555-555555555555 reader') }],
     ['a persona only in the script', { script: real.script.replace('grant alpha 77777777-7777-4777-8777-777777777777 reviewer', 'grant alpha 77777777-7777-4777-8777-777777777777 reader') }],
     ['an organization missing from the script', { script: real.script.replace(/^\$CLI tenant create --id beta.*\n/m, '') }],
-    ['a login that bypasses row-level security', { script: real.script.replace('NOCREATEROLE NOBYPASSRLS IN ROLE', 'NOCREATEROLE BYPASSRLS IN ROLE') }],
+    ['a login that bypasses row-level security', { script: real.script.replace('NOCREATEROLE NOBYPASSRLS IN ROLE telesphoros_app', 'NOCREATEROLE BYPASSRLS IN ROLE telesphoros_app') }],
     ['a login that is a superuser', { script: real.script.replace('NOSUPERUSER NOCREATEDB', 'SUPERUSER NOCREATEDB') }],
+    ['an issuer login that is also the application', { script: real.script.replace('IN ROLE telesphoros_issuer;', 'IN ROLE telesphoros_issuer, telesphoros_app;') }],
+    ['no issuer URL for the suite', { script: real.script.replace('echo "E2E_ISSUER_DATABASE_URL=$ISSUER_URL" >>', 'echo "$ISSUER_URL" >>') }],
     ['no read-back of the count', { script: real.script.replace('"7,2"', '"x"') }],
     ['the workflow stops running the script', { workflow: real.workflow.replace('scripts/e2e-storage/provision.sh', 'true') }],
     ['the workflow prints the URL', { workflow: real.workflow.replace('E2E_ENV_FILE="$GITHUB_ENV" ', '') }],

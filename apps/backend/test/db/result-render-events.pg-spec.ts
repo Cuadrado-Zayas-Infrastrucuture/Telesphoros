@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ResultRenderEvent } from '@telesphoros/shared-types';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { PostgresResultRendersRepository } from '../../src/storage/postgres/result-renders';
 import { ResultRenderNotFoundError, ResultRenderNotReaderError } from '../../src/storage/result-renders';
@@ -8,6 +8,7 @@ import { Session } from '../helpers/barrier';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
 import type { PgError } from '../helpers/ledger-sql';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 019 D02b at the database: what holds even for a writer that bypasses the API (direct SQL as the application role). Expected values are written
 // by hand; the oracle is the database's own refusal or the rows read through the administrator connection. Synthetic ids only.
@@ -19,7 +20,7 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
   let renders: PostgresResultRendersRepository;
   beforeAll(async () => {
     db = await createEphemeralDatabase();
-    database = new Database({ url: db.appUrl, ssl: 'disable' });
+    database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
     ledger = new PostgresLedgerRecordsRepository(database);
     renders = new PostgresResultRendersRepository(database);
   }, 60_000);

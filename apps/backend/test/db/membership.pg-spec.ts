@@ -16,6 +16,7 @@ import { createTestApp, membershipOf } from '../helpers/app';
 import { registeringAdmin, registerTenantRow } from '../helpers/membership';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { bearer, clinicianA } from '../helpers/tokens';
+import { bindTenant, TestDatabase } from '../helpers/tenant-pass';
 
 const TENANT = 'tenant-membership-pg';
 const OPERATOR = { by: 'operator-test', reason: 'test' };
@@ -24,7 +25,7 @@ let database: Database;
 
 beforeAll(async () => {
   db = await createEphemeralDatabase();
-  database = new Database({ url: db.appUrl, ssl: 'disable', applicationName: 'membership-pg-spec' });
+  database = new TestDatabase({ url: db.appUrl, ssl: 'disable', applicationName: 'membership-pg-spec' });
 });
 afterAll(async () => {
   await database?.onModuleDestroy();
@@ -36,11 +37,11 @@ const owner = <T>(work: (c: Client) => Promise<T>) => withAdmin(db.adminUrl, wor
 const admin = async <T>(work: (a: MembershipAdmin) => Promise<T>) => owner((c) => work(registeringAdmin(c)));
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function asApplication<T>(work: (c: Client) => Promise<T>, tenant: string | null = TENANT): Promise<T> {
+async function asApplication<T>(work: (c: Client) => Promise<T>, tenant: string | null = TENANT, actor?: string): Promise<T> {
   const client = new Client({ connectionString: db.appUrl });
   await client.connect();
   try {
-    if (tenant !== null) await client.query(`SELECT set_config('app.current_tenant_id', $1, false)`, [tenant]);
+    if (tenant !== null) await bindTenant(client, db.appUrl, tenant, actor, { session: true });
     return await work(client);
   } finally {
     await client.end();
@@ -131,7 +132,7 @@ describe('the membership table', () => {
     const who = person();
     await owner((c) => insert(c, TENANT, who));
     const call = (tenant: string | null, sub: string, version: number) =>
-      asApplication((c) => c.query('SELECT membership_assert_current($1, $2) AS ok', [sub, version]), tenant).then((r) => r.rows[0].ok);
+      asApplication((c) => c.query('SELECT membership_assert_current($1, $2) AS ok', [sub, version]), tenant, sub).then((r) => r.rows[0].ok);
     expect(await call(TENANT, who, 1)).toBe(true);
     expect(await call(TENANT, who, 2)).toBe(false); // the row has not moved to version 2
     expect(await call('tenant-elsewhere', who, 1)).toBe(false); // reads only the bound organization
@@ -206,7 +207,7 @@ describe('the commit boundary for writes', () => {
     await writer.connect();
     try {
       await writer.query('BEGIN');
-      await writer.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [TENANT]);
+      await bindTenant(writer, db.appUrl, TENANT, sub);
       await insertPatient(writer, sub, name);
       expect((await writer.query('SELECT membership_assert_current($1, $2) AS ok', [sub, version])).rows[0].ok).toBe(true); // the shared lock is now held
 

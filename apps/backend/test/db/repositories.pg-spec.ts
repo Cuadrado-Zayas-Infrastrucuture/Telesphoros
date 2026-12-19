@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { IntegrityError } from '../../src/storage/errors';
 import type { PatientsRepository } from '../../src/storage/patients.repository';
 import { InMemoryPatientsRepository } from '../../src/storage/patients.repository';
@@ -11,6 +11,7 @@ import type { ReportsRepository } from '../../src/storage/reports.repository';
 import { InMemoryReportsRepository } from '../../src/storage/reports.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { declareUpload, finishUpload } from '../helpers/uploads';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 interface Stores {
   patients: PatientsRepository;
@@ -52,7 +53,7 @@ let pgDb: EphemeralDatabase;
 let database: Database;
 beforeAll(async () => {
   pgDb = await createEphemeralDatabase();
-  database = new Database({ url: pgDb.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pgDb.appUrl, ssl: 'disable' });
 });
 afterAll(async () => {
   await database.onModuleDestroy();

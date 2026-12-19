@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import type { DisputeInput } from '../../src/storage/ledger-records';
 import { DisputeRequestReusedError } from '../../src/storage/ledger-records.repository';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Inherited audit follow-up: a retried "raise a dispute" made a second dispute for the same cell. A dispute in force holds the evaluations that rely on its cell, so
@@ -31,7 +32,7 @@ const keyed = (input: DisputeInput, id = randomUUID()): DisputeInput => ({ ...in
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
 });
 afterAll(async () => {

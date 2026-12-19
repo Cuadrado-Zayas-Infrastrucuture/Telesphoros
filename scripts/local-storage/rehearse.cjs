@@ -47,21 +47,22 @@ async function main() {
     const { Client } = services.backend('pg'); const c = new Client({ connectionString: services.dbUrl(m, 'storage_owner') });
     try { await c.connect(); const tables = ['report_captures', 'evaluations', 'capture_acceptances', 'corrections', 'cell_disputes']; for (const table of tables) assert.equal(Number((await c.query('SELECT count(*) AS n FROM ' + table)).rows[0].n), 0); record('clinical-tables-empty', { passed: true, tables }); } finally { await c.end(); }
     const restricted = new Client({ connectionString: services.dbUrl(m), connectionTimeoutMillis: 2000, query_timeout: 5000 });
+    const issuing = new Client({ connectionString: services.dbUrl(m, 'storage_owner'), connectionTimeoutMillis: 2000, query_timeout: 5000 });
     try {
-      await restricted.connect();
+      await restricted.connect(); await issuing.connect();
       const privileges = (await restricted.query('SELECT rolsuper,rolbypassrls,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user')).rows[0];
       assert.equal(Object.values(privileges).some(Boolean), false);
       assert.equal(Number((await restricted.query('SELECT count(*) AS n FROM reports')).rows[0].n), 0);
-      await restricted.query('BEGIN'); await restricted.query("SELECT set_config('app.current_tenant_id',$1,true)", ['alpha']);
+      await restricted.query('BEGIN'); await restricted.query("SELECT set_config('app.current_tenant_id',$1,true), set_config('app.capability',$2,true)", ['alpha', (await services.capability(issuing, 'alpha')).token]);
       assert.ok(Number((await restricted.query('SELECT count(*) AS n FROM reports WHERE tenant_id=$1', ['alpha'])).rows[0].n) > 0);
       await restricted.query('ROLLBACK'); record('non-owner-effective-rls', { passed: true, unscopedRows: 0, ownedTenantRowsVisible: true });
-    } finally { await restricted.end(); }
+    } finally { await restricted.end(); await issuing.end(); }
     // Refusal paths preflight before the first signal; all owned processes must stay alive.
     const manifest = path.join(m.root, 'manifest.json'), saved = o.read(manifest);
     o.atomic(manifest, saved.replace('disabled', 'enabled')); await assert.rejects(runtime.teardown(m.id)); o.atomic(manifest, saved);
     fs.renameSync(manifest, manifest + '.missing'); await assert.rejects(runtime.teardown(m.id)); fs.renameSync(manifest + '.missing', manifest);
     const sentinel = path.join(m.root, 'foreign-sentinel'); fs.writeFileSync(sentinel, 'preserve', { mode: 0o600 }); await assert.rejects(runtime.teardown(m.id)); assert.equal(fs.readFileSync(sentinel, 'utf8'), 'preserve'); fs.unlinkSync(sentinel);
-    assert.equal(m.processes.every(o.live), true); record('tampered-missing-manifest-foreign-sentinel', { passed: true, processesPreserved: 5 });
+    assert.equal(m.processes.every(o.live), true); record('tampered-missing-manifest-foreign-sentinel', { passed: true, processesPreserved: m.processes.length });
     await destroy(m); m = undefined;
     const fresh = await begin(); m = fresh; assert.deepEqual(iam(m), { users: 0, policies: 0 });
     const check = client(m); try { const buckets = await check.send(new sdk.ListBucketsCommand({})); assert.deepEqual(buckets.Buckets.map(b => b.Name), [m.bucket]); const parts = await check.send(new sdk.ListMultipartUploadsCommand({ Bucket: m.bucket })); assert.equal((parts.Uploads || []).length, 0); } finally { check.destroy(); }

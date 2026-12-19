@@ -15,6 +15,7 @@ import { createTestApp } from '../helpers/app';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registeringAdmin } from '../helpers/membership';
 import { bearer, signToken } from '../helpers/tokens';
+import { bindTenant, TestDatabase } from '../helpers/tenant-pass';
 
 const TENANT = 'tenant-session-admission';
 let pg: EphemeralDatabase;
@@ -27,8 +28,8 @@ let crypto: SessionCrypto;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: 'session-admission-writer' });
-  otherDatabase = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: 'session-admission-revoker' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: 'session-admission-writer' });
+  otherDatabase = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: 'session-admission-revoker' });
   repository = new PostgresBrowserSessionRepository(database);
   otherRepository = new PostgresBrowserSessionRepository(otherDatabase);
   crypto = new SessionCrypto('admission', new Map([['admission', randomBytes(32)]]));
@@ -122,7 +123,7 @@ async function application(operator = false) {
   const c = new Client({ connectionString: operator ? pg.adminUrl : pg.appUrl });
   await c.connect();
   await c.query('BEGIN');
-  await c.query("SELECT set_config('app.current_tenant_id', $1, true)", [TENANT]);
+  await bindTenant(c, pg.appUrl, TENANT);
   return c;
 }
 async function close(c: Client) {
@@ -367,7 +368,7 @@ it('session pool failure is 503 without exposing connection details', async () =
 
 it('pool reuse cannot leak a revoked session binding into a later bearer request', async () => {
   const { authority, row } = await session();
-  const single = new Database({ url: pg.appUrl, ssl: 'disable', max: 1 });
+  const single = new TestDatabase({ url: pg.appUrl, ssl: 'disable', max: 1 });
   expect(await otherRepository.revoke(TENANT, row.handleHash)).toBe(true);
   const id = randomUUID();
   try {
@@ -391,10 +392,14 @@ it('membership-first revocation and a role change complete without inverting the
   try {
     await blocked('session-admission-writer', 'advisory');
     // Model the future ordered revocation transaction explicitly, without enabling an HTTP logout path.
-    revoke = otherDatabase.withTenant(TENANT, async (c) => {
-      expect((await c.query('SELECT membership_assert_current($1,$2) AS ok', [authority.sub, authority.version])).rows[0].ok).toBe(true);
-      return c.query('UPDATE browser_sessions SET revoked_at=clock_timestamp() WHERE tenant_id=$1 AND handle_hash=$2 AND revoked_at IS NULL', [TENANT, row.handleHash]);
-    });
+    revoke = otherDatabase.withTenant(
+      TENANT,
+      async (c) => {
+        expect((await c.query('SELECT membership_assert_current($1,$2) AS ok', [authority.sub, authority.version])).rows[0].ok).toBe(true);
+        return c.query('UPDATE browser_sessions SET revoked_at=clock_timestamp() WHERE tenant_id=$1 AND handle_hash=$2 AND revoked_at IS NULL', [TENANT, row.handleHash]);
+      },
+      { actor: authority.sub },
+    );
     await blocked('session-admission-revoker');
     change = operator.query("UPDATE tenant_memberships SET roles='{reader}' WHERE tenant_id=$1 AND sub=$2", [TENANT, authority.sub]);
     await blocked('session-admission-membership-change');
@@ -734,7 +739,7 @@ it('a repeatable-read snapshot cannot commit after concurrent revocation', async
   // Set isolation before withTenant issues its first query.
   const url = new URL(pg.appUrl);
   url.searchParams.set('options', '-c default_transaction_isolation=repeatable\\ read');
-  const snapshotDatabase = new Database({ url: url.toString(), ssl: 'disable' });
+  const snapshotDatabase = new TestDatabase({ url: url.toString(), ssl: 'disable' });
   try {
     const outcome = await result(
       asRequest(authority, () =>

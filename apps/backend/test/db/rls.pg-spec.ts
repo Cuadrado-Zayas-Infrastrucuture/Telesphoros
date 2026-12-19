@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { bindTenant } from '../helpers/tenant-pass';
 
 type Row = Record<string, string | number | boolean | null>;
 let db: EphemeralDatabase;
@@ -32,7 +33,7 @@ async function asApp<T>(tenant: string | null, work: (q: (sql: string, params?: 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    if (tenant !== null) await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
+    if (tenant !== null) await bindTenant(client, db.appUrl, tenant);
     const result = await work((sql, params) => client.query(sql, params));
     await client.query('COMMIT');
     return result;

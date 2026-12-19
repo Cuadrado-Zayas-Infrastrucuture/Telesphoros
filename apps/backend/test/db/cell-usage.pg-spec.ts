@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import type { DisputeInput } from '../../src/storage/ledger-records';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../helpers/database';
 import { acceptanceFor, captureFor, citation, evaluationFor, seedLabReport, sha, shownResult } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 let pg: EphemeralDatabase;
 let db: Database;
@@ -12,8 +13,8 @@ let repo: PostgresLedgerRecordsRepository;
 let bypass: PostgresLedgerRecordsRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  db = new Database({ url: pg.appUrl, ssl: 'disable' });
-  admin = new Database({ url: pg.adminUrl, ssl: 'disable' });
+  db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
+  admin = new TestDatabase({ url: pg.adminUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(db);
   bypass = new PostgresLedgerRecordsRepository(admin);
 });

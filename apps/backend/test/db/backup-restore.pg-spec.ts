@@ -7,6 +7,7 @@ import { createBackup } from '../../src/db/backup';
 import { generateKeyFile, manifestMac, readKeyFile } from '../../src/db/backup-crypto';
 import { restoreAndVerify } from '../../src/db/restore';
 import { adminUrl, createEphemeralDatabase, type EphemeralDatabase, serializeRestoreSuites, withAdmin } from '../helpers/database';
+import { registerTenantRow } from '../helpers/membership';
 
 // Native migrations/dumps/restores and checkpoint cleanup share this bounded service budget.
 jest.setTimeout(30_000);
@@ -294,6 +295,39 @@ describe('restore verification is not a rubber stamp (negative controls)', () =>
     manifest.tables.reports!.policies = 3; // baseline claims something the copy cannot have (the table has two: the application's and the queue role's)
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
     failing(await restoreAndVerify({ allowUnauthenticated: true, adminUrl: clusterAdmin(), backupDir: dir }), 'row-level security settings');
+  });
+
+  // FR-016: once a capability is required, the bare setting must read nothing, and a healthy copy must not be reported as broken for it.
+  async function enforcedDatabase() {
+    const db = await seededDatabase();
+    await withAdmin(db.adminUrl, async (c) => {
+      for (const tenant of ['alice', 'bob', 'carol']) await registerTenantRow(c, tenant);
+      await c.query(`UPDATE tenant_binding_mode SET mode = 'capability'`);
+    });
+    return db;
+  }
+  it('proves isolation with a capability when the copy requires one', async () => {
+    const db = await enforcedDatabase();
+    const { dir } = await createBackup({ adminUrl: db.adminUrl, destDir: tempDir() });
+    const report = await restoreAndVerify({ allowUnauthenticated: true, adminUrl: clusterAdmin(), backupDir: dir });
+    expect(byName(report.checks, 'row-level security isolation')).toMatchObject({ ok: true });
+    expect(report.ok).toBe(true);
+  });
+
+  it.each([
+    ['a policy the bare setting opens', `tenant_id = current_setting('app.current_tenant_id', true)`, /patients with the tenant setting alone: saw 2, expected 0/],
+    ['a policy that hides the rows from their own organization', `tenant_id = (SELECT app_tenant()) AND false`, /patients with a tenant capability: saw 0, expected 2/],
+  ])('catches, in a copy that requires a capability, %s', async (_name, rule, detail) => {
+    const db = await enforcedDatabase();
+    await withAdmin(db.adminUrl, async (c) => {
+      const { rows } = await c.query<{ policyname: string }>(`SELECT policyname FROM pg_policies WHERE tablename = 'patients'`);
+      expect(rows).toHaveLength(1);
+      await c.query(`ALTER POLICY ${c.escapeIdentifier(rows[0]!.policyname)} ON patients USING (${rule})`);
+    });
+    const { dir } = await createBackup({ adminUrl: db.adminUrl, destDir: tempDir() });
+    const report = await restoreAndVerify({ allowUnauthenticated: true, adminUrl: clusterAdmin(), backupDir: dir });
+    expect(report.ok).toBe(false);
+    expect(byName(report.checks, 'row-level security isolation')).toMatchObject({ ok: false, detail: expect.stringMatching(detail) });
   });
 
   it('catches a restore target that is missing the application role (isolation cannot be proven)', async () => {

@@ -288,15 +288,17 @@ async function main(argv: string[]) {
 
   if (command === 'tenant-use-terms') {
     const client = new Client(pgClientConfig(required('DATABASE_URL')));
-    await client.connect();
+    const operator = new Client(pgClientConfig(required('DATABASE_MIGRATOR_URL')));
     try {
+      await client.connect();
+      await operator.connect();
       process.exitCode = await runTenantUseTerms(
-        new PgTenantUseTermsAdmin(client),
+        new PgTenantUseTermsAdmin(client, operator),
         [sub, ...rest].filter((a): a is string => a !== undefined),
         out,
       );
     } finally {
-      await client.end();
+      await Promise.allSettled([client.end(), operator.end()]);
     }
     return;
   }

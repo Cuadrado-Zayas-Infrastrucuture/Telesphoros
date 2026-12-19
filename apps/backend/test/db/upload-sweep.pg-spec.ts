@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { organizationRunId } from '../../src/reports/intake/scope';
 import { runUploads, sweepTenantUploads } from '../../src/reports/intake/sweep';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
@@ -9,6 +9,7 @@ import type { ReportRecord } from '../../src/storage/records';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registerTenantRow } from '../helpers/membership';
 import { commitUpload, declareUpload } from '../helpers/uploads';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // The operator's sweep of abandoned intake attempts (M2.2b): what it closes, what it must leave alone, and that it deletes nothing but a reservation.
 let db: EphemeralDatabase;
@@ -19,7 +20,7 @@ const HASH = 'a'.repeat(64);
 
 beforeAll(async () => {
   db = await createEphemeralDatabase();
-  database = new Database({ url: db.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
   reports = new PostgresReportsRepository(database);
   patients = new PostgresPatientsRepository(database);
 });

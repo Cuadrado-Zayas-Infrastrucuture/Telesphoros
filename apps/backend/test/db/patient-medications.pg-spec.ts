@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { PostgresPatientMedicationsRepository } from '../../src/storage/postgres/patient-medications.repository';
 import type { NewMedication } from '../../src/storage/patient-medications.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { seedLabReport } from '../helpers/ledger-fixtures';
 import { attempt } from '../helpers/ledger-sql';
+import { TestDatabase } from '../helpers/tenant-pass';
 const ACTOR = 'SYN-clinician';
 (process.env.TEST_DATABASE_URL ? describe : describe.skip)('patient medication database protections', () => {
   let db: EphemeralDatabase;
@@ -14,7 +15,7 @@ const ACTOR = 'SYN-clinician';
   let repository: PostgresPatientMedicationsRepository;
   beforeAll(async () => {
     db = await createEphemeralDatabase();
-    database = new Database({ url: db.appUrl, ssl: 'disable' });
+    database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
     repository = new PostgresPatientMedicationsRepository(database, new PostgresLedgerRecordsRepository(database));
   }, 60_000);
   afterAll(async () => {

@@ -2,13 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { sealField } from '../../src/patient-demographics/identity-crypto';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { PostgresPatientDemographicsRepository } from '../../src/storage/postgres/patient-demographics.repository';
 import { PostgresPatientMedicationsRepository } from '../../src/storage/postgres/patient-medications.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { seedLabReport } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Explicit opt-in through --testRegex; no timing threshold and no changes to default test selection.
 const tenant = 'syn-patient-read-benchmark';
@@ -27,7 +28,7 @@ beforeAll(async () => {
     throw new Error('PATIENT_READ_BACKGROUND_PATIENTS must be an integer from 0 to 100 per tenant.');
   }
   pg = await createEphemeralDatabase();
-  db = new Database({ url: pg.appUrl, ssl: 'disable' });
+  db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   const ledger = new PostgresLedgerRecordsRepository(db);
   medications = new PostgresPatientMedicationsRepository(db, ledger);
   demographics = new PostgresPatientDemographicsRepository(db, ledger);

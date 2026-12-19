@@ -4,7 +4,7 @@ const o = require('./ownership.cjs');
 const s = require('./services.cjs');
 const { reportsCorsRule } = require('./cors.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const ports = { postgres: 54481, moto: 5557, api: 3010, idp: 4010, web: 4173 };
+const ports = { postgres: 54481, moto: 5557, api: 3010, idp: 4010, issuer: 3012, web: 4173 };
 function environment(m) {
   return { PATH: process.env.PATH, LC_ALL: 'C', TMPDIR: path.join(m.root, 'tmp'), PYTHONUNBUFFERED: '1', NODE_ENV: 'development', LAB_REPORT_PIPELINE: 'disabled', AWS_EC2_METADATA_DISABLED: 'true', AWS_ACCESS_KEY_ID: 'synthetic-local', AWS_SECRET_ACCESS_KEY: 'synthetic-local', AWS_DEFAULT_REGION: 'us-east-2', MOTO_ALLOW_NONEXISTENT_REGION: 'false', MOTO_DISABLE_GLOBAL_CORS: 'true' };
 }
@@ -58,7 +58,7 @@ async function ready(m, name) {
         const { Client } = s.backend('pg'); const c = new Client({ connectionString: s.dbUrl(m, 'storage_owner', 'postgres'), connectionTimeoutMillis: 500 });
         try { await c.connect(); const dir = (await c.query('SHOW data_directory')).rows[0].data_directory; if (dir !== path.join(m.root, 'postgres')) throw new Error('Foreign database'); return; } finally { await c.end(); }
       }
-      const url = name === 'moto' ? s.endpoint(m) + '/moto-api/' : name === 'api' ? `http://127.0.0.1:${m.ports.api}/api/v1/health` : name === 'idp' ? `http://127.0.0.1:${m.ports.idp}/.well-known/openid-configuration` : `http://127.0.0.1:${m.ports.web}`;
+      const url = name === 'moto' ? s.endpoint(m) + '/moto-api/' : name === 'api' ? `http://127.0.0.1:${m.ports.api}/api/v1/health` : name === 'idp' ? `http://127.0.0.1:${m.ports.idp}/.well-known/openid-configuration` : name === 'issuer' ? `http://127.0.0.1:${m.ports.issuer}/livez` : `http://127.0.0.1:${m.ports.web}`;
       if ((await fetch(url, { signal: AbortSignal.timeout(500), redirect: 'error', headers: { Connection: 'close' } })).ok) return;
     } catch { /* Still starting: bounded and receipted. */ }
     await delay(100);
@@ -80,7 +80,7 @@ async function setup({ failAfter } = {}) {
     const { Client } = s.backend('pg'); const admin = new Client({ connectionString: s.dbUrl(m, 'storage_owner', 'postgres'), connectionTimeoutMillis: 2000, query_timeout: 10000 });
     try { await admin.connect(); /* Identifiers are derived exclusively from a generated UUID. */ await admin.query('CREATE DATABASE "' + m.database + '"'); } finally { await admin.end(); }
     const owner = new Client({ connectionString: s.dbUrl(m, 'storage_owner'), connectionTimeoutMillis: 2000, query_timeout: 10000 });
-    try { await owner.connect(); await s.dist('db/migrator').migrateUp(owner); await owner.query('CREATE ROLE storage_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOBYPASSRLS'); await owner.query('GRANT telesphoros_app TO storage_app'); /* Since the live-membership slice every person needs a membership: register the demo organizations and users the same way the review demo does. */ await s.seedPersonas(owner);  } finally { await owner.end(); }
+    try { await owner.connect(); await s.dist('db/migrator').migrateUp(owner); await owner.query('CREATE ROLE storage_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOBYPASSRLS'); await owner.query('GRANT telesphoros_app TO storage_app'); await owner.query('CREATE ROLE storage_issuer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOBYPASSRLS'); await owner.query('GRANT telesphoros_issuer TO storage_issuer'); /* Since the live-membership slice every person needs a membership: register the demo organizations and users the same way the review demo does. */ await s.seedPersonas(owner);  } finally { await owner.end(); }
     const app = new Client({ connectionString: s.dbUrl(m), connectionTimeoutMillis: 2000, query_timeout: 10000 });
     try { await app.connect(); const r = (await app.query('SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname=current_user')).rows[0]; if (Object.values(r).some(Boolean)) throw new Error('Unsafe application role'); const acl = (await app.query("SELECT has_table_privilege(current_user,'report_upload_attempts','SELECT') AND has_table_privilege(current_user,'report_upload_attempts','INSERT') AND has_table_privilege(current_user,'report_upload_attempts','UPDATE') AS ok")).rows[0]; if (!acl.ok) throw new Error('Application journal privileges missing'); } finally { await app.end(); }
     await launch(m, 'moto', config.moto); await ready(m, 'moto');
@@ -91,7 +91,7 @@ async function setup({ failAfter } = {}) {
       await client.send(new sdk.PutBucketCorsCommand({ Bucket: m.bucket, CORSConfiguration: { CORSRules: [reportsCorsRule(`http://127.0.0.1:${m.ports.web}`)] } }));
     } finally { client.destroy(); }
     if (failAfter === 'moto') throw new Error('Injected partial setup failure');
-    for (const name of ['idp', 'api', 'web']) { await launch(m, name); await ready(m, name); }
+    for (const name of ['idp', 'issuer', 'api', 'web']) { await launch(m, name); await ready(m, name); }
     m.phase = 'ready'; o.seal(m); return m;
   } catch (error) {
     m.phase = 'failed'; o.seal(m);
@@ -140,7 +140,7 @@ async function teardown(id) {
     // Services are still running here, so their own deletions are expected; tampering is not.
     o.checkTree(m.root, { live: true });
     m.phase = 'stopping'; o.seal(m);
-    for (const name of ['api', 'web', 'idp', 'moto', 'postgres']) {
+    for (const name of ['api', 'web', 'issuer', 'idp', 'moto', 'postgres']) {
       const p = m.processes.find(p => p.name === name); if (!p) continue;
       await stop(p);
       const c = ['postgres', 'moto'].includes(name) && childReceipt(m, name);

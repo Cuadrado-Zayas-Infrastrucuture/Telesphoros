@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from 'pg';
 import { createBackup } from '../../src/db/backup';
-import { Database } from '../../src/db/database';
 import { restoreAndVerify } from '../../src/db/restore';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { adminUrl, createEphemeralDatabase, type EphemeralDatabase, serializeRestoreSuites, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Native migrations/dumps/restores and checkpoint cleanup share this bounded service budget.
 jest.setTimeout(30_000);
@@ -36,7 +36,7 @@ let backupRoot: string;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  const database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  const database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   const repo = new PostgresLedgerRecordsRepository(database);
   const verifier = LedgerVerifier.connect(pg.verifierUrl);
   tenantId = `tenant-${randomUUID()}`;
@@ -125,7 +125,7 @@ describe('a backup of a populated ledger', () => {
       });
     });
     // And it still works: the application can append to the restored ledger, and the longer chain verifies.
-    const database = new Database({ url: withDb(pg.appUrl, name), ssl: 'disable' });
+    const database = new TestDatabase({ url: withDb(pg.appUrl, name), ssl: 'disable' });
     const verifier2 = LedgerVerifier.connect(withDb(pg.verifierUrl, name));
     try {
       const repo = new PostgresLedgerRecordsRepository(database);
@@ -195,7 +195,7 @@ describe('a backup taken while a tenant is contained (migration 0011)', () => {
     expect(open).toEqual([incident]);
 
     // And the restored database enforces it: the application cannot append for that tenant (a copy of the data, the same refusal).
-    const database = new Database({ url: withDb(pg.appUrl, name), ssl: 'disable' });
+    const database = new TestDatabase({ url: withDb(pg.appUrl, name), ssl: 'disable' });
     try {
       const repo = new PostgresLedgerRecordsRepository(database);
       const extra = await seedLabReport(withDb(pg.adminUrl, name), tenantId, 'syn-uploader', 'SYN-10');

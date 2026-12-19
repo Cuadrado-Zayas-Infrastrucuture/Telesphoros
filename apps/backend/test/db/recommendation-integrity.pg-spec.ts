@@ -77,7 +77,7 @@ it('commits NOT VALID without changing legacy mismatches, refuses new violations
 });
 
 it('rolls back validation to an unvalidated enforced constraint, then removes/reapplies the relationship', async () => {
-  const disposable = await createEphemeralDatabase();
+  const disposable = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
   try {
     await withAdmin(disposable.adminUrl, async (c) => {
       // 0021 and 0020 hold audit records (merge and patient-link decisions), so reverting them needs the same deliberate setting as the other audit migrations.

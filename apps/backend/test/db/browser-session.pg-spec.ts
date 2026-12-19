@@ -10,6 +10,7 @@ import { PostgresBrowserSessionRepository } from '../../src/storage/postgres/bro
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registeringAdmin } from '../helpers/membership';
 import { revertAbove, revertThrough, versionsFrom } from '../helpers/migration-history';
+import { bindTenant, TestDatabase } from '../helpers/tenant-pass';
 
 const A = 'tenant-session-a';
 const B = 'tenant-session-b';
@@ -25,8 +26,8 @@ const owner = <T>(work: (client: Client) => Promise<T>) => withAdmin(pg.adminUrl
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: 'm51-reader' });
-  otherDatabase = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: 'm51-revoker' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: 'm51-reader' });
+  otherDatabase = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: 'm51-revoker' });
   repository = new PostgresBrowserSessionRepository(database);
   other = new PostgresBrowserSessionRepository(otherDatabase);
   master = randomBytes(32);
@@ -56,7 +57,7 @@ async function appClient(tenant: string | null = A) {
   const client = new Client({ connectionString: pg.appUrl });
   await client.connect();
   await client.query('BEGIN');
-  if (tenant !== null) await client.query("SELECT set_config('app.current_tenant_id',$1,true)", [tenant]);
+  if (tenant !== null) await bindTenant(client, pg.appUrl, tenant);
   return client;
 }
 const end = async (client: Client) => {
@@ -390,8 +391,8 @@ it('refuses nonfinite revocation timestamps while the application cannot supply 
 });
 
 it('refuses incompatible clock-rule rollback atomically until expired custody is cleaned', async () => {
-  const isolated = await createEphemeralDatabase();
-  const isolatedDb = new Database({ url: isolated.appUrl, ssl: 'disable' });
+  const isolated = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+  const isolatedDb = new TestDatabase({ url: isolated.appUrl, ssl: 'disable' });
   const isolatedRepo = new PostgresBrowserSessionRepository(isolatedDb);
   const hash = 'f'.repeat(64);
   try {
@@ -436,7 +437,7 @@ it('throws a sanitized failure when the authority store is unavailable', async (
 });
 
 it('the new migration and rollback execute as a non-superuser owner with no BYPASSRLS', async () => {
-  const isolated = await createEphemeralDatabase();
+  const isolated = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
   try {
     await withAdmin(isolated.adminUrl, async (client) => {
       const throughSessions = revertThrough('browser_sessions');

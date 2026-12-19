@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { IdentifierInUseError, IdentifierRequestReusedError } from '../../src/storage/patient-identifiers.repository';
 import { PostgresPatientIdentifiersRepository } from '../../src/storage/postgres/patient-identifiers.repository';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /** Audit item 25: a retry of POST /patients/:id/identifiers. The same request id from the same person replays the identifier; another body under it is refused. */
 let pg: EphemeralDatabase;
@@ -16,8 +17,8 @@ let patients: PostgresPatientsRepository;
 const actor = 'syn-clinician';
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  first = new Database({ url: pg.appUrl, ssl: 'disable' });
-  second = new Database({ url: pg.appUrl, ssl: 'disable' });
+  first = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
+  second = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   identifiers = new PostgresPatientIdentifiersRepository(first);
   otherPool = new PostgresPatientIdentifiersRepository(second);
   patients = new PostgresPatientsRepository(first);

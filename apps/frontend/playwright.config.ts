@@ -19,6 +19,7 @@ const executablePath = process.env.CHROMIUM_PATH ?? (process.env.CI ? undefined 
 const APP = 'http://127.0.0.1:4173';
 const IDP = 'http://127.0.0.1:4010';
 const API = 'http://127.0.0.1:3010';
+const ISSUER_PORT = '3012';
 
 type Server = { command: string; url: string; reuseExistingServer: boolean; timeout: number; env?: Record<string, string> };
 
@@ -113,6 +114,10 @@ function storageRunId(): string {
   if (db.hostname !== '127.0.0.1' || !/^\/(test_|synthetic_storage_)[a-z0-9_]+$/.test(db.pathname) || db.username === 'postgres') {
     throw new Error('L2 requires a disposable loopback application-role database.');
   }
+  const issuer = process.env.E2E_ISSUER_DATABASE_URL ? new URL(process.env.E2E_ISSUER_DATABASE_URL) : undefined;
+  if (!issuer || issuer.host !== db.host || issuer.pathname !== db.pathname || issuer.username === db.username || issuer.username === 'postgres') {
+    throw new Error("L2 requires E2E_ISSUER_DATABASE_URL: the session issuer's own login on the same database (scripts/e2e-storage/provision.sh writes both).");
+  }
   const runId = process.env.L2_BROWSER_RUN_ID ?? randomUUID();
   process.env.L2_BROWSER_RUN_ID = runId;
   return runId;
@@ -120,7 +125,7 @@ function storageRunId(): string {
 
 function storageServers(): Server[] {
   const runId = storageRunId();
-  return foundationServers().map((server, index) =>
+  const servers = foundationServers().map((server, index) =>
     index === 1
       ? { ...server, url: `http://127.0.0.1:5557/synthetic-storage-${runId}`, env: { L2_BROWSER_RUN_ID: runId } }
       : index === 2
@@ -129,6 +134,7 @@ function storageServers(): Server[] {
             env: {
               ...server.env,
               LOCAL_STORAGE_RUN_ID: runId,
+              ISSUER_URL: `http://127.0.0.1:${ISSUER_PORT}`,
               LAB_REPORT_PIPELINE: 'disabled',
               PATIENT_FIELD_LOCAL_KEY: 'ab'.repeat(32),
               REPORTS_BUCKET: `synthetic-storage-${runId}`,
@@ -138,6 +144,22 @@ function storageServers(): Server[] {
           ? { ...server, command: 'pnpm exec vite preview --outDir dist-storage-e2e --host 127.0.0.1 --port 4173 --strictPort' }
           : server,
   );
+  // The session issuer (DATA-01), as deployed: its own process and login. Last, because the profiles address the servers above by position.
+  const issuer: Server = {
+    command: 'node ../../scripts/local-review/issuer.cjs',
+    url: `http://127.0.0.1:${ISSUER_PORT}/livez`,
+    reuseExistingServer: false,
+    timeout: 30_000,
+    env: {
+      NODE_ENV: 'development',
+      PORT: ISSUER_PORT,
+      DATABASE_URL: process.env.E2E_ISSUER_DATABASE_URL!,
+      COGNITO_APP_CLIENT_ID: 'e2e-client',
+      COGNITO_ISSUER: IDP,
+      COGNITO_JWKS_URI: `${IDP}/.well-known/jwks.json`,
+    },
+  };
+  return [...servers, issuer];
 }
 
 // The single-file suites (decisions, local, medication-fence) now live in e2e/; the foundation profile must not pick them up — each needs its own

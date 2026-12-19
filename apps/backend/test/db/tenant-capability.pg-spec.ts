@@ -85,7 +85,7 @@ async function issueCurrent(input: { tenant?: string | null; sub?: string | null
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase();
+  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it asserts the migrated mode and sets others itself
   await owner(async (c) => {
     for (const tenant of ['org-alpha', 'org-beta', 'org-gamma']) await registerTenantRow(c, tenant);
     await c.query(`UPDATE tenants SET status = 'suspended', changed_by = 'test' WHERE id = 'org-gamma'`);

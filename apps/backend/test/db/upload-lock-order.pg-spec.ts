@@ -6,6 +6,7 @@ import * as retry from '../../src/storage/postgres/retry-conflict';
 import type { ReportRecord } from '../../src/storage/records';
 import type { AttemptIdentity, UploadAttempt } from '../../src/storage/upload-attempt';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // The real retry by default; the overlap tests below turn it off, because a retry would hide a deadlock and they are about the lock order.
 jest.mock('../../src/storage/postgres/retry-conflict', () => {
@@ -25,7 +26,7 @@ let database: Database;
 let reports: PostgresReportsRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   reports = new PostgresReportsRepository(database);
 });
 afterAll(async () => {

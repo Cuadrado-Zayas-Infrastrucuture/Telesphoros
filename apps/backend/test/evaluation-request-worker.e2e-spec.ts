@@ -17,6 +17,7 @@ import { createEphemeralDatabase, type EphemeralDatabase } from './helpers/datab
 import { fixturePdf, LabPipeline, sha } from './helpers/lab-pipeline';
 import { StandInReportReader } from './helpers/stand-in-reader';
 import { bearer } from './helpers/tokens';
+import { bindTenant } from './helpers/tenant-pass';
 
 // H3: the evaluation-request consumer, on the real stack (migrations, roles, row-level security, the real queue functions, ledger and storage) with the public
 // synthetic fixture D01. The reader is the test stand-in, wrapped so a test can act while it reads. Everything is asserted through the queue, the request's
@@ -189,7 +190,7 @@ class WatchedReader implements ReportReader {
     await storing.connect();
     try {
       await storing.query('BEGIN');
-      await storing.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [lab.tenant]);
+      await bindTenant(storing, db.appUrl, lab.tenant);
       await storing.query('SELECT evaluation_job_fence($1, $2)', [request.jobId, 'w-storing']);
       await new Promise((r) => setTimeout(r, 1500)); // the lease runs out while the transaction is open
 
@@ -307,7 +308,7 @@ class WatchedReader implements ReportReader {
       await client.connect();
       try {
         await client.query('BEGIN');
-        await client.query(`SELECT set_config('app.current_tenant_id', $1, true), set_config('app.current_actor', $2, true)`, [tenant, actor]);
+        await bindTenant(client, db.appUrl, tenant, actor);
         return await work(client);
       } finally {
         await client.query('ROLLBACK').catch(() => undefined);

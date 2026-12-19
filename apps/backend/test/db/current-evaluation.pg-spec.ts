@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // "Current" (specification 4.5) and note reads, at the repository, where the SQL is. The HTTP behaviour is in lab-reports-corrections.e2e-spec.
 let pg: EphemeralDatabase;
@@ -13,10 +14,10 @@ let bypassing: PostgresLedgerRecordsRepository;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   // A superuser bypasses row-level security, so with it the repository's OWN tenant conditions are the only thing left standing.
-  superuser = new Database({ url: pg.adminUrl, ssl: 'disable' });
+  superuser = new TestDatabase({ url: pg.adminUrl, ssl: 'disable' });
   bypassing = new PostgresLedgerRecordsRepository(superuser);
 });
 afterAll(async () => {

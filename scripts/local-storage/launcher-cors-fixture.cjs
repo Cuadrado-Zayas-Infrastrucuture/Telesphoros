@@ -163,12 +163,17 @@ async function captureReview(root, webPort, motoPort, runtime, defect) {
       LOCAL_MOTO_PYTHON: runtime.python },
     on() {}, exit() { throw new Error('Review launcher capture refused'); },
   });
-  for (let i = 0; i < 1000 && children.length < 4; i++) await new Promise(r => setTimeout(r, 1));
-  assert.equal(children.length, 4, 'actual review launch path completes');
+  for (let i = 0; i < 1000 && children.length < 5; i++) await new Promise(r => setTimeout(r, 1));
+  assert.equal(children.length, 5, 'actual review launch path completes');
   assert.equal(policies.length, 1);
   assert.equal(children[0].bin, runtime.python);
   assert.deepEqual(children[0].args, ['-m', 'moto.server', '-H', '127.0.0.1', '-p', String(motoPort)]);
   for (const child of children) assert.notEqual(child.env.AWS_ACCESS_KEY_ID, parentCredential);
+  // The session issuer gets its own login and only its own settings; the API gets its address, never its login.
+  const issuer = children.find(child => child.args[0].endsWith('issuer.cjs')), api = children.find(child => child.args.includes('--api'));
+  assert.deepEqual(Object.keys(issuer.env).sort(), ['COGNITO_APP_CLIENT_ID', 'COGNITO_ISSUER', 'COGNITO_JWKS_URI', 'DATABASE_URL', 'HOME', 'NODE_ENV', 'PATH', 'PORT', 'TMPDIR']);
+  assert.equal(api.env.ISSUER_URL, 'http://127.0.0.1:' + issuer.env.PORT);
+  assert.notEqual(issuer.env.DATABASE_URL, api.env.DATABASE_URL);
   return { ...children[0], cwd: root, policy: policies[0], method: 'GET' };
 }
 function pythonRuntime() {

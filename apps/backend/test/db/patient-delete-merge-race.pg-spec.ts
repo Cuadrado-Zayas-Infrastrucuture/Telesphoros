@@ -5,6 +5,7 @@ import { MergeRefusedError } from '../../src/ledger/ledger-types';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Deleting a patient while a merge into that patient is being approved. The service checks "was anything merged into this patient?" in one
@@ -17,7 +18,7 @@ let ledger: PostgresLedgerRecordsRepository;
 let patients: PostgresPatientsRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   ledger = new PostgresLedgerRecordsRepository(database);
   patients = new PostgresPatientsRepository(database);
 });

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { loadProjections } from '../../src/ledger/projections';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { openField, sealField } from '../../src/patient-demographics/identity-crypto';
@@ -10,6 +10,7 @@ import { PostgresPatientDemographicsRepository } from '../../src/storage/postgre
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { seedLabReport } from '../helpers/ledger-fixtures';
 import { attempt, type PgError } from '../helpers/ledger-sql';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 025 PD-a at the database: the wrapped keys, the demographics record, its ledger event, and the erasure. Expected values are written by hand; the oracle is
 // the database's own refusal (error code and constraint name), the stored rows, or the verifier. Synthetic data only: every name and date here is invented.
@@ -26,7 +27,7 @@ const DOB = '1971-02-03';
   let verifier: LedgerVerifier;
   beforeAll(async () => {
     db = await createEphemeralDatabase();
-    database = new Database({ url: db.appUrl, ssl: 'disable' });
+    database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
     repo = new PostgresPatientDemographicsRepository(database, new PostgresLedgerRecordsRepository(database));
     verifier = LedgerVerifier.connect(db.verifierUrl);
   }, 60_000);

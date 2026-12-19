@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Client } from 'pg';
 import type { GeneInput } from '@telesphoros/cpic-schema';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { loadKnowledge } from '../../src/services/knowledge/knowledge-loader';
 import { evaluate } from '../../src/services/recommendation-engine/recommendation-engine';
@@ -10,6 +10,7 @@ import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledg
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { SYNTHETIC_DIR } from '../helpers/knowledge';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 033 K2-7 and K2-8: the identifiers of the cell a result came from are stored on the result row and are inside the ledger hash when present.
 // Expected values are written by hand from data/fixtures/knowledge/synthetic-identifiers, never read back from the engine or the repository.
@@ -39,7 +40,7 @@ const tenant = () => `tenant-${randomUUID()}`;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   verifier = LedgerVerifier.connect(pg.verifierUrl);
 });
