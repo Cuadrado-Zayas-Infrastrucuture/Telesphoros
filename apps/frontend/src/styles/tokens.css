@@ -171,8 +171,6 @@
   /* Loading placeholders: shown only after this delay (fast loads never flash), then a slow sweep. */
   --delay-skeleton: 300ms;
   --duration-skeleton-shimmer: 1.8s;
-  /* Deepest progressive blur at a scroll edge; the container pads its content by the same. */
-  --size-blur-edge: 3rem;
 
   /* Operational UI motion: under 300ms, crisp ease-out (never ease-in). */
   --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
