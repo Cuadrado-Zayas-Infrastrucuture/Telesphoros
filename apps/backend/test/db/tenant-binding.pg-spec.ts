@@ -57,7 +57,7 @@ async function issueCurrent(tenant: string, sub: string) {
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase();
+  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it compares the modes and sets them itself
   await owner(async (c) => {
     for (const tenant of ['org-alpha', 'org-beta']) await registerTenantRow(c, tenant);
     for (const [tenant, sub] of [
@@ -137,6 +137,106 @@ describe('T021: definer functions bind the actor from the capability, not from t
       return { made, requested_by: row?.requested_by };
     });
     expect(control).toMatchObject({ made: { created: true }, requested_by: 'alice' });
+  });
+
+  /**
+   * Every SECURITY DEFINER function the application login can call, and how it knows the organization. These run with their OWNER's rights, past row-level
+   * security, so each must take the organization from the capability. A new one fails here until someone has looked at it and named it.
+   */
+  const APP_DEFINERS: Readonly<Record<string, 'accessor' | 'app_tenant' | 'capability required' | 'claim stored as unverified'>> = {
+    app_actor: 'accessor',
+    app_capability_version: 'accessor',
+    app_tenant: 'accessor',
+    app_tenant_bound: 'accessor',
+    // agentic_synthetic_identity() and agentic_explain_identity(): they refuse without a capability in EVERY mode.
+    agentic_explain_receipt_append: 'capability required',
+    agentic_explain_receipt_read: 'capability required',
+    agentic_explain_run_admit: 'capability required',
+    agentic_explain_run_advance: 'capability required',
+    agentic_explain_run_cancel: 'capability required',
+    agentic_explain_run_get: 'capability required',
+    agentic_synthetic_admit: 'capability required',
+    agentic_synthetic_cancel: 'capability required',
+    agentic_synthetic_read: 'capability required',
+    evaluation_job_cancel: 'app_tenant',
+    evaluation_job_fence: 'app_tenant',
+    evaluation_request_lock: 'app_tenant',
+    help_model_admit: 'app_tenant',
+    // Through member_admin_context().
+    invitation_cancel: 'app_tenant',
+    invitation_create: 'app_tenant',
+    invitation_create_keyed: 'app_tenant',
+    member_change_roles: 'app_tenant',
+    member_remove: 'app_tenant',
+    member_sign_out: 'app_tenant',
+    job_enqueue: 'app_tenant',
+    ledger_append: 'app_tenant',
+    membership_assert_current: 'app_tenant',
+    outbox_append: 'app_tenant',
+    security_audit_record: 'claim stored as unverified',
+    security_audit_review: 'app_tenant',
+    security_event_append: 'app_tenant',
+  };
+  const appDefiners = (c: Client) =>
+    c
+      .query<{ name: string }>(
+        `SELECT DISTINCT p.proname AS name FROM pg_proc p
+          WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND has_function_privilege('telesphoros_app', p.oid, 'EXECUTE') ORDER BY 1`,
+      )
+      .then((r) => r.rows.map((row) => row.name));
+
+  it('names every definer function the application can call, and a new one is found (control)', async () => {
+    expect(await owner(appDefiners)).toEqual(Object.keys(APP_DEFINERS).sort());
+    const withNew = await owner(async (c) => {
+      await c.query('BEGIN');
+      try {
+        await c.query(`CREATE FUNCTION zz_control_definer() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS 'SELECT 1'`);
+        return await appDefiners(c);
+      } finally {
+        await c.query('ROLLBACK');
+      }
+    });
+    expect(withNew).toContain('zz_control_definer');
+  });
+
+  it('patient_identifiers_guard takes the person from the capability: a withdrawal signed by the forged actor is refused, by the real one accepted', async () => {
+    const { token: alpha } = await issueCurrent('org-alpha', 'alice');
+    const id = await owner(async (c) => {
+      const patient = (await c.query<{ id: string }>(`SELECT id FROM patients WHERE tenant_id = 'org-alpha' LIMIT 1`)).rows[0]!.id;
+      const made = await c.query<{ id: string }>(
+        `INSERT INTO patient_identifiers (id, tenant_id, patient_id, system, value_digest, created_by) VALUES (gen_random_uuid(), 'org-alpha', $1, 'syn-mrn', $2, 'alice') RETURNING id`,
+        [patient, hashOf(token())],
+      );
+      return made.rows[0]!.id;
+    });
+    const withdraw = (by: string) =>
+      code(
+        as(db.appUrl, { 'app.capability': alpha, 'app.current_tenant_id': 'org-alpha', 'app.current_actor': 'mallory' }, async (c) => {
+          const done = await c.query(`UPDATE patient_identifiers SET status = 'withdrawn', withdrawn_by = $1, withdrawn_at = now() WHERE id = $2`, [by, id]);
+          expect(done.rowCount).toBe(1);
+        }),
+      );
+    expect(await withdraw('mallory')).toBe('23000');
+    expect(await withdraw('alice')).toBe('ok');
+  });
+
+  it('tenant_memberships_audit records the person the capability names, not the one the setting claims', async () => {
+    const { token: alpha } = await issueCurrent('org-alpha', 'alice');
+    const recorded = await owner(async (c) => {
+      await c.query('BEGIN');
+      try {
+        await c.query(`SELECT set_config('app.capability', $1, true), set_config('app.current_tenant_id', 'org-alpha', true), set_config('app.current_actor', 'mallory', true)`, [
+          alpha,
+        ]);
+        await c.query('SET LOCAL ROLE telesphoros_app');
+        await c.query('SELECT member_sign_out()');
+        await c.query('RESET ROLE');
+        return (await c.query(`SELECT actor_kind, actor_ref, subject_ref FROM security_events WHERE event_type = 'membership.sessions-revoked'`)).rows;
+      } finally {
+        await c.query('ROLLBACK');
+      }
+    });
+    expect(recorded).toEqual([{ actor_kind: 'person', actor_ref: 'alice', subject_ref: 'alice' }]);
   });
 
   it('membership_assert_current (FR-007): with a capability it answers for the person and version the capability carries, and for nothing else', async () => {

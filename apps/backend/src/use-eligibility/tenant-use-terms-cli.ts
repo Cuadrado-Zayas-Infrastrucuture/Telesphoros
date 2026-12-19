@@ -12,7 +12,8 @@ import {
 export const TENANT_USE_TERMS_USAGE = `  tenant-use-terms record --tenant ID --agreement-ref REF --agreement-version VER --effective-from ISO
                           [--effective-until ISO] --purposes CSV --classifications CSV --de-identification true|false --by OPERATOR
   tenant-use-terms list --tenant ID
-                                operator-only append-only record of tenant use terms (DATABASE_URL; Spec 020 E2, synthetic only).
+                                operator-only append-only record of tenant use terms (DATABASE_URL and DATABASE_MIGRATOR_URL;
+                                the organization must be registered and active; Spec 020 E2, synthetic only).
                                 Never exposed to tenant administrators. Purposes: ${USE_PURPOSES.join(', ')}.
                                 Classifications: ${DATA_CLASSIFICATIONS.join(', ')}.
 `;

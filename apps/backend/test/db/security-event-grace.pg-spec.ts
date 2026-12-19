@@ -2,10 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { Client } from 'pg';
 import { authorityContextMiddleware, bindRequestCapability } from '../../src/auth/authority-context';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresSecurityEvents } from '../../src/security-events/security-events';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registerTenantRow } from '../helpers/membership';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Spec 015 (audit A3, capability mode): a refusal made after the request's capability expired is recorded under that capability, as long as it is not
@@ -98,7 +99,7 @@ const recorded = (reason: string) =>
 
 beforeAll(async () => {
   db = await createEphemeralDatabase();
-  database = new Database({ url: db.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
   events = new PostgresSecurityEvents(database);
   await owner(async (c) => {
     await registerTenantRow(c, 'org-alpha');

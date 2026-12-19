@@ -12,8 +12,8 @@ let pg: EphemeralDatabase;
 let app: NestExpressApplication;
 
 beforeAll(async () => {
-  pg = await createEphemeralDatabase();
-  app = await createTestApp({ postgresUrl: pg.appUrl });
+  pg = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+  app = await createTestApp({ postgresUrl: pg.appUrl, binding: 'as-migrated' });
 });
 afterAll(async () => {
   await app?.close();

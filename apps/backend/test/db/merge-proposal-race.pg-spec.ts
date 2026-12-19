@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { MergeRefusedError } from '../../src/ledger/ledger-types';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Audit item 14: the check for an undecided proposal for the same pair ran, then the insert, in one READ COMMITTED transaction, with nothing between
@@ -15,7 +16,7 @@ let database: Database;
 let repo: PostgresLedgerRecordsRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   await owner(async (c) => {
     await c.query(`CREATE FUNCTION syn_slow_proposal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.8); RETURN NEW; END $$`);

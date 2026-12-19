@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PoolClient } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { mapException } from '../../src/common/error-mapping';
 import { DisputeChangedError, StaleAcceptanceError } from '../../src/ledger/ledger-types';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { Session, untilBlocked } from '../helpers/barrier';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // The dispute re-check (plan 12.2, amended by slice 5B-3.3b). An evaluation that shows drug results is built from the disputes its caller
 // SAW (the basis: their ids), with those cells held by the overlay. It must not be stored if, once the tenant's ledger lock is held, a dispute
@@ -20,7 +21,7 @@ let repo: PostgresLedgerRecordsRepository;
 let gated: PostgresLedgerRecordsRepository;
 
 /** A Database that can hold a transaction open after its work is done and before it COMMITs, so a test can decide the ledger lock's order. */
-class PausableDatabase extends Database {
+class PausableDatabase extends TestDatabase {
   pause?: { reached: () => void; release: Promise<void> };
   override async withTenant<T>(tenantId: string, work: (client: PoolClient) => Promise<T>, options?: { actor?: string }): Promise<T> {
     return super.withTenant(
@@ -52,7 +53,7 @@ const tenant = () => `tenant-${randomUUID()}`;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: WRITER });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: WRITER });
   repo = new PostgresLedgerRecordsRepository(database);
   pausable = new PausableDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: 'eval-paused' });
   gated = new PostgresLedgerRecordsRepository(pausable);
@@ -246,7 +247,7 @@ describe('which disputes the basis must cover', () => {
   });
 
   it("the query's own tenant condition holds even where row-level security does not (checked as a superuser, which bypasses it)", async () => {
-    const superuser = new Database({ url: pg.adminUrl, ssl: 'disable' });
+    const superuser = new TestDatabase({ url: pg.adminUrl, ssl: 'disable' });
     try {
       const bypassing = new PostgresLedgerRecordsRepository(superuser);
       const mine = await ready();

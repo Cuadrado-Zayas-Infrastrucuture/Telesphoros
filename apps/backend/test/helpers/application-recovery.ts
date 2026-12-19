@@ -12,12 +12,12 @@ import { EvidenceBudget } from '../../src/db/evidence-storage';
 import { RecoveryObjectStorage } from '../../src/object-storage/recovery-object-storage';
 import { S3ObjectStorage } from '../../src/object-storage/s3-object-storage';
 import { ObjectStorage } from '../../src/object-storage/object-storage';
-import { Database } from '../../src/db/database';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { createTestApp } from './app';
 import { withAdmin } from './database';
 import { LabPipeline, REPO_ROOT } from './lab-pipeline';
 import { bearer } from './tokens';
+import { TestDatabase } from './tenant-pass';
 
 export async function applicationAcceptance(url: string, catalogue: EvidenceCatalogue, config: { endpoint: string; catalogueKeyFile: string; applicationFault?: string }) {
   const start = performance.now();
@@ -73,7 +73,7 @@ export async function applicationAcceptance(url: string, catalogue: EvidenceCata
     };
     const appUrl = login('f3_recovery_app');
     const verifierUrl = login('f3_recovery_verifier');
-    const db = new Database({ url: appUrl, ssl: 'disable' });
+    const db = new TestDatabase({ url: appUrl, ssl: 'disable' }, { ownerUrl: url });
     try {
       await db.withTenant('syn-f3-a', async (c) => {
         const role = (await c.query('SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user')).rows[0];
@@ -85,7 +85,7 @@ export async function applicationAcceptance(url: string, catalogue: EvidenceCata
       await db.onModuleDestroy();
     }
     apiControls.push('restricted-login-rls');
-    app = await createTestApp({ postgresUrl: appUrl, ownerUrl: url, verifierUrl, labReportPipeline: true, recoveryStorage: storage });
+    app = await createTestApp({ postgresUrl: appUrl, ownerUrl: url, issuerUrl: login('f3_recovery_issuer'), verifierUrl, labReportPipeline: true, recoveryStorage: storage });
     assert.equal(app.get(ObjectStorage), storage); // real module registration, no provider override
     const lab = new LabPipeline(app, url, 'syn-f3-a');
     const who = await lab.person('recovered-clinician', ['clinician']);
@@ -180,7 +180,7 @@ export async function applicationAcceptance(url: string, catalogue: EvidenceCata
     }
     apiControls.push('golden-evaluations-and-clinical-holds', 'evaluation-tenant-isolation');
     // Existing evidence identity guards still refuse writes by the app login; no admin mutation is used as proof.
-    const restricted = new Database({ url: appUrl, ssl: 'disable' });
+    const restricted = new TestDatabase({ url: appUrl, ssl: 'disable' }, { ownerUrl: url });
     try {
       await assert.rejects(
         restricted.withTenant(lab.tenant, (c) => c.query('UPDATE reports SET object_version=$1 WHERE tenant_id=$2 AND id=$3', ['changed', lab.tenant, pdf.id]), { actor: who.sub }),

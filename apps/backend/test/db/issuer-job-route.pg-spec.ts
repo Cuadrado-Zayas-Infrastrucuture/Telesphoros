@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { startIssuer, type RunningIssuer } from '../../src/issuer/issuer-app';
 import { loadIssuerEnv } from '../../src/issuer/issuer-env';
 import { MAX_CLOCK_SKEW_MS, signWorkerRequest } from '../../src/issuer/worker-signature';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { queuedEvaluation } from '../helpers/queued-evaluation';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Spec 012 slice 2: the issuer serves a job capability to a worker that signs its request (plan D1), and a signed request is accepted once across every
@@ -34,7 +35,7 @@ const env = (extra: Record<string, string> = {}) =>
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   const withKey = env({ ISSUER_WORKER_KEY: key.toString('base64url') });
   first = await startIssuer(withKey, { host: '127.0.0.1', port: 0 });
   second = await startIssuer(withKey, { host: '127.0.0.1', port: 0 });

@@ -8,11 +8,12 @@ const root=path.resolve(__dirname,'../..');
 require('./require-reader.cjs')(root);
 for (const name of Object.keys(process.env)) if (name.startsWith('AWS_')) delete process.env[name];
 const req = createRequire(path.join(root, 'apps/backend/package.json'));
+const { startReviewIssuer } = require('./issuer.cjs');
 const { startFakeIdp, DEFAULT_USERS } = require('../../packages/fake-idp/dist/index.cjs');
 
 (async () => {
   const idp = await startFakeIdp({ port: 0 });
-  let app;
+  let app, issuer;
   try {
     req('reflect-metadata');
     const { NestFactory } = req('@nestjs/core');
@@ -22,7 +23,8 @@ const { startFakeIdp, DEFAULT_USERS } = require('../../packages/fake-idp/dist/in
     // Credentials below are dummy emulator identifiers, never actual AWS credentials.
     process.env.AWS_ACCESS_KEY_ID = 'local-emulator'; process.env.AWS_SECRET_ACCESS_KEY = 'local-emulator';
     process.env.AWS_EC2_METADATA_DISABLED = 'true';
-    const env = loadEnv({ NODE_ENV: 'test', LOG_LEVEL: 'silent', AUTH_VERIFIER: 'cognito', COGNITO_APP_CLIENT_ID: 'fake-client-id', COGNITO_ISSUER: idp.issuer, COGNITO_JWKS_URI: `${idp.issuer}/.well-known/jwks.json`, STORAGE_DRIVER:'postgres', DATABASE_URL:'postgresql://demo_app@127.0.0.1:'+(process.env.LOCAL_REVIEW_PG_PORT||'54359')+'/synthetic_review', LEDGER_VERIFIER_DATABASE_URL:'postgresql://demo_verifier@127.0.0.1:'+(process.env.LOCAL_REVIEW_PG_PORT||'54359')+'/synthetic_review', LAB_REPORT_PIPELINE:'enabled', LAB_REPORT_FIXTURES_DIR:path.join(root,'knowledge/lab-report-reader/v2-handoff/fixtures/captures'), KNOWLEDGE_DIR:path.join(root,'data/fixtures/knowledge/test-only-reader'), BUILD_VERSION:'local-review-test-1', OBJECT_STORAGE_DRIVER: 's3', S3_ENDPOINT: 'http://127.0.0.1:'+(process.env.LOCAL_REVIEW_MOTO_PORT||'5555'), S3_FORCE_PATH_STYLE: 'true', REPORTS_BUCKET: 'telesphoros-local-demo' });
+    issuer = await startReviewIssuer(idp);
+    const env = loadEnv({ ISSUER_URL: issuer.url, NODE_ENV: 'test', LOG_LEVEL: 'silent', AUTH_VERIFIER: 'cognito', COGNITO_APP_CLIENT_ID: 'fake-client-id', COGNITO_ISSUER: idp.issuer, COGNITO_JWKS_URI: `${idp.issuer}/.well-known/jwks.json`, STORAGE_DRIVER:'postgres', DATABASE_URL:'postgresql://demo_app@127.0.0.1:'+(process.env.LOCAL_REVIEW_PG_PORT||'54359')+'/synthetic_review', LEDGER_VERIFIER_DATABASE_URL:'postgresql://demo_verifier@127.0.0.1:'+(process.env.LOCAL_REVIEW_PG_PORT||'54359')+'/synthetic_review', LAB_REPORT_PIPELINE:'enabled', LAB_REPORT_FIXTURES_DIR:path.join(root,'knowledge/lab-report-reader/v2-handoff/fixtures/captures'), KNOWLEDGE_DIR:path.join(root,'data/fixtures/knowledge/test-only-reader'), BUILD_VERSION:'local-review-test-1', OBJECT_STORAGE_DRIVER: 's3', S3_ENDPOINT: 'http://127.0.0.1:'+(process.env.LOCAL_REVIEW_MOTO_PORT||'5555'), S3_FORCE_PATH_STYLE: 'true', REPORTS_BUCKET: 'telesphoros-local-demo' });
     const { Test }=req('@nestjs/testing');const {TextCaptureRunner}=require('../../apps/backend/dist/lab-reports/runner/text-capture-runner');const {LocalPopplerRunner}=require('./local-poppler-runner.cjs');const moduleRef=await Test.createTestingModule({imports:[AppModule.register(env)]}).overrideProvider(TextCaptureRunner).useValue(await LocalPopplerRunner.open()).compile();app=moduleRef.createNestApplication({logger:false});
     configureApp(app); await app.listen(0, '127.0.0.1');
     const origin = await app.getUrl();
@@ -80,5 +82,5 @@ const { startFakeIdp, DEFAULT_USERS } = require('../../packages/fake-idp/dist/in
     console.log('PASS dispute: same-actor refusal, independent decision, impact listing, cross-tenant refusal');
     const admin=await idp.mintAccessToken({user:DEFAULT_USERS[2]});const ledgerResponse=await call('/ledger/verify?full=true',undefined,admin,'GET');assert.equal(ledgerResponse.status,200);const ledger=await ledgerResponse.json();assert.equal(ledger.status,'ok');assert.ok(ledger.eventsChecked>0);console.log('PASS full ledger verification');
     console.log('PASS D01 matches pinned hand-written outcome oracle; live synthetic evaluation, non-clinical flags, cross-tenant isolation');
-  } finally { if (app) await app.close(); await idp.stop(); }
+  } finally { if (app) await app.close(); if (issuer) await issuer.stop(); await idp.stop(); }
 })().catch(require('./report-failure.cjs').reportFailure);

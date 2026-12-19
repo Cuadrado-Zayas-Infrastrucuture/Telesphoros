@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { migrateDown, migrateUp } from '../../src/db/migrator';
 import type { ReportRecord } from '../../src/storage/records';
 import { PostgresReportsRepository } from '../../src/storage/postgres/reports.repository';
@@ -8,6 +8,7 @@ import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../h
 import { revertAbove, revertThrough, versionsFrom } from '../helpers/migration-history';
 import { assertSchemaAcceptance } from '../helpers/schema-acceptance';
 import { specDeadline } from '../helpers/spec-deadline';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Two tests revert and re-apply migrations: about 3 s each on an idle machine, so past Jest's 5 s default when several test loops share the
 // host (twice on 2026-11-07, both passing alone). The scratch-database hook gets the same budget. The fixture-lifecycle control runs the
@@ -24,8 +25,8 @@ const actor = 'syn-creator';
 const hash = 'a'.repeat(64);
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  first = new Database({ url: pg.appUrl, ssl: 'disable' });
-  second = new Database({ url: pg.appUrl, ssl: 'disable' });
+  first = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
+  second = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   reports = new PostgresReportsRepository(first);
   otherPool = new PostgresReportsRepository(second);
 });
@@ -93,7 +94,7 @@ it('admits one winner and rejects a different original payload when requests rac
 it('retains retry identity after pool recreation, correction and soft deletion', async () => {
   const input = await record();
   const created = await reports.insertOrReplay(input);
-  const fresh = new Database({ url: pg.appUrl, ssl: 'disable' });
+  const fresh = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   try {
     const repository = new PostgresReportsRepository(fresh);
     await repository.update({ ...created, filename: 'corrected.json' });
@@ -137,7 +138,7 @@ it('enforces pair validity and immutable identity in PostgreSQL; ordinary metada
 });
 
 it('upgrades legacy rows unchanged and guards populated rollback before explicit fixture-only opt-in', async () => {
-  const disposable = await createEphemeralDatabase();
+  const disposable = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
   try {
     await withAdmin(disposable.adminUrl, async (c) => {
       // 0021 and 0020 hold audit records (merge and patient-link decisions), so reverting them needs the same deliberate setting as the other audit migrations.
@@ -195,7 +196,7 @@ describe('bounded migration lock contention', () => {
   // Full schema creation and rollback are fixture preparation, not the bounded lock check.
   // Each hook and the test retain Jest's default deadline; SQL lock_timeout stays at two seconds.
   beforeAll(async () => {
-    disposable = createEphemeralDatabase({ signal: cancellation.signal });
+    disposable = createEphemeralDatabase({ signal: cancellation.signal, binding: 'as-migrated' });
     await disposable;
   });
   beforeAll(() => {

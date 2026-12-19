@@ -1,3 +1,4 @@
+import { AsyncResource } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { ConsoleLogger, Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -281,6 +282,18 @@ import { bearer } from './helpers/tokens';
   });
 
   describe('a dispute that appears while an evaluation is being made is never missed', () => {
+    /** Another person's dispute, raised while the evaluation's request runs: outside that request, so under their own authority and not the evaluator's. */
+    const lateDisputer = (cell: ReturnType<typeof cellOf>) =>
+      AsyncResource.bind((tenantId: string) =>
+        app.get(LedgerRecordsRepository).raiseDispute(tenantId, 'syn-late-disputer', {
+          ...cell,
+          guidelineVersion: knowledge.allGuidelines().find((g) => g.id === cell.guidelineId)!.guidelineVersion,
+          guidelineContentSha256: knowledge.files.find((f) => f.id === cell.guidelineId)!.contentSha256,
+          locator: cell.locator,
+          note: 'SYN: late',
+        }),
+      );
+
     it('raised between the read of the disputes and the store: refused after the ledger lock, then evaluated once more with it, reading the report only once', async () => {
       const first = await evaluatedD01();
       const cell = cellOf(resultFor(first.e, 'drugq'));
@@ -290,20 +303,13 @@ import { bearer } from './helpers/tokens';
       const reader = app.get<ReportReader>(LAB_READER);
       const reads = jest.spyOn(reader, 'read');
       const real = ledger.listDisputes.bind(ledger); // taken BEFORE the spy replaces it
+      const raiseLate = lateDisputer(cell);
       const list = jest.spyOn(ledger, 'listDisputes');
       let raisedId = '';
       // The first look at the disputes returns the state BEFORE the dispute, which is then raised for real: exactly the race.
       list.mockImplementationOnce(async (tenantId: string) => {
         const stale = await real(tenantId);
-        raisedId = (
-          await ledger.raiseDispute(tenantId, 'syn-late-disputer', {
-            ...cell,
-            guidelineVersion: knowledge.allGuidelines().find((g) => g.id === cell.guidelineId)!.guidelineVersion,
-            guidelineContentSha256: knowledge.files.find((f) => f.id === cell.guidelineId)!.contentSha256,
-            locator: cell.locator,
-            note: 'SYN: late',
-          })
-        ).record.id;
+        raisedId = (await raiseLate(tenantId)).record.id;
         return stale;
       });
       try {
@@ -324,17 +330,12 @@ import { bearer } from './helpers/tokens';
       const s = { ...(await lab.reviewedCapture(fixturePdf('D01'), { clinician: first.clin, reviewer: first.rev })), clin: first.clin };
       const ledger = app.get(LedgerRecordsRepository);
       const real = ledger.listDisputes.bind(ledger); // taken BEFORE the spy replaces it
+      const raiseLate = lateDisputer(cell);
       const list = jest.spyOn(ledger, 'listDisputes');
       const stale = async (tenantId: string) => {
         const seen = await real(tenantId);
         if (!(await real(tenantId)).some((d) => d.dispute.createdBy === 'syn-late-disputer')) {
-          await ledger.raiseDispute(tenantId, 'syn-late-disputer', {
-            ...cell,
-            guidelineVersion: knowledge.allGuidelines().find((g) => g.id === cell.guidelineId)!.guidelineVersion,
-            guidelineContentSha256: knowledge.files.find((f) => f.id === cell.guidelineId)!.contentSha256,
-            locator: cell.locator,
-            note: 'SYN: late',
-          });
+          await raiseLate(tenantId);
         }
         return seen.filter((d) => d.dispute.createdBy !== 'syn-late-disputer'); // always one dispute behind
       };

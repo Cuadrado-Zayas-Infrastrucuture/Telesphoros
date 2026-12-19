@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Client } from 'pg';
 import { enqueueJob, evaluationRequest } from '@telesphoros/jobs';
-import { Database } from '../../src/db/database';
 import { EvaluationRequestsService } from '../../src/lab-reports/evaluation-requests.service';
 import { EvaluationRequestsRepository } from '../../src/storage/postgres/evaluation-requests.repository';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
@@ -19,6 +18,7 @@ import { adminUrl, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, forgetProvenance, seedLabReport } from '../helpers/ledger-fixtures';
 import { revertAbove, revertThrough } from '../helpers/migration-history';
 import { grantRow, restrictionRow, termsRow, validationRow, withdrawalRow, writeUseRecord } from '../helpers/use-eligibility-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * The "refuse to drop populated data" guards in the down migrations, run as the login an operator really uses: `telesphoros_migrator`, which owns
@@ -194,7 +194,7 @@ const cases: GuardCase[] = [
     refusal: /Refusing to drop populated capture decision retry identities/,
     // A ledger record: written the way the API writes it, through the application login.
     populate: async (_c, f) => {
-      const database = new Database({ url: f.app, ssl: 'disable' });
+      const database = new TestDatabase({ url: f.app, ssl: 'disable' });
       try {
         const repo = new PostgresLedgerRecordsRepository(database);
         const report = await seedLabReport(f.admin, tenant);
@@ -213,7 +213,7 @@ const cases: GuardCase[] = [
     refusal: /Refusing to drop populated dispute creation retry identities/,
     // A ledger record: written the way the API writes it, through the application login.
     populate: async (_c, f) => {
-      const database = new Database({ url: f.app, ssl: 'disable' });
+      const database = new TestDatabase({ url: f.app, ssl: 'disable' });
       try {
         await new PostgresLedgerRecordsRepository(database).raiseDispute(tenant, 'syn-reviewer', {
           guidelineId: 'syn-guideline',
@@ -268,7 +268,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
 
   it.each(['request', 'orphan job'] as const)('refuses H1 %s data as the restricted migrator and restores forced RLS', async (kind) => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const report = await seedLabReport(f.admin, tenant);
       const actor = 'syn-h1-clinician';
@@ -343,7 +343,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
 
   it('refuses to revert H3 while a completion exists, as the restricted migrator, and restores forced RLS', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const report = await seedLabReport(f.admin, tenant);
       const actor = 'syn-h3-clinician';
@@ -406,7 +406,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
 
   it('refuses to revert H4 cancellations while one exists, as the restricted migrator, and restores forced RLS', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const report = await seedLabReport(f.admin, tenant);
       const actor = 'syn-h4-clinician';
@@ -483,7 +483,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
   // outright; the empty case reverts in the test below.
   it('clinician_result_decisions: a populated table is refused as the migrator, the refusal rolls back whole, and FORCE is restored', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const repo = new PostgresLedgerRecordsRepository(connection);
       const report = await seedLabReport(f.admin, tenant);
@@ -532,7 +532,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
   // reverts in the last test below.
   it('result_acknowledgements: a populated table is refused as the migrator, the refusal rolls back whole, and FORCE is restored', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const repo = new PostgresLedgerRecordsRepository(connection);
       const report = await seedLabReport(f.admin, tenant);
@@ -577,7 +577,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
   // Spec 019 D02b: as D02a, no override (render rows are retained evidence); the empty case reverts in the last test below.
   it('result_render_events: a populated table is refused as the migrator, the refusal rolls back whole, and FORCE is restored', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const repo = new PostgresLedgerRecordsRepository(connection);
       const report = await seedLabReport(f.admin, tenant);
@@ -651,7 +651,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
   // Spec 020 E1a: as D02a, no override (the ledger's type CHECK cannot be restored while a provenance event exists); the empty case reverts in the last test below.
   it('data_provenance: a populated table is refused as the migrator, the refusal rolls back whole, and FORCE is restored', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const repo = new PostgresLedgerRecordsRepository(connection);
       const report = await seedLabReport(f.admin, tenant);
@@ -731,7 +731,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
   // Both tables are FORCE-RLS with no policy for the migrator, so the guard has to lift FORCE to see them: the populated case below is the proof that it does.
   it('patient demographics: a populated table (or a key alone) is refused as the migrator, the refusal rolls back whole, FORCE is restored, and empty reverts', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const repo = new PostgresPatientDemographicsRepository(connection, new PostgresLedgerRecordsRepository(connection));
       const seeded = await seedLabReport(f.admin, tenant);
@@ -787,7 +787,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
 
   it('patient demographics: the migrator (an owner without BYPASSRLS) destroys a key only through patient_field_key_erase(), and a plain DELETE removes nothing', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const repo = new PostgresPatientDemographicsRepository(connection, new PostgresLedgerRecordsRepository(connection));
       const seeded = await seedLabReport(f.admin, tenant);
@@ -839,7 +839,7 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
 describe('patient medications down guard as the non-superuser migrator', () => {
   it('refuses populated records with FORCE restored, and restores the prior ledger function when empty', async () => {
     const f = await fixture();
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       expect((await f.migrator.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user')).rows).toEqual([{ rolsuper: false, rolbypassrls: false }]);
       const above = revertAbove('patient_medications');
@@ -882,7 +882,7 @@ describe('patient follow-ups down guard as the non-superuser migrator', () => {
     const f = await fixture();
     const above = revertAbove('patient_followups');
     if (above.steps) expect(await migrateDown(f.migrator, above.steps)).toEqual(above.reverted);
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const seeded = await seedLabReport(f.admin, tenant);
       await withAdmin(f.admin, (c) =>
@@ -935,7 +935,7 @@ describe('follow-up closure acknowledgements down guard as the non-superuser mig
     const f = await fixture();
     const above = revertAbove('followup_closure_acks');
     if (above.steps) expect(await migrateDown(f.migrator, above.steps)).toEqual(above.reverted);
-    const connection = new Database({ url: f.app, ssl: 'disable' });
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
     try {
       const seeded = await seedLabReport(f.admin, tenant);
       await withAdmin(f.admin, (c) =>

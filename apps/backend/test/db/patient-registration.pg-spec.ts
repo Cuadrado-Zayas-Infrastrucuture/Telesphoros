@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { IntegrityError } from '../../src/storage/errors';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import type { PatientRecord } from '../../src/storage/records';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /** Audit item 25: a retry of POST /patients. The same request id from the same person replays the patient; a different body under it is refused. */
 let pg: EphemeralDatabase;
@@ -20,8 +21,8 @@ const hash = (label: string) =>
     .slice(0, 64);
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  first = new Database({ url: pg.appUrl, ssl: 'disable' });
-  second = new Database({ url: pg.appUrl, ssl: 'disable' });
+  first = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
+  second = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   patients = new PostgresPatientsRepository(first);
   otherPool = new PostgresPatientsRepository(second);
 });

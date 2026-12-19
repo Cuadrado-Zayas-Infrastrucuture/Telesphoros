@@ -14,11 +14,11 @@ import { S3EvidenceStorage } from '../../src/db/s3-evidence-storage';
 import { S3ObjectStorage } from '../../src/object-storage/s3-object-storage';
 import { readKeyFile } from '../../src/db/backup-crypto';
 import { restoreAndVerify } from '../../src/db/restore';
-import { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { adminUrl, createEphemeralDatabase, serializeRestoreSuites, withAdmin, type EphemeralDatabase } from '../helpers/database';
 import { cleanupScratch, emulator, newBucket, S3_ENDPOINT, tempDir } from '../helpers/offsite-fixtures';
 import { captureFor, seedLabReport, sha, type SeededReport } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 serializeRestoreSuites();
 describe('catalogue inventory on verified PostgreSQL restore', () => {
@@ -29,7 +29,7 @@ describe('catalogue inventory on verified PostgreSQL restore', () => {
     pg = await createEphemeralDatabase();
     const a = await seedLabReport(pg.adminUrl, 'syn-inventory-a');
     const b = await seedLabReport(pg.adminUrl, 'syn-inventory-b');
-    const db = new Database({ url: pg.appUrl, ssl: 'disable' });
+    const db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
     try {
       await new PostgresLedgerRecordsRepository(db).insertCapture(a.tenantId, 'syn-capturer', captureFor(a));
     } finally {
@@ -172,7 +172,7 @@ producerSuite('catalogue production on PostgreSQL and Moto (metadata/protocol on
     await uploaded('syn-producer-b', 'structured', Buffer.from('{"synthetic":true}'), false);
     textKey = 'reports/' + pinned.reportId + '/text/synthetic';
     await storage.putObject(textKey, Buffer.from(text), 'text/plain; charset=utf-8');
-    const db = new Database({ url: pg.appUrl, ssl: 'disable' });
+    const db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
     try {
       await new PostgresLedgerRecordsRepository(db).insertCapture(
         pinned.tenantId,
@@ -370,7 +370,7 @@ producerSuite('catalogue production on PostgreSQL and Moto (metadata/protocol on
   it('refuses valid text bytes when the restored capture scalar count is wrong', async () => {
     const key = 'reports/' + pinned.reportId + '/text/wrong-scalars';
     await storage.putObject(key, Buffer.from(text), 'text/plain; charset=utf-8');
-    const db = new Database({ url: pg.appUrl, ssl: 'disable' });
+    const db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
     try {
       await new PostgresLedgerRecordsRepository(db).insertCapture(
         pinned.tenantId,

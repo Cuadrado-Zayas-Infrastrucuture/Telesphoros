@@ -45,7 +45,7 @@ async function issue(tenant: string, sub: string) {
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase();
+  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it names the mode of each case
   await owner(async (c) => {
     await registerTenantRow(c, 'org-live');
     await registerTenantRow(c, 'org-held');

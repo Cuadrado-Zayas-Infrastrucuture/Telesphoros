@@ -4,13 +4,14 @@ import { randomBytes } from 'node:crypto';
 import { Client } from 'pg';
 import { BrowserSessionCustody } from '../../src/auth/browser-session';
 import { SessionCrypto } from '../../src/auth/session-crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { migrateDown, migrateUp } from '../../src/db/migrator';
 import { PostgresBrowserSessionRepository } from '../../src/storage/postgres/browser-session.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { migrationsThrough } from '../helpers/migrations-through';
 import { registeringAdmin } from '../helpers/membership';
 import { revertAbove } from '../helpers/migration-history';
+import { bindTenant, TestDatabase } from '../helpers/tenant-pass';
 
 const A = 'tenant-clock-review-a',
   B = 'tenant-clock-review-b';
@@ -27,8 +28,8 @@ function input(tenant = A, skew = 0, expiry = Date.now() + 120_000) {
 const digest = (cookie: string) => crypto.hashHandle(crypto.openLocator(cookie)!.handle);
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  db = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: 'clock-review-reader' });
-  otherDb = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: 'clock-review-revoker' });
+  db = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: 'clock-review-reader' });
+  otherDb = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: 'clock-review-revoker' });
   repo = new PostgresBrowserSessionRepository(db);
   other = new PostgresBrowserSessionRepository(otherDb);
   crypto = new SessionCrypto('review', new Map([['review', randomBytes(32)]]));
@@ -46,7 +47,7 @@ async function app(tenant = A) {
   const c = new Client({ connectionString: pg.appUrl });
   await c.connect();
   await c.query('BEGIN');
-  await c.query("SELECT set_config('app.current_tenant_id',$1,true)", [tenant]);
+  await bindTenant(c, pg.appUrl, tenant);
   return c;
 }
 async function end(c: Client) {
@@ -177,8 +178,8 @@ it('cleanup skips a locked expiring session, and removes it after its waiting re
 });
 it('a non-superuser owner upgrades populated custody and refuses incompatible downgrade without losing it', async () => {
   const through0027 = migrationsThrough('0027');
-  const isolated = await createEphemeralDatabase();
-  const isolatedDb = new Database({ url: isolated.appUrl, ssl: 'disable' });
+  const isolated = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+  const isolatedDb = new TestDatabase({ url: isolated.appUrl, ssl: 'disable' });
   const isolatedRepo = new PostgresBrowserSessionRepository(isolatedDb);
   const fast = custody(29_000, isolatedRepo),
     slow = custody(-20_000, isolatedRepo);

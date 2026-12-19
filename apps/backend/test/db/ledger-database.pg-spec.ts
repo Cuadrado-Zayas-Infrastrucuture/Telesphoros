@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, type SeededReport, seedLabReport, sha } from '../helpers/ledger-fixtures';
 import { attempt, run, uuid } from '../helpers/ledger-sql';
+import { bindTenant, TestDatabase } from '../helpers/tenant-pass';
 
 let pg: EphemeralDatabase;
 let database: Database;
@@ -13,7 +14,7 @@ let verifier: LedgerVerifier;
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   verifier = LedgerVerifier.connect(pg.verifierUrl);
 });
@@ -241,7 +242,7 @@ describe('the commit-time contract: a record and its event exist together or not
     await victim.connect();
     const pid = (await victim.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
     await victim.query('BEGIN');
-    await victim.query(`SELECT set_config('app.current_tenant_id', $1, true), set_config('app.current_actor', $2, true)`, [t, r.uploader]);
+    await bindTenant(victim, pg.appUrl, t, r.uploader);
     const [id, ev] = [uuid(), uuid()];
     await victim.query(CAPTURE_INSERT, captureValues(r, id, ev, r.uploader));
     await victim.query(`SELECT ledger_append($1, 'capture', 'report_captures', $2, $3, 1::smallint)`, [ev, id, 'a'.repeat(64)]);

@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Principal } from '../../src/auth/principal';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { EvaluationsService } from '../../src/lab-reports/evaluations.service';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { LedgerRecordsRepository } from '../../src/storage/ledger-records.repository';
 import { createTestApp } from '../helpers/app';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 let pg: EphemeralDatabase;
 let app: NestExpressApplication;
@@ -21,7 +22,7 @@ beforeAll(async () => {
   app = await createTestApp({ labReportPipeline: true, postgresUrl: pg.appUrl });
   repo = app.get(LedgerRecordsRepository);
   service = app.get(EvaluationsService);
-  admin = new Database({ url: pg.adminUrl, ssl: 'disable' });
+  admin = new TestDatabase({ url: pg.adminUrl, ssl: 'disable' });
   bypassing = new PostgresLedgerRecordsRepository(admin);
 }, 60_000);
 afterAll(async () => {
@@ -51,7 +52,8 @@ it('executes a constant number of real SQL statements for one, twenty and the ma
     const query = jest.spyOn(Client.prototype, 'query'); // pass through to the REAL application-role PostgreSQL client
     try {
       const page = await service.list(principal, { page: 1, pageSize });
-      return { page, queries: query.mock.calls.length };
+      // The helper that makes capabilities for a call outside a request marks its own statements; they are not the service's.
+      return { page, queries: (query.mock.calls as unknown[][]).filter(([sql]) => !String(sql).startsWith('/* test-capabilities */')).length };
     } finally {
       query.mockRestore();
     }
@@ -68,7 +70,7 @@ it('executes a constant number of real SQL statements for one, twenty and the ma
   expect(twenty.queries).toBe(one.queries);
   expect(hundred.queries).toBe(one.queries);
   expect(hundred.queries).toBeLessThanOrEqual(14); // one transaction: BEGIN, its settings, the page and four reads, COMMIT (it was 25 in five)
-});
+}, 60_000); // about two hundred seeding transactions; past the limit, leftover ones would be counted by the tests below
 
 it('preserves capture-specific latest decisions, ordered correction chains, null acceptances, and list/detail DTO parity', async () => {
   const tenantId = `syn-${randomUUID()}`;

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 let pg: EphemeralDatabase;
 let database: Database;
@@ -11,8 +12,8 @@ let repo: PostgresLedgerRecordsRepository;
 let bypassing: PostgresLedgerRecordsRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
-  admin = new Database({ url: pg.adminUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
+  admin = new TestDatabase({ url: pg.adminUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
   bypassing = new PostgresLedgerRecordsRepository(admin);
 });

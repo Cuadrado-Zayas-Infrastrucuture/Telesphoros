@@ -1,6 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { Pool, type PoolClient } from 'pg';
-import { capabilityAbsentReason, currentCapabilitySource, currentRequestAuthority, currentRequestCapability, type RequestCapability } from '../auth/authority-context';
+import {
+  capabilityAbsentReason,
+  capabilityPersonRefused,
+  currentCapabilitySource,
+  currentRequestAuthority,
+  currentRequestCapability,
+  type RequestCapability,
+} from '../auth/authority-context';
 import { assertSessionCurrent } from '../auth/session-admission';
 import { AppException } from '../common/app-exception';
 import { CapabilityCounter, type CapabilityStats } from './capability-counter';
@@ -53,8 +60,9 @@ export interface TenantWorkOptions {
  * (transaction-local, so it cannot leak to the next request on a pooled connection). The row-level
  * security policies read that setting: if it is missing, the application role sees no rows.
  *
- * It also sets `app.capability` (DATA-01), the request's issuer-minted proof, on every call and likewise transaction-locally. Nothing reads it yet: the
- * binding mode is `guc`, so a transaction without one runs exactly as before and is counted (`capabilityStats`).
+ * It also sets `app.capability` (DATA-01), the request's issuer-minted proof, on every call and likewise transaction-locally. The policies read it
+ * (migration 0032). A transaction without one is counted (`capabilityStats`) and, while the binding mode is `dual`, runs on the setting as before. In
+ * `capability` mode the setting binds nothing, and the transaction is refused with a 503 instead of reading an empty organization.
  *
  * Commit boundary for people (docs/auth.md): when the work runs for a request, and the transaction WROTE anything, the caller's membership
  * row is locked SHARED and compared with the version the request was admitted under just before COMMIT. A removal or role change waits for
@@ -96,8 +104,7 @@ export class Database {
     // A request that outlived its capability is refused, never run: the database would resolve no organization, and row-level security answers that with
     // no rows rather than an error, so a slow read would look empty (audit A3). The caller retries as a new request, which is issued a new capability.
     // Worker work (runWithCapability) has no request: each transaction is issued its own, before a connection is taken, so a slow issuer holds none.
-    const source = currentCapabilitySource();
-    const capability = source ? await source() : currentRequestCapability();
+    const capability = await this.capabilityFor(tenantId, actor);
     if (capability && capability.expiresAt.getTime() <= Date.now()) {
       this.capabilities.recordMissing('expired');
       throw AppException.unavailable('This request took too long. Try again.');
@@ -119,6 +126,7 @@ export class Database {
       if (capability) settings.push(`set_config('app.capability', $${values.push(capability.token)}, true)`);
       await client.query(`SELECT ${settings.join(', ')}`, values);
       this.countCapability(capability);
+      if (!capability) await this.assertSettingStillBinds(client);
       const result = await work(client);
       if (!options.ownVersionMayChange && !(await this.authorityStillCurrent(client, tenantId))) {
         refused = currentRequestAuthority();
@@ -138,6 +146,28 @@ export class Database {
     } finally {
       client.release(discard);
     }
+  }
+
+  /** The capability one transaction runs under: a new one for worker work, the request's own otherwise. Protected so the test suites can issue one per transaction. */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the suites' override needs both; here the request decides
+  protected async capabilityFor(_tenantId: string, _actor?: string): Promise<RequestCapability | undefined> {
+    const source = currentCapabilitySource();
+    return source ? source() : currentRequestCapability();
+  }
+
+  /**
+   * For a transaction with no capability: does the tenant setting still bind it? The DATABASE answers (`app_tenant_bound()` falls back to the setting
+   * only in the guc and dual modes), so this cannot drift from the mode, which the application may not read. If not, row-level security would answer
+   * every read with no rows, which looks like an empty organization or a removed person, so the request is refused as unavailable (FR-011, D4).
+   * A person the issuer refused is let through: the lookup finds nothing and they are told 403, which is the truth.
+   * Protected only for the suites that run a current build on a schema from before the function existed.
+   */
+  protected async assertSettingStillBinds(client: PoolClient): Promise<void> {
+    if (capabilityPersonRefused()) return;
+    const { rows } = await client.query<{ bound: boolean }>('SELECT public.app_tenant_bound() IS NOT NULL AS bound');
+    if (rows[0]?.bound) return;
+    this.logger.error({ event: 'capability-required', reason: capabilityAbsentReason() ?? 'absent' }, 'No capability, and the database requires one; refusing');
+    throw AppException.unavailable('Access checks are unavailable.');
   }
 
   /**

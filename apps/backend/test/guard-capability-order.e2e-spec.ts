@@ -68,7 +68,7 @@ const refuse = (detail: string) => async () => {
 };
 
 beforeAll(async () => {
-  app = await createTestApp({ membershipFromTokens: false, overrides: [{ provide: CapabilityIssuerPort, useValue: issuer }] });
+  app = await createTestApp({ binding: 'as-migrated', membershipFromTokens: false, overrides: [{ provide: CapabilityIssuerPort, useValue: issuer }] });
   issuer.issuerUrl = issuerUrlOf(app);
   defaultBehave = issuer.behave;
   const memberships = app.get(MembershipRepository);

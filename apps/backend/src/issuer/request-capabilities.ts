@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { bindRequestCapability, capabilityAbsentReason, currentRequestCapability, noteCapabilityAbsent } from '../auth/authority-context';
-import { CapabilityIssueError, type CapabilityIssueRequest, CapabilityIssuerPort } from './capability-issuer.port';
+import { CapabilityIssueError, type CapabilityIssueRequest, CapabilityIssuerPort, isPersonRefusal } from './capability-issuer.port';
 
 /**
  * How long the guard waits for the port. A port that never answers must not hold every request open. Provisional: decision D4 sets the real budget from
@@ -19,8 +19,8 @@ export type CapabilityOutcome = { status: 'bound'; membershipVersion: number } |
  * the request reuses it. Called once by AuthGuard, BEFORE the membership is read: the issuer reads the current membership version itself and returns it, so
  * the lookup that follows is an ordinary transaction under the capability and is counted like every other.
  *
- * The binding mode is `guc`, so a request that cannot get a capability goes on exactly as it does today. What it records is the REASON, which the
- * database layer counts. Turning a missing capability into a 503 is slice 5's switch, not this one's.
+ * A request that cannot get a capability goes on from here, with the REASON recorded. What happens next is the database's answer, not this class's: while
+ * the binding mode is `dual` the request runs as before and is counted; in `capability` mode `Database.withTenant` refuses it with a 503 (decision D4).
  */
 @Injectable()
 export class RequestCapabilities {
@@ -49,7 +49,7 @@ export class RequestCapabilities {
       const refusal = error instanceof CapabilityIssueError && error.reason === 'refused' ? error.detail : undefined;
       // The code only: an error from below can carry a token, an address or a message that must not reach a log.
       this.logger.warn(`No capability for this request: ${reason}${error instanceof CapabilityIssueError && error.detail ? ` (${error.detail})` : ''}`);
-      noteCapabilityAbsent(`issuer-${reason}`);
+      noteCapabilityAbsent(`issuer-${reason}`, isPersonRefusal(refusal));
       return { status: 'absent', reason: `issuer-${reason}`, ...(refusal ? { refusal } : {}) };
     }
   }

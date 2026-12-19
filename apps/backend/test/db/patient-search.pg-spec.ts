@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import type { PatientRecord } from '../../src/storage/records';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Spec 040, PS-7: the search text is a bound parameter and matches only itself. The repository is called directly, past the API's schema, with
@@ -21,7 +22,7 @@ function record(label: string): PatientRecord {
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  db = new Database({ url: pg.appUrl, ssl: 'disable' });
+  db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   patients = new PostgresPatientsRepository(db);
   for (const label of ['SYN-1', 'SYN-2', 'SYN-A1']) await patients.insert(record(label));
 });

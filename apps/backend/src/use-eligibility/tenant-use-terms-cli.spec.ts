@@ -262,6 +262,14 @@ describe('tenant-use-terms operator CLI (Spec 020 E2)', () => {
 });
 
 describe('PgTenantUseTermsAdmin (unit contract)', () => {
+  /** The operator connection makes the capability; the application connection only ever presents it. */
+  const fakeOperator = (log: string[] = []) => ({
+    query: jest.fn(async (sql: string) => {
+      log.push(sql);
+      return sql.includes('AS token') ? { rows: [{ token: 'synthetic-capability' }] } : { rows: [] };
+    }),
+  });
+
   it('binds tenant and actor inside a transaction, inserts, appends the ledger event, and commits', async () => {
     const calls: Array<{ sql: string; values?: unknown[] }> = [];
     const fakeClient = {
@@ -298,7 +306,7 @@ describe('PgTenantUseTermsAdmin (unit contract)', () => {
       }),
     };
 
-    const admin = new PgTenantUseTermsAdmin(fakeClient as never);
+    const admin = new PgTenantUseTermsAdmin(fakeClient as never, fakeOperator() as never);
     const rec = await admin.record({
       tenantId: 'syn-clinic-01',
       agreementRef: 'syn-baa-001',
@@ -314,9 +322,9 @@ describe('PgTenantUseTermsAdmin (unit contract)', () => {
     expect(rec.tenantId).toBe('syn-clinic-01');
     expect(rec.agreementRef).toBe('syn-baa-001');
     expect(calls[0]?.sql).toBe('BEGIN');
-    expect(calls[1]?.sql).toContain('app.current_tenant_id');
-    expect(calls[2]?.sql).toContain('app.current_actor');
-    expect(calls[3]?.sql).toContain('INSERT INTO tenant_use_terms');
+    for (const setting of ['app.current_tenant_id', 'app.current_actor', 'app.capability']) expect(calls[1]?.sql).toContain(setting);
+    expect(calls[1]?.values).toEqual(['syn-clinic-01', 'syn-operator-1', 'synthetic-capability']);
+    expect(calls[2]?.sql).toContain('INSERT INTO tenant_use_terms');
     expect(calls.some((c) => c.sql.includes('SELECT ledger_append'))).toBe(true);
     expect(calls[calls.length - 1]?.sql).toBe('COMMIT');
   });
@@ -334,7 +342,7 @@ describe('PgTenantUseTermsAdmin (unit contract)', () => {
       }),
     };
 
-    const admin = new PgTenantUseTermsAdmin(fakeClient as never);
+    const admin = new PgTenantUseTermsAdmin(fakeClient as never, fakeOperator() as never);
     await expect(
       admin.record({
         tenantId: 'syn-clinic-01',

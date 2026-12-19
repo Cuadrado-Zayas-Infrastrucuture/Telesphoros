@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { LedgerIntegrityError, SourceChangedError } from '../../src/ledger/ledger-types';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import type { Projected } from '../../src/storage/ledger-records';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, heldResult, type SeededReport, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { bindTenant, TestDatabase } from '../helpers/tenant-pass';
 
 let pg: EphemeralDatabase;
 let database: Database;
@@ -13,7 +14,7 @@ let repo: PostgresLedgerRecordsRepository;
 let verifier: LedgerVerifier;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable', max: 20 });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable', max: 20 });
   repo = new PostgresLedgerRecordsRepository(database);
   verifier = LedgerVerifier.connect(pg.verifierUrl);
 });
@@ -305,7 +306,7 @@ describe("concurrency on one tenant's chain", () => {
     const holder = await database['pool'].connect(); // a transaction that has appended and not yet committed: it holds tenant A's head lock
     try {
       await holder.query('BEGIN');
-      await holder.query(`SELECT set_config('app.current_tenant_id', $1, true), set_config('app.current_actor', $2, true)`, [a, ra.uploader]);
+      await bindTenant(holder, pg.appUrl, a, ra.uploader);
       const [cid, ev] = [randomUUID(), randomUUID()];
       await holder.query(
         `INSERT INTO report_captures (id, tenant_id, created_by, ledger_event_id, report_id, pdf_sha256, text_storage_key, text_sha256, text_scalars, poppler_version, runner)

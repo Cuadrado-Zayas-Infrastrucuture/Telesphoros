@@ -1,8 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { claimJob, queuedEvaluation } from '../helpers/queued-evaluation';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Spec 012 slice 1: the database issues a capability for the requester of a queued evaluation, only to the worker that holds the request's job, after
@@ -17,7 +18,7 @@ const hashOf = (value: string) => createHash('sha256').update(value, 'utf8').dig
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
 }, 60_000);
 afterAll(async () => {
   await database?.onModuleDestroy();

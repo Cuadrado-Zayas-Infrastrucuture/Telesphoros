@@ -10,7 +10,6 @@ import { produceEvidenceCatalogue } from '../../src/db/evidence-producer';
 import { EvidenceBudget, listVersions, type EvidenceStorage } from '../../src/db/evidence-storage';
 import { S3EvidenceStorage } from '../../src/db/s3-evidence-storage';
 import { S3ObjectStorage } from '../../src/object-storage/s3-object-storage';
-import { Database } from '../../src/db/database';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { adminUrl, createEphemeralDatabase, serializeRestoreSuites, withAdmin, type EphemeralDatabase } from '../helpers/database';
 import { cleanupScratch, emulator, newBucket, S3_ENDPOINT, tempDir } from '../helpers/offsite-fixtures';
@@ -18,6 +17,7 @@ import { captureFor, type SeededReport } from '../helpers/ledger-fixtures';
 import { recoveryGateway } from '../helpers/recovery-gateway';
 import { prepareRecoveryRoles, recoveryTarget } from '../helpers/recovery-target';
 import type { RecoveryProbeOptions } from '../helpers/independent-recovery';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 serializeRestoreSuites();
 const both = Boolean(process.env.TEST_S3_ENDPOINT);
@@ -179,7 +179,7 @@ suite('F2 fresh-process independent byte recovery (synthetic translated copies)'
     const text = 'synthetic \u{1f9ea} recovery text';
     const textKey = pdf.storageKey + '/text/synthetic';
     await sourceStorage.putObject(textKey, Buffer.from(text), 'text/plain; charset=utf-8');
-    const db = new Database({ url: pg.appUrl, ssl: 'disable' });
+    const db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
     try {
       await new PostgresLedgerRecordsRepository(db).insertCapture(pdf.tenantId, 'syn-capturer', captureFor(pdf, text, { textStorageKey: textKey, textScalars: [...text].length }));
     } finally {

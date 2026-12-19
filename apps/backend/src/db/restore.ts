@@ -310,28 +310,58 @@ async function verify(
   }
 }
 
-/** Acts as the application role: with no tenant it must see nothing; with one tenant, exactly that tenant's rows. */
+/**
+ * How the restored database binds a tenant (DATA-01). A backup from before the capability existed has only the setting. Later ones have the binding mode:
+ * in `guc` and `dual` the setting binds too, in `capability` it must bind nothing.
+ */
+async function readBinding(db: Client): Promise<{ settingBinds: boolean; canBindCapability: boolean; hasTenants: boolean }> {
+  const { rows } = await db.query<{ mode_table: boolean; internal: boolean; tenants: boolean }>(
+    `SELECT to_regclass('public.tenant_binding_mode') IS NOT NULL AS mode_table,
+            to_regprocedure('public.tenant_capability_bind_internal(text, text)') IS NOT NULL AS internal,
+            to_regclass('public.tenants') IS NOT NULL AS tenants`,
+  );
+  const { mode_table: hasMode, internal, tenants } = rows[0]!;
+  const mode = hasMode ? (await db.query<{ mode: string }>('SELECT mode FROM public.tenant_binding_mode')).rows[0]?.mode : 'guc';
+  return { settingBinds: mode === 'guc' || mode === 'dual', canBindCapability: internal, hasTenants: tenants };
+}
+
+/**
+ * Acts as the application role: with no tenant it must see nothing; bound to one tenant, exactly that tenant's rows. Bound means by a capability the
+ * database makes inside the transaction that is rolled back, and, only while the restored mode still allows it, by the bare setting (FR-016).
+ */
 async function verifyIsolation(db: Client, tables: string[], record: (n: string, ok: boolean, d: string) => void) {
   const role = await db.query(`SELECT 1 FROM pg_roles WHERE rolname = 'telesphoros_app'`);
   if (role.rowCount === 0) {
     record('row-level security isolation', false, `role telesphoros_app does not exist on this server; create it (migration 0002) before relying on this restore`);
     return;
   }
+  const { settingBinds, canBindCapability, hasTenants } = await readBinding(db);
   const problems: string[] = [];
   for (const table of tables) {
     // The registry of organizations is keyed by the organization's own id; every other table carries it as tenant_id.
     const key = table === 'tenants' ? 'id' : 'tenant_id';
-    const tenant = (await db.query<{ k: string }>(`SELECT ${key} AS k FROM ${quoteIdent(table)} LIMIT 1`)).rows[0]?.k;
+    // An active organization if the table has rows of one: only an active one can be bound.
+    const active = hasTenants
+      ? (await db.query<{ k: string }>(`SELECT t.id AS k FROM tenants t WHERE t.status = 'active' AND EXISTS (SELECT 1 FROM ${quoteIdent(table)} x WHERE x.${key} = t.id) LIMIT 1`))
+          .rows[0]?.k
+      : undefined;
+    const tenant = active ?? (await db.query<{ k: string }>(`SELECT ${key} AS k FROM ${quoteIdent(table)} LIMIT 1`)).rows[0]?.k;
     if (tenant === undefined) continue; // an empty table proves nothing and breaks nothing
-    const expected = Number((await db.query<{ n: string }>(`SELECT count(*) AS n FROM ${quoteIdent(table)} WHERE ${key} = $1`, [tenant])).rows[0]!.n);
-    for (const scenario of ['with tenant', 'without tenant'] as const) {
+    const own = Number((await db.query<{ n: string }>(`SELECT count(*) AS n FROM ${quoteIdent(table)} WHERE ${key} = $1`, [tenant])).rows[0]!.n);
+    const scenarios: Array<{ name: string; bind?: 'setting' | 'capability'; want: number }> = [{ name: 'without tenant', want: 0 }];
+    // A registered organization that is not active reads nothing from most tables and its own rows from a few (0047), so only an active or unregistered one is compared here.
+    const registered = hasTenants && (await db.query('SELECT 1 FROM tenants WHERE id = $1', [tenant])).rowCount === 1;
+    if (!settingBinds) scenarios.push({ name: 'with the tenant setting alone', bind: 'setting', want: 0 });
+    else if (active !== undefined || !registered) scenarios.push({ name: 'with tenant', bind: 'setting', want: own });
+    if (canBindCapability && active !== undefined) scenarios.push({ name: 'with a tenant capability', bind: 'capability', want: own });
+    for (const { name, bind, want } of scenarios) {
       await db.query('BEGIN');
       try {
+        if (bind === 'capability') await db.query(`SELECT public.tenant_capability_bind_internal($1, 'restore-check')`, [tenant]);
         await db.query('SET LOCAL ROLE telesphoros_app');
-        if (scenario === 'with tenant') await db.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
+        if (bind !== undefined) await db.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
         const seen = Number((await db.query<{ n: string }>(`SELECT count(*) AS n FROM ${quoteIdent(table)}`)).rows[0]!.n);
-        const want = scenario === 'with tenant' ? expected : 0;
-        if (seen !== want) problems.push(`${table} ${scenario}: saw ${seen}, expected ${want}`);
+        if (seen !== want) problems.push(`${table} ${name}: saw ${seen}, expected ${want}`);
       } finally {
         await db.query('ROLLBACK');
       }

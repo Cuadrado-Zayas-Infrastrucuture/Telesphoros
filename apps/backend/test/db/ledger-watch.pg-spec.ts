@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import { ErrorCode } from '@telesphoros/shared-types';
 import { Client } from 'pg';
 import { AppException } from '../../src/common/app-exception';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { LedgerMonitor, type LedgerWatchConfig, type VerifierPort } from '../../src/ledger/ledger-monitor';
 import { LedgerStatus } from '../../src/ledger/ledger-status';
 import { LedgerCompromisedError } from '../../src/ledger/ledger-types';
@@ -12,6 +12,7 @@ import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledg
 import { untilBlocked } from '../helpers/barrier';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, type SeededReport, seedLabReport } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // The ledger watch against a REAL database and a REAL verifier, with tampering done the way someone who can bypass every trigger would do
 // it. The decisions themselves (budgets, queueing, timers) are in src/ledger/ledger-monitor.spec.ts with a fake verifier. Synthetic data only.
@@ -74,7 +75,7 @@ let repo: PostgresLedgerRecordsRepository;
 
 async function fresh() {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
 }
 async function dispose() {

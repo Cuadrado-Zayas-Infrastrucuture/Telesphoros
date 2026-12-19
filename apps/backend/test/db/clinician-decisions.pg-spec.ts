@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { appendEvent, newId } from '../../src/ledger/ledger-writer';
 import { ClinicianDecisionBasisError, type ClinicianDecisionInput } from '../../src/storage/clinician-decisions';
 import { assertDecisionBasis, insertDecisionRow } from '../../src/storage/postgres/clinician-decisions';
@@ -8,6 +8,7 @@ import { Session, untilBlocked } from '../helpers/barrier';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
 import type { PgError } from '../helpers/ledger-sql';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 006 D01b at the database: what holds even for a writer that bypasses the API (direct SQL as the application role), and the commit-time
 // basis rule under real lock interleaving. Expected values are written by hand; the oracle is the database's own refusal or the stored rows.
@@ -19,7 +20,7 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
   const OPEN_GATE = { assertOpen: (): void => undefined };
   beforeAll(async () => {
     db = await createEphemeralDatabase();
-    database = new Database({ url: db.appUrl, ssl: 'disable' });
+    database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
     repo = new PostgresLedgerRecordsRepository(database);
   }, 60_000);
   afterAll(async () => {

@@ -15,6 +15,7 @@ async function setup(){
  const db=new Client({connectionString:`postgresql://demo_owner@127.0.0.1:${port}/synthetic_review`});await db.connect();await migrateUp(db);
  await db.query(`DO $$ BEGIN
  IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='demo_app') THEN CREATE ROLE demo_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE telesphoros_app; END IF;
+ IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='demo_issuer') THEN CREATE ROLE demo_issuer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE telesphoros_issuer; END IF;
  IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='demo_verifier') THEN CREATE ROLE demo_verifier LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS IN ROLE telesphoros_ledger_verifier; END IF; END $$`);
  const seeded=await require('./seed.cjs').seedPersonas(db);await db.end();
  console.log(`Dedicated synthetic database ready. Loopback trust authentication: no real data. Demo users: ${seeded.members} members of ${seeded.tenants} organizations (${seeded.changed} changed).`);

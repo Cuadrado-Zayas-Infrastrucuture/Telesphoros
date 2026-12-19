@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresMembershipRepository } from '../../src/storage/postgres/membership.repository';
 import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.repository';
 import { PostgresReportsRepository } from '../../src/storage/postgres/reports.repository';
@@ -9,6 +9,7 @@ import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledg
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registerTenantRow } from '../helpers/membership';
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // A reproducible workload sample, not a load test or a latency CI threshold. Never force planner choices.
 const tenants = ['syn-plans-a', 'syn-plans-b', 'syn-plans-c'];
@@ -24,7 +25,7 @@ const evidence: Record<string, unknown>[] = [];
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  db = new Database({ url: pg.appUrl, ssl: 'disable' });
+  db = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   patients = new PostgresPatientsRepository(db);
   reports = new PostgresReportsRepository(db);
   ledger = new PostgresLedgerRecordsRepository(db);
@@ -122,6 +123,7 @@ afterAll(async () => {
 
 interface PlanNode {
   'Node Type': string;
+  'Parent Relationship'?: string;
   'Index Name'?: string;
   'Actual Rows': number;
   'Actual Loops': number;
@@ -271,4 +273,22 @@ it("looks up a caller's membership by primary key, whatever the table holds", as
   expect(found).toMatchObject({ tenantId: t, sub: `${t}-member-1`, status: 'active', roles: ['clinician'], version: 1 });
   expect(evidence.find((e) => e.label === 'membership-lookup')).toMatchObject({ indexes: ['tenant_memberships_pkey'], statements: 1 });
   expect(await new PostgresMembershipRepository(db).find(t, `${tenants[1]}-member-1`)).toBeUndefined(); // another organization's person is not visible
+});
+
+/**
+ * T023: the organization is resolved ONCE for each statement (an InitPlan), never once for each row: a per-row call would look the capability up as many
+ * times as the table has rows. Checked on every statement measured above. (`recommendations`, which the task names, was dropped; evaluations stand for it.)
+ */
+it('resolves the organization once for each statement, not for each row, in every repository read measured here', async () => {
+  const recorded = evidence as Array<{ label: string; plans: Array<{ Plan: PlanNode }> }>;
+  const perRow = (plan: PlanNode) => /app_tenant(_bound)?\(\)/.test(JSON.stringify(plan)); // it stands in a Filter or an Index Cond
+  const initPlans = (plan: PlanNode) => nodes(plan).filter((n) => n['Parent Relationship'] === 'InitPlan');
+  expect(recorded.flatMap((e) => e.plans.filter((p) => perRow(p.Plan)).map(() => e.label))).toEqual([]);
+  for (const label of ['patients-list', 'patient-detail', 'reports-list', 'report-detail', 'evaluations-page']) {
+    const plans = recorded.find((e) => e.label === label)!.plans;
+    expect([label, plans.every((p) => initPlans(p.Plan).length > 0)]).toEqual([label, true]);
+  }
+  // Control: the same question asked without the sub-select is found.
+  const careless = await db.withTenant(tenants[0]!, (c) => c.query('EXPLAIN (FORMAT JSON) SELECT id FROM reports WHERE tenant_id = app_tenant()'));
+  expect(perRow(careless.rows[0]['QUERY PLAN'][0].Plan as PlanNode)).toBe(true);
 });

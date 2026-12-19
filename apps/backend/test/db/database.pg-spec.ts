@@ -8,11 +8,12 @@ import { AppException } from '../../src/common/app-exception';
 import { Database } from '../../src/db/database';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registerTenantRow } from '../helpers/membership';
+import { issueTestCapability } from '../helpers/tenant-pass';
 
 let ephemeral: EphemeralDatabase;
 const open: Database[] = [];
 beforeAll(async () => {
-  ephemeral = await createEphemeralDatabase();
+  ephemeral = await createEphemeralDatabase({ binding: 'as-migrated' }); // the mode with the setting fallback; the enforced mode has its own database below
 });
 afterAll(async () => {
   await Promise.all(open.map((db) => db.onModuleDestroy()));
@@ -222,7 +223,8 @@ describe('Database.withTenant and the request capability', () => {
     noCapability(seen.capability);
     expect(texts.filter((t) => t.includes('set_config'))).toHaveLength(1);
     expect(texts[1]).not.toContain('app.capability');
-    expect(texts).toHaveLength(4); // it was five
+    expect(texts).toHaveLength(5); // the four above, and the question whether the setting alone still binds
+    expect(texts[2]).toContain('app_tenant_bound()');
   });
 
   it('without a person it sends the tenant alone, and the person setting is not left over from an earlier use of the connection', async () => {
@@ -232,7 +234,7 @@ describe('Database.withTenant and the request capability', () => {
     expect(seen.tenant).toBe(TENANT);
     expect([null, '']).toContain(seen.actor);
     expect(texts[1]).not.toContain('app.current_actor');
-    expect(texts).toHaveLength(4);
+    expect(texts).toHaveLength(5);
   });
 
   it('is transaction-local: the next transaction on the SAME pooled connection does not see it, after a commit or a rollback', async () => {
@@ -508,5 +510,88 @@ describe('every withTenant call is counted: nothing is exempt', () => {
     expect(mentions('capabilityAbsentReason').length).toBeGreaterThan(0); // control: the scan can find a name that is there
     expect(mentions('duringAdmission')).toEqual([]);
     expect(mentions('isAdmitting')).toEqual([]);
+  });
+});
+
+// FR-011, D4: once the database requires a capability, a transaction without one must be refused, not answered with an empty organization.
+describe('a database that requires a capability', () => {
+  const TENANT = 'enforced-org';
+  let enforced: EphemeralDatabase;
+  let db: Database;
+  const inRequest = <T>(work: () => Promise<T>): Promise<T> => {
+    let result!: Promise<T>;
+    authorityContextMiddleware({ id: 'req-db-enforced' } as unknown as Request, {} as Response, () => {
+      result = work();
+    });
+    return result;
+  };
+  const patients = jest.fn((c: { query: (sql: string) => Promise<{ rows: Array<{ n: number }> }> }) =>
+    c.query('SELECT count(*)::int AS n FROM patients').then((r) => r.rows[0]!.n),
+  );
+  const mode = (value: string) => withAdmin(enforced.adminUrl, (c) => c.query('UPDATE tenant_binding_mode SET mode = $1', [value]));
+
+  beforeAll(async () => {
+    enforced = await createEphemeralDatabase();
+    await withAdmin(enforced.adminUrl, async (c) => {
+      await registerTenantRow(c, TENANT);
+      await c.query(`INSERT INTO patients (tenant_id, created_by, label) VALUES ($1, 'syn-person', 'SYN-ENFORCED-1')`, [TENANT]);
+    });
+    db = new Database({ url: enforced.appUrl, ssl: 'disable', max: 1 });
+  });
+  beforeEach(async () => {
+    patients.mockClear();
+    await mode('capability');
+  });
+  afterAll(async () => {
+    await db.onModuleDestroy();
+    await enforced.drop();
+  });
+
+  it('refuses a transaction without one as unavailable, before its work runs, and the connection stays usable', async () => {
+    await expect(db.withTenant(TENANT, patients)).rejects.toMatchObject({ status: 503, message: 'Access checks are unavailable.' });
+    await expect(
+      inRequest(async () => {
+        noteCapabilityAbsent('issuer-unavailable');
+        return db.withTenant(TENANT, patients);
+      }),
+    ).rejects.toMatchObject({ status: 503 });
+    expect(patients).not.toHaveBeenCalled();
+    // Controls on the same single connection: a capability reads the row, and so does the setting alone while the mode still allows it.
+    const capability = await issueTestCapability(enforced.appUrl, TENANT, 'syn-person');
+    expect(
+      await inRequest(async () => {
+        bindRequestCapability(capability);
+        return db.withTenant(TENANT, patients);
+      }),
+    ).toBe(1);
+    await mode('dual');
+    expect(await db.withTenant(TENANT, patients)).toBe(1);
+  });
+
+  // D5: closing out a transfer is the organization's housekeeping. It runs under the request's own capability, because a new one would be refused by then.
+  it('a person removed mid-request: their write is refused at commit, and the organization work of the same request still succeeds', async () => {
+    const label = `SYN-ENFORCED-${randomBytes(4).toString('hex')}`;
+    const sub = `syn-removed-${randomBytes(4).toString('hex')}`;
+    const member = (sql: string) => withAdmin(enforced.adminUrl, (c) => c.query(sql, [TENANT, sub]));
+    await member(`INSERT INTO tenant_memberships (tenant_id, sub, status, roles, changed_by) VALUES ($1, $2, 'active', ARRAY['clinician'], 'test')`);
+    const capability = await issueTestCapability(enforced.appUrl, TENANT, sub);
+    const rename = () => db.withTenant(TENANT, (c) => c.query(`INSERT INTO patients (tenant_id, created_by, label) VALUES ($1, $2, $3)`, [TENANT, sub, label]));
+    await inRequest(async () => {
+      bindRequestCapability(capability);
+      bindRequestAuthority({ sub, version: capability.membershipVersion });
+      await member(`UPDATE tenant_memberships SET status = 'removed', changed_by = 'test' WHERE tenant_id = $1 AND sub = $2`);
+      await expect(rename()).rejects.toMatchObject({ status: 403 });
+      await asOrganizationWork(rename);
+    });
+    const stored = await withAdmin(enforced.adminUrl, (c) => c.query('SELECT count(*)::int AS n FROM patients WHERE label = $1', [label]));
+    expect(stored.rows[0].n).toBe(1); // the organization's one, not the person's
+  });
+
+  it('lets the lookup of a person the issuer REFUSED run, where it finds nothing: the answer is 403, not 503', async () => {
+    const seen = await inRequest(async () => {
+      noteCapabilityAbsent('issuer-refused', true);
+      return db.withTenant(TENANT, patients);
+    });
+    expect(seen).toBe(0);
   });
 });

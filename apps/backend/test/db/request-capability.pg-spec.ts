@@ -93,6 +93,7 @@ const issuedFor = (requestId: string) =>
 async function app(issuer?: CapabilityIssuerPort, extra: { membershipFromTokens?: boolean } = {}) {
   const created = await createTestApp({
     ...extra,
+    binding: 'as-migrated',
     postgresUrl: pg.appUrl,
     ownerUrl: pg.adminUrl,
     tokenVerifier: verifier(),
@@ -113,7 +114,7 @@ const who = async (a: NestExpressApplication, requestId: string) => {
 };
 
 beforeAll(async () => {
-  pg = await createEphemeralDatabase();
+  pg = await createEphemeralDatabase({ binding: 'as-migrated' }); // what happens without a capability is the point of half the file
   idp = await startFakeIdp({ clientId: 'app-client' });
   store = new PgCapabilityIssueStore({ url: pg.issuerUrl, ssl: 'disable' });
 });

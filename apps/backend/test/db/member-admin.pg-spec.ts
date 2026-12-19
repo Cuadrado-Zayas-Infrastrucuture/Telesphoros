@@ -6,6 +6,7 @@ import { PgMembershipAdmin } from '../../src/membership/pg-membership-admin';
 import { PgTenantAdmin } from '../../src/membership/pg-tenant-admin';
 import { runInvite, runTenant } from '../../src/membership/tenant-cli';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { bindOrLeaveOut } from '../helpers/tenant-pass';
 
 /**
  * The tenant registry, the invitation table and the SECURITY DEFINER member-administration functions (migration 0019), tested at the database:
@@ -28,8 +29,7 @@ async function asApplication<T>(tenant: string | null, actor: string | null, wor
   await client.connect();
   try {
     await client.query('BEGIN');
-    if (tenant !== null) await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
-    if (actor !== null) await client.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    await bindOrLeaveOut(client, db.appUrl, tenant, actor);
     const result = await work(client);
     await client.query('COMMIT');
     return result;

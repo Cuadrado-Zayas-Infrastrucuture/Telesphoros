@@ -55,22 +55,54 @@ function mapPgError(error: unknown): never {
 /**
  * Operator-only PostgreSQL writer for `tenant_use_terms` (Spec 020 E2).
  *
- * Uses the `telesphoros_app` connection (`DATABASE_URL`), binds `app.current_tenant_id` and `app.current_actor`
- * inside a transaction, inserts the append-only row, and appends its ledger event as the final statement.
- * Never exposed to HTTP controllers or tenant administrators.
+ * Writes over the `telesphoros_app` connection (`DATABASE_URL`), under row-level security like the API: inside one transaction it binds the
+ * organization and the operator, inserts the append-only row, and appends its ledger event as the final statement.
+ * The application login cannot vouch for an organization on its own (DATA-01), so the OPERATOR connection (`DATABASE_MIGRATOR_URL`) makes the
+ * capability first. Never exposed to HTTP controllers or tenant administrators.
  */
 export class PgTenantUseTermsAdmin implements TenantUseTermsAdmin {
-  constructor(private readonly client: Client) {}
+  constructor(
+    private readonly client: Client,
+    private readonly operator: Client,
+  ) {}
+
+  /**
+   * A capability for this organization, made by the database for the operator: random, 60 s, stored only as a hash. It is committed before the application
+   * connection uses it. The database makes one only for a registered, active organization.
+   */
+  private async capabilityFor(tenantId: string, by: string): Promise<string> {
+    await this.operator.query('BEGIN');
+    try {
+      await this.operator.query('SET LOCAL ROLE telesphoros_jobs'); // one of the three owner roles that may make one; the migrator may act as it
+      await this.operator.query('SELECT public.tenant_capability_bind_internal($1, $2)', [tenantId, by]);
+      const { rows } = await this.operator.query<{ token: string }>(`SELECT current_setting('app.capability') AS token`);
+      await this.operator.query('COMMIT');
+      return rows[0]!.token;
+    } catch (error) {
+      await this.operator.query('ROLLBACK').catch(() => undefined);
+      if ((error as PgErrorLike)?.message === 'tenant-inactive') throw new TenantUseTermsError('invalid', 'This organization is not registered, or is not active.');
+      throw error;
+    }
+  }
+
+  private async bind(tenantId: string, by: string, capability: string): Promise<void> {
+    await this.client.query(`SELECT set_config('app.current_tenant_id', $1, true), set_config('app.current_actor', $2, true), set_config('app.capability', $3, true)`, [
+      tenantId,
+      by,
+      capability,
+    ]);
+  }
 
   async record(raw: RecordTenantUseTermsInput): Promise<TenantUseTermsRecord> {
     const input = validateRecordInput(raw);
     const id = newId();
     const ledgerEventId = newId();
 
+    const capability = await this.capabilityFor(input.tenantId, input.by);
+
     await this.client.query('BEGIN');
     try {
-      await this.client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [input.tenantId]);
-      await this.client.query(`SELECT set_config('app.current_actor', $1, true)`, [input.by]);
+      await this.bind(input.tenantId, input.by, capability);
 
       const inserted = await this.client.query<{ created_at: string }>(
         `INSERT INTO tenant_use_terms (
@@ -119,9 +151,10 @@ export class PgTenantUseTermsAdmin implements TenantUseTermsAdmin {
 
   async list(rawTenantId: string): Promise<TenantUseTermsRecord[]> {
     const tenantId = validateTenantId(rawTenantId);
+    const capability = await this.capabilityFor(tenantId, 'use-terms-operator');
     await this.client.query('BEGIN READ ONLY');
     try {
-      await this.client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
+      await this.bind(tenantId, 'use-terms-operator', capability);
       const { rows } = await this.client.query<TermsRow>(
         `SELECT id, ledger_event_id, tenant_id, agreement_ref, agreement_version,
                 effective_from::text AS effective_from, effective_until::text AS effective_until,

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { migrateDown, migrateUp } from '../../src/db/migrator';
 import { DataOriginError } from '../../src/ledger/data-origin';
 import { newId } from '../../src/ledger/ledger-writer';
@@ -11,6 +11,7 @@ import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../h
 import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
 import type { PgError } from '../helpers/ledger-sql';
 import { revertThrough, versionsFrom } from '../helpers/migration-history';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 020 E1a at the database: what holds for the repository and, separately, for a writer that bypasses it (direct SQL as the application role). The
 // expected values are written by hand; the oracle is the database's own refusal (its error code and constraint name) or the stored rows.
@@ -23,7 +24,7 @@ const ACTOR = 'syn-prov-actor';
   let repo: PostgresLedgerRecordsRepository;
   beforeAll(async () => {
     db = await createEphemeralDatabase();
-    database = new Database({ url: db.appUrl, ssl: 'disable' });
+    database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
     repo = new PostgresLedgerRecordsRepository(database);
   }, 60_000);
   afterAll(async () => {
@@ -369,7 +370,7 @@ const ACTOR = 'syn-prov-actor';
     let ownRepo: PostgresLedgerRecordsRepository;
     beforeAll(async () => {
       own = await createEphemeralDatabase();
-      ownDatabase = new Database({ url: own.appUrl, ssl: 'disable' });
+      ownDatabase = new TestDatabase({ url: own.appUrl, ssl: 'disable' });
       ownRepo = new PostgresLedgerRecordsRepository(ownDatabase);
     }, 60_000);
     afterAll(async () => {

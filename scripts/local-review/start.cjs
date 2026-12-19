@@ -6,7 +6,7 @@ const { reportsCorsRule } = require('../local-storage/cors.cjs');
 const root = path.resolve(__dirname, '../..');
 const poppler = process.argv.includes('--poppler');
 function port(name,fallback){const value=process.env[name]||fallback;if(!/^[1-9][0-9]{3,4}$/.test(value)||Number(value)>65535)throw new Error('Invalid local port');return value;}
-const ports={web:port('LOCAL_REVIEW_WEB_PORT','4173'),idp:port('LOCAL_REVIEW_IDP_PORT','4010'),api:port('LOCAL_REVIEW_API_PORT','3010'),moto:port('LOCAL_REVIEW_MOTO_PORT','5555'),pg:port('LOCAL_REVIEW_PG_PORT','54359')};
+const ports={web:port('LOCAL_REVIEW_WEB_PORT','4173'),idp:port('LOCAL_REVIEW_IDP_PORT','4010'),api:port('LOCAL_REVIEW_API_PORT','3010'),moto:port('LOCAL_REVIEW_MOTO_PORT','5555'),pg:port('LOCAL_REVIEW_PG_PORT','54359'),issuer:port('LOCAL_REVIEW_ISSUER_PORT','8082')};
 const APP = `http://127.0.0.1:${ports.web}`;
 const IDP = `http://127.0.0.1:${ports.idp}`;
 // Pass only local runtime essentials; do not inherit AWS credentials or database settings.
@@ -22,12 +22,21 @@ const env = {
   S3_ENDPOINT: `http://127.0.0.1:${ports.moto}`, S3_FORCE_PATH_STYLE: 'true', AWS_REGION: 'us-east-2',
   REPORTS_BUCKET: 'telesphoros-local-demo', AWS_ACCESS_KEY_ID: 'local-emulator', AWS_SECRET_ACCESS_KEY: 'local-emulator', AWS_EC2_METADATA_DISABLED: 'true', MOTO_DISABLE_GLOBAL_CORS: 'true',
   LAB_REPORT_PIPELINE: 'enabled',
+  // The API asks the session issuer for each request's tenant capability (DATA-01), as it does when deployed.
+  ISSUER_URL: `http://127.0.0.1:${ports.issuer}`,
   STORAGE_DRIVER: 'postgres', DATABASE_URL: `postgresql://demo_app@127.0.0.1:${ports.pg}/synthetic_review`,
   LEDGER_VERIFIER_DATABASE_URL: `postgresql://demo_verifier@127.0.0.1:${ports.pg}/synthetic_review`,
   LAB_REPORT_FIXTURES_DIR: path.join(root, 'knowledge/lab-report-reader/v2-handoff/fixtures/captures'),
   KNOWLEDGE_DIR: path.join(root, 'data/fixtures/knowledge/test-only-reader'), BUILD_VERSION: poppler ? 'local-poppler-review-1' : 'local-recorded-review-1',
   VITE_LOCAL_REVIEW_S3_ORIGIN: `http://127.0.0.1:${ports.moto}`, VITE_OIDC_AUTHORITY: IDP, VITE_OIDC_CLIENT_ID: 'e2e-client',
   VITE_COGNITO_DOMAIN: IDP, VITE_API_BASE_URL: `http://127.0.0.1:${ports.api}`,
+};
+
+// The issuer is its own process with its own login and only its own settings: it is never given the application's.
+const issuerEnv = {
+  PATH: env.PATH, HOME: env.HOME, TMPDIR: env.TMPDIR, NODE_ENV: 'development', PORT: ports.issuer,
+  DATABASE_URL: `postgresql://demo_issuer@127.0.0.1:${ports.pg}/synthetic_review`,
+  COGNITO_APP_CLIENT_ID: env.COGNITO_APP_CLIENT_ID, COGNITO_ISSUER: env.COGNITO_ISSUER, COGNITO_JWKS_URI: env.COGNITO_JWKS_URI,
 };
 
 if (process.argv.includes('--api')) {
@@ -63,8 +72,8 @@ if (process.argv.includes('--api')) {
     for (const child of children) child.kill('SIGTERM');
     process.exitCode = code;
   }
-  function start(args, cwd = root, executable = process.execPath, stdio = 'inherit') {
-    const child = spawn(executable, args, { cwd, env, stdio });
+  function start(args, cwd = root, executable = process.execPath, stdio = 'inherit', childEnv = env) {
+    const child = spawn(executable, args, { cwd, env: childEnv, stdio });
     children.push(child);
     child.on('error', () => stop(1));
     child.on('exit', code => { if (!stopping) stop(code || 1); });
@@ -93,9 +102,10 @@ if (process.argv.includes('--api')) {
     await client.send(new PutBucketCorsCommand({ Bucket: env.REPORTS_BUCKET, CORSConfiguration: { CORSRules: [reportsCorsRule(APP)] } }));
     client.destroy();
     start([path.join(root, 'packages/fake-idp/dist/cli.js'), '--port', ports.idp, '--client-id', 'e2e-client', '--redirect-uri', `${APP}/auth/callback`, '--logout-uri', `${APP}/signed-out`]);
+    start([path.join(__dirname, 'issuer.cjs')], root, process.execPath, 'inherit', issuerEnv);
     start([__filename, '--api', ...(poppler ? ['--poppler'] : [])]);
     start([path.join(root, 'apps/frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', ports.web, '--strictPort'], path.join(root, 'apps/frontend'));
   })().catch(() => { console.error('Local demo startup failed; no configuration values logged.'); stop(1); });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => stop());
-  console.log(`Synthetic demo: ${APP}. Sign in as alice. Ctrl+C stops all four local services.`);
+  console.log(`Synthetic demo: ${APP}. Sign in as alice. Ctrl+C stops all five local services.`);
 }

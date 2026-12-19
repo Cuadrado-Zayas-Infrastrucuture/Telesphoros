@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Database } from '../../src/db/database';
 import { LedgerVerifier } from '../../src/ledger/verifier';
 import type { S3ObjectStorage } from '../../src/object-storage/s3-object-storage';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
@@ -8,6 +7,7 @@ import type { ReportRecord } from '../../src/storage/records';
 import { type EphemeralDatabase, withAdmin } from './database';
 import { acceptanceFor, captureFor, evaluationFor, type SeededReport, sha } from './ledger-fixtures';
 import { commitUpload } from './uploads';
+import { TestDatabase } from './tenant-pass';
 
 export const GENERATOR = { tenants: 3, coreRowsPerTenant: 100, uploadedPdfsPerTenant: 2, evaluationsPerCapture: 4, pdfBytes: 262144 };
 export const EXPECTED_ROWS: Record<string, number> = {
@@ -59,7 +59,7 @@ function syntheticPdf(index: number): Buffer {
 }
 
 export async function seedRecovery(pg: EphemeralDatabase, storage: S3ObjectStorage) {
-  const database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  const database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   const reports = new PostgresReportsRepository(database);
   const repo = new PostgresLedgerRecordsRepository(database);
   const verifier = LedgerVerifier.connect(pg.verifierUrl);

@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { Client } from 'pg';
-import { authorityContextMiddleware, bindRequestAuthority, type RequestAuthority } from '../../src/auth/authority-context';
-import { Database } from '../../src/db/database';
+import { authorityContextMiddleware, bindRequestAuthority, bindRequestCapability, type RequestAuthority } from '../../src/auth/authority-context';
 import { migrateDown, migrateUp } from '../../src/db/migrator';
 import type { MembershipAdmin } from '../../src/membership/membership';
 import { PostgresSecurityEvents } from '../../src/security-events/security-events';
@@ -10,6 +9,7 @@ import { runSecurityEvents } from '../../src/security-events/security-events-cli
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registeringAdmin } from '../helpers/membership';
 import { revertAbove, versionsFrom } from '../helpers/migration-history';
+import { bindOrLeaveOut, bindTenant, issueTestCapability, TestDatabase } from '../helpers/tenant-pass';
 
 const TENANT = 'tenant-events-pg';
 const OPERATOR = { by: 'ops-person', reason: 'a reason with spaces and an e-mail someone@example.test' };
@@ -36,8 +36,7 @@ const as = async <T>(url: string, work: (c: Client) => Promise<T>) => {
 /** The application login, with an organization and a person bound to the transaction the way Database.withTenant binds them. */
 const asApplication = <T>(work: (c: Client) => Promise<T>, tenant: string | null = TENANT, actor: string | null = 'person-app') =>
   as(db.appUrl, async (c) => {
-    if (tenant !== null) await c.query(`SELECT set_config('app.current_tenant_id', $1, false)`, [tenant]);
-    if (actor !== null) await c.query(`SELECT set_config('app.current_actor', $1, false)`, [actor]);
+    await bindOrLeaveOut(c, db.appUrl, tenant, actor, { session: true });
     return work(c);
   });
 const append = (c: Client, type: string, outcome: string, kind: string, ref: string, details: unknown, requestId: string | null = null) =>
@@ -223,12 +222,11 @@ describe('a refused file is recorded (0022)', () => {
   });
 
   it('reverts only with the deliberate setting once a rejection is recorded, and then forgets the type', async () => {
-    const disposable = await createEphemeralDatabase();
+    const disposable = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
     try {
       const asApp = async (work: (c: Client) => Promise<unknown>) =>
         as(disposable.appUrl, async (c) => {
-          await c.query(`SELECT set_config('app.current_tenant_id', 'tenant-rev', false)`);
-          await c.query(`SELECT set_config('app.current_actor', 'person-rev', false)`);
+          await bindTenant(c, disposable.appUrl, 'tenant-rev', 'person-rev', { session: true });
           return work(c);
         });
       await asApp((c) => append(c, 'intake.rejected', 'refused', 'person', 'person-rev', { reason: 'structure' }));
@@ -308,16 +306,19 @@ describe('membership changes are recorded by the database, in the same transacti
 });
 
 describe('the application records what happens to its callers', () => {
-  const asRequest = <T>(authority: RequestAuthority, work: () => Promise<T>) =>
-    new Promise<T>((resolve, reject) => {
+  const asRequest = async <T>(authority: RequestAuthority, work: () => Promise<T>) => {
+    const capability = await issueTestCapability(db.appUrl, TENANT, authority.sub);
+    return new Promise<T>((resolve, reject) => {
       authorityContextMiddleware({ id: 'req-test' } as Request, {} as Response, () => {
+        bindRequestCapability(capability);
         bindRequestAuthority(authority);
         work().then(resolve, reject);
       });
     });
+  };
 
   it('a write refused at commit because the caller was removed leaves an authority-changed refusal, with the request id', async () => {
-    const database = new Database({ url: db.appUrl, ssl: 'disable' });
+    const database = new TestDatabase({ url: db.appUrl, ssl: 'disable' });
     new PostgresSecurityEvents(database); // wires the refusal hook
     try {
       const sub = person();
@@ -371,8 +372,7 @@ describe('the auditor command', () => {
     lines.length = 0;
     // The auditor can ask for refused files by type (the filter knows every type the table holds).
     await owner(async (c) => {
-      await c.query(`SELECT set_config('app.current_tenant_id', $1, false)`, [tenant]);
-      await c.query(`SELECT set_config('app.current_actor', $1, false)`, [who]);
+      await bindTenant(c, db.appUrl, tenant, who, { session: true });
       await append(c, 'intake.rejected', 'refused', 'person', who, { reason: 'structure' });
     });
     lines.length = 0;

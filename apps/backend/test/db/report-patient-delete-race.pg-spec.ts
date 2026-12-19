@@ -6,6 +6,7 @@ import { PostgresPatientsRepository } from '../../src/storage/postgres/patients.
 import { PostgresReportsRepository } from '../../src/storage/postgres/reports.repository';
 import type { ReportRecord } from '../../src/storage/records';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Registering a report while its patient is being deleted. The service reads the patient in one transaction and inserts the report in another, and the
@@ -19,7 +20,7 @@ let reports: PostgresReportsRepository;
 let patients: PostgresPatientsRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   reports = new PostgresReportsRepository(database);
   patients = new PostgresPatientsRepository(database);
 });

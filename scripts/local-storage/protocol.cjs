@@ -22,8 +22,8 @@ function client(m) {
 }
 async function protocol(m, record) {
   o.load(m.id); const bearer = await token(m); const sdk = s.backend('@aws-sdk/client-s3'); const storage = client(m);
-  const { Database } = s.dist('db/database'); const { PostgresReportsRepository } = s.dist('storage/postgres/reports.repository');
-  const db = new Database({ url: s.dbUrl(m), ssl: 'disable' }); const repo = new PostgresReportsRepository(db);
+  const { PostgresReportsRepository } = s.dist('storage/postgres/reports.repository');
+  const db = s.operationsDatabase(m); const repo = new PostgresReportsRepository(db);
   const call = async (route, method = 'GET', body, status = 200, extra = {}) => {
     const response = await fetch(`http://127.0.0.1:${m.ports.api}/api/v1/${route}`, { method, headers: { Authorization: 'Bearer ' + bearer, ...(body ? { 'Content-Type': 'application/json' } : {}), ...extra }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(30000) });
     assert.equal(response.status, status, `API ${method} ${route.replace(/[a-f0-9-]{36}/g, ':id')} status`);

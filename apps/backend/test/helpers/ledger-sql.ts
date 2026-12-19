@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
+import { bindOrLeaveOut } from './tenant-pass';
 
 export interface PgError {
   code?: string;
@@ -16,8 +17,7 @@ export async function attempt(url: string, tenantId: string | null, actor: strin
   await c.connect();
   try {
     await c.query('BEGIN');
-    if (tenantId !== null) await c.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
-    if (actor !== null) await c.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    await bindOrLeaveOut(c, url, tenantId, actor);
     await work(c);
     await c.query('COMMIT');
     return undefined;

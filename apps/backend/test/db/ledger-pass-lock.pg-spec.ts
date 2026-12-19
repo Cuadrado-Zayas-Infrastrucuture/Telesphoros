@@ -34,7 +34,9 @@ describe('the walk lock', () => {
     const held = await a.acquirePassLock();
     expect(held).toBeDefined();
     // The holder's connection dies, as when its process is killed: the database ends the session that holds the advisory lock.
-    await withAdmin(pg.adminUrl, (c) => c.query(`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted`));
+    // Only in this suite's own database: pg_locks lists the whole server, where other suites hold advisory locks at the same time.
+    const holders = `SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+    expect((await withAdmin(pg.adminUrl, (c) => c.query(holders))).rowCount).toBe(1);
     let got: Awaited<ReturnType<LedgerVerifier['acquirePassLock']>>;
     for (let attempt = 0; attempt < 40 && !got; attempt++) {
       got = await b.acquirePassLock();

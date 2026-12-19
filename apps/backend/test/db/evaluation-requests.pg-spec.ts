@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 import { enqueueJob, evaluationRequest, JobQueue, PRODUCTION_JOBS } from '@telesphoros/jobs';
 import { ErrorCode, evaluationRequestCreateSchema, evaluationExecutionProfileSchema } from '@telesphoros/shared-types';
 import { migrateDown, migrateUp } from '../../src/db/migrator';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import type { TenantWorkOptions } from '../../src/db/database';
 import { EvaluationRequestsService } from '../../src/lab-reports/evaluation-requests.service';
 import { EvaluationRequestsRepository } from '../../src/storage/postgres/evaluation-requests.repository';
@@ -12,6 +12,7 @@ import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledg
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { acceptanceFor, captureFor, evaluationFor, forgetProvenance, seedLabReport, sha } from '../helpers/ledger-fixtures';
 import { revertAbove, revertThrough } from '../helpers/migration-history';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 let pg: EphemeralDatabase;
 let database: Database;
@@ -25,7 +26,7 @@ const profile = {
 const service = (connection = database) => new EvaluationRequestsService(new EvaluationRequestsRepository(connection), profile);
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
 }, 60_000);
 afterAll(async () => {
   await database?.onModuleDestroy();
@@ -234,7 +235,7 @@ function gate() {
 }
 
 /** Existing Database boundary, paused after its real work and before its real COMMIT. */
-class PausedDatabase extends Database {
+class PausedDatabase extends TestDatabase {
   readonly reached = gate();
   readonly release = gate();
   override withTenant<T>(tenantId: string, work: (client: PoolClient) => Promise<T>, options: TenantWorkOptions = {}): Promise<T> {
@@ -277,7 +278,7 @@ it('orders admission before a later capture rejection without silently upgrading
   const x = await eligible();
   const held = new PausedDatabase({ url: pg.appUrl, ssl: 'disable' });
   const reviewerName = `syn-review-${randomUUID()}`;
-  const reviewer = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: reviewerName });
+  const reviewer = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: reviewerName });
   const pending = new EvaluationRequestsService(new EvaluationRequestsRepository(held), profile).admit(x.principal, x.input);
   void pending.catch(() => undefined);
   let changed: Promise<unknown> | undefined;
@@ -309,7 +310,7 @@ it.each(['capture', 'patient-link'] as const)('a %s rejection that commits first
   const x = await eligible();
   const reviewer = new PausedDatabase({ url: pg.appUrl, ssl: 'disable' });
   const name = `syn-admit-${randomUUID()}`;
-  const waiting = new Database({ url: pg.appUrl, ssl: 'disable', applicationName: name });
+  const waiting = new TestDatabase({ url: pg.appUrl, ssl: 'disable', applicationName: name });
   const writer = new PostgresLedgerRecordsRepository(reviewer);
   const changed =
     kind === 'capture'
@@ -342,7 +343,7 @@ it.each(['capture', 'patient-link'] as const)('a %s rejection that commits first
 
 it('reports queue progress without fabricating a clinical completion or hold', async () => {
   const isolated = await createEphemeralDatabase();
-  const connection = new Database({ url: isolated.appUrl, ssl: 'disable' });
+  const connection = new TestDatabase({ url: isolated.appUrl, ssl: 'disable' });
   const worker = new Client({ connectionString: isolated.workerUrl });
   try {
     await worker.connect();
@@ -585,7 +586,7 @@ it('copies/freezes the trusted profile and excludes caller-selected model/provid
 it('refuses rollback of admitted durable work and leaves its row/job readable', async () => {
   // Its own database: reverting 0051 (H3, above this migration) first must not change the schema the other tests share.
   const isolated = await createEphemeralDatabase();
-  const connection = new Database({ url: isolated.appUrl, ssl: 'disable' });
+  const connection = new TestDatabase({ url: isolated.appUrl, ssl: 'disable' });
   try {
     const x = await eligible({ pg: isolated, database: connection });
     const admitted = await service(connection).admit(x.principal, x.input);
@@ -615,7 +616,7 @@ it('refuses rollback of admitted durable work and leaves its row/job readable', 
 
 it('round-trips an empty migration and refuses to orphan an existing evaluation queue job', async () => {
   const isolated = await createEphemeralDatabase();
-  const connection = new Database({ url: isolated.appUrl, ssl: 'disable' });
+  const connection = new TestDatabase({ url: isolated.appUrl, ssl: 'disable' });
   try {
     const through = revertThrough('evaluation_requests');
     expect(await withAdmin(isolated.adminUrl, (client) => migrateDown(client, through.steps))).toEqual(through.reverted);

@@ -8,7 +8,7 @@
 
 **Organization**: One phase per slice in plan.md, and one draft PR per phase off `main`, never stacked. `[P]` marks tasks that can run in parallel within a phase (different files, no dependency).
 
-**Reconciled 2026-12-19**: finished tasks are ticked with their evidence. T021, T022, T023, T025 and T026 stay open: what exists does not cover, or was not shown to cover, their whole text. T029 to T035 and the open readiness items stay open; the enforcement slice still waits for its gates (D4, D7, D8), which need a synthetic staging environment.
+**Reconciled 2026-12-19**: finished tasks are ticked with their evidence. T021, T022, T023, T025 and T026 were then finished the same day (evidence under each). T029 to T035 and the open readiness items stay open. The gates that need a staging environment moved: see "Gates" under the slice 5 readiness list.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -73,16 +73,21 @@
 
 - [x] T020 [US1] Enumerate every RLS table and **every tenant-setting policy, for every role** (48 in the inventory) from `pg_policies`. Include a forged setting plus an app write that fires a ledger trigger or calls `ledger_append`, so a `telesphoros_ledger` policy is exercised. In `dual` mode with a valid capability: own counts are correct and a foreign setting reads 0 rows (the mismatch fails closed). With no capability: today's behaviour
   - Done: `tenant-binding.pg-spec.ts`, T020 and its vacuity guard (113 policies now, 48 at the inventory).
-- [ ] T021 [US2] Enumerate every app-callable `prosecdef` function from the catalog. The spec fails if one exists that its expectation table does not name. With a capability, `job_enqueue` stores `requested_by` from the capability even when `app.current_actor` says otherwise, and so do the `patient_identifiers_guard` and `tenant_memberships_audit` triggers
-- [ ] T022 [US4] `membership.pg-spec.ts` and `session-admission.pg-spec.ts` pass unchanged; a membership removed mid-request is still refused at COMMIT
-- [ ] T023 `query-plans.pg-spec.ts`: `app_tenant()` appears in an InitPlan, not per row, for the patients, reports and recommendations queries
+- [x] T021 [US2] Enumerate every app-callable `prosecdef` function from the catalog. The spec fails if one exists that its expectation table does not name. With a capability, `job_enqueue` stores `requested_by` from the capability even when `app.current_actor` says otherwise, and so do the `patient_identifiers_guard` and `tenant_memberships_audit` triggers
+  - Done 2026-12-19: `tenant-binding.pg-spec.ts` names every definer function the application login can call, with how it knows the organization, and fails on one it does not name (a planted one is found). The two triggers are tested with a forged `app.current_actor`.
+- [x] T022 [US4] `membership.pg-spec.ts` and `session-admission.pg-spec.ts` pass unchanged; a membership removed mid-request is still refused at COMMIT
+  - Done 2026-12-19: `membership.pg-spec.ts` and `session-admission.pg-spec.ts` pass in `dual` and in `capability` mode. Their bodies are unchanged except for how a fixture gets its capability. `database.pg-spec.ts` adds a person removed mid-request in `capability` mode: refused at COMMIT.
+- [x] T023 `query-plans.pg-spec.ts`: `app_tenant()` appears in an InitPlan, not per row, for the patients, reports and recommendations queries
+  - Done 2026-12-19: `query-plans.pg-spec.ts` refuses a per-row `app_tenant()` in every plan it measures and requires the InitPlan for the patients, reports and evaluations reads. `recommendations` was dropped, so evaluations stand for it.
 
 ### Implementation
 
 - [x] T024 [US1] Migration `00NN_tenant_binding_policies.{up,down}.sql` (`-- compat: breaking`): recreate **all 48** policies from T001, every role and PUBLIC included, with `(SELECT app_tenant())`. Recreate each class (a) function from T002, together with `ledger_append_internal`, `member_admin_context` and the two triggers, to read `app_tenant()`/`app_actor()` and raise `42501` on NULL. Add `tenant_capability_bind_internal` (FR-015) and switch `ledger_record_checkpoint`, `job_held` and `uploads_sweep` to it, restoring `app.capability` before they return. `membership_assert_current` also checks `p_sub` and `p_version` against the capability. Set the mode to `dual`
   - Done: migration 0032; mutants in `docs/verification/tenant-capability.md`, "Slice 3 PR B".
-- [ ] T025 Add the FR-010 catalog lint in warn-only form. It covers every policy for any role, every function body in `public`, and the callers of the internal binding, which may be only the three named class (b) functions
-- [ ] T026 Confirm that nothing reaches tenant data through the application login outside a request (T004 found none), and that the three `asOrganizationWork` sites succeed with the request's capability after the person is removed mid-request (D5)
+- [x] T025 Add the FR-010 catalog lint in warn-only form. It covers every policy for any role, every function body in `public`, and the callers of the internal binding, which may be only the three named class (b) functions
+  - Done 2026-12-19: `tenant-rls-catalog.pg-spec.ts`, section FR-010. It already fails rather than warns, because the list is clean: no policy reads a setting, and only the four binding lookups do. The internal binding's callers were already tested in `tenant-binding.pg-spec.ts`.
+- [x] T026 Confirm that nothing reaches tenant data through the application login outside a request (T004 found none), and that the three `asOrganizationWork` sites succeed with the request's capability after the person is removed mid-request (D5)
+  - Done 2026-12-19: `background-work.spec.ts` names the four files of the API that start work by themselves; none opens a tenant transaction. `database.pg-spec.ts` proves that organization work succeeds with the request's capability after the person is removed. That test drives `asOrganizationWork` itself, not the two intake sites that use it (there were three).
 
 ## Phase 5: Slice 4, the audit writer stores verified identity (US2) — needs D6
 
@@ -101,7 +106,8 @@
 
 What still runs tenant-scoped SQL without a capability, or assumes `dual`. Each must be closed, or shown not to apply, before T031 flips the mode. Gates D4, D7 and D8 are unchanged.
 
-- [ ] R1 `restore.ts` `verifyIsolation` (now `apps/backend/src/db/restore.ts:314-341`; T029, T031 cite the older 288-296): the "with tenant" case sets only `app.current_tenant_id` (`:330-331`) and would see 0 rows in `capability` mode. Closed by T029 and T031 (FR-016).
+- [x] R1 `restore.ts` `verifyIsolation` (now `apps/backend/src/db/restore.ts:314-341`; T029, T031 cite the older 288-296): the "with tenant" case sets only `app.current_tenant_id` (`:330-331`) and would see 0 rows in `capability` mode. Closed by T029 and T031 (FR-016).
+  - Done 2026-12-19: `verifyIsolation` reads the restored mode. In `capability` mode the setting alone must see nothing, and a capability made inside the rolled-back transaction must see the organization's own rows. `backup-restore.pg-spec.ts` covers a healthy copy and two broken ones.
 - [x] R2 `agentic_synthetic_member_current` (`migrations/0029_agentic_synthetic.up.sql:519`) still writes the tenant setting on the worker side; 0030 and `docs/verification/business-durable-synthetic.md:219` say slice 5 must not flip before it moves. Not yet a task here: needs one.
   - Closed 2026-11-06 by migration 0073. In `capability` mode every worker step was refused (`NOT_AUTHORIZED`), shown red first by `agentic-identity.pg-spec.ts`. `member_current` now calls `membership_current_in(tenant, sub, version)`, a row-sourced lookup callable by `telesphoros_jobs` only, and reads no setting.
   - It could not go through `tenant_capability_bind_internal`: `membership_assert_current` would then compare the internal capability's version, which is always 0.
@@ -110,7 +116,13 @@ What still runs tenant-scoped SQL without a capability, or assumes `dual`. Each 
 - [x] R5 The ai-service durable store calls an injected `withTenant` (`apps/ai-service/durable/postgres.ts:44`); whether that binds a capability is not determined. Find out before T031.
   - Found out 2026-11-06: it does not apply in production. `PostgresSyntheticStore` is constructed only in tests, and nothing in the backend, worker or images imports `apps/ai-service/durable`. Its application-side calls (`admit`, `read`, `cancel`) have required `app.capability` in every mode since 0030, and the test helper binds one. Its worker-side calls run as the worker login and are covered by R2. If it is ever wired, its binder must set the capability, as `Database.withTenant` does.
   - Closed by the finding above.
-- [ ] R6 Specs that pin `dual`: `apps/backend/test/db/tenant-capability.pg-spec.ts:128` asserts the mode is `dual`, and `:293-300`, `:526-532` restore `dual` after switching. T031's PR updates them with the flip.
+- [x] R6 Specs that pin `dual`: `apps/backend/test/db/tenant-capability.pg-spec.ts:128` asserts the mode is `dual`, and `:293-300`, `:526-532` restore `dual` after switching. T031's PR updates them with the flip.
+  - Done 2026-12-19: these specs ask for `binding: 'as-migrated'`, so they keep the mode the migrations leave when the suites run with `TEST_BINDING_MODE=capability`. T031 still has to change what they assert, with the flip.
+
+- [ ] R7 The check that a follow-up's assignee is a current clinician (`patient_followups_check`, 0067) asks `membership_assert_current`, which under a capability answers only for the person who holds it (FR-007). So with an issuer, a reminder assigned to a COLLEAGUE is refused with a 400, in `dual` mode too. Found 2026-12-19. It fails closed and needs a migration before the issuer is switched on anywhere: look the assignee up without the capability's person, as 0073 did for the worker. `patient-followups.e2e-spec.ts` marks its four affected tests `it.failing` in the enforced run, so they turn red on the day it is fixed.
+- [x] R8 The operator command `tenant-use-terms` wrote through the application login with the bare setting, so it would have been refused in `capability` mode. Found 2026-12-19. The operator connection (`DATABASE_MIGRATOR_URL`) now makes the capability; only a registered, active organization gets one.
+
+**Gates, founder decision 2026-12-19.** The earlier staging environment no longer exists. D4's measured response time and D7's seven clean days move to the new staging environment and are required there **before any real data**; they no longer hold back the enforcement migration.
 
 Paths checked and needing no capability (they bind the organization from the row or read no setting): the upload sweep, `jobs-cli`, the ledger monitor and verifier, the outbox relay and job claim and heartbeat (`docs/verification/tenant-capability.md`, class (c)). The security-event writer accepts a recently expired capability since spec 015 (0059).
 

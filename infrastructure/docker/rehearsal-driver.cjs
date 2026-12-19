@@ -61,11 +61,23 @@ async function workerCheck() {
   assert.match(output,/"event":"worker-stopped"/);
   console.log('PASS worker started with its own login, answered its probes and stopped cleanly');
 }
+// This process has no request and no issuer, so the MIGRATOR login makes the tenant capability (DATA-01), as the use-terms operator command does: the
+// application login cannot make one, and only a registered, active organization gets one.
+async function capability(tenant) {
+  return connected(process.env.DATABASE_MIGRATOR_URL,async c=> {
+    await c.query('BEGIN');await c.query('SET LOCAL ROLE telesphoros_jobs');
+    await c.query('SELECT public.tenant_capability_bind_internal($1, $2)',[tenant,'synthetic-author']);
+    const token=(await c.query("SELECT current_setting('app.capability') AS token")).rows[0].token;
+    await c.query('COMMIT');
+    return {token,expiresAt:new Date(Date.now()+60000),membershipVersion:0};
+  });
+}
 async function seed(tenant) {
   const patient=randomUUID(), report=randomUUID(), sha=hash(report), version='synthetic-v1', key=`synthetic/${report}`;
+  const pass=await capability(tenant);
   await connected(process.env.DATABASE_URL,async c=> {
     await c.query('BEGIN');
-    await c.query("SELECT set_config('app.current_tenant_id', $1, true)",[tenant]);
+    await c.query("SELECT set_config('app.current_tenant_id', $1, true), set_config('app.capability', $2, true)",[tenant,pass.token]);
     await c.query('INSERT INTO patients (id,tenant_id,created_by,label) VALUES ($1,$2,$3,$4)',[patient,tenant,'synthetic-author',`SYN-${patient.slice(0,24)}`]);
     await c.query(`INSERT INTO reports (id,tenant_id,created_by,patient_id,type,original_filename,size_bytes,status,content_type,sha256,storage_key,uploaded_at,object_version,upload_requested_by,uploaded_by)
     VALUES ($1,$2,$3,$4,'lab-pdf','synthetic.pdf',1000,'received','application/pdf',$5,$6,now(),$7,$3,$3)`,[report,tenant,'synthetic-author',patient,sha,key,version]);
@@ -77,7 +89,8 @@ async function write(tenant,input) {
   const {Database}=require('/app/dist/db/database');
   const {PostgresLedgerRecordsRepository}=require('/app/dist/storage/postgres/ledger-records.repository');
   // This process has no cached containment state: prove the DATABASE refuses it.
-  const db=new Database({url:process.env.DATABASE_URL,ssl:'require'});
+  class RehearsalDatabase extends Database { capabilityFor(id) {return capability(id);} }
+  const db=new RehearsalDatabase({url:process.env.DATABASE_URL,ssl:'require'});
   try {return await new PostgresLedgerRecordsRepository(db).insertCapture(tenant,'synthetic-author',input);}finally{await db.onModuleDestroy();}
 }
 async function main() {
@@ -88,7 +101,7 @@ async function main() {
   assert.throws(()=>fs.writeFileSync('/app/should-not-write','test'));
   const mode=process.argv[2];
   if(mode==='initialize') {
-    for(const kind of ['APP','VERIFIER','MIGRATOR','WORKER']) await sm.send(new CreateSecretCommand({Name:process.env[`PROVISION_SECRET_${kind}`]}));
+    for(const kind of ['APP','VERIFIER','MIGRATOR','WORKER','ISSUER']) await sm.send(new CreateSecretCommand({Name:process.env[`PROVISION_SECRET_${kind}`]}));
     await cli(['provision-logins']); await credentials();
     // Negative TLS control: same server and credentials, a hostname absent from its certificate.
     const wrong=new URL(process.env.DATABASE_URL);wrong.hostname=process.env.REHEARSAL_WRONG_HOST;
@@ -106,6 +119,7 @@ async function main() {
     await s3.send(new PutBucketVersioningCommand({Bucket:process.env.REPORTS_BUCKET,VersioningConfiguration:{Status:'Enabled'}}));
     assert.equal((await s3.send(new GetBucketVersioningCommand({Bucket:process.env.REPORTS_BUCKET}))).Status,'Enabled');
     await cli(['migrate','up']); await cli(['provision-logins','--require-migrated']);
+    for(const id of ['synthetic-contained','synthetic-healthy']) await cli(['tenant','create','--id',id,'--name',id,'--by','container-rehearsal']);
     console.log('PASS provisioning, pristine startup refusal, migrations, privilege verification');
   } else if(mode==='api') await api();
   else if(mode==='worker') await workerCheck();

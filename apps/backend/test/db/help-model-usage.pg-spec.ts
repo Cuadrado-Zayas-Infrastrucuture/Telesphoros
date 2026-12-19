@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PostgresHelpCaps } from '../../src/help/help-caps';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 053 C3b (help-lane.md FR-H10, migration 0078): the help lane's caps against a REAL database, called through the APPLICATION role, as the route calls them.
 // The table is read as the administrator to see the counters. Synthetic organization ids only.
@@ -22,7 +23,7 @@ const fleetUsed = async (): Promise<number> => (await used('fleet', 'fleet')).re
 
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
 });
 afterAll(async () => {
   await database.onModuleDestroy();

@@ -3,6 +3,7 @@ import { Client } from 'pg';
 import { PgMembershipAdmin } from '../../src/membership/pg-membership-admin';
 import { PgTenantAdmin } from '../../src/membership/pg-tenant-admin';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { bindOrLeaveOut } from '../helpers/tenant-pass';
 
 /**
  * AUTH-03 (migration 0033, member_sign_out): a person's own sign-out cuts off their older tokens in their own organization, and nothing else.
@@ -24,8 +25,7 @@ async function asApplication<T>(tenant: string | null, actor: string | null, wor
   await client.connect();
   try {
     await client.query('BEGIN');
-    if (tenant !== null) await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
-    if (actor !== null) await client.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    await bindOrLeaveOut(client, db.appUrl, tenant, actor);
     const result = await work(client);
     await client.query('COMMIT');
     return result;

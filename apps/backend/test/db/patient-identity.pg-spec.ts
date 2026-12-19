@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { Database } from '../../src/db/database';
+import type { Database } from '../../src/db/database';
 import { PatientLinkUnverifiedError, SourceChangedError } from '../../src/ledger/ledger-types';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { acceptanceFor, captureFor, evaluationFor, type SeededReport, seedLabReport, sha } from '../helpers/ledger-fixtures';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
+import { bindOrLeaveOut, TestDatabase } from '../helpers/tenant-pass';
 
 /**
  * Patient identifiers and the report-to-patient decision, at the database (migration 0020): what the application login may and may not do, the
@@ -15,7 +16,7 @@ let database: Database;
 let repo: PostgresLedgerRecordsRepository;
 beforeAll(async () => {
   pg = await createEphemeralDatabase();
-  database = new Database({ url: pg.appUrl, ssl: 'disable' });
+  database = new TestDatabase({ url: pg.appUrl, ssl: 'disable' });
   repo = new PostgresLedgerRecordsRepository(database);
 });
 afterAll(async () => {
@@ -32,8 +33,7 @@ async function asApplication<T>(tenantId: string | null, actor: string | null, w
   await client.connect();
   try {
     await client.query('BEGIN');
-    if (tenantId !== null) await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
-    if (actor !== null) await client.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    await bindOrLeaveOut(client, pg.appUrl, tenantId, actor);
     const result = await work(client);
     await client.query('COMMIT');
     return result;
