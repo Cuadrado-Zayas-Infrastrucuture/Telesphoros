@@ -171,6 +171,14 @@ async function sectionViolations(page: Page, selector = 'section[aria-labelledby
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
   return page.evaluate(async (sel) => {
     const target = document.querySelector(sel)!;
+    // Measure the settled colors: a tab that was just left fades for 120 ms, and its text is unreadable partway through.
+    target.getBoundingClientRect();
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    );
     // @ts-expect-error axe is injected into the page above
     const results = await window.axe.run(target, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
     return results.violations.map((v: { id: string; nodes: unknown[] }) => `${v.id} (${v.nodes.length})`);
