@@ -9,7 +9,7 @@ import {
   type PgxCanonicalIngestionResult,
   type PgxHoldReason,
 } from '../contracts';
-import { isSameGene, isSameText, readExactCopyNumber } from '../lab-values';
+import { genomeVersionsIn, isSameGene, isSameText, namesOtherGene, readExactCopyNumber } from '../lab-values';
 import { ALLOWLISTED_OBSERVATION_LOINC_CODES, FHIR_GENOMICS_PROFILE_BASE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, resolveAllowlistedGene } from '../terminology';
 
 type JsonRecord = Record<string, unknown>;
@@ -100,6 +100,14 @@ function resolveResourceByRef(ref: string, index: Map<string, JsonRecord>): Json
   return null;
 }
 
+/** The same patient: the same reference, or two references to one resource of the payload. */
+function isSamePatient(a: string, b: string, index: Map<string, JsonRecord>): boolean {
+  const plain = (ref: string) => ref.replace(/^Patient\//, '');
+  if (plain(a) === plain(b)) return true;
+  const resource = resolveResourceByRef(a, index);
+  return resource !== null && resource === resolveResourceByRef(b, index);
+}
+
 function buildHoldResult(rawBytes: number, rawSha256: string, receivedAt: string, synthetic: boolean, holdReasons: PgxHoldReason[]): PgxCanonicalIngestionResult {
   return pgxCanonicalIngestionResultSchema.parse({
     schemaVersion: PGX_INGESTION_SCHEMA_VERSION,
@@ -186,6 +194,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
   const resourceIndex = new Map<string, JsonRecord>();
   const documentReferences: JsonRecord[] = [];
   let report: JsonRecord | null = null;
+  let reportCount = 0;
 
   const indexResource = (res: JsonRecord, fullUrl?: string | null) => {
     const rt = asNonBlankString(res.resourceType);
@@ -206,8 +215,9 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       const resource = asRecord(entry?.resource);
       if (!resource) continue;
       indexResource(resource, asNonBlankString(entry?.fullUrl));
-      if (resource.resourceType === 'DiagnosticReport' && !report) {
-        report = resource;
+      if (resource.resourceType === 'DiagnosticReport') {
+        reportCount += 1;
+        report ??= resource;
       }
     }
   } else if (root.resourceType === 'DiagnosticReport') {
@@ -223,6 +233,14 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
 
   if (!report) {
     return buildHoldResult(rawBytes, rawSha, receivedAt, synthetic, [{ code: 'missing-provenance', message: 'FHIR Bundle does not contain a DiagnosticReport.' }]);
+  }
+
+  if (reportCount > 1) {
+    holdReasons.push({
+      code: 'malformed-payload',
+      message: `FHIR Bundle contains ${reportCount} DiagnosticReports; send each report on its own.`,
+      path: 'Bundle.entry',
+    });
   }
 
   const sourceReportId = asNonBlankString(report.id) ?? asNonBlankString(asRecord(asArray(report.identifier)[0])?.value);
@@ -246,6 +264,24 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       ?.value?.toString()
       .trim() ?? sourceReportId;
   const laboratoryId = extractReferenceId(asArray(report.performer)[0]);
+
+  const placerIdentifiers = identifiers.filter((id) => asNonBlankString(id.system)?.includes('placer')).map((id) => asNonBlankString(id.value));
+  const orders = placerIdentifiers.length > 0 ? placerIdentifiers : asArray(report.basedOn).map((order) => extractReferenceId(order));
+  if (new Set(orders).size > 1) {
+    holdReasons.push({
+      code: 'malformed-payload',
+      message: 'DiagnosticReport answers more than one order; send one report for each order.',
+      path: 'DiagnosticReport.basedOn',
+    });
+  }
+
+  /** Holds a resource that names another patient than the report does. One that names no patient belongs to the report's. */
+  const isOtherPatients = (resource: JsonRecord, ref: string): boolean => {
+    const subject = extractReferenceId(resource.subject);
+    if (!subject || !patientReference || isSamePatient(subject, patientReference, resourceIndex)) return false;
+    holdReasons.push({ code: 'malformed-payload', message: `"${ref}" belongs to another patient than the DiagnosticReport.`, path: ref });
+    return true;
+  };
 
   const profiles = asArray(asRecord(report.meta)?.profile)
     .map((p) => asNonBlankString(p))
@@ -298,6 +334,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
 
   for (const docRef of documentReferences) {
     const docId = asNonBlankString(docRef.id) ?? 'doc';
+    if (isOtherPatients(docRef, `DocumentReference/${docId}`)) continue;
     for (const contentEntry of asArray(docRef.content)) {
       const att = asRecord(asRecord(contentEntry)?.attachment);
       if (!att) continue;
@@ -345,26 +382,29 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       });
       return;
     }
+    if (isOtherPatients(obs, ref)) return;
     const loinc = findLoincCode(obs.code);
-    const members = asArray(obs.hasMember)
-      .map((m) => extractReferenceId(m))
-      .filter((m): m is string => m !== null);
+    const members = asArray(obs.hasMember);
     if (loinc === PGX_LOINC_CODES.MASTER_GENETIC_PANEL.code && members.length > 0) {
       readStatus(obs, ref); // a withdrawn panel withdraws the results under it
-      for (const memberRef of members) enqueueObservation(memberRef);
+      enqueueAll(members, `${ref}.hasMember`);
       return;
     }
     leafObservations.push({ ref, resource: obs });
   };
 
-  for (const resultRef of asArray(report.result)) {
-    const ref = extractReferenceId(resultRef);
-    if (ref) enqueueObservation(ref);
-  }
+  const enqueueAll = (entries: unknown[], path: string) => {
+    entries.forEach((entry, i) => {
+      const ref = extractReferenceId(entry);
+      if (ref) enqueueObservation(ref);
+      else holdReasons.push({ code: 'malformed-payload', message: 'A listed result has no reference to its Observation.', path: `${path}[${i}]` });
+    });
+  };
+
+  enqueueAll(asArray(report.result), 'DiagnosticReport.result');
 
   const assayLimitations: string[] = [...extractNoteTexts(report)];
   let assayMethod: string | null = null;
-  let referenceAssembly: string | null = null;
   let nomenclatureVersion: string | null = null;
 
   const findings: PgxCanonicalFinding[] = [];
@@ -386,6 +426,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     if (obsMethod && !assayMethod) assayMethod = obsMethod;
 
     if (obsLoinc === PGX_LOINC_CODES.ASSAY_METHOD.code) {
+      if (!ACCEPTED_STATUSES.has(readStatus(obs, ref))) continue; // a withdrawn method is not stored
       const val = asNonBlankString(obs.valueString) ?? extractCodeableText(obs.valueCodeableConcept);
       if (val) assayMethod = val;
       for (const note of extractNoteTexts(obs)) assayLimitations.push(note);
@@ -403,6 +444,8 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     let componentCopyNumber: number | null = null;
     let componentVariantHgvs: string | null = null;
     let genesDisagree = false;
+    const geneNames: string[] = [];
+    const genotypeTexts: string[] = [];
     let variantsDisagree = false;
 
     const holdTwoValues = (what: string) => holdReasons.push({ code: 'conflicting-target-calls', message: `Observation "${obsId}" states two different ${what}.`, path: ref });
@@ -434,12 +477,19 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       if (compLoinc === PGX_LOINC_CODES.GENE_STUDIED.code) {
         const codings = extractCodings(comp.valueCodeableConcept);
         const hgncCoding = codings.find((c) => c.system === HGNC_SYSTEM || c.code?.startsWith('HGNC:'));
+        for (const coding of codings) {
+          if (coding.code?.startsWith('HGNC:') && hgncCoding?.code && !isSameGene(coding.code, hgncCoding.code)) genesDisagree = true;
+          if (coding.display) geneNames.push(coding.display);
+        }
+        const geneText = asNonBlankString(asRecord(comp.valueCodeableConcept)?.text);
+        if (geneText) geneNames.push(geneText);
         const gene = hgncCoding?.code ?? hgncCoding?.display ?? extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
         rawGeneToken = keepFirst(rawGeneToken, gene, isSameGene, () => {
           genesDisagree = true;
         });
       } else if (compLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code) {
         const genotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        if (genotype) genotypeTexts.push(genotype);
         componentDiplotype = keepFirst(componentDiplotype, genotype, isSameGenotype, () => holdTwoValues('genotypes'));
       } else if (compLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code) {
         const phenotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
@@ -491,17 +541,21 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
 
     const obsNotes = extractNoteTexts(obs);
     for (const note of obsNotes) {
-      const refMatch = note.match(/GRCh\d{2}/i);
-      if (refMatch && !referenceAssembly) referenceAssembly = refMatch[0];
       const nomMatch = note.match(/PharmVar\s+v?\d+(?:\.\d+)*/i);
       if (nomMatch && !nomenclatureVersion) nomenclatureVersion = nomMatch[0];
     }
 
-    const obsStatus = readStatus(obs, ref);
-
     const topLevelValue = extractCodeableText(obs.valueCodeableConcept) ?? asNonBlankString(obs.valueString);
     const ownDiplotype = obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code ? topLevelValue : null;
     const ownPhenotype = obsLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code ? topLevelValue : null;
+    if (ownDiplotype) genotypeTexts.push(ownDiplotype);
+    if ([...geneNames, ...genotypeTexts, componentPhenotype, ownPhenotype].some((text) => text && namesOtherGene(text, resolvedGene.symbol))) {
+      holdTwoValues('genes');
+      continue; // the result belongs to neither gene until the laboratory says which
+    }
+
+    const obsStatus = readStatus(obs, ref);
+
     const diplotypeText = keepFirst(componentDiplotype, ownDiplotype, isSameGenotype, () => holdTwoValues('genotypes'));
     const phenotypeText = keepFirst(componentPhenotype, ownPhenotype, isSameText, () => holdTwoValues('phenotypes'));
 
@@ -591,6 +645,15 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
   }
 
   const dedupLimitations = Array.from(new Set([...assayLimitations, ...findings.flatMap((f) => f.limitations)]));
+  const genomeVersions = genomeVersionsIn(dedupLimitations);
+  const referenceAssembly = genomeVersions[0] ?? null;
+  if (genomeVersions.length > 1) {
+    holdReasons.push({
+      code: 'conflicting-target-calls',
+      message: `Report notes name two genome versions: ${genomeVersions.join(' and ')}.`,
+      path: 'DiagnosticReport.note',
+    });
+  }
   if (dedupLimitations.length === 0) {
     holdReasons.push({
       code: 'missing-assay-limitations',
