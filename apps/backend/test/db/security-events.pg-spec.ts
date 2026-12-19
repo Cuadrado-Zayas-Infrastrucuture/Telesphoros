@@ -222,7 +222,7 @@ describe('a refused file is recorded (0022)', () => {
   });
 
   it('reverts only with the deliberate setting once a rejection is recorded, and then forgets the type', async () => {
-    const disposable = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+    const disposable = await createEphemeralDatabase();
     try {
       const asApp = async (work: (c: Client) => Promise<unknown>) =>
         as(disposable.appUrl, async (c) => {

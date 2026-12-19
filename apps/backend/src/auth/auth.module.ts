@@ -43,8 +43,8 @@ export function createApplicationVerifier(env: Env, memberships: MembershipRepos
 
 /**
  * The port the guard asks for a capability. With ISSUER_URL (set by Terraform only when enable_issuer is on) it is the HTTP client for the session issuer; without
- * it, the null issuer: no capability is requested and behaviour is exactly what it was before the issuer existed. loadEnv() has already refused an unusable address.
- * What production does when enforcement is on and this is unset is a slice 5 decision (T031): the binding mode lives in the database, not here.
+ * it, the null issuer: no capability is requested. loadEnv() has already refused an unusable address. The binding mode lives in the database, not here: once it
+ * requires a capability (migration 0085), `Database.withTenant` answers every request of an API with no issuer 503 (decision D4).
  */
 export function createCapabilityIssuer(env: Env): CapabilityIssuerPort {
   return env.ISSUER_URL ? new HttpCapabilityIssuer({ baseUrl: env.ISSUER_URL }) : new NullCapabilityIssuer();

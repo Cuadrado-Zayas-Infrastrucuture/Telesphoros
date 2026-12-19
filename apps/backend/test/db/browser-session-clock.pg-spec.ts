@@ -178,7 +178,7 @@ it('cleanup skips a locked expiring session, and removes it after its waiting re
 });
 it('a non-superuser owner upgrades populated custody and refuses incompatible downgrade without losing it', async () => {
   const through0027 = migrationsThrough('0027');
-  const isolated = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+  const isolated = await createEphemeralDatabase();
   const isolatedDb = new TestDatabase({ url: isolated.appUrl, ssl: 'disable' });
   const isolatedRepo = new PostgresBrowserSessionRepository(isolatedDb);
   const fast = custody(29_000, isolatedRepo),

@@ -14,7 +14,7 @@ import { S3ObjectStorage } from '../../src/object-storage/s3-object-storage';
 import { ObjectStorage } from '../../src/object-storage/object-storage';
 import { createTestApp } from '../helpers/app';
 import { fixturePdf, LabPipeline } from '../helpers/lab-pipeline';
-import { adminUrl, bindingEnforced, createEphemeralDatabase, serializeRestoreSuites, withAdmin, type EphemeralDatabase } from '../helpers/database';
+import { adminUrl, createEphemeralDatabase, serializeRestoreSuites, withAdmin, type EphemeralDatabase } from '../helpers/database';
 import { cleanupScratch, emulator, newBucket, S3_ENDPOINT, tempDir } from '../helpers/offsite-fixtures';
 import { recoveryGateway } from '../helpers/recovery-gateway';
 import { prepareRecoveryRoles, recoveryTarget } from '../helpers/recovery-target';
@@ -51,7 +51,7 @@ if (!both) process.stderr.write('[jest] NOT RUNNING: test/db/application-recover
       application?: { applicationRecoveryComplete: boolean; clinicalUseApproved: boolean };
     }>((resolve, reject) => {
       const worker = fork(join(__dirname, '../helpers/independent-recovery-worker.cjs'), [], {
-        env: { PATH: process.env.PATH, TMPDIR: tmp, DATABASE_SSL: 'disable', SWC_NATIVE_BINDING_CACHE: nativeCache, ...(bindingEnforced() && { TEST_BINDING_MODE: 'capability' }) },
+        env: { PATH: process.env.PATH, TMPDIR: tmp, DATABASE_SSL: 'disable', SWC_NATIVE_BINDING_CACHE: nativeCache },
         silent: true,
       });
       const timer = setTimeout(() => {

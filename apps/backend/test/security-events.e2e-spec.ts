@@ -20,7 +20,7 @@ const api = (target: NestExpressApplication = app) => request(target.getHttpServ
 
 beforeAll(async () => {
   // With an issuer, its log stands in for some of these events (guard-capability-order.e2e-spec.ts); this file is about the events themselves.
-  app = await createTestApp({ binding: 'as-migrated', membershipFromTokens: false });
+  app = await createTestApp({ binding: 'dual', membershipFromTokens: false });
 });
 afterAll(async () => {
   await app.close();

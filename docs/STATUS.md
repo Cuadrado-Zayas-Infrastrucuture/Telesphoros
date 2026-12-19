@@ -47,6 +47,8 @@ The [option B plan for P2](design/plans/agentic-session-capability.md), written 
 
 [Spec, plan and tasks](../specs/001-tenant-capability/spec.md) for replacing the forgeable `app.current_tenant_id`/`app.current_actor` binding with an issuer-minted, hashed capability that every RLS policy and definer function reads through `app_tenant()`, rolled out guc → dual → capability; founder decisions D1–D9 decided 2026-10-19 (the recommendations), plan not yet approved for implementation; no code, migration, Terraform or AWS change.
 
+**Since then:** built through slice 5. The migrations now require the capability (0085, 2026-12-19); nothing of it has run in AWS. Open items: [tasks](../specs/001-tenant-capability/tasks.md).
+
 ## Capture insert: a concurrent duplicate is no longer refused (2026-10-19)
 
 Six concurrent identical `POST /reports/:id/capture` requests are meant to give one 201 and five 200s with the same record. On a loaded host one of them could instead get `409 LEDGER_CONFLICT`: the insert named only `report_captures_identity_uq` in `ON CONFLICT`, and a lost race could fail on the table's other unique key (the text object's key, built from the same report, text and Poppler version). The stored data was never wrong (one row and one ledger event every time); only the response was. The insert now names no constraint, so either conflict returns the record the winner stored; a conflict that is not a lost race still fails. The test that exposed it had counted a missing `id` as a second capture; it now checks statuses first. A new test races many reports at once with the CPUs busy: on the old insert it failed in 10 of 15 runs, on the new one it passed 13 of 13. It is probabilistic by nature, so a future regression shows up as a flaky test.

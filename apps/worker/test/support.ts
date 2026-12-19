@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, Pool } from 'pg';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../../backend/test/helpers/database';
+import { bindOrLeaveOut } from '../../backend/test/helpers/tenant-pass';
 
 export const TENANT_A = 'worker-test-alpha';
 export const TENANT_B = 'worker-test-beta';
@@ -48,7 +49,10 @@ export async function createFixture(): Promise<Fixture> {
   };
 }
 
-/** Enqueues the way the API does: as the application login, inside a transaction that binds the organization and the person. */
+/**
+ * Enqueues the way the API does: as the application login, inside a transaction that binds the organization and the person with a tenant capability.
+ * `settingsOnly` names them in the session settings alone, as a login with no capability could.
+ */
 export async function enqueueAs(
   db: EphemeralDatabase,
   tenant: string | undefined,
@@ -56,14 +60,14 @@ export async function enqueueAs(
   type: string,
   payload: unknown,
   key: string,
-  options: { runAfter?: Date; maxAttempts?: number } = {},
+  options: { runAfter?: Date; maxAttempts?: number; settingsOnly?: boolean } = {},
 ): Promise<{ jobId: string; created: boolean }> {
   const client = new Client({ connectionString: db.appUrl });
   await client.connect();
   try {
     await client.query('BEGIN');
-    if (tenant) await client.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
-    if (actor) await client.query(`SELECT set_config('app.current_actor', $1, true)`, [actor]);
+    if (options.settingsOnly) await client.query(`SELECT set_config('app.current_tenant_id', $1, true), set_config('app.current_actor', $2, true)`, [tenant, actor]);
+    else await bindOrLeaveOut(client, db.appUrl, tenant ?? null, actor ?? null);
     const { rows } = await client.query('SELECT job_id, created FROM job_enqueue($1, $2::jsonb, $3, $4, $5)', [
       type,
       JSON.stringify(payload),

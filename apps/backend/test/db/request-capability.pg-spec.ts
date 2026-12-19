@@ -17,7 +17,7 @@ import { bearer } from '../helpers/tokens';
 /**
  * DATA-01 T017 end to end (FR-011): the real guard, the real issuer core on the real issuer login, the real application login. One request gets ONE
  * capability, before its first transaction that needs one; every transaction in it, organization work included, carries that capability; the
- * database accepts it. Behaviour with no issuer configured, or a failing one, is today's (binding mode `guc`) and is counted.
+ * database accepts it. With no issuer, or a failing one, the modes before enforcement go on without a capability and count it; an enforced database is a 503.
  */
 jest.setTimeout(120_000);
 
@@ -93,7 +93,7 @@ const issuedFor = (requestId: string) =>
 async function app(issuer?: CapabilityIssuerPort, extra: { membershipFromTokens?: boolean } = {}) {
   const created = await createTestApp({
     ...extra,
-    binding: 'as-migrated',
+    binding: 'dual',
     postgresUrl: pg.appUrl,
     ownerUrl: pg.adminUrl,
     tokenVerifier: verifier(),
@@ -114,7 +114,7 @@ const who = async (a: NestExpressApplication, requestId: string) => {
 };
 
 beforeAll(async () => {
-  pg = await createEphemeralDatabase({ binding: 'as-migrated' }); // what happens without a capability is the point of half the file
+  pg = await createEphemeralDatabase({ binding: 'dual' }); // what happens without a capability is the point of half the file
   idp = await startFakeIdp({ clientId: 'app-client' });
   store = new PgCapabilityIssueStore({ url: pg.issuerUrl, ssl: 'disable' });
 });
@@ -182,7 +182,7 @@ describe('without a working issuer the request goes on as today, and is counted'
     const seen = await who(a, 'req-cap-e2e-0004');
     expect(seen.caps).toEqual([null, null]);
     expect(seen.org).toBeNull();
-    expect(seen.tenants).toEqual(['alpha', 'alpha']); // guc mode: the setting still binds, exactly as before this slice
+    expect(seen.tenants).toEqual(['alpha', 'alpha']); // dual mode: the setting still binds
     const after = holder.database!.capabilityStats();
     expect(after.missing - before.missing).toBe(4); // the guard's lookup is counted with the rest
     expect(after.byReason['not-configured']! - (before.byReason['not-configured'] ?? 0)).toBe(4);
@@ -200,6 +200,57 @@ describe('without a working issuer the request goes on as today, and is counted'
     expect(seen.caps).toEqual([null, null]);
     const after = holder.database!.capabilityStats();
     expect(after.byReason['issuer-unavailable']! - (before.byReason['issuer-unavailable'] ?? 0)).toBe(4);
+  });
+});
+
+/** Migration 0085, decision D4: the database requires a capability, so without one the answer is "unavailable", never an empty organization. */
+describe('without a working issuer, once the database requires a capability', () => {
+  it('every signed-in request is a 503 and nothing is written; control: the same database with a working issuer answers', async () => {
+    const enforced = await createEphemeralDatabase();
+    const working = new PgCapabilityIssueStore({ url: enforced.issuerUrl, ssl: 'disable' });
+    stores.push(working);
+    const open = async (issuer: CapabilityIssuerPort) => {
+      const created = await createTestApp({
+        postgresUrl: enforced.appUrl,
+        ownerUrl: enforced.adminUrl,
+        tokenVerifier: verifier(),
+        controllers: [CapabilityProbe],
+        overrides: [{ provide: CapabilityIssuerPort, useValue: issuer }],
+      });
+      holder.database = created.get(Database);
+      return created;
+    };
+    let sequence = 0;
+    const call = async (a: NestExpressApplication, path: string) =>
+      (
+        await request(a.getHttpServer())
+          .get(`/api/v1/probe-capability/${path}`)
+          .set(bearer(await idp.mintAccessToken({ user: alice() })))
+          .set('X-Request-Id', `req-cap-503-${(sequence += 1)}`)
+      ).status;
+    const patients = () => withAdmin(enforced.adminUrl, async (c) => (await c.query<{ n: number }>('SELECT count(*)::int AS n FROM patients')).rows[0]!.n);
+    const opened: NestExpressApplication[] = [];
+    try {
+      const healthy = await open(new IssuerCore(verifier(), working));
+      opened.push(healthy);
+      expect([await call(healthy, 'read'), await call(healthy, 'write'), await patients()]).toEqual([200, 200, 1]);
+
+      const unreachable = new PgCapabilityIssueStore({ url: enforced.issuerUrl.replace(/:[^:@/]+@/, ':wrong@'), ssl: 'disable' });
+      stores.push(unreachable);
+      const silent = new (class extends CapabilityIssuerPort {
+        issue = () => Promise.resolve(undefined); // what the API does with no ISSUER_URL
+      })();
+      for (const issuer of [new IssuerCore(verifier(), unreachable), silent]) {
+        const broken = await open(issuer);
+        opened.push(broken);
+        expect([await call(broken, 'read'), await call(broken, 'write'), await call(broken, 'open')]).toEqual([503, 503, 200]);
+      }
+      expect(await patients()).toBe(1);
+    } finally {
+      for (const a of opened) await a.close();
+      await Promise.all(stores.splice(0).map((s) => s.close()));
+      await enforced.drop();
+    }
   });
 });
 

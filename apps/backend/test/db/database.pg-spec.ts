@@ -13,7 +13,7 @@ import { issueTestCapability } from '../helpers/tenant-pass';
 let ephemeral: EphemeralDatabase;
 const open: Database[] = [];
 beforeAll(async () => {
-  ephemeral = await createEphemeralDatabase({ binding: 'as-migrated' }); // the mode with the setting fallback; the enforced mode has its own database below
+  ephemeral = await createEphemeralDatabase({ binding: 'dual' }); // the mode with the setting fallback; the enforced mode has its own database below
 });
 afterAll(async () => {
   await Promise.all(open.map((db) => db.onModuleDestroy()));

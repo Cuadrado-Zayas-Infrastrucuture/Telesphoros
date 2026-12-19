@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { NextFunction, Request, Response } from 'express';
+import type {} from 'pino-http'; // it declares `req.id`; named here so this file type-checks wherever it is imported from
 import { CAPABILITY_TOKEN_PATTERN } from '../issuer/capability-issuer.port';
 import { assertSessionAuthority, type BrowserSessionAuthority } from './session-admission';
 

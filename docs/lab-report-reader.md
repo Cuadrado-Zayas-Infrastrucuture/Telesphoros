@@ -201,7 +201,7 @@ While `ISSUER_URL` is set, both are refused at start-up unless they are configur
 
 A refusal by the issuer ends the job: `requester-not-authorized`, `tenant-inactive` or `job-not-held`. An issuer that cannot be reached, a key it does not accept, and a `rate-limited` refusal are retried. Without the settings the worker refuses to start beside an API that uses the issuer, because it would answer a queued request with less proof than the API gives the same request made directly. Without `ISSUER_URL` nothing changes.
 
-**Not proved:** a deployed worker or issuer with the worker key (no Terraform passes either setting), the `capability` binding mode (`tenant_binding_mode` stays `dual`), the worker running as its own process, and cancelling a read that has started.
+**Not proved:** a deployed worker or issuer with the worker key (no Terraform passes either setting), the worker running as its own process, and cancelling a read that has started.
 
 ## Known limits
 

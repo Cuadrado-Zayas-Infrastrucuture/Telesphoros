@@ -45,7 +45,7 @@ async function issue(tenant: string, sub: string) {
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it names the mode of each case
+  db = await createEphemeralDatabase();
   await owner(async (c) => {
     await registerTenantRow(c, 'org-live');
     await registerTenantRow(c, 'org-held');
@@ -66,8 +66,8 @@ afterEach(async () => {
 });
 
 describe('a suspended organization reads and writes nothing (0047)', () => {
-  it('through the setting (dual mode): visible while active, invisible and unwritable once suspended, visible again on reinstatement', async () => {
-    const as = { 'app.current_tenant_id': 'org-held', 'app.current_actor': 'alice' };
+  it('visible while active, invisible and unwritable once suspended, visible again on reinstatement', async () => {
+    const as = { 'app.capability': await issue('org-held', 'alice') };
     expect(await patients(as)).toBe(1); // positive control
     await setStatus('org-held', 'suspended');
     expect(await patients(as)).toBe(0);
@@ -77,20 +77,23 @@ describe('a suspended organization reads and writes nothing (0047)', () => {
     await expect(asApp(as, (c) => c.query(`INSERT INTO patients (tenant_id, created_by, label) VALUES ('org-held', 'alice', 'SYN-2')`))).resolves.toBeDefined(); // control: writable when active
   });
 
-  it('a capability minted while active stops binding the moment the organization is suspended (the window the issuer could not close)', async () => {
-    const live = await issue('org-held', 'alice');
-    expect(await patients({ 'app.capability': live })).toBe(1);
-    await setStatus('org-held', 'suspended');
-    expect(await patients({ 'app.capability': live })).toBe(0);
-    await setStatus('org-held', 'active');
-    expect(await patients({ 'app.capability': live })).toBe(1); // the same capability binds again, nothing was revoked
+  it('the same holds for the bare setting in dual mode, which reverting 0085 gives back', async () => {
+    const as = { 'app.current_tenant_id': 'org-held', 'app.current_actor': 'alice' };
+    await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = 'dual'`));
+    try {
+      expect(await patients(as)).toBeGreaterThan(0); // positive control
+      await setStatus('org-held', 'suspended');
+      expect(await patients(as)).toBe(0);
+    } finally {
+      await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = 'capability'`));
+    }
   });
 
   it.each([
     ['two-argument', `SELECT outbox_append('report.file-committed', gen_random_uuid())`],
     ['three-argument (0075)', `SELECT outbox_append('report.file-committed', gen_random_uuid(), 'req-active-0003')`],
   ])('appends no outbox event through the %s form once suspended, and appends again on reinstatement', async (_form, sql) => {
-    const as = { 'app.current_tenant_id': 'org-held', 'app.current_actor': 'alice' };
+    const as = { 'app.capability': await issue('org-held', 'alice') }; // minted while active: the window the issuer cannot close
     await expect(asApp(as, (c) => c.query(sql))).resolves.toBeDefined(); // positive control: active
     await setStatus('org-held', 'suspended');
     await expect(asApp(as, (c) => c.query(sql))).rejects.toMatchObject({ code: '42501' });
@@ -100,28 +103,28 @@ describe('a suspended organization reads and writes nothing (0047)', () => {
 
   it('another organization is unaffected (control)', async () => {
     await setStatus('org-held', 'suspended');
-    expect(await patients({ 'app.current_tenant_id': 'org-live', 'app.current_actor': 'carol' })).toBe(1);
+    expect(await patients({ 'app.capability': await issue('org-live', 'carol') })).toBe(1);
   });
 });
 
 describe('what a suspended organization must still be able to do (0047)', () => {
   it('the application can read its own organization row and membership, so admission can see it is suspended', async () => {
+    const as = { 'app.capability': await issue('org-held', 'alice') };
     await setStatus('org-held', 'suspended');
-    const as = { 'app.current_tenant_id': 'org-held', 'app.current_actor': 'alice' };
     const status = await asApp(as, async (c) => (await c.query('SELECT status FROM tenants')).rows.map((r) => r.status));
     expect(status).toEqual(['suspended']);
     expect(await asApp(as, async (c) => (await c.query('SELECT count(*)::int AS n FROM tenant_memberships')).rows[0].n)).toBe(1);
   });
 
   it('the refusal can be recorded (security_event_append) and the person can be signed out (member_sign_out)', async () => {
+    const as = { 'app.capability': await issue('org-held', 'alice') };
     await setStatus('org-held', 'suspended');
-    const as = { 'app.current_tenant_id': 'org-held', 'app.current_actor': 'alice' };
     await asApp(as, (c) => c.query(`SELECT security_event_append('access.refused', 'refused', 'person', 'alice', '{"reason":"tenant-suspended"}'::jsonb, 'req-active-0002')`));
     await asApp(as, (c) => c.query('SELECT member_sign_out()'));
   });
 
   it('but the same call from an ACTIVE organization works too, and an unbound request still reaches nothing (controls)', async () => {
-    const as = { 'app.current_tenant_id': 'org-live', 'app.current_actor': 'carol' };
+    const as = { 'app.capability': await issue('org-live', 'carol') };
     await asApp(as, (c) => c.query('SELECT member_sign_out()'));
     expect(await patients({})).toBe(0);
   });

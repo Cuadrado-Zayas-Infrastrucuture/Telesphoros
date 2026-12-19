@@ -411,3 +411,61 @@ Four tests are marked `it.failing` in the enforced run only: they pin the known 
 **The rehearsal.** The sandbox has no browser and no `lsof`, so the browser step was left out and a stand-in read the same listener facts from `/proc`. The first run that got past setup stopped once at `load()`, "Local ownership verification refused", after the crashed-staging check; the next run completed. The line that refused rejects any unexpected file in the run's folder, and the API worker writes its sweep record through a temporary file there, so a race is likely. It was not reproduced, so the cause is unproven.
 
 **Not run here.** The browser suites, `launcher-cors` and the container rehearsal (they need Chromium or Docker). A pull request's CI runs `launcher-cors` and the container rehearsal; the nightly `e2e-storage` runs the browser suite on PostgreSQL. Nothing ran in AWS, and the issuer's response time was not measured.
+
+## Slice 5: the capability is required (migrations 0083 to 0085), 2026-12-19
+
+Run in an offline sandbox on PostgreSQL 16.15 and Moto, Node 22.24.0. The database suites ran in two halves, with the requirement on.
+
+| Check | Result |
+| --- | --- |
+| PostgreSQL and object-storage suites | 2,656 passed, 0 failed, 2 skipped |
+| Backend without a database | 2,699 passed, 0 failed, 580 skipped (they need a database) |
+| Worker suite, the first time with the requirement on | 251 passed, 0 failed |
+| Type check, lint and format (backend, worker), `.github/ci` (267) | pass |
+| Infrastructure guards | pass, except the one file that needs a Terraform binary |
+| Local storage rehearsal, its browser step left out | 38 checks recorded; the only one not met is the known emulator gap (Moto accepts an expired signed URL) |
+| Local review seed test | pass |
+
+**What it proves.** In `tenant-binding.pg-spec.ts`, "T029":
+
+- Every table with a tenant policy is given one row that names org-beta. With org-beta forged in the settings and no capability, the application reads 0 of it. The same row is read in `dual` mode with the same forged settings, and under org-beta's own capability. org-alpha's capability reads 0.
+- Every definer function the application can call is called twice: with the forged settings, and as the organization's own administrator. The list is compared with the catalog, so a new function is tested or the spec fails. Four are proved in their own specs and named there.
+- `request-capability.pg-spec.ts`: with the issuer down, or with none configured, every signed-in request answers 503 and writes nothing. A public route still answers.
+
+**Two defects that only an enforced run shows.**
+
+| Defect | Fix |
+| --- | --- |
+| A reminder assigned to a colleague was refused whenever an issuer was in use (R7) | 0083 |
+| The worker's stored-file checks found no report and ended the job as a success (R9). Step 1 had not run the worker suite enforced | 0084 |
+
+**Deliberate faults, each run once and reverted.** The unfaulted run was green first (85 tests, and 16 in `request-capability.pg-spec.ts`).
+
+| Fault (plan.md, "Verification") | Result |
+| --- | --- |
+| an application policy reads the setting again | red: 5 failed |
+| a ledger policy reads the setting again | red: 2 failed |
+| the internal binding is granted to the application | red: 3 failed |
+| `uploads_sweep` does not put `app.capability` back | red: 2 failed |
+| `app_tenant()` ignores expiry | red: 2 failed |
+| `app_tenant()` ignores the mismatch rule | red: 7 failed |
+| the setting still binds in `capability` mode | red: 5 failed |
+| `SELECT` on the capability table is granted to the application | red: 1 failed |
+| `job_enqueue` reads `app.current_actor` | red: 4 failed |
+| the issue function skips the membership version | red: 3 failed |
+| the issue function is granted to the application | red: 3 failed |
+
+| Fault in the new migrations | Result |
+| --- | --- |
+| 0085 leaves the mode at `dual` | red: 7 failed |
+| 0085 starts from any mode; ignores a policy that reads a setting; its revert starts from any mode | red: 1 failed each |
+| `file_verification_target` or `_stale` does not bind | red: 2 failed each |
+| either of them does not put `app.capability` back | red: 1 failed each |
+| the colleague check ignores the status, the role or the organization, takes no lock, or is open to everyone | red: 1 failed each |
+| the reminder asks `membership_assert_current` again | red: 4 failed |
+| 0083 or 0084 skips its precondition | red: 1 failed each |
+| the API lets a request without a capability go on | red: 1 failed |
+
+**One fault changed the design.** 0084 first bound `file_verification_record` too. Without that binding the function still worked, because its table has a policy for the jobs role, so the migration no longer touches it. The database suites above ran before that trim; the ten specs it affects (207 tests), the worker suite and the faults on 0084 were run again after it.
+
+**Not run.** The browser suites, `launcher-cors` and the container rehearsal (they need Chromium or Docker); a pull request's CI runs the last two. Terraform's own tests (no Terraform in the sandbox). Nothing ran in AWS: the issuer has never served a deployed API, and D4 and D7 are still to be measured on the new staging environment before any real data.

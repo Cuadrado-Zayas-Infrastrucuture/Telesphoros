@@ -5,15 +5,15 @@ import request from 'supertest';
 import { migrateDown, migrateUp } from '../../src/db/migrator';
 import { createTestApp } from '../helpers/app';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
-import { revertThrough, versionsAfter } from '../helpers/migration-history';
+import { revertAbove, revertThrough, versionsAfter } from '../helpers/migration-history';
 import { bearer, clinicianA, readerA } from '../helpers/tokens';
 
 let pg: EphemeralDatabase;
 let app: NestExpressApplication;
 
 beforeAll(async () => {
-  pg = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
-  app = await createTestApp({ postgresUrl: pg.appUrl, binding: 'as-migrated' });
+  pg = await createEphemeralDatabase();
+  app = await createTestApp({ postgresUrl: pg.appUrl });
 });
 afterAll(async () => {
   await app?.close();
@@ -313,9 +313,14 @@ it('refuses to narrow the CHECK again while refused-write evidence exists, and r
   const before = await refused();
   expect(before).toBeGreaterThan(0);
   const { steps, reverted } = revertThrough('security_audit_refused_write');
-  await expect(withAdmin(pg.adminUrl, (c) => migrateDown(c, steps))).rejects.toThrow(/Refusing to narrow the access-audit CHECK while refused private-write evidence exists/);
+  // 0072 sits above and guards the verified identity these rows now carry: allow that one on purpose, so that 0052's own guard is what is tested.
+  const above = revertAbove('security_audit_refused_write');
+  await withAdmin(pg.adminUrl, async (c) => {
+    await c.query("SET telesphoros.allow_audit_drop = 'yes'");
+    expect(await migrateDown(c, above.steps)).toEqual(above.reverted);
+  });
+  await expect(withAdmin(pg.adminUrl, (c) => migrateDown(c, 1))).rejects.toThrow(/Refusing to narrow the access-audit CHECK while refused private-write evidence exists/);
   expect(await refused()).toBe(before);
-  // Each version reverts in its own transaction: the ones above 0052 (0053's down is a no-op) went before 0052 refused. Put them back.
   expect(await withAdmin(pg.adminUrl, (c) => migrateUp(c))).toEqual(versionsAfter('security_audit_refused_write'));
   await withAdmin(pg.adminUrl, async (c) => {
     await c.query("SET telesphoros.allow_audit_drop = 'yes'");

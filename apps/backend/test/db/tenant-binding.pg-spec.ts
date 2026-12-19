@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Client } from 'pg';
+import { loadMigrations } from '../../src/db/migrator';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 import { registerTenantRow } from '../helpers/membership';
 
 /**
  * DATA-01 slice 3 PR B (specs/001-tenant-capability, migration 0032, tasks T020, T021, T024): the tenant binding policies and the definer functions
- * read the capability through app_tenant() and app_actor(), in mode 'dual' (the setting still works without a capability).
+ * read the capability through app_tenant() and app_actor(). Since 0085 (slice 5) a capability is required: see "T029" below.
  *
  * Every login is a REAL login (a member of one NOLOGIN group), as in tenant-capability.pg-spec.ts. Data is synthetic: org-alpha has 4 patients,
  * org-beta has 1. Each control that must go red is paired with a positive control in the same run.
@@ -57,7 +58,7 @@ async function issueCurrent(tenant: string, sub: string) {
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it compares the modes and sets them itself
+  db = await createEphemeralDatabase();
   await owner(async (c) => {
     for (const tenant of ['org-alpha', 'org-beta']) await registerTenantRow(c, tenant);
     for (const [tenant, sub] of [
@@ -115,10 +116,6 @@ describe('T020: every tenant-setting policy reads the capability, for every role
     expect(await code(as(db.appUrl, { 'app.capability': alpha, 'app.current_tenant_id': 'org-beta', 'app.current_actor': 'mallory' }, (c) => c.query(sql)))).toBe('42501');
     expect(await code(as(db.appUrl, { 'app.capability': alpha }, (c) => c.query(sql)))).toBe('ok'); // positive control: the capability alone appends
   });
-
-  it('without a capability, dual keeps the setting path (the control: the same forged setting reads beta, which is the fallback slice 6 removes)', async () => {
-    expect(await scalar<number>(db.appUrl, { 'app.current_tenant_id': 'org-beta' }, 'SELECT count(*)::int FROM patients')).toBe(1);
-  });
 });
 
 describe('T021: definer functions bind the actor from the capability, not from the actor setting (0032)', () => {
@@ -158,6 +155,7 @@ describe('T021: definer functions bind the actor from the capability, not from t
     agentic_synthetic_admit: 'capability required',
     agentic_synthetic_cancel: 'capability required',
     agentic_synthetic_read: 'capability required',
+    clinician_current_in_tenant: 'app_tenant',
     evaluation_job_cancel: 'app_tenant',
     evaluation_job_fence: 'app_tenant',
     evaluation_request_lock: 'app_tenant',
@@ -297,6 +295,48 @@ describe('T021: definer functions bind the actor from the capability, not from t
     expect(result.after).toEqual({ cap: 'sentinel' });
   });
 
+  it('the stored-file checks of a job the worker holds read and record its organization with no capability presented, and leave none behind (0084)', async () => {
+    const sha = 'a'.repeat(64);
+    const made = await owner(async (c) => {
+      const patient = (await c.query<{ id: string }>(`SELECT id FROM patients WHERE tenant_id = 'org-beta' LIMIT 1`)).rows[0]!.id;
+      const report = (
+        await c.query<{ id: string }>(
+          `INSERT INTO reports (tenant_id, created_by, patient_id, type, original_filename, size_bytes, status, content_type, sha256, storage_key, uploaded_at, object_version, upload_requested_by, uploaded_by)
+           VALUES ('org-beta', 'bob', $1, 'structured', 'synthetic.json', 2, 'received', 'application/json', $2, 'reports/org-beta/syn-0084/file', now(), 'v1', 'bob', 'bob') RETURNING id`,
+          [patient, sha],
+        )
+      ).rows[0]!.id;
+      const job = async (type: string, payload: unknown) =>
+        (
+          await c.query<{ id: string }>(
+            `INSERT INTO jobs (tenant_id, type, payload, idempotency_key, requested_by, state, locked_by, lease_until, attempts)
+             VALUES ('org-beta', $1, $2, 'syn-0084', 'bob', 'running', 'syn-worker', now() + interval '1 hour', 1) RETURNING id`,
+            [type, JSON.stringify(payload)],
+          )
+        ).rows[0]!.id;
+      return { report, stored: await job('files.verify-stored', { reportId: report }), stale: await job('files.verify-stale', {}) };
+    });
+    const got = await as(db.workerUrl, {}, async (c) => ({
+      target: (await c.query(`SELECT report_id FROM file_verification_target($1, 'syn-worker')`, [made.stored])).rows,
+      stale: (await c.query(`SELECT report_id FROM file_verification_stale($1, 'syn-worker', 10, 3600)`, [made.stale])).rows,
+      recorded: (await c.query(`SELECT file_verification_record($1, 'syn-worker', $2, 'ok', NULL, 'v1') IS NOT NULL AS yes`, [made.stored, made.report])).rows,
+    }));
+    expect(got.target).toMatchObject([{ report_id: made.report }]);
+    expect(got.stale).toMatchObject([{ report_id: made.report }]);
+    expect(got.recorded).toEqual([{ yes: true }]);
+    // Nothing of the internal binding outlives the call: the next statement of the same transaction presents no capability.
+    expect(
+      await as(db.workerUrl, {}, async (c) => {
+        await c.query(`SELECT * FROM file_verification_target($1, 'syn-worker')`, [made.stored]);
+        await c.query(`SELECT * FROM file_verification_stale($1, 'syn-worker', 10, 3600)`, [made.stale]);
+        await c.query(`SELECT file_verification_record($1, 'syn-worker', $2, 'ok', NULL, 'v1')`, [made.stored, made.report]);
+        return (await c.query(`SELECT current_setting('app.capability', true) AS cap`)).rows;
+      }),
+    ).toEqual([{ cap: '' }]);
+    // Control: a worker that does not hold the job gets nothing.
+    expect(await code(as(db.workerUrl, {}, (c) => c.query(`SELECT * FROM file_verification_target($1, 'other-worker')`, [made.stored])))).toBe('42501');
+  });
+
   it('the internal binding wins over a forged setting only when they agree: its own tenant reads, a foreign setting beside it reads nothing', async () => {
     const reads = (setting: string) =>
       owner(async (c) => {
@@ -407,6 +447,211 @@ describe('T020 vacuity guard: every tenant-policy table is seeded here or listed
 });
 
 /**
+ * T029 (slice 5, 0085): the database requires a capability. Naming another organization in the session settings, which any code running SQL as the application
+ * login can do, reads nothing from any table and gets nothing from any function. Both lists come from the catalog, so a new table or function is tested or fails.
+ */
+describe('T029: a forged organization with no capability reads nothing and is refused everywhere (0085)', () => {
+  const FORGED = { 'app.current_tenant_id': 'org-beta', 'app.current_actor': 'beta-admin' };
+  const REQUEST = '00000000-0000-4000-8000-0000000000f1';
+  let own: Settings;
+  let queued: string;
+  let running: string;
+
+  beforeAll(async () => {
+    await owner(async (c) => {
+      await c.query(`INSERT INTO tenant_memberships (tenant_id, sub, status, roles, changed_by) VALUES ('org-beta', 'beta-admin', 'active', ARRAY['admin', 'clinician'], 'test')`);
+      const job = (key: string, state: string) =>
+        c
+          .query<{ id: string }>(
+            `INSERT INTO jobs (tenant_id, type, payload, idempotency_key, requested_by, state, locked_by, lease_until, attempts)
+             VALUES ('org-beta', 'evaluations.request', jsonb_build_object('requestId', $1::text), $2, 'beta-admin', $3,
+                     CASE WHEN $3 = 'running' THEN 'syn-worker' END, CASE WHEN $3 = 'running' THEN now() + interval '1 hour' END, CASE WHEN $3 = 'running' THEN 1 ELSE 0 END)
+             RETURNING id`,
+            [REQUEST, key, state],
+          )
+          .then((r) => r.rows[0]!.id);
+      queued = await job('t029-queued', 'queued');
+      running = await job('t029-running', 'running');
+    });
+    own = { 'app.capability': (await issueCurrent('org-beta', 'beta-admin')).token };
+  });
+
+  it('the binding mode is the one the migrations leave: capability', async () => {
+    expect(await owner(async (c) => (await c.query('SELECT mode FROM tenant_binding_mode')).rows)).toEqual([{ mode: 'capability' }]);
+  });
+
+  /**
+   * Zero rows from an empty table proves nothing, and no one spec can fill every table. So, inside one transaction of the disposable database's owner that is
+   * always rolled back, each table's constraints are taken off and it is given exactly one row that names org-beta and nothing else. What is left to decide
+   * whether the application sees that row is the table's grants and policies, as the migrations made them.
+   */
+  it('every table with a tenant policy: the forged setting reads 0 rows; controls on the same row: it read 1 in dual, the own capability reads 1, another one 0', async () => {
+    const alpha = { 'app.capability': (await issueCurrent('org-alpha', 'alice')).token };
+    const tables = await owner(async (c) =>
+      (
+        await c.query<{ tablename: string }>(
+          `SELECT DISTINCT tablename FROM pg_policies WHERE schemaname = 'public' AND (coalesce(qual, '') || coalesce(with_check, '')) ~ 'app_tenant(_bound)?\\(\\)' ORDER BY 1`,
+        )
+      ).rows.map((r) => r.tablename),
+    );
+    expect(tables.length).toBeGreaterThan(50);
+    const seen: Record<string, unknown> = {};
+    await owner(async (c) => {
+      const read = async (table: string, mode: string, settings: Settings) => {
+        await c.query('SAVEPOINT reading');
+        try {
+          await c.query('UPDATE tenant_binding_mode SET mode = $1', [mode]);
+          for (const [key, value] of Object.entries(settings)) await c.query('SELECT set_config($1, $2, true)', [key, value]);
+          await c.query('SET LOCAL ROLE telesphoros_app');
+          return (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM public."${table}"`)).rows[0]!.n;
+        } finally {
+          await c.query('ROLLBACK TO SAVEPOINT reading');
+        }
+      };
+      for (const table of tables) {
+        await c.query('BEGIN');
+        try {
+          await c.query('SET LOCAL session_replication_role = replica'); // no trigger fires for the set-up
+          const { rows: constraints } = await c.query<{ conname: string }>(`SELECT conname FROM pg_constraint WHERE conrelid = $1::regclass AND contype IN ('c', 'p', 'u', 'x')`, [
+            `public."${table}"`,
+          ]);
+          for (const { conname } of constraints) await c.query(`ALTER TABLE public."${table}" DROP CONSTRAINT IF EXISTS "${conname}" CASCADE`);
+          const { rows: columns } = await c.query<{ attname: string }>(
+            `SELECT attname FROM pg_attribute WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attnotnull AND attidentity = ''`,
+            [`public."${table}"`],
+          );
+          for (const { attname } of columns) await c.query(`ALTER TABLE public."${table}" ALTER COLUMN "${attname}" DROP NOT NULL`);
+          await c.query(`DELETE FROM public."${table}"`);
+          await c.query(`INSERT INTO public."${table}" (${table === 'tenants' ? 'id' : 'tenant_id'}) VALUES ('org-beta')`);
+          await c.query('SET LOCAL session_replication_role = origin');
+          seen[table] = {
+            forged: await read(table, 'capability', FORGED),
+            forgedInDual: await read(table, 'dual', FORGED),
+            own: await read(table, 'capability', own),
+            foreignCapability: await read(table, 'capability', alpha),
+          };
+        } finally {
+          await c.query('ROLLBACK');
+        }
+      }
+    });
+    expect(seen).toEqual(Object.fromEntries(tables.map((table) => [table, { forged: 0, forgedInDual: 1, own: 1, foreignCapability: 0 }])));
+  });
+
+  const REFUSED = 'refused 42501';
+  /**
+   * Every definer function the application login can call: one call, what it answers the forged settings, and what it answers the organization's own administrator.
+   * Where the arguments are NULL, the own answer is an error about the arguments: the call got past the question of who is asking.
+   */
+  const CALLS: () => Readonly<Record<string, { call: string; forged: unknown; own: unknown }>> = () => ({
+    'app_actor()': { call: 'app_actor()', forged: null, own: 'beta-admin' },
+    'app_capability_version()': { call: 'app_capability_version()', forged: null, own: '1' },
+    'app_tenant()': { call: 'app_tenant()', forged: null, own: 'org-beta' },
+    'app_tenant_bound()': { call: 'app_tenant_bound()', forged: null, own: 'org-beta' },
+    'agentic_explain_receipt_append(jsonb)': { call: 'agentic_explain_receipt_append(NULL)', forged: 'NOT_AUTHORIZED', own: 'INVALID_INPUT' },
+    'agentic_explain_receipt_read(text)': { call: 'agentic_explain_receipt_read(NULL)', forged: 'NOT_AUTHORIZED', own: 'INVALID_INPUT' },
+    'agentic_explain_run_admit(text,text,text,bigint)': { call: 'agentic_explain_run_admit(NULL, NULL, NULL, NULL)', forged: 'NOT_AUTHORIZED', own: 'INVALID_INPUT' },
+    'agentic_explain_run_advance(uuid,jsonb,text)': { call: 'agentic_explain_run_advance(NULL, NULL, NULL)', forged: 'NOT_AUTHORIZED', own: 'INVALID_INPUT' },
+    'agentic_explain_run_cancel(uuid)': { call: 'agentic_explain_run_cancel(NULL)', forged: 'NOT_AUTHORIZED', own: 'INVALID_INPUT' },
+    'agentic_explain_run_get(uuid)': { call: 'agentic_explain_run_get(NULL)', forged: 'NOT_AUTHORIZED', own: 'INVALID_INPUT' },
+    'clinician_current_in_tenant(text)': { call: `clinician_current_in_tenant('beta-admin')`, forged: false, own: true },
+    'evaluation_job_cancel(uuid,uuid)': { call: `evaluation_job_cancel('${queued}', '${REQUEST}')`, forged: REFUSED, own: '' },
+    'evaluation_job_fence(uuid,text)': { call: `evaluation_job_fence('${running}', 'syn-worker')`, forged: 'refused EJ001', own: REQUEST },
+    'evaluation_request_lock()': { call: 'evaluation_request_lock()', forged: REFUSED, own: 'refused ER001' },
+    'help_model_admit(integer,integer)': { call: 'help_model_admit(NULL, NULL)', forged: REFUSED, own: 'refused 22023' },
+    'invitation_cancel(uuid)': { call: 'invitation_cancel(NULL)', forged: REFUSED, own: 'refused P0002' },
+    'invitation_create(bytea,text,text[])': { call: 'invitation_create(NULL, NULL, NULL)', forged: REFUSED, own: 'refused 23502' },
+    'invitation_create_keyed(bytea,text,text[],uuid,text)': { call: 'invitation_create_keyed(NULL, NULL, NULL, NULL, NULL)', forged: REFUSED, own: 'refused 23502' },
+    'job_enqueue(text,jsonb,text,timestamp with time zone,integer)': { call: 'job_enqueue(NULL, NULL, NULL, NULL, NULL)', forged: REFUSED, own: 'refused 23502' },
+    'ledger_append(uuid,text,text,uuid,text,smallint)': { call: 'ledger_append(NULL, NULL, NULL, NULL, NULL, NULL)', forged: REFUSED, own: 'refused 23502' },
+    'member_change_roles(text,text[])': { call: 'member_change_roles(NULL, NULL)', forged: REFUSED, own: 'refused P0002' },
+    'member_remove(text)': { call: 'member_remove(NULL)', forged: REFUSED, own: 'refused P0002' },
+    'member_sign_out()': { call: 'member_sign_out()', forged: REFUSED, own: '' },
+    'membership_assert_current(text,bigint)': { call: `membership_assert_current('beta-admin', 1)`, forged: false, own: true },
+    'outbox_append(text,uuid)': { call: 'outbox_append(NULL, NULL)', forged: REFUSED, own: 'refused 23502' },
+    'outbox_append(text,uuid,text)': { call: 'outbox_append(NULL, NULL, NULL)', forged: REFUSED, own: 'refused 23502' },
+    'security_audit_review(text,uuid[],timestamp with time zone,timestamp with time zone,integer,integer)': {
+      call: 'security_audit_review(NULL, NULL, NULL, NULL, NULL, NULL)',
+      forged: REFUSED,
+      own: 'refused 22023',
+    },
+    'security_event_append(text,text,text,text,jsonb,text)': { call: 'security_event_append(NULL, NULL, NULL, NULL, NULL, NULL)', forged: REFUSED, own: 'refused 23502' },
+  });
+  /** Proved with the arguments each one needs, in every binding mode, by the spec named. */
+  const PROVED_ELSEWHERE: Readonly<Record<string, string>> = {
+    'agentic_synthetic_admit(jsonb,jsonb)': 'agentic-identity.pg-spec.ts',
+    'agentic_synthetic_cancel(uuid,jsonb)': 'agentic-identity.pg-spec.ts',
+    'agentic_synthetic_read(uuid,jsonb)': 'agentic-identity.pg-spec.ts',
+    // It answers everyone, on purpose: a refusal must be recorded before anyone is verified. The claim goes into columns named as unverified (D6).
+    'security_audit_record(text,text,text,text,text,uuid,text)': 'audit-verified-identity.pg-spec.ts',
+  };
+
+  it('every definer function the application can call refuses the forged settings, and answers the organization itself', async () => {
+    const catalog = await owner(async (c) =>
+      (
+        await c.query<{ signature: string }>(
+          `SELECT p.oid::regprocedure::text AS signature FROM pg_proc p
+            WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND has_function_privilege('telesphoros_app', p.oid, 'EXECUTE')`,
+        )
+      ).rows.map((r) => r.signature),
+    );
+    const calls = CALLS();
+    expect([...Object.keys(calls), ...Object.keys(PROVED_ELSEWHERE)].sort()).toEqual(catalog.sort());
+    const answer = (settings: Settings, call: string) =>
+      scalar<unknown>(db.appUrl, settings, `SELECT ${call} AS answer`).then(
+        (value) => (value as { kind?: string; code?: string } | null)?.code ?? value,
+        (error: { code?: string }) => `refused ${error.code}`,
+      );
+    const got: Record<string, unknown> = {};
+    for (const [signature, { call }] of Object.entries(calls)) got[signature] = { call, forged: await answer(FORGED, call), own: await answer(own, call) };
+    expect(got).toEqual(calls);
+  });
+
+  // FR-010. The class (b) functions WRITE the settings for their own ledger rows; they are named with the internal binding below.
+  it('no function reads the organization or person settings but the accessors, whose fallback for the older modes slice 6 removes', async () => {
+    const readers = await owner(async (c) =>
+      (
+        await c.query<{ proname: string }>(
+          `SELECT DISTINCT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosrc ~ 'current_setting.{2}app[.]current_(tenant_id|actor)' ORDER BY 1`,
+        )
+      ).rows.map((r) => r.proname),
+    );
+    expect(readers).toEqual(['app_actor', 'app_capability_version', 'app_tenant_bound', 'security_event_capability']);
+  });
+
+  it('0085 starts only from dual, refuses while a policy still reads a setting, and reverting it gives dual back', async () => {
+    const { upSql: up, downSql: down } = loadMigrations().find((m) => m.name === 'tenant_binding_enforce')!;
+    await owner(async (c) => {
+      const mode = async () => (await c.query<{ mode: string }>('SELECT mode FROM tenant_binding_mode')).rows[0]!.mode;
+      const refused = async (sql: string) => {
+        await c.query('SAVEPOINT attempt');
+        const message = await c.query(sql).then(
+          () => 'ran',
+          (e: Error) => e.message,
+        );
+        await c.query('ROLLBACK TO SAVEPOINT attempt');
+        return message;
+      };
+      await c.query('BEGIN');
+      try {
+        expect(await refused(up)).toMatch(/starts from mode dual; this database is in capability/);
+        await c.query(down);
+        expect(await mode()).toBe('dual');
+        expect(await refused(down)).toMatch(/expects mode capability; this database is in dual/);
+        await c.query('SAVEPOINT old_policy');
+        await c.query(`CREATE POLICY zz_old ON patients FOR SELECT TO telesphoros_app USING (tenant_id = current_setting('app.current_tenant_id', true))`);
+        expect(await refused(up)).toMatch(/1 policies still read a session setting/);
+        await c.query('ROLLBACK TO SAVEPOINT old_policy');
+        await c.query(up);
+        expect(await mode()).toBe('capability');
+      } finally {
+        await c.query('ROLLBACK');
+      }
+    });
+  });
+});
+
+/**
  * Catalog checks that close T-extra 4 (every role that can touch a tenant-policy table can run the accessors its policy calls), the caller
  * list of T025 (the internal binding is called only by the four named functions), and T023 (the policy's capability read is an InitPlan, once
  * per statement, not once per row).
@@ -434,7 +679,7 @@ describe('0032 catalog checks: grants, callers and the plan shape', () => {
     expect(checks.rows.filter((r) => !r.tenant || !r.actor)).toEqual([]);
   });
 
-  it('the internal binding is called by exactly the four named class (b) functions, and by no other definition in public', async () => {
+  it('the internal binding is called by exactly the named class (b) functions, and by no other definition in public', async () => {
     const callers = (
       await owner((c) =>
         c.query<{ proname: string }>(
@@ -442,7 +687,7 @@ describe('0032 catalog checks: grants, callers and the plan shape', () => {
         ),
       )
     ).rows.map((r) => r.proname);
-    expect(callers).toEqual(['job_held', 'ledger_record_checkpoint', 'redact_event_note', 'uploads_sweep']);
+    expect(callers).toEqual(['file_verification_stale', 'file_verification_target', 'job_held', 'ledger_record_checkpoint', 'redact_event_note', 'uploads_sweep']);
   });
 
   it('the policy reads the capability once per statement: the plan for patients has an InitPlan for app_tenant(), with the capability presented', async () => {

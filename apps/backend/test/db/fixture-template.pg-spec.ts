@@ -29,7 +29,7 @@ describe('the migrated template', () => {
     const fresh = await createEphemeralDatabase({ migrate: false });
     fixtures.push(fresh);
     await withAdmin(fresh.adminUrl, (c) => migrateUp(c));
-    const copy = await createEphemeralDatabase({ binding: 'as-migrated' }); // compared with a fresh migration
+    const copy = await createEphemeralDatabase();
     fixtures.push(copy);
 
     expect(dump(copy.adminUrl, '--schema-only')).toEqual(dump(fresh.adminUrl, '--schema-only'));

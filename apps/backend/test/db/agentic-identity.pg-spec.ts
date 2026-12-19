@@ -153,7 +153,7 @@ async function settle(w: World, runId: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it asserts the migrated mode and sets others itself
+  db = await createEphemeralDatabase(); // it asserts the migrated mode and sets others itself
 });
 afterAll(async () => {
   await setMode('guc').catch(() => undefined);
@@ -161,14 +161,14 @@ afterAll(async () => {
 });
 
 describe('the login under test is the application, not a superuser', () => {
-  it('has no superuser or BYPASSRLS, and the binding mode starts at dual (0032)', async () => {
+  it('has no superuser or BYPASSRLS, and the binding mode is capability (0085)', async () => {
     const row = await app(
       {},
       async (c) =>
         (await c.query(`SELECT rolsuper, rolbypassrls, pg_has_role(current_user, 'telesphoros_app', 'MEMBER') AS app FROM pg_roles WHERE rolname = current_user`)).rows[0],
     );
     expect(row).toEqual({ rolsuper: false, rolbypassrls: false, app: true });
-    expect(await owner(async (c) => (await c.query('SELECT mode FROM tenant_binding_mode')).rows)).toEqual([{ mode: 'dual' }]);
+    expect(await owner(async (c) => (await c.query('SELECT mode FROM tenant_binding_mode')).rows)).toEqual([{ mode: 'capability' }]);
   });
 });
 
@@ -459,6 +459,7 @@ describe('the worker-side membership lookup (R2, migration 0073)', () => {
           (await c.query(`SELECT md5(prosrc) AS h FROM pg_proc WHERE oid = 'public.agentic_synthetic_member_current(text, text, bigint)'::regprocedure`)).rows[0].h as string,
       );
     const { steps, reverted } = revertThrough('agentic_worker_membership');
+    await setMode('capability'); // the mode the migrations left, which reverting them expects to find
     expect(await owner((c) => migrateDown(c, steps))).toEqual(reverted);
     expect(await body()).toBe('7125c26a77d525ee83b855830fee0bb5'); // the 0029 body
     expect(await owner(async (c) => (await c.query(`SELECT to_regprocedure('public.membership_current_in(text, text, bigint)') IS NULL AS gone`)).rows[0].gone)).toBe(true);

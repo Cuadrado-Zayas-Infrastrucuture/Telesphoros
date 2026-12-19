@@ -35,17 +35,6 @@ const PRIVILEGE_ROLES = [
 ];
 const ROLE_LOCK = 4242;
 
-/**
- * TEST_BINDING_MODE=capability (opt-in): every fixture is built in the mode that enforces tenant capabilities (DATA-01), where the bare tenant setting binds
- * nothing, and every test application gets a real issuer. Unset, fixtures are in the mode the migrations leave. Only a migration moves the mode in a real
- * database; here the owner of a disposable one does it, so that the suites can be run as they will be once it is enforced.
- */
-export const bindingEnforced = (): boolean => {
-  const wanted = process.env.TEST_BINDING_MODE;
-  if (wanted !== undefined && wanted !== 'capability') throw new Error('TEST_BINDING_MODE can only be "capability" (leave it unset otherwise).');
-  return wanted === 'capability';
-};
-
 function withDatabase(url: string, database: string, credentials?: { user: string; password: string }): string {
   const parsed = new URL(url);
   parsed.pathname = `/${database}`;
@@ -78,10 +67,11 @@ export interface EphemeralDatabaseOptions {
   migrate?: boolean;
   signal?: AbortSignal;
   /**
-   * `as-migrated`: in the binding mode the migrations leave, whatever TEST_BINDING_MODE says. For a spec that asserts that mode, sets the mode itself, or
-   * reverts migrations (0032 refuses to revert in any other). Each use says which.
+   * Left out, the database is in the mode the migrations leave: a tenant capability is required (0085) and the bare tenant setting binds nothing.
+   * `dual`: the mode before that, where the setting still binds a transaction that has no capability. Only for a spec about that older behaviour (what
+   * reverting 0085 gives back), until slice 6 removes it. Only a migration moves the mode in a real database; here the owner of a disposable one does it.
    */
-  binding?: 'as-migrated';
+  binding?: 'dual';
 }
 
 export interface EphemeralDatabase {
@@ -141,8 +131,6 @@ const TEMPLATE_BUILD_PREFIX = 'tplbuild_';
 export function migratedTemplateName(migrations: ReadonlyArray<Pick<Migration, 'version' | 'checksum'>> = loadMigrations()): string {
   const hash = createHash('sha256');
   for (const migration of migrations) hash.update(`${migration.version}:${migration.checksum}\n`);
-  // Its own template, so a run in one mode can never copy a database built for the other.
-  if (bindingEnforced()) hash.update('binding-mode:capability\n');
   return `${TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
 }
 
@@ -176,7 +164,6 @@ export async function ensureMigratedTemplate(base: string = adminUrl(), signal?:
       await withAdmin(withDatabase(base, build), async (migrator) => {
         signal?.throwIfAborted();
         await migrateUp(migrator);
-        if (bindingEnforced()) await migrator.query(`UPDATE tenant_binding_mode SET mode = 'capability'`);
       });
       signal?.throwIfAborted();
       await admin.query(`ALTER DATABASE ${build} RENAME TO ${template}`);
@@ -245,8 +232,7 @@ async function buildEphemeralDatabase(options: EphemeralDatabaseOptions, onDropp
     });
     options.signal?.throwIfAborted();
     const url = withDatabase(base, name);
-    if (bindingEnforced() && options.binding === 'as-migrated' && options.migrate !== false)
-      await withAdmin(url, (owner) => owner.query(`UPDATE tenant_binding_mode SET mode = 'dual'`));
+    if (options.binding === 'dual' && options.migrate !== false) await withAdmin(url, (owner) => owner.query(`UPDATE tenant_binding_mode SET mode = 'dual'`));
 
     return {
       name,

@@ -391,7 +391,7 @@ it('refuses nonfinite revocation timestamps while the application cannot supply 
 });
 
 it('refuses incompatible clock-rule rollback atomically until expired custody is cleaned', async () => {
-  const isolated = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+  const isolated = await createEphemeralDatabase();
   const isolatedDb = new TestDatabase({ url: isolated.appUrl, ssl: 'disable' });
   const isolatedRepo = new PostgresBrowserSessionRepository(isolatedDb);
   const hash = 'f'.repeat(64);
@@ -437,7 +437,7 @@ it('throws a sanitized failure when the authority store is unavailable', async (
 });
 
 it('the new migration and rollback execute as a non-superuser owner with no BYPASSRLS', async () => {
-  const isolated = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+  const isolated = await createEphemeralDatabase();
   try {
     await withAdmin(isolated.adminUrl, async (client) => {
       const throughSessions = revertThrough('browser_sessions');
