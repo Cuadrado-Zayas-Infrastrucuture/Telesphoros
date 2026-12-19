@@ -8,7 +8,7 @@
 
 **Organization**: One phase per slice in plan.md, and one draft PR per phase off `main`, never stacked. `[P]` marks tasks that can run in parallel within a phase (different files, no dependency).
 
-**Reconciled 2026-12-19**: finished tasks are ticked with their evidence. T021, T022, T023, T025 and T026 were then finished the same day (evidence under each). T029 to T035 and the open readiness items stay open. The gates that need a staging environment moved: see "Gates" under the slice 5 readiness list.
+**Reconciled 2026-12-19**: finished tasks are ticked with their evidence. T021, T022, T023, T025 and T026 were then finished the same day (evidence under each). T029, T030, T031 and R7 were finished the same day too. T032 to T035 and the open readiness items stay open. The gates that need a staging environment moved: see "Gates" under the slice 5 readiness list.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -97,10 +97,13 @@
 
 ## Phase 6: Slice 5, enforce (US1, US2) — needs D4, D7, D8
 
-- [ ] T029 [US1] Invert T007: in `capability` mode, a foreign setting with no capability reads 0 rows from every RLS table, and every app-callable definer function refuses (`42501`, or `false` for `membership_assert_current`). The positive controls are unchanged. Add a `restore.ts` `verifyIsolation` case: the setting alone sees 0 rows and a capability sees the expected count (FR-016)
-- [ ] T030 Run each mutant from plan.md, "Verification". Record each red result, then the green result after reverting it, in `docs/verification/tenant-capability.md`
-- [ ] T031 Migration `00NN_tenant_binding_enforce.{up,down}.sql` (`-- compat: breaking`): set the mode to `capability`; the down migration sets it back to `dual`. The FR-010 lint becomes failing. In the same PR, change `apps/backend/src/db/restore.ts:288-296` (`verifyIsolation`) to prove isolation with a capability (FR-016), because in `capability` mode it would otherwise report a healthy restore as broken
+- [x] T029 [US1] Invert T007: in `capability` mode, a foreign setting with no capability reads 0 rows from every RLS table, and every app-callable definer function refuses (`42501`, or `false` for `membership_assert_current`). The positive controls are unchanged. Add a `restore.ts` `verifyIsolation` case: the setting alone sees 0 rows and a capability sees the expected count (FR-016)
+  - Done 2026-12-19: `tenant-binding.pg-spec.ts`, "T029". Every table with a tenant policy holds one planted org-beta row; the forged setting reads 0 of it, and the same row is read in `dual` and under its own capability. Every definer function the application can call is called with the forged settings and as the organization's administrator; the function list is compared with the catalog. Three synthetic-workflow functions and the audit writer are proved in their own specs, named there. The restore case came with R1.
+- [x] T030 Run each mutant from plan.md, "Verification". Record each red result, then the green result after reverting it, in `docs/verification/tenant-capability.md`
+- [x] T031 Migration `00NN_tenant_binding_enforce.{up,down}.sql` (`-- compat: breaking`): set the mode to `capability`; the down migration sets it back to `dual`. The FR-010 lint becomes failing. In the same PR, change `apps/backend/src/db/restore.ts:288-296` (`verifyIsolation`) to prove isolation with a capability (FR-016), because in `capability` mode it would otherwise report a healthy restore as broken
+  - Done 2026-12-19: migration 0085. It starts only from `dual` and refuses while a policy still reads a setting. Nothing is applied in AWS. An API with no working issuer answers 503 (D4), tested in `request-capability.pg-spec.ts`. The whole suite now runs enforced; a spec about the older modes asks for `binding: 'dual'` by name, and `TEST_BINDING_MODE` is gone.
 - [ ] T032 Report the D7 evidence before the PR is marked ready: the capability-less count, total requests and window, and the issuer's p50/p95 with sample size
+  - Moved 2026-12-19 to the new staging environment, before any real data (see "Gates").
 
 ### Slice 5 readiness (inventory 2026-10-29, `main` `f4f74dc`)
 
@@ -119,8 +122,11 @@ What still runs tenant-scoped SQL without a capability, or assumes `dual`. Each 
 - [x] R6 Specs that pin `dual`: `apps/backend/test/db/tenant-capability.pg-spec.ts:128` asserts the mode is `dual`, and `:293-300`, `:526-532` restore `dual` after switching. T031's PR updates them with the flip.
   - Done 2026-12-19: these specs ask for `binding: 'as-migrated'`, so they keep the mode the migrations leave when the suites run with `TEST_BINDING_MODE=capability`. T031 still has to change what they assert, with the flip.
 
-- [ ] R7 The check that a follow-up's assignee is a current clinician (`patient_followups_check`, 0067) asks `membership_assert_current`, which under a capability answers only for the person who holds it (FR-007). So with an issuer, a reminder assigned to a COLLEAGUE is refused with a 400, in `dual` mode too. Found 2026-12-19. It fails closed and needs a migration before the issuer is switched on anywhere: look the assignee up without the capability's person, as 0073 did for the worker. `patient-followups.e2e-spec.ts` marks its four affected tests `it.failing` in the enforced run, so they turn red on the day it is fixed.
+- [x] R7 The check that a follow-up's assignee is a current clinician (`patient_followups_check`, 0067) asks `membership_assert_current`, which under a capability answers only for the person who holds it (FR-007). So with an issuer, a reminder assigned to a COLLEAGUE is refused with a 400, in `dual` mode too. Found 2026-12-19. It fails closed and needs a migration before the issuer is switched on anywhere: look the assignee up without the capability's person, as 0073 did for the worker. `patient-followups.e2e-spec.ts` marks its four affected tests `it.failing` in the enforced run, so they turn red on the day it is fixed.
+  - Done 2026-12-19 by migration 0083: `clinician_current_in_tenant(sub)` asks only about the caller's own organization, and the reminder uses it for the assignee. The four tests run normally again; `followup-assignee.pg-spec.ts` covers the function.
 - [x] R8 The operator command `tenant-use-terms` wrote through the application login with the bare setting, so it would have been refused in `capability` mode. Found 2026-12-19. The operator connection (`DATABASE_MIGRATOR_URL`) now makes the capability; only a registered, active organization gets one.
+- [x] R9 The worker's stored-file checks (`file_verification_target`, `_stale`; 0024, 0035) read after `job_held` had put `app.capability` back, so only the setting bound them. In `capability` mode they found no report, and the worker ended the job as a success: the re-check would have stopped without an error. Found 2026-12-19 by running the worker's suite enforced, which step 1 had not done.
+  - Done 2026-12-19 by migration 0084: each binds its job's organization for its own statements and puts `app.capability` back (FR-015).
 
 **Gates, founder decision 2026-12-19.** The earlier staging environment no longer exists. D4's measured response time and D7's seven clean days move to the new staging environment and are required there **before any real data**; they no longer hold back the enforcement migration.
 

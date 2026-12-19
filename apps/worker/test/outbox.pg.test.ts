@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
 import { JobQueue } from '@telesphoros/jobs';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { TENANT_A, TENANT_B, TENANT_SUSPENDED, createFixture, jobRow, type Fixture } from './support';
 
 let f: Fixture;
@@ -18,7 +19,7 @@ async function appendAs(tenant: string | undefined, subject: string, options: { 
   await c.connect();
   try {
     await c.query('BEGIN');
-    if (tenant) await c.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
+    if (tenant) await bindTenant(c, f.db.appUrl, tenant);
     await c.query('SELECT outbox_append($1, $2)', [options.type ?? 'report.file-committed', subject]);
     await c.query(options.rollback ? 'ROLLBACK' : 'COMMIT');
   } catch (error) {
@@ -178,7 +179,8 @@ describe('the relay', () => {
 
   it('marks an event for an organization that is not registered (a disposable local run) and creates nothing', async () => {
     const subject = randomUUID();
-    await appendAs('unregistered-local-run', subject);
+    // The application cannot append one any more: a capability names a registered organization. The owner writes the row an older run left behind.
+    await f.admin.query(`INSERT INTO outbox_events (tenant_id, event_type, subject_id) VALUES ('unregistered-local-run', 'report.file-committed', $1)`, [subject]);
     await drain();
     expect((await events(subject))[0]).toMatchObject({ relay_outcome: 'no-organization' });
     expect(await jobsFor(subject)).toEqual([]);

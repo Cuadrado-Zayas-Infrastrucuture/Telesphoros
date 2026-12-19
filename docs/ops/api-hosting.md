@@ -109,6 +109,16 @@ The task's execution role injects the administrator's `username` and `password` 
 
 **Not verified until a real account exists:** RDS itself. The command is proved against PostgreSQL 16 (the automated tests use the cluster's superuser; a non-superuser administrator on a pristine cluster, with the migrator then applying all 11 migrations, was run once by hand for FD-4a and becomes an automated check in the FD-4b container rehearsal), but `rds_superuser` is not a stock administrator and Postgres 16 restricts who may grant a role; the first run on RDS (FD-7) is the real test. IAM, the execution-role injection of the administrator secret, and Fargate's read-only filesystem are likewise unproven. The human **operator** login (break-glass, [ledger-roles.md](ledger-roles.md)) is deliberately not created by this command.
 
+## The session issuer comes before migration 0085
+
+Migration 0085 makes the database require a tenant capability, and only the session issuer mints one. Order, on any environment:
+
+1. Set `enable_issuer = true` and apply. This starts the issuer and gives the API its address (`ISSUER_URL`). Production also needs `issuer_tls_ca_arn` and at least two tasks.
+2. Check that the issuer is healthy and that API requests carry a capability (the API counts the ones that do not).
+3. Only then run the migration task that includes 0085.
+
+Done the other way round, every signed-in request answers 503 until the issuer runs. Nothing is read or written wrongly in between. `enable_issuer` still defaults to `false`, and none of this has been run in AWS.
+
 ## Releasing (after F4 exists)
 
 1. Set `api_migrate_image` to the new digest and apply. Only the migration task definition changes: the API service and worker keep running `api_image`. Then run the **migration task** once (`api_migrate_task_family`), in the private subnets and the tasks' security group, and check its log for `migrate up` finishing. The service's `/ready` stays 503 while migrations are pending, so a task that starts first is not sent traffic.

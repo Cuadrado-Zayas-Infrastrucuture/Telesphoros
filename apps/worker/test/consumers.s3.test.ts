@@ -7,6 +7,7 @@ import { filesVerifyJobs } from '../src/handlers/files-verify';
 import { uploadsSweepJob } from '../src/handlers/uploads-sweep';
 import { PgJobData } from '../src/job-data';
 import { S3ObjectInspector } from '../src/storage';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { PERSON, REPORTS_BUCKET, TENANT_A, TENANT_B, TENANT_SUSPENDED, createFixture, enqueueAs, jobRow, s3Client, seedReport, until, type Fixture } from './support';
 
 let f: Fixture;
@@ -53,7 +54,7 @@ async function commitEvent(tenant: string, reportId: string): Promise<void> {
   await c.connect();
   try {
     await c.query('BEGIN');
-    await c.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
+    await bindTenant(c, f.db.appUrl, tenant);
     await c.query(`SELECT outbox_append('report.file-committed', $1)`, [reportId]);
     await c.query('COMMIT');
   } finally {
@@ -403,9 +404,9 @@ describe('the worker may reach these functions only through a job it holds', () 
     try {
       expect((await a.query('SELECT count(*)::int AS n FROM file_verifications')).rows[0].n).toBe(0); // no organization bound: nothing
       await a.query('BEGIN');
-      await a.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [TENANT_B]);
+      await bindTenant(a, f.db.appUrl, TENANT_B);
       expect((await a.query('SELECT count(*)::int AS n FROM file_verifications WHERE report_id = $1', [r.reportId])).rows[0].n).toBe(0);
-      await a.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [TENANT_A]);
+      await bindTenant(a, f.db.appUrl, TENANT_A);
       expect((await a.query('SELECT count(*)::int AS n FROM file_verifications WHERE report_id = $1', [r.reportId])).rows[0].n).toBe(1);
       await a.query('ROLLBACK');
       await expect(

@@ -24,7 +24,7 @@ import { loadEnv } from '../../src/config/env';
 import { READINESS_CHECKS, type ReadinessCheck } from '../../src/health/readiness.service';
 import { LEDGER_WATCH_CONFIG } from '../../src/ledger/ledger-monitor';
 import { ledgerWatchConfig } from '../../src/ledger/ledger.module';
-import { bindingEnforced, createEphemeralDatabase, issuerUrlFor, ownerUrlFor, verifierUrlFor } from './database';
+import { createEphemeralDatabase, issuerUrlFor, ownerUrlFor, verifierUrlFor } from './database';
 import { PgMembershipMirror, RegisteringMembershipAdmin } from './membership';
 import { TestDatabase } from './tenant-pass';
 import { LAB_READER } from '../../src/lab-reports/evaluations.service';
@@ -54,10 +54,11 @@ export interface TestAppOptions {
   /** The issuer login's URL of that same database, in the same case. */
   issuerUrl?: string;
   /**
-   * `as-migrated`: run in the binding mode the migrations leave and with no issuer, whatever TEST_BINDING_MODE says. For a spec about what happens without
-   * a capability, or with a scripted issuer that fails on purpose. A spec that brings `postgresUrl` makes that database `as-migrated` too.
+   * Left out, on PostgreSQL: the database requires a tenant capability and the application asks a real issuer for one, as when deployed.
+   * `dual`: the mode before enforcement, with no issuer. For a spec about a request that goes on without a capability, or with a scripted issuer that
+   * fails on purpose. A spec that brings `postgresUrl` makes that database `dual` too.
    */
-  binding?: 'as-migrated';
+  binding?: 'dual';
   /** Replace the token verifier (e.g. with a CognitoTokenVerifier pointed at the fake identity provider). */
   tokenVerifier?: TokenVerifier;
   /** Browser origins allowed to call the API (CORS). */
@@ -135,8 +136,8 @@ async function createBucket(runId?: string) {
 }
 
 /**
- * TEST_REAL_ISSUER=1, or TEST_BINDING_MODE=capability (both opt-in; unset, nothing here runs): a real issuer HTTP server, the issuer's own core, over the ISSUER login of this test
- * database. The application then reaches it through ISSUER_URL, the same path as production, instead of the null issuer. The verifier is the HMAC
+ * On PostgreSQL, unless the spec asks for `dual`: a real issuer HTTP server, the issuer's own core, over the ISSUER login of this test database.
+ * The application then reaches it through ISSUER_URL, the same path as production, instead of the null issuer. The verifier is the HMAC
  * one the test tokens are signed for (the deployed issuer verifies Cognito tokens; that verifier is not exercised here). A spec that overrides
  * CapabilityIssuerPort (guard-capability-order) keeps its own issuer: the override wins over this one.
  */
@@ -195,13 +196,10 @@ async function buildTestApp(options: TestAppOptions, onClosed: () => void): Prom
     options.signal?.throwIfAborted();
     database = usingPostgres() && !options.postgresUrl ? await createEphemeralDatabase({ signal: options.signal, binding: options.binding }) : undefined;
     options.signal?.throwIfAborted();
-    // Asked for but impossible here (memory tier, or a spec that brings its own URL): fail loudly rather than run on the null issuer unnoticed.
-    if (process.env.TEST_REAL_ISSUER === '1' && !database)
-      throw new Error('TEST_REAL_ISSUER=1 needs this app on the ephemeral PostgreSQL tier; refusing to run on the null issuer.');
     // Enforced, an application without an issuer can do nothing, so one that was handed its database gets an issuer too.
-    const enforced = bindingEnforced() && options.binding !== 'as-migrated';
+    const enforced = options.binding !== 'dual';
     const issuerUrl = options.issuerUrl ?? database?.issuerUrl ?? (options.postgresUrl ? issuerUrlFor(options.postgresUrl) : undefined);
-    realIssuer = issuerUrl && ((database && process.env.TEST_REAL_ISSUER === '1') || enforced) ? await startRealIssuer(issuerUrl, options.tokenVerifier) : undefined;
+    realIssuer = issuerUrl && enforced ? await startRealIssuer(issuerUrl, options.tokenVerifier) : undefined;
     options.signal?.throwIfAborted();
     const runId = options.labReportPipeline || options.recoveryStorage || options.organizationIntake || options.syntheticAssessment ? undefined : randomUUID();
     const s3 = usingS3() ? await createBucket(runId) : undefined;

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type PoolClient } from 'pg';
 import { JobQueue, retryDelaySeconds, type ClaimedJob } from '@telesphoros/jobs';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { PERSON, TENANT_A, TENANT_B, TENANT_SUSPENDED, attemptsOf, createFixture, enqueueAs, jobRow, type Fixture } from './support';
 
 let f: Fixture;
@@ -90,8 +91,11 @@ describe('enqueue (the application login)', () => {
     await expect(enqueueAs(f.db, TENANT_A, PERSON, 'test.echo', {}, 'x'.repeat(97))).rejects.toThrow(/jobs_key_shape/);
   });
 
-  it('cannot enqueue for an organization that does not exist', async () => {
-    await expect(enqueueAs(f.db, 'no-such-organization', PERSON, 'test.echo', {}, key())).rejects.toThrow(/foreign key|jobs_tenant_id_fkey/);
+  // The database requires a tenant capability (0085), and one can only name a registered organization.
+  it('cannot enqueue by naming an organization in the session settings, whether it exists or not; control: the same enqueue with a capability', async () => {
+    for (const tenant of ['no-such-organization', TENANT_A])
+      await expect(enqueueAs(f.db, tenant, PERSON, 'test.echo', {}, key(), { settingsOnly: true }), tenant).rejects.toThrow(/organization and a person/);
+    expect((await enqueueAs(f.db, TENANT_A, PERSON, 'test.echo', {}, key())).created).toBe(true);
   });
 });
 
@@ -408,12 +412,14 @@ describe('what the worker login can and cannot do', () => {
       await refused(`SELECT job_enqueue('test.echo', '{}', 'x', now(), 3)`);
       await refused(`SET ROLE telesphoros_jobs`);
       await refused(`SET ROLE telesphoros_app`);
-      // Row-level security: with no organization bound, the job tables show nothing; with one bound, only that organization's rows.
+      // Row-level security: with no organization bound, or one only named in the settings, the job tables show nothing; with a capability, only that organization's rows.
       await enqueueAs(f.db, TENANT_A, PERSON, 'test.echo', { n: 1 }, key());
       await enqueueAs(f.db, TENANT_B, PERSON, 'test.echo', { n: 1 }, key());
       expect((await w.query('SELECT count(*)::int AS n FROM jobs')).rows[0].n).toBe(0);
       await w.query('BEGIN');
       await w.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [TENANT_A]);
+      expect((await w.query('SELECT count(*)::int AS n FROM jobs')).rows[0].n).toBe(0);
+      await bindTenant(w, f.db.appUrl, TENANT_A);
       const seen = (await w.query('SELECT DISTINCT tenant_id FROM jobs')).rows.map((r) => r.tenant_id);
       await w.query('COMMIT');
       expect(seen).toEqual([TENANT_A]);
@@ -437,7 +443,7 @@ describe('what the worker login can and cannot do', () => {
         await expect(a.query(sql)).rejects.toThrow(/permission denied/);
       }
       await a.query('BEGIN');
-      await a.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [TENANT_B]);
+      await bindTenant(a, f.db.appUrl, TENANT_B);
       const seen = (await a.query('SELECT DISTINCT tenant_id FROM jobs')).rows.map((r) => r.tenant_id);
       await a.query('COMMIT');
       expect(seen).toEqual([TENANT_B]);

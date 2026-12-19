@@ -7,7 +7,7 @@ import { revertAbove, revertThrough, versionsFrom } from '../helpers/migration-h
 
 /**
  * DATA-01 slice 1 (specs/001-tenant-capability, migration 0028): the tenant capability exists, only the issuer can mint one, and the database resolves
- * it. Nothing reads it yet, so the forged-tenant read is still open and this spec says so on purpose (T007); slice 5 turns that assertion around.
+ * it. Slices 1 to 4 asserted here, on purpose, that a forged tenant setting still read another organization (T007); 0085 turned that around.
  *
  * Every login here is a REAL login (a member of one NOLOGIN group, not a superuser using SET ROLE), as in the 2026-10-19 probe P7. Data is synthetic:
  * org-alpha has 4 patients, org-beta has 1. Counts are written by hand.
@@ -41,6 +41,15 @@ async function as<T>(url: string, settings: Settings, work: (c: Client) => Promi
 const one = async <T>(url: string, settings: Settings, sql: string, params: unknown[] = []): Promise<T> =>
   as(url, settings, async (c) => Object.values((await c.query(sql, params)).rows[0] as object)[0] as T);
 const owner = <T>(work: (c: Client) => Promise<T>) => withAdmin(db.adminUrl, work);
+/** Runs `work` in another binding mode, then puts back the one the migrations leave. Only the owner of a disposable database can do this. */
+async function inMode(mode: string, work: () => Promise<void>): Promise<void> {
+  await owner((c) => c.query('UPDATE tenant_binding_mode SET mode = $1', [mode]));
+  try {
+    await work();
+  } finally {
+    await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = 'capability'`));
+  }
+}
 
 /** Mints through the issuer login (committed, as the real issuer does before the API opens its transaction). */
 async function issue(input: { tenant?: string; sub?: string; version?: number; purpose?: string; hash?: Buffer; request?: string | null } = {}) {
@@ -85,7 +94,7 @@ async function issueCurrent(input: { tenant?: string | null; sub?: string | null
 }
 
 beforeAll(async () => {
-  db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it asserts the migrated mode and sets others itself
+  db = await createEphemeralDatabase(); // it asserts the migrated mode and sets others itself
   await owner(async (c) => {
     for (const tenant of ['org-alpha', 'org-beta', 'org-gamma']) await registerTenantRow(c, tenant);
     await c.query(`UPDATE tenants SET status = 'suspended', changed_by = 'test' WHERE id = 'org-gamma'`);
@@ -121,17 +130,22 @@ describe('the login under test is the application, not a superuser', () => {
   });
 });
 
-describe('DATA-01 slice 3 PR B (migration 0032): dual mode, the policies read app_tenant()', () => {
+describe('DATA-01 slice 5 (migration 0085): the capability is required', () => {
   const patients = (settings: Settings) => one<number>(db.appUrl, settings, 'SELECT count(*)::int FROM patients');
 
-  it('the binding mode is dual (0032 moved it from guc as its last statement)', async () => {
-    expect(await owner(async (c) => (await c.query('SELECT mode FROM tenant_binding_mode')).rows)).toEqual([{ mode: 'dual' }]);
+  it('the binding mode is capability (0085 moved it from dual)', async () => {
+    expect(await owner(async (c) => (await c.query('SELECT mode FROM tenant_binding_mode')).rows)).toEqual([{ mode: 'capability' }]);
   });
 
-  it('without a capability, dual keeps the setting working, so a forged setting still reads the other organization (the fallback; slice 6 removes it)', async () => {
-    expect(await patients({})).toBe(0); // control: no setting, no rows
-    expect(await patients({ 'app.current_tenant_id': 'org-alpha' })).toBe(4);
-    expect(await patients({ 'app.current_tenant_id': 'org-beta' })).toBe(1); // dual: nothing proves the login belongs to org-beta
+  it('a setting with no capability reads nothing, whichever organization it names (T007, inverted); control: in dual, which 0085 left, the forged setting read the other one', async () => {
+    const forged = async () => [
+      await patients({}),
+      await patients({ 'app.current_tenant_id': 'org-alpha' }),
+      await patients({ 'app.current_tenant_id': 'org-beta', 'app.current_actor': 'bob' }),
+    ];
+    expect(await forged()).toEqual([0, 0, 0]);
+    await inMode('dual', async () => expect(await forged()).toEqual([0, 4, 1]));
+    expect(await forged()).toEqual([0, 0, 0]);
   });
 
   it('a capability binds the policies: its own organization reads 4, and a foreign setting beside it reads nothing (fails closed, no winner)', async () => {
@@ -288,17 +302,10 @@ describe('resolving a capability: app_tenant() and app_actor()', () => {
 
   it('with no capability, only the guc and dual modes fall back to the settings', async () => {
     const settings = { 'app.current_tenant_id': 'org-beta', 'app.current_actor': 'bob' };
-    expect(await resolve(settings)).toEqual({ tenant: 'org-beta', actor: 'bob' }); // guc: today's behaviour
-    try {
-      await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = 'dual'`));
-      expect(await resolve(settings)).toEqual({ tenant: 'org-beta', actor: 'bob' });
-      await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = 'capability'`));
-      expect(await resolve(settings)).toEqual({ tenant: null, actor: null });
-      const { token: value } = await issue();
-      expect(await resolve({ 'app.capability': value })).toEqual({ tenant: 'org-alpha', actor: 'alice' }); // control: a capability still works
-    } finally {
-      await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = 'dual'`));
-    }
+    expect(await resolve(settings)).toEqual({ tenant: null, actor: null });
+    for (const mode of ['guc', 'dual']) await inMode(mode, async () => expect([mode, await resolve(settings)]).toEqual([mode, { tenant: 'org-beta', actor: 'bob' }]));
+    const { token: value } = await issue();
+    expect(await resolve({ 'app.capability': value })).toEqual({ tenant: 'org-alpha', actor: 'alice' }); // control: a capability still works
   });
 
   it('the capability setting is transaction-local: the next transaction on the same connection does not see it', async () => {
@@ -522,14 +529,11 @@ describe('app_capability_version() (migration 0031): the version a presented cap
 
   it('answers nothing without a token in every binding mode (there is no setting to fall back to), and a token still works in capability mode', async () => {
     const valid = await issueCurrent();
-    try {
-      for (const mode of ['guc', 'dual', 'capability']) {
-        await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = $1`, [mode]));
+    for (const mode of ['guc', 'dual', 'capability']) {
+      await inMode(mode, async () => {
         expect([mode, await versionFor({ ...setting })]).toEqual([mode, null]);
         expect([mode, await versionFor({ 'app.capability': valid.token })]).toEqual([mode, valid.membership_version]);
-      }
-    } finally {
-      await owner((c) => c.query(`UPDATE tenant_binding_mode SET mode = 'dual'`));
+      });
     }
   });
 
@@ -609,10 +613,10 @@ describe('reverting 0031 and 0028', () => {
     const down = await owner(catalogSnapshot);
     // 0032 through spec 032's 0069 go with 0031. H1, H3, H4, D01b, D02a, D02b, E1a, E1b, PD-a and spec 046 (its two review functions) remove their request/receipt/cancellation/decision/acknowledgement/render tables, policies and helpers,
     // 0056 its job-capability function and the capability owner's read policies on jobs and evaluation requests, 0057 its nonce table and function, 0059
-    // the security events' grace check, 0065 the worker's caller of the capability sweep, 0072 the access-audit writer's capability lookup, 0073 the P2 worker's membership lookup, 0078 the help lane usage table/function, 0079 the Zone K projection tables, 0082 the medication-list review table;
+    // the security events' grace check, 0065 the worker's caller of the capability sweep, 0072 the access-audit writer's capability lookup, 0073 the P2 worker's membership lookup, 0078 the help lane usage table/function, 0079 the Zone K projection tables, 0082 the medication-list review table, 0083 the reminder's colleague check;
     // 0043's drop is undone below.
     const removed =
-      /tenant_capability_issue_current|tenant_capability_issue_for_job|capabilities_sweep_run|jobs_capability|issuer_nonce_claim|issuer_request_nonces|security_event_capability|security_audit_capability|membership_current_in|app_tenant_bound|app_capability_version|tenant_capability_bind_internal|member_sign_out|patient_merge_decisions_hold|patients_guard_delete|outbox_stats|patients_creation_request_guard|patient_identifiers_creation_request_guard|invitations_creation_request_guard|invitation_create_keyed|outbox_append\(text,uuid,text\)|agentic_explain_receipt|agentic_explain_identity|agentic_explain_run|agentic_explain_transition|evaluation_request|evaluation_job_fence|evaluation_job_cancel|evaluation_cancellation_check|evaluation_completion_check|clinician_result_decisions|clinician_decision_codes_valid|result_acknowledgement|result_render_events|security_audit_review|access_review_admin_current|data_provenance|use_grants|use_grant_validations|use_withdrawals|use_restrictions|tenant_use_terms|use_eligibility|patient_demographics|patient_medications|patient_followups|patient_followup_closure_ack|structured_report_revision|structured_finding_review|structured_source_resolution|patient_field_key|patient_ethnicity_valid|help_model_usage|help_model_admit|knowledge_sets|knowledge_genes|knowledge_alleles|knowledge_guidelines|knowledge_recommendation_cells|knowledge_gene_modifiers|assay_manifests|pgx_lab_orders|pgx_ingestion_receipts|job_lab_orders_tat_sweep|lab_orders_tat_sweep|medication_list_reviews/;
+      /tenant_capability_issue_current|tenant_capability_issue_for_job|capabilities_sweep_run|jobs_capability|issuer_nonce_claim|issuer_request_nonces|security_event_capability|security_audit_capability|membership_current_in|app_tenant_bound|app_capability_version|tenant_capability_bind_internal|member_sign_out|patient_merge_decisions_hold|patients_guard_delete|outbox_stats|patients_creation_request_guard|patient_identifiers_creation_request_guard|invitations_creation_request_guard|invitation_create_keyed|outbox_append\(text,uuid,text\)|agentic_explain_receipt|agentic_explain_identity|agentic_explain_run|agentic_explain_transition|evaluation_request|evaluation_job_fence|evaluation_job_cancel|evaluation_cancellation_check|evaluation_completion_check|clinician_result_decisions|clinician_decision_codes_valid|result_acknowledgement|result_render_events|security_audit_review|access_review_admin_current|data_provenance|use_grants|use_grant_validations|use_withdrawals|use_restrictions|tenant_use_terms|use_eligibility|patient_demographics|patient_medications|patient_followups|patient_followup_closure_ack|structured_report_revision|structured_finding_review|structured_source_resolution|patient_field_key|patient_ethnicity_valid|help_model_usage|help_model_admit|knowledge_sets|knowledge_genes|knowledge_alleles|knowledge_guidelines|knowledge_recommendation_cells|knowledge_gene_modifiers|assay_manifests|pgx_lab_orders|pgx_ingestion_receipts|job_lab_orders_tat_sweep|lab_orders_tat_sweep|medication_list_reviews|clinician_current_in_tenant/;
     expect(down.filter((l) => removed.test(l))).toEqual([]);
     // Reverting 0043 puts the dropped legacy table back (with its policy), so the reverted catalog has those two lines the head catalog lacks; nothing else moved.
     const restoredLegacyTable = (l: string) => l.startsWith('rel recommendations ') || l.startsWith('policy recommendations.');

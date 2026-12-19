@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
+import { bindTenant } from '../../backend/test/helpers/tenant-binding';
 import { REPORTS_BUCKET, TENANT_A, TENANT_B, createFixture, s3Client, seedReport, startWorker, until, type Fixture, type WorkerProcess } from './support';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { holdSettlements } from './settlement-gate';
@@ -46,7 +47,7 @@ const commitEvent = async (tenant: string, reportId: string) => {
   await c.connect();
   try {
     await c.query('BEGIN');
-    await c.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenant]);
+    await bindTenant(c, f.db.appUrl, tenant);
     await c.query(`SELECT outbox_append('report.file-committed', $1)`, [reportId]);
     await c.query('COMMIT');
   } finally {

@@ -138,7 +138,7 @@ it('enforces pair validity and immutable identity in PostgreSQL; ordinary metada
 });
 
 it('upgrades legacy rows unchanged and guards populated rollback before explicit fixture-only opt-in', async () => {
-  const disposable = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+  const disposable = await createEphemeralDatabase();
   try {
     await withAdmin(disposable.adminUrl, async (c) => {
       // 0021 and 0020 hold audit records (merge and patient-link decisions), so reverting them needs the same deliberate setting as the other audit migrations.
@@ -196,7 +196,7 @@ describe('bounded migration lock contention', () => {
   // Full schema creation and rollback are fixture preparation, not the bounded lock check.
   // Each hook and the test retain Jest's default deadline; SQL lock_timeout stays at two seconds.
   beforeAll(async () => {
-    disposable = createEphemeralDatabase({ signal: cancellation.signal, binding: 'as-migrated' });
+    disposable = createEphemeralDatabase({ signal: cancellation.signal });
     await disposable;
   });
   beforeAll(() => {

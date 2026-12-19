@@ -4,14 +4,14 @@
 # Spec: specs/001-tenant-capability/. Task T019. Transport and its prices: docs/design/plans/tenant-capability-issuer-transport.md (and its addendum).
 # The pattern is the worker's (worker.tf): same image, same cluster, same subnets, an execution role that reads only its own secret.
 #
-# THE SERVICE IS BEHIND ITS OWN SWITCH (enable_issuer, default false), because one thing the repository does not have yet:
+# THE SERVICE IS BEHIND ITS OWN SWITCH (enable_issuer, default false). It must be on and working before migration 0085 (docs/ops/api-hosting.md). One thing is unproved:
 #  - the client's reach is untested. The API has its client (apps/backend/src/issuer/issuer-http-client.ts, ISSUER_URL) and api-compute.tf joins the namespace below and
 #    receives ISSUER_URL, both only while this switch is on. Whether the API can resolve and reach the issuer is unverified until it runs (docs/ops/environments.md).
 # The entry exists: apps/backend/src/issuer/main.ts, compiled by the existing backend build to dist/issuer/main.js in the same image. The task's `command` is that
 # path WITHOUT a leading `node`: the image's ENTRYPOINT is node, and an ECS command only replaces the image's CMD (issuer.guard.test.mjs ties the line to the build).
 
 variable "enable_issuer" {
-  description = "Run the session issuer service. Leave false until the API has a client for it: the image already contains the issuer entry (dist/issuer/main.js), but nothing would call the service."
+  description = "Run the session issuer service and give the API its address. It must be on, and working, BEFORE database migration 0085 is applied: from then on the database requires the capabilities it mints, and the API answers every signed-in request 503 without it. Default false because it has never run in AWS."
   type        = bool
   default     = false
 }

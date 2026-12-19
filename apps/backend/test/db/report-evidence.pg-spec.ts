@@ -313,7 +313,7 @@ describe('a capture racing a change to the same report (decided by the lock queu
 
 describe('reverting 0010', () => {
   it('refuses to drop identities that hold data unless the session says so on purpose, and restores the 3.1 checks', async () => {
-    const db = await createEphemeralDatabase({ binding: 'as-migrated' }); // it reverts migrations
+    const db = await createEphemeralDatabase();
     try {
       await seedLabReport(db.adminUrl, tenant());
       await withAdmin(db.adminUrl, async (c) => {

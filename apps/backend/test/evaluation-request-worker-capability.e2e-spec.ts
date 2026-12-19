@@ -25,8 +25,8 @@ import { StandInReportReader } from './helpers/stand-in-reader';
 
 /**
  * Spec 012 slice 3 (T033): the evaluation worker under issuer capabilities, on the real stack and a REAL issuer process (its own core, store and database
- * login, the job route of slice 2) with the public synthetic fixture D01. It runs on the PostgreSQL tier, so CI runs it; it does not need TEST_REAL_ISSUER,
- * which only points the API's guard at an issuer. Every case is asserted through the stored rows and the issuer's own issuance log.
+ * login, the job route of slice 2) with the public synthetic fixture D01. It runs on the PostgreSQL tier, so CI runs it, and starts the issuer itself.
+ * Every case is asserted through the stored rows and the issuer's own issuance log.
  */
 class WatchedReader implements ReportReader {
   private readonly standIn = new StandInReportReader();
