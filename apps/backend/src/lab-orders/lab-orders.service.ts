@@ -14,6 +14,7 @@ import {
 import { AppException } from '../common/app-exception';
 import { ReportsService } from '../reports/reports.service';
 import { PatientsRepository } from '../storage/patients.repository';
+import { followEarlierResults } from './later-results';
 import { LabOrdersRepository, type TatSweepResult } from './lab-orders.repository';
 import {
   TAT_TIER_HOURS,
@@ -35,11 +36,12 @@ function toLabOrderDto(record: LabOrderRecord, nowMs = Date.now()): LabOrderDto 
   const slaRemainingHours = elapsedHours !== null ? Math.round((slaTargetHours - elapsedHours) * 100) / 100 : null;
 
   let slaStatus: LabOrderSlaStatus;
+  const isLate = record.tatBreachedAt !== null || (elapsedHours !== null && elapsedHours >= slaTargetHours);
   if (record.status === 'resulted') {
-    slaStatus = 'met';
+    slaStatus = isLate ? 'breached' : 'met';
   } else if (record.status === 'cancelled' || record.status === 'failed') {
     slaStatus = 'closed';
-  } else if (record.tatBreachedAt !== null || (elapsedHours !== null && elapsedHours >= slaTargetHours)) {
+  } else if (isLate) {
     slaStatus = 'breached';
   } else if (elapsedHours !== null && elapsedHours >= slaTargetHours * 0.75) {
     slaStatus = 'at-risk';
@@ -252,43 +254,52 @@ export class LabOrdersService {
       }
     }
 
-    const receipt = await this.repository.createReceipt({
-      id: crypto.randomUUID(),
-      tenantId,
-      orderId: matchedOrder.id,
-      createdBy: actor,
-      channel: canonical.channel,
-      status: canonical.status,
-      rawPayloadSha256: canonical.provenance.rawPayloadSha256,
-      rawPayloadBytes: canonical.provenance.rawPayloadBytes,
-      sourceReportId: canonical.provenance.sourceReportId,
-      placerOrderNumber: canonical.provenance.placerOrderNumber,
-      fillerOrderNumber: canonical.provenance.fillerOrderNumber,
-      holdReasons: canonical.holdReasons,
-      canonicalResult: canonical,
-      auditAttachments: canonical.auditAttachments,
-      receivedAt,
+    const recorded = await this.repository.recordReceipt(tenantId, matchedOrder.id, (order, receipts) => {
+      const followed = followEarlierResults(canonical, order, receipts);
+      if (followed.original) return followed.original;
+      const { result } = followed;
+      return {
+        id: crypto.randomUUID(),
+        tenantId,
+        orderId: order.id,
+        createdBy: actor,
+        channel: result.channel,
+        status: result.status,
+        rawPayloadSha256: result.provenance.rawPayloadSha256,
+        rawPayloadBytes: result.provenance.rawPayloadBytes,
+        sourceReportId: result.provenance.sourceReportId,
+        placerOrderNumber: result.provenance.placerOrderNumber,
+        fillerOrderNumber: result.provenance.fillerOrderNumber,
+        holdReasons: result.holdReasons,
+        canonicalResult: result,
+        auditAttachments: result.auditAttachments,
+        receivedAt,
+      };
     });
+    if (!recorded) throw AppException.notFound('Lab order not found.');
+    const { order, receipt, isNew } = recorded;
 
-    // Fail-closed invariant: only advance an order to `resulted` and register an unverified structured report link when ingestion is `ready`.
-    if (canonical.status === 'ready') {
-      const canonicalJson = JSON.stringify(canonical);
-      const canonicalBytes = Buffer.from(canonicalJson, 'utf8');
-      let linkedReportId: string | null = matchedOrder.linkedReportId;
+    // Fail-closed invariant: only a `ready` receipt advances an order to `resulted` and links an unverified structured report. An identical
+    // resend changes nothing, unless the first attempt stored its receipt and then failed before this step: then the resend completes it.
+    const isComplete = order.status === 'resulted' && order.linkedReportId !== null;
+    const isClosed = order.status === 'cancelled' || order.status === 'failed';
+    if (receipt.status === 'ready' && (isNew || !isComplete) && !isClosed) {
+      const canonicalBytes = Buffer.from(JSON.stringify(receipt.canonicalResult), 'utf8');
+      let linkedReportId: string | null = order.linkedReportId;
       if (!linkedReportId && this.reportsService) {
         const createdReport = await this.reportsService.create(
           { sub: actor, tenantId, roles: ['clinician'] },
           {
-            patientId: matchedOrder.patientId,
+            patientId: order.patientId,
             type: 'structured',
-            filename: safeReportFilename(matchedOrder.orderNumber),
+            filename: safeReportFilename(order.orderNumber),
             sizeBytes: Math.max(1, Math.min(10_485_760, canonicalBytes.length)),
-            requestId: deterministicUuid(`${matchedOrder.id}:${canonical.provenance.rawPayloadSha256}`),
+            requestId: deterministicUuid(`${order.id}:${receipt.rawPayloadSha256}`),
           },
         );
         linkedReportId = createdReport.id;
       }
-      await this.repository.markOrderResulted(tenantId, matchedOrder.id, canonical.provenance.fillerOrderNumber, receivedAt, linkedReportId);
+      await this.repository.markOrderResulted(tenantId, order.id, receipt.fillerOrderNumber, receipt.receivedAt, linkedReportId);
     }
 
     return receipt;

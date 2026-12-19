@@ -86,8 +86,13 @@ What Telesphoros does with a submission, in order:
 2. Correlates `placerOrderNumber` within the caller's tenant. **An unlinked result is rejected before anything is written** (409 `unlinked-lab-order`): clinical reports never accept unmatched lab results.
 3. Compares the patient with the order's. **The laboratory must return the patient id sent in the order**, in PID-3 or as the FHIR `subject` (`Patient/<id>`, or an identifier with that value). Another patient holds with `malformed-payload`, and the receipt keeps none of that patient's data.
 4. Binds the assay manifest when one is supplied. If the order pins an `assayManifestId` and the received manifest differs, the result is held with `assay-manifest-mismatch`.
-5. Stores an immutable receipt in `pgx_ingestion_receipts` (append-only, forced tenant RLS, no update/delete/truncate).
-6. **Only when the canonical status is `ready`** does the order advance to `resulted` and a structured report shell get linked. A `held` result leaves the order where it was, visible on the receipt with its verbatim hold reasons.
+5. Compares the result with what the order already has:
+   - **The same file sent again** gets its original receipt. Nothing new is stored.
+   - **A correction** (`corrected` or `amended`; OBR-25 `C` or `A`) is accepted when its report time is not earlier than the result it replaces.
+   - **A different result that is not marked as a correction, or an older one, is held** with `unsupported-report-status`. So is a correction whose report time cannot be compared, such as a local HL7 time against a FHIR time with an offset. Send report times with an offset.
+   - **A result for a cancelled or failed order is held**, and the order stays as it was.
+6. Stores an immutable receipt in `pgx_ingestion_receipts` (append-only, forced tenant RLS, no update/delete/truncate).
+7. **Only when the canonical status is `ready`** does the order advance to `resulted` and a structured report shell get linked. A `held` result leaves the order where it was, visible on the receipt with its verbatim hold reasons. The time of the first result is kept, and a result that came after its target stays `breached`.
 
 ### The receipt (what comes back)
 
