@@ -9,6 +9,7 @@ import {
   type PgxCanonicalIngestionResult,
   type PgxHoldReason,
 } from '../contracts';
+import { isSameGene, isSameText, readExactCopyNumber } from '../lab-values';
 import { ALLOWLISTED_OBSERVATION_LOINC_CODES, PGX_LOINC_CODES, resolveAllowlistedGene } from '../terminology';
 import { unescapeHl7Value } from './order-builder';
 
@@ -70,6 +71,10 @@ interface SubGroup {
   phenotypeText: string | null;
   copyNumber: number | null;
   variantHgvs: string | null;
+  /** Two segments of the group name different genes. */
+  genesDisagree: boolean;
+  /** Two segments of the group state different variants. */
+  variantsDisagree: boolean;
   status: PgxCanonicalFinding['status'];
   /** Some segment of the group is not final, amended or corrected. */
   withdrawn: boolean;
@@ -152,6 +157,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
   let placerOrderNumber: string | null = null;
   let fillerOrderNumber: string | null = null;
   let issuedAt: string | null = msgDateTime;
+  let observedAt: string | null = null;
   let obrStatusRaw: string | null = null;
   let assayMethod: string | null = null;
   let referenceAssembly: string | null = null;
@@ -173,6 +179,8 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         phenotypeText: null,
         copyNumber: null,
         variantHgvs: null,
+        genesDisagree: false,
+        variantsDisagree: false,
         status: 'final',
         withdrawn: false,
         notes: [],
@@ -200,6 +208,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       fillerOrderNumber = component(fields[3], 0) || fillerOrderNumber;
       const obrObsTime = (fields[22] ?? fields[7] ?? '').trim();
       if (obrObsTime) issuedAt = obrObsTime;
+      observedAt = (fields[7] ?? '').trim() || observedAt;
       obrStatusRaw = (fields[25] ?? '').trim() || null;
       if (!obrStatusRaw || !ACCEPTED_STATUSES.has(obrStatusRaw)) {
         holdReasons.push({
@@ -295,8 +304,14 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       }
       lastSubId = subId;
 
+      // The group keeps the first value. A second one that differs holds the report, so the order they arrive in never decides.
+      const holdTwoValues = (what: string) =>
+        holdReasons.push({ code: 'conflicting-target-calls', message: `OBX group "${subId}" states two different ${what}.`, path: `OBX[${setId}]-5` });
+
       if (obxLoinc === PGX_LOINC_CODES.GENE_STUDIED.code) {
-        group.geneToken = component(rawVal, 0) || component(rawVal, 1) || null;
+        const gene = component(rawVal, 0) || component(rawVal, 1) || null;
+        if (group.geneToken && gene && !isSameGene(group.geneToken, gene)) group.genesDisagree = true;
+        group.geneToken ??= gene;
       } else if (obxLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code) {
         const val = component(rawVal, 1) || component(rawVal, 0);
         if (group.diplotypeText && val && group.diplotypeText !== val) {
@@ -310,14 +325,26 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
           group.diplotypeLoinc = obxLoinc;
         }
       } else if (obxLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code) {
-        group.phenotypeText = component(rawVal, 1) || component(rawVal, 0) || null;
+        const phenotype = component(rawVal, 1) || component(rawVal, 0) || null;
+        if (group.phenotypeText && phenotype && !isSameText(group.phenotypeText, phenotype)) holdTwoValues('phenotypes');
+        group.phenotypeText ??= phenotype;
       } else if (obxLoinc === PGX_LOINC_CODES.COPY_NUMBER.code) {
-        const parsedInt = Number.parseInt(component(rawVal, 0), 10);
-        if (Number.isInteger(parsedInt) && parsedInt >= 0 && parsedInt <= 20) {
-          group.copyNumber = parsedInt;
+        const copies = readExactCopyNumber(component(rawVal, 0));
+        if (copies === null) {
+          holdReasons.push({
+            code: 'ambiguous-or-unresolved-call',
+            message: `OBX[${setId}] copy number is not an exact count from 0 to 20.`,
+            path: `OBX[${setId}]-5`,
+          });
+        } else if (group.copyNumber !== null && group.copyNumber !== copies) {
+          holdTwoValues('copy numbers');
+        } else {
+          group.copyNumber = copies;
         }
       } else if (obxLoinc === PGX_LOINC_CODES.GENOMIC_DNA_CHANGE.code) {
-        group.variantHgvs = component(rawVal, 1) || component(rawVal, 0) || null;
+        const variant = component(rawVal, 1) || component(rawVal, 0) || null;
+        if (group.variantHgvs && variant && !isSameText(group.variantHgvs, variant)) group.variantsDisagree = true;
+        group.variantHgvs ??= variant;
       }
     }
   }
@@ -338,6 +365,15 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
     });
   }
 
+  issuedAt ??= observedAt;
+  if (!issuedAt) {
+    holdReasons.push({
+      code: 'missing-provenance',
+      message: 'HL7 v2 ORU^R01 requires a report time (OBR-22, MSH-7 or OBR-7).',
+      path: 'OBR-22',
+    });
+  }
+
   const findings: PgxCanonicalFinding[] = [];
   const findingsByGene = new Map<string, PgxCanonicalFinding>();
 
@@ -349,6 +385,14 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         path: `OBX[subId=${group.subId}]`,
       });
       continue;
+    }
+    if (group.genesDisagree) {
+      holdReasons.push({
+        code: 'conflicting-target-calls',
+        message: `OBX group "${group.subId}" states two different genes.`,
+        path: `OBX[subId=${group.subId}]`,
+      });
+      continue; // the result belongs to neither gene until the laboratory says which
     }
     const resolvedGene = resolveAllowlistedGene(group.geneToken);
     if (!resolvedGene) {
@@ -381,8 +425,21 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
           message: `Gene ${resolvedGene.symbol} has ${parsed.analyticalState} call "${group.diplotypeText}".`,
           path: `OBX[subId=${group.subId}]`,
         });
+      } else if (parsed.contradictsCopyNumber) {
+        holdReasons.push({
+          code: 'conflicting-target-calls',
+          message: `Gene ${resolvedGene.symbol} has a copy number that differs from the copies in its genotype.`,
+          path: `OBX[subId=${group.subId}]`,
+        });
       }
     } else if (group.variantHgvs) {
+      if (group.variantsDisagree) {
+        holdReasons.push({
+          code: 'conflicting-target-calls',
+          message: `OBX group "${group.subId}" states two different variants.`,
+          path: `OBX[subId=${group.subId}]`,
+        });
+      }
       analyticalState = 'resolved';
       reportedCall = { kind: 'variant', originalText: group.variantHgvs, hgvs: group.variantHgvs };
     } else if (group.copyNumber !== null) {
@@ -419,6 +476,12 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         holdReasons.push({
           code: 'conflicting-target-calls',
           message: `Conflicting calls for ${resolvedGene.symbol}: "${existingText ?? 'none'}" vs "${newText ?? 'none'}".`,
+          path: `OBX[subId=${group.subId}]`,
+        });
+      } else if (existing.labPhenotype && group.phenotypeText && !isSameText(existing.labPhenotype, group.phenotypeText)) {
+        holdReasons.push({
+          code: 'conflicting-target-calls',
+          message: `Conflicting phenotypes for ${resolvedGene.symbol}.`,
           path: `OBX[subId=${group.subId}]`,
         });
       }

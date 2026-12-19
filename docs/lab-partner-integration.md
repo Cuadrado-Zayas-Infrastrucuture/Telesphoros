@@ -36,7 +36,9 @@ Parser: `parseFhirPgxDiagnosticReport` in [`packages/fhir-utils/src/fhir/result-
 - The `81247-9` master panel expands via `hasMember` into discrete observations.
 - Every gene result, and the panel above it, must itself be `final`, `amended`, or `corrected`. Any other status, or none, holds the message, even when the report is final.
 - Genes resolve only through the HGNC allowlist (`48018-6`); diplotypes parse through the discrete genotype call parser.
-- Conflicting calls for the same gene hold the result.
+- Conflicting calls for the same gene hold the result. So do two different genes, genotypes, phenotypes or copy numbers inside one result; a value sent twice is fine.
+- A copy number must be one exact count from 0 to 20 (`valueInteger`, or `valueQuantity` without a comparator). `>=3` or `2.6` holds. It must also match the copies in the genotype (`*1/*2x2` is 3), except with `*5` or joined alleles (`+`), where the text does not give the total.
+- Every component needs a LOINC code; one with only a laboratory's own code holds.
 - Assay-limitation notes are required; a report with none holds.
 - PDFs attached via `presentedForm` or `DocumentReference` become hash-only audit attachments.
 
@@ -47,6 +49,8 @@ Parser: `parseHl7OruR01` in [`packages/fhir-utils/src/hl7v2/result-parser.ts`](.
 - MSH, PID-3 patient identifier, and an OBR with a placer or filler order number are required; OBR-25 status must be `F`, `C`, or `A`.
 - OBX-11 of every gene result segment must also be `F`, `C`, or `A`; any other value holds the message. If OBX-11 is empty, the OBR-25 status applies.
 - Discrete LOINC-coded OBX segments group by OBX-4 Sub-ID; gene, diplotype, phenotype, copy number, and variant read the same way as the FHIR parser.
+- The rules for conflicting values and copy numbers are the same as for FHIR.
+- A report time is required: OBR-22, or else MSH-7 or OBR-7. A message with none holds.
 - `OBX-2=ED` base64 PDFs become hash-only audit attachments.
 - The same fail-closed hold behaviour as FHIR: unmapped segments hold, nothing is guessed.
 
@@ -119,6 +123,10 @@ Source: [`packages/fhir-utils/test/fixtures/synthetic-fixtures.ts`](../packages/
 | FHIR observation LOINC `99999-9` (or HL7 OBX code `99999-9`) | `unrecognized-loinc-code` (FHIR) / `unallowlisted-obx-code` (HL7) |
 | FHIR gene `HGNC:999999` | `unrecognized-gene` |
 | Conflicting diplotype for the same gene (FHIR or HL7) | `conflicting-target-calls` |
+| Two different genes, phenotypes or copy numbers in one result, or a copy number that differs from the genotype's | `conflicting-target-calls` |
+| Copy number `>=3`, `3+` or `2.6` | `ambiguous-or-unresolved-call` |
+| FHIR component without a LOINC code | `unrecognized-loinc-code` |
+| HL7 message with no report time | `missing-provenance` |
 | Ambiguous diplotype (`*1/*2 or *1/*3`) | `ambiguous-or-unresolved-call` |
 | Assay-limitation notes removed | `missing-assay-limitations` |
 | Malformed payload (FHIR) / empty message (HL7) | `malformed-payload` |

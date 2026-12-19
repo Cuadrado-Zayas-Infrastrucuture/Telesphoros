@@ -9,6 +9,7 @@ import {
   type PgxCanonicalIngestionResult,
   type PgxHoldReason,
 } from '../contracts';
+import { isSameGene, isSameText, readExactCopyNumber } from '../lab-values';
 import { ALLOWLISTED_OBSERVATION_LOINC_CODES, FHIR_GENOMICS_PROFILE_BASE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, resolveAllowlistedGene } from '../terminology';
 
 type JsonRecord = Record<string, unknown>;
@@ -61,6 +62,19 @@ function extractCodeableText(codeable: unknown): string | null {
     if (coding.code) return coding.code;
   }
   return null;
+}
+
+/** A FHIR copy number is exact only as a whole number with no comparator. */
+function extractCopyNumber(component: JsonRecord): number | null {
+  const quantity = asRecord(component.valueQuantity);
+  const value = component.valueInteger ?? (quantity && quantity.comparator === undefined ? quantity.value : null);
+  return typeof value === 'number' ? readExactCopyNumber(String(value)) : null;
+}
+
+/** The same call, with or without the gene name in front. */
+function isSameGenotype(a: string, b: string): boolean {
+  const [callA, callB] = [a, b].map((text) => parseDiscreteGenotypeCall(text).call);
+  return callA && callB && 'value' in callA && 'value' in callB ? callA.value === callB.value : isSameText(a, b);
 }
 
 function extractNoteTexts(resource: JsonRecord): string[] {
@@ -388,10 +402,26 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     let componentPhenotype: string | null = null;
     let componentCopyNumber: number | null = null;
     let componentVariantHgvs: string | null = null;
+    let genesDisagree = false;
+    let variantsDisagree = false;
+
+    const holdTwoValues = (what: string) => holdReasons.push({ code: 'conflicting-target-calls', message: `Observation "${obsId}" states two different ${what}.`, path: ref });
+    /** Keeps the first value. A second one that differs holds the report, so the order they arrive in never decides. */
+    const keepFirst = (first: string | null, next: string | null, same: (a: string, b: string) => boolean, onDifferent: () => void): string | null => {
+      if (first && next && !same(first, next)) onDifferent();
+      return first ?? next;
+    };
 
     for (const comp of components) {
       const compLoinc = findLoincCode(comp.code);
-      if (!compLoinc) continue;
+      if (!compLoinc) {
+        holdReasons.push({
+          code: 'unrecognized-loinc-code',
+          message: `Observation "${obsId}" has a component without a LOINC code.`,
+          path: `${ref}.component`,
+        });
+        continue;
+      }
       if (!ALLOWLISTED_OBSERVATION_LOINC_CODES.has(compLoinc)) {
         holdReasons.push({
           code: 'unrecognized-loinc-code',
@@ -404,19 +434,34 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       if (compLoinc === PGX_LOINC_CODES.GENE_STUDIED.code) {
         const codings = extractCodings(comp.valueCodeableConcept);
         const hgncCoding = codings.find((c) => c.system === HGNC_SYSTEM || c.code?.startsWith('HGNC:'));
-        rawGeneToken = hgncCoding?.code ?? hgncCoding?.display ?? extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        const gene = hgncCoding?.code ?? hgncCoding?.display ?? extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        rawGeneToken = keepFirst(rawGeneToken, gene, isSameGene, () => {
+          genesDisagree = true;
+        });
       } else if (compLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code) {
-        componentDiplotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        const genotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        componentDiplotype = keepFirst(componentDiplotype, genotype, isSameGenotype, () => holdTwoValues('genotypes'));
       } else if (compLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code) {
-        componentPhenotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        const phenotype = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        componentPhenotype = keepFirst(componentPhenotype, phenotype, isSameText, () => holdTwoValues('phenotypes'));
       } else if (compLoinc === PGX_LOINC_CODES.COPY_NUMBER.code) {
-        const qty = asRecord(comp.valueQuantity)?.value;
-        const intVal = typeof comp.valueInteger === 'number' ? comp.valueInteger : typeof qty === 'number' ? qty : null;
-        if (intVal !== null && Number.isInteger(intVal) && intVal >= 0 && intVal <= 20) {
-          componentCopyNumber = intVal;
+        const copies = extractCopyNumber(comp);
+        if (copies === null) {
+          holdReasons.push({
+            code: 'ambiguous-or-unresolved-call',
+            message: `Observation "${obsId}" has a copy number that is not an exact count from 0 to 20.`,
+            path: `${ref}.component`,
+          });
+        } else if (componentCopyNumber !== null && componentCopyNumber !== copies) {
+          holdTwoValues('copy numbers');
+        } else {
+          componentCopyNumber = copies;
         }
       } else if (compLoinc === PGX_LOINC_CODES.GENOMIC_DNA_CHANGE.code) {
-        componentVariantHgvs = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        const variant = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        componentVariantHgvs = keepFirst(componentVariantHgvs, variant, isSameText, () => {
+          variantsDisagree = true;
+        });
       }
     }
 
@@ -427,6 +472,11 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
         path: ref,
       });
       continue;
+    }
+
+    if (genesDisagree) {
+      holdTwoValues('genes');
+      continue; // the result belongs to neither gene until the laboratory says which
     }
 
     const resolvedGene = resolveAllowlistedGene(rawGeneToken);
@@ -450,8 +500,10 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     const obsStatus = readStatus(obs, ref);
 
     const topLevelValue = extractCodeableText(obs.valueCodeableConcept) ?? asNonBlankString(obs.valueString);
-    const diplotypeText = componentDiplotype ?? (obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code ? topLevelValue : null);
-    const phenotypeText = componentPhenotype ?? (obsLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code ? topLevelValue : null);
+    const ownDiplotype = obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code ? topLevelValue : null;
+    const ownPhenotype = obsLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code ? topLevelValue : null;
+    const diplotypeText = keepFirst(componentDiplotype, ownDiplotype, isSameGenotype, () => holdTwoValues('genotypes'));
+    const phenotypeText = keepFirst(componentPhenotype, ownPhenotype, isSameText, () => holdTwoValues('phenotypes'));
 
     let analyticalState: PgxCanonicalFinding['analyticalState'] = 'no-call';
     let reportedCall: PgxCanonicalFinding['reportedCall'] = null;
@@ -474,8 +526,15 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
           message: `Gene ${resolvedGene.symbol} has ${parsed.analyticalState} call "${diplotypeText}".`,
           path: ref,
         });
+      } else if (parsed.contradictsCopyNumber) {
+        holdReasons.push({
+          code: 'conflicting-target-calls',
+          message: `Gene ${resolvedGene.symbol} has a copy number that differs from the copies in its genotype.`,
+          path: ref,
+        });
       }
     } else if (componentVariantHgvs) {
+      if (variantsDisagree) holdTwoValues('variants');
       analyticalState = 'resolved';
       reportedCall = { kind: 'variant', originalText: componentVariantHgvs, hgvs: componentVariantHgvs };
     } else if (componentCopyNumber !== null) {
@@ -514,6 +573,8 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
           message: `Conflicting calls for ${resolvedGene.symbol}: "${existingText ?? 'none'}" vs "${newText ?? 'none'}".`,
           path: ref,
         });
+      } else if (existing.labPhenotype && phenotypeText && !isSameText(existing.labPhenotype, phenotypeText)) {
+        holdReasons.push({ code: 'conflicting-target-calls', message: `Conflicting phenotypes for ${resolvedGene.symbol}.`, path: ref });
       }
     } else {
       findingsByGene.set(resolvedGene.symbol, finding);

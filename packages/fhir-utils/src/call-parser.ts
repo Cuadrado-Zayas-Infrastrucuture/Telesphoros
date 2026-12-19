@@ -26,7 +26,20 @@ export interface ParsedCallOutcome {
   call: PgxCanonicalCall | null;
   inferredCopyNumber: number | null;
   invalidFormat: boolean;
+  /** The laboratory's copy number differs from the copies its genotype text states. */
+  contradictsCopyNumber?: boolean;
 }
+
+/** The total copies a diplotype states through an xN suffix (e.g., *1/*2x2 => 1 + 2 = 3), or null when it has none. */
+function copiesStatedInDiplotype(diplotype: string): number | null {
+  const suffixes = diplotype.split('/').map((allele) => allele.match(ALLELE_COPY_SUFFIX_RE));
+  if (suffixes.every((suffix) => suffix === null)) return null;
+  const total = suffixes.reduce((sum, suffix) => sum + (suffix ? Number.parseInt(suffix[1], 10) : 1), 0);
+  return total <= 20 ? total : null;
+}
+
+/** *5 is a deleted gene and "+" joins alleles on one chromosome: for these the xN suffixes do not give the total. */
+const COPIES_NOT_SUMMABLE_RE = /\*5(?!\d)|\+/;
 
 /**
  * Parses a discrete laboratory genotype/diplotype string deterministically without
@@ -71,21 +84,8 @@ export function parseDiscreteGenotypeCall(rawText: string, explicitCopyNumber: n
   const normalizedToken = collapsed.replace(/^[A-Z0-9-]{2,12} (?=\*|-1639|[ACGT]\/[ACGT]|HLA-)/i, '').trim();
 
   if (STAR_DIPLOTYPE_RE.test(normalizedToken)) {
-    let copyNumber = explicitCopyNumber;
-    if (copyNumber === null) {
-      const [a, b] = normalizedToken.split('/');
-      const matchA = a.match(ALLELE_COPY_SUFFIX_RE);
-      const matchB = b.match(ALLELE_COPY_SUFFIX_RE);
-      if (matchA || matchB) {
-        // Two-allele diplotype where one or both alleles carry an explicit xN copy multiplier (e.g., *1/*2x2 => 1 + 2 = 3).
-        const copiesA = matchA ? Number.parseInt(matchA[1], 10) : 1;
-        const copiesB = matchB ? Number.parseInt(matchB[1], 10) : 1;
-        const total = copiesA + copiesB;
-        if (Number.isInteger(total) && total >= 0 && total <= 20) {
-          copyNumber = total;
-        }
-      }
-    }
+    const statedCopies = copiesStatedInDiplotype(normalizedToken);
+    const copyNumber = explicitCopyNumber ?? statedCopies;
     return {
       analyticalState: 'resolved',
       call: {
@@ -96,6 +96,7 @@ export function parseDiscreteGenotypeCall(rawText: string, explicitCopyNumber: n
       },
       inferredCopyNumber: copyNumber,
       invalidFormat: false,
+      contradictsCopyNumber: statedCopies !== null && statedCopies !== copyNumber && !COPIES_NOT_SUMMABLE_RE.test(normalizedToken),
     };
   }
 
