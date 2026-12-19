@@ -130,12 +130,15 @@ export class ReviewQueueService {
 
   /**
    * Ingested receipts still awaiting structured entry, oldest first. One row per distinct result: a re-ingest of the same payload is
-   * the same result, so the newest receipt wins. None once a structured revision is stored for the linked report, and none whose
-   * patient is gone or merged into another. A held receipt has no report shell, so its `reportId` is null and its hold reasons are
+   * the same result, so the newest receipt wins. A receipt leaves once a structured revision of the linked report's series is stored after
+   * it arrived; a correction or a held result that arrives after that is listed until it is entered too. None whose patient is gone or
+   * merged into another. A held receipt has no report shell, so its `reportId` is null and its hold reasons are
    * the row's state, verbatim.
    */
   private async scanReceipts(principal: Principal): Promise<ReviewQueueReceiptRow[]> {
     const latest = new Map<string, IngestionReceiptRecord>();
+    const firstArrival = new Map<string, string>();
+    const resultOf = (receipt: IngestionReceiptRecord) => `${receipt.rawPayloadSha256}:${receipt.status}`;
     let offset = 0;
     while (offset < REVIEW_QUEUE_SCAN_LIMIT) {
       const limit = Math.min(REVIEW_QUEUE_SCAN_PAGE, REVIEW_QUEUE_SCAN_LIMIT - offset);
@@ -143,6 +146,8 @@ export class ReviewQueueService {
       for (const receipt of items) {
         const prior = latest.get(receipt.rawPayloadSha256);
         if (!prior || receipt.receivedAt > prior.receivedAt) latest.set(receipt.rawPayloadSha256, receipt);
+        const first = firstArrival.get(resultOf(receipt));
+        if (first === undefined || receipt.receivedAt < first) firstArrival.set(resultOf(receipt), receipt.receivedAt);
       }
       offset += items.length;
       if (items.length < limit) break;
@@ -156,7 +161,8 @@ export class ReviewQueueService {
       if (!patient || patient.mergedInto) continue;
       if (order.linkedReportId) {
         const report = await this.reports.findById(principal.tenantId, order.linkedReportId);
-        if (report && (await this.records.hasStoredRevision(principal.tenantId, report))) continue;
+        const storedAt = report ? await this.records.lastStoredRevisionAt(principal.tenantId, report) : null;
+        if (storedAt !== null && Date.parse(firstArrival.get(resultOf(receipt)) ?? receipt.receivedAt) <= Date.parse(storedAt)) continue;
       }
       rows.push({
         receiptId: receipt.id,

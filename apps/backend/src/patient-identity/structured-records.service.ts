@@ -118,19 +118,23 @@ export class StructuredRecordsService {
   }
 
   /**
-   * Whether any structured revision is stored for the report. The receipt queue reads this to leave a receipt once its findings are
-   * stored; a snapshot that cannot be read because the source or patient changed (409) holds no stored revision for this report.
+   * When the newest structured revision of this report's laboratory series was stored, or null when the report has none. A correction is
+   * stored as another report of the same series, so it counts here. The receipt queue reads this to tell an entered result from one that
+   * arrived later. A snapshot that cannot be read because the source or patient changed (409) holds no stored revision for this report.
    */
-  async hasStoredRevision(tenantId: string, report: ReportRecord): Promise<boolean> {
-    if (!report.uploadedAt || !report.sha256 || !report.objectVersion) return false;
+  async lastStoredRevisionAt(tenantId: string, report: ReportRecord): Promise<string | null> {
+    if (!report.uploadedAt || !report.sha256 || !report.objectVersion) return null;
     let snapshot: StructuredSnapshot;
     try {
       snapshot = await this.records.readForReport(tenantId, { patientId: report.patientId, reportId: report.id, sha256: report.sha256, objectVersion: report.objectVersion });
     } catch (error) {
-      if (error instanceof AppException && error.getStatus() === 409) return false;
+      if (error instanceof AppException && error.getStatus() === 409) return null;
       throw error;
     }
-    return snapshot.revisions.some((r) => r.reportId === report.id);
+    const seriesOf = (r: StoredStructuredRevision) => JSON.stringify([r.laboratoryReport.laboratoryId, r.laboratoryReport.seriesId]);
+    const series = new Set(snapshot.revisions.filter((r) => r.reportId === report.id).map(seriesOf));
+    const storedAt = snapshot.revisions.filter((r) => series.has(seriesOf(r))).map((r) => Date.parse(r.createdAt));
+    return storedAt.length > 0 ? new Date(Math.max(...storedAt)).toISOString() : null;
   }
 
   /** Pure reconciliation of one patient's complete stored set: conflicts, the resolutions still current, and each source's disposition. */

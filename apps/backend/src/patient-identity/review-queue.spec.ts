@@ -61,7 +61,7 @@ type FindingState = { status: 'awaiting-review' | 'in-progress' | 'attention'; t
 const setup = () => {
   const linkStates = new Map<string, LinkState>();
   const findingStates = new Map<string, FindingState>();
-  const storedRevisions = new Map<string, boolean>();
+  const storedRevisions = new Map<string, string>();
   const patientsById = new Map<string, PatientRecord | undefined>();
   let rows: ReportRecord[] = [];
   let receipts: IngestionReceiptRecord[] = [];
@@ -71,14 +71,14 @@ const setup = () => {
   const linksState = jest.fn(async (_principal: Principal, r: ReportRecord) => linkStates.get(r.id) ?? { state: 'unverified', decision: null, stale: false });
   const patientsFind = jest.fn(async (_tenant: string, id: string) => patientsById.get(id));
   const recordsState = jest.fn(async (_tenant: string, r: ReportRecord) => findingStates.get(r.id) ?? null);
-  const recordsHasRevision = jest.fn(async (_tenant: string, r: ReportRecord) => storedRevisions.get(r.id) ?? false);
+  const recordsLastStored = jest.fn(async (_tenant: string, r: ReportRecord) => storedRevisions.get(r.id) ?? null);
   const labOrdersList = jest.fn(async (_tenant: string, { offset, limit }: { offset: number; limit: number }) => receipts.slice(offset, offset + limit));
   const labOrdersFind = jest.fn(async (_tenant: string, id: string) => ordersById.get(id) ?? null);
   const service = new ReviewQueueService(
     { list: reportsList, findById: reportsFind } as never,
     { findById: patientsFind } as never,
     { linkStateFor: linksState } as never,
-    { queueFindingState: recordsState, hasStoredRevision: recordsHasRevision } as never,
+    { queueFindingState: recordsState, lastStoredRevisionAt: recordsLastStored } as never,
     { listReceipts: labOrdersList, findOrderById: labOrdersFind } as never,
   );
   return {
@@ -87,7 +87,7 @@ const setup = () => {
     reportsFind,
     linksState,
     recordsState,
-    recordsHasRevision,
+    recordsLastStored,
     labOrdersList,
     labOrdersFind,
     linkStates,
@@ -382,7 +382,7 @@ describe('ReviewQueueService.listFindings', () => {
     const r1 = report(uuid(1));
     s.setRows([r1]);
     s.findingStates.set(r1.id, { status: 'awaiting-review', total: 1, unreviewed: 1, held: 0 });
-    s.storedRevisions.set(r1.id, true);
+    s.storedRevisions.set(r1.id, '2026-12-01T00:00:00.000Z');
     s.ordersById.set('44444444-4444-4444-8444-444444444444', labOrder({ linkedReportId: r1.id }));
     s.setReceipts([receipt()]);
     s.patientsById.set(PATIENT, patient());
@@ -390,7 +390,46 @@ describe('ReviewQueueService.listFindings', () => {
     // The findings row stays (the revision still needs review); the receipt row leaves, because the wait is over.
     expect(page.data).toHaveLength(1);
     expect(page.data[0]).toMatchObject({ reportId: r1.id, reviewStatus: 'awaiting-review' });
-    expect(s.recordsHasRevision).toHaveBeenCalledTimes(1);
+    expect(s.recordsLastStored).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a receipt that arrives after the first result was entered', () => {
+    const id = (n: number) => `33333333-3333-4333-8333-33333333333${n}`;
+    const entered = '2026-12-03T00:00:00.000Z';
+    const queue = async (receipts: IngestionReceiptRecord[], storedAt: string | null = entered) => {
+      const s = setup();
+      const r1 = report(uuid(1));
+      s.setRows([r1]);
+      s.findingStates.set(r1.id, null);
+      if (storedAt) s.storedRevisions.set(r1.id, storedAt);
+      s.ordersById.set('44444444-4444-4444-8444-444444444444', labOrder({ linkedReportId: r1.id }));
+      s.setReceipts(receipts);
+      s.patientsById.set(PATIENT, patient());
+      return (await s.service.listFindings(reviewer('syn-reviewer'), { page: 1, pageSize: 20 })).data as Array<{ receiptId: string; entryState: string }>;
+    };
+    const first = receipt({ id: id(1), receivedAt: '2026-12-01T00:00:00.000Z' });
+    const correction = receipt({ id: id(2), rawPayloadSha256: 'd'.repeat(64), receivedAt: '2026-12-05T00:00:00.000Z' });
+    const held = receipt({ id: id(3), rawPayloadSha256: 'e'.repeat(64), status: 'held', receivedAt: '2026-12-06T00:00:00.000Z' });
+
+    it('lists a correction and a held result, but not the result already entered', async () => {
+      expect((await queue([first, correction, held])).map((row) => [row.receiptId, row.entryState])).toEqual([
+        [id(2), 'ready'],
+        [id(3), 'held'],
+      ]);
+    });
+
+    it('stops listing them once a later revision is stored', async () => {
+      expect(await queue([first, correction, held], '2026-12-07T00:00:00.000Z')).toEqual([]);
+    });
+
+    it('does not list the entered result again because the same file was received again', async () => {
+      expect(await queue([first, { ...first, id: id(4), receivedAt: '2026-12-05T00:00:00.000Z' }])).toEqual([]);
+    });
+
+    it('lists a file that was held before the entry and became ready after it', async () => {
+      const before = { ...first, status: 'held' as const };
+      expect((await queue([before, { ...first, id: id(5), receivedAt: '2026-12-05T00:00:00.000Z' }])).map((row) => row.receiptId)).toEqual([id(5)]);
+    });
   });
 
   it('skips a receipt whose patient is gone or merged into another', async () => {
@@ -532,6 +571,36 @@ describe('StructuredRecordsService.queueFindingState', () => {
 
   it('leaves no row, instead of failing the queue, when the source changed', async () => {
     await expect(stateFor(AppException.conflict('The source or patient changed. Reopen the report.'))).resolves.toBeNull();
+  });
+
+  describe('lastStoredRevisionAt', () => {
+    const lastStored = (snap: StructuredSnapshot | Error, of = report('rep-1')) => {
+      const readForReport = jest.fn(async () => {
+        if (snap instanceof Error) throw snap;
+        return snap;
+      });
+      return new StructuredRecordsService({} as never, { readForReport } as unknown as StructuredRevisionsRepository).lastStoredRevisionAt(TENANT, of);
+    };
+    const own = revision(withFindings([finding()]), { createdAt: '2026-11-03T00:00:00+00:00' });
+    const inOtherReport = (over: Partial<StoredStructuredRevision['laboratoryReport']> = {}) =>
+      revision({ ...withFindings([finding()]), ...over }, { id: 'rev-other', reportId: 'rep-2', createdAt: '2026-11-09T00:00:00.000Z' });
+
+    it('is the newest revision of the series, also when the correction was stored as another report', async () => {
+      await expect(lastStored(snapshot([own]))).resolves.toBe('2026-11-03T00:00:00.000Z');
+      await expect(lastStored(snapshot([inOtherReport(), own]))).resolves.toBe('2026-11-09T00:00:00.000Z');
+    });
+
+    it('does not count another series or another laboratory', async () => {
+      await expect(lastStored(snapshot([own, inOtherReport({ seriesId: 'syn-other-series' })]))).resolves.toBe('2026-11-03T00:00:00.000Z');
+      await expect(lastStored(snapshot([own, inOtherReport({ laboratoryId: 'syn-other-lab' })]))).resolves.toBe('2026-11-03T00:00:00.000Z');
+    });
+
+    it('is null when this report has no revision, no file, or a changed source', async () => {
+      await expect(lastStored(snapshot([inOtherReport()]))).resolves.toBeNull();
+      await expect(lastStored(snapshot([own]), report('rep-1', { uploadedAt: null }))).resolves.toBeNull();
+      await expect(lastStored(AppException.conflict('The source or patient changed. Reopen the report.'))).resolves.toBeNull();
+      await expect(lastStored(new Error('database went away'))).rejects.toThrow('database went away');
+    });
   });
 });
 
