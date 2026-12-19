@@ -13,7 +13,8 @@ import { ALLOWLISTED_OBSERVATION_LOINC_CODES, FHIR_GENOMICS_PROFILE_BASE, HGNC_S
 
 type JsonRecord = Record<string, unknown>;
 
-const ACCEPTED_REPORT_STATUSES = new Set(['final', 'amended', 'corrected']);
+/** For the report and for each result in it: a final report can still carry a result the laboratory has withdrawn. */
+const ACCEPTED_STATUSES = new Set(['final', 'amended', 'corrected']);
 const KNOWN_FINDING_STATUSES = new Set(['final', 'amended', 'corrected', 'preliminary', 'cancelled', 'entered-in-error']);
 
 function asRecord(value: unknown): JsonRecord | null {
@@ -245,7 +246,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     });
   }
 
-  if (!reportStatus || !ACCEPTED_REPORT_STATUSES.has(reportStatus)) {
+  if (!reportStatus || !ACCEPTED_STATUSES.has(reportStatus)) {
     holdReasons.push({
       code: 'unsupported-report-status',
       message: `DiagnosticReport status "${reportStatus ?? 'missing'}" is not final/amended/corrected.`,
@@ -305,6 +306,19 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
   const visitedObs = new Set<string>();
   const leafObservations: { ref: string; resource: JsonRecord }[] = [];
 
+  const readStatus = (obs: JsonRecord, ref: string): PgxCanonicalFinding['status'] => {
+    const raw = asNonBlankString(obs.status);
+    const status = raw !== null && KNOWN_FINDING_STATUSES.has(raw) ? (raw as PgxCanonicalFinding['status']) : 'unknown';
+    if (!ACCEPTED_STATUSES.has(status)) {
+      holdReasons.push({
+        code: 'unsupported-report-status',
+        message: `Observation status "${status}" is not final/amended/corrected.`,
+        path: ref,
+      });
+    }
+    return status;
+  };
+
   const enqueueObservation = (ref: string) => {
     if (visitedObs.has(ref)) return;
     visitedObs.add(ref);
@@ -322,6 +336,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       .map((m) => extractReferenceId(m))
       .filter((m): m is string => m !== null);
     if (loinc === PGX_LOINC_CODES.MASTER_GENETIC_PANEL.code && members.length > 0) {
+      readStatus(obs, ref); // a withdrawn panel withdraws the results under it
       for (const memberRef of members) enqueueObservation(memberRef);
       return;
     }
@@ -432,8 +447,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       if (nomMatch && !nomenclatureVersion) nomenclatureVersion = nomMatch[0];
     }
 
-    const obsStatusRaw = asNonBlankString(obs.status) ?? 'unknown';
-    const obsStatus = KNOWN_FINDING_STATUSES.has(obsStatusRaw) ? (obsStatusRaw as PgxCanonicalFinding['status']) : 'unknown';
+    const obsStatus = readStatus(obs, ref);
 
     const topLevelValue = extractCodeableText(obs.valueCodeableConcept) ?? asNonBlankString(obs.valueString);
     const diplotypeText = componentDiplotype ?? (obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code ? topLevelValue : null);

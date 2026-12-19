@@ -20,7 +20,8 @@ const OBR_STATUS_MAP: Record<string, PgxCanonicalFinding['status']> = {
   X: 'cancelled',
 };
 
-const ACCEPTED_OBR_STATUSES = new Set(['F', 'C', 'A']);
+/** For OBR-25 and for each OBX-11: a final report can still carry a result the laboratory has withdrawn. */
+const ACCEPTED_STATUSES = new Set(['F', 'C', 'A']);
 
 function buildHl7Hold(rawBytes: number, rawSha256: string, receivedAt: string, synthetic: boolean, holdReasons: PgxHoldReason[]): PgxCanonicalIngestionResult {
   return pgxCanonicalIngestionResultSchema.parse({
@@ -70,6 +71,8 @@ interface SubGroup {
   copyNumber: number | null;
   variantHgvs: string | null;
   status: PgxCanonicalFinding['status'];
+  /** Some segment of the group is not final, amended or corrected. */
+  withdrawn: boolean;
   notes: string[];
   firstSetId: string;
 }
@@ -171,6 +174,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         copyNumber: null,
         variantHgvs: null,
         status: 'final',
+        withdrawn: false,
         notes: [],
         firstSetId: setId,
       };
@@ -197,7 +201,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       const obrObsTime = (fields[22] ?? fields[7] ?? '').trim();
       if (obrObsTime) issuedAt = obrObsTime;
       obrStatusRaw = (fields[25] ?? '').trim() || null;
-      if (!obrStatusRaw || !ACCEPTED_OBR_STATUSES.has(obrStatusRaw)) {
+      if (!obrStatusRaw || !ACCEPTED_STATUSES.has(obrStatusRaw)) {
         holdReasons.push({
           code: 'unsupported-report-status',
           message: `OBR-25 result status "${obrStatusRaw ?? 'missing'}" is not F/C/A.`,
@@ -229,7 +233,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       const obxLoinc = component(fields[3], 0);
       const subId = (fields[4] ?? '').trim() || `obx-${setId}`;
       const rawVal = (fields[5] ?? '').trim();
-      const obxStatusRaw = (fields[11] ?? obrStatusRaw ?? 'F').trim().toUpperCase();
+      const obxStatusRaw = ((fields[11] ?? '').trim() || obrStatusRaw || 'F').toUpperCase(); // empty and absent both take the report's status
       const obxStatus = OBR_STATUS_MAP[obxStatusRaw] ?? 'unknown';
 
       // Encapsulated Data (PDF audit attachment) — stored by SHA-256 only, never parsed for genotypes.
@@ -278,7 +282,17 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       }
 
       const group = getOrCreateGroup(subId, setId);
-      group.status = obxStatus;
+      if (!ACCEPTED_STATUSES.has(obxStatusRaw)) {
+        holdReasons.push({
+          code: 'unsupported-report-status',
+          message: `OBX[${setId}]-11 result status "${obxStatus}" is not final/amended/corrected.`,
+          path: `OBX[${setId}]-11`,
+        });
+        group.withdrawn = true;
+        group.status = obxStatus;
+      } else if (!group.withdrawn) {
+        group.status = obxStatus; // a later final segment never hides a withdrawn one
+      }
       lastSubId = subId;
 
       if (obxLoinc === PGX_LOINC_CODES.GENE_STUDIED.code) {

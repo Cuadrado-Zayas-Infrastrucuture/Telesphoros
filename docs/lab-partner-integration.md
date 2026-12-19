@@ -34,6 +34,7 @@ Parser: `parseFhirPgxDiagnosticReport` in [`packages/fhir-utils/src/fhir/result-
 
 - The report carries LOINC `51969-4`, status `final`, `amended`, or `corrected`, and an id, issued timestamp, and subject.
 - The `81247-9` master panel expands via `hasMember` into discrete observations.
+- Every gene result, and the panel above it, must itself be `final`, `amended`, or `corrected`. Any other status, or none, holds the message, even when the report is final.
 - Genes resolve only through the HGNC allowlist (`48018-6`); diplotypes parse through the discrete genotype call parser.
 - Conflicting calls for the same gene hold the result.
 - Assay-limitation notes are required; a report with none holds.
@@ -44,6 +45,7 @@ Parser: `parseFhirPgxDiagnosticReport` in [`packages/fhir-utils/src/fhir/result-
 Parser: `parseHl7OruR01` in [`packages/fhir-utils/src/hl7v2/result-parser.ts`](../packages/fhir-utils/src/hl7v2/result-parser.ts) (see [spec 055](../specs/055-fhir-hl7-pgx-adapters/spec.md)). Send `ORU^R01` v2.5.1 with `^~\&` encoding.
 
 - MSH, PID-3 patient identifier, and an OBR with a placer or filler order number are required; OBR-25 status must be `F`, `C`, or `A`.
+- OBX-11 of every gene result segment must also be `F`, `C`, or `A`; any other value holds the message. If OBX-11 is empty, the OBR-25 status applies.
 - Discrete LOINC-coded OBX segments group by OBX-4 Sub-ID; gene, diplotype, phenotype, copy number, and variant read the same way as the FHIR parser.
 - `OBX-2=ED` base64 PDFs become hash-only audit attachments.
 - The same fail-closed hold behaviour as FHIR: unmapped segments hold, nothing is guessed.
@@ -113,6 +115,7 @@ Source: [`packages/fhir-utils/test/fixtures/synthetic-fixtures.ts`](../packages/
 | Change to the fixture | Expected hold code |
 | --- | --- |
 | FHIR report status `preliminary` (or HL7 OBR-25 `P`) | `unsupported-report-status` |
+| FHIR observation status `entered-in-error` (or HL7 OBX-11 `X`) inside a final report | `unsupported-report-status` |
 | FHIR observation LOINC `99999-9` (or HL7 OBX code `99999-9`) | `unrecognized-loinc-code` (FHIR) / `unallowlisted-obx-code` (HL7) |
 | FHIR gene `HGNC:999999` | `unrecognized-gene` |
 | Conflicting diplotype for the same gene (FHIR or HL7) | `conflicting-target-calls` |
