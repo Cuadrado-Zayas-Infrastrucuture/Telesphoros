@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-27
 
-**Status**: Approved 2026-10-27. The founder chose to change the brand rule ("Change the rule") rather than leave blur out or limit it to decorative pages, and approved the three-slice plan.
+**Status**: Retired 2026-12-19: the blur component was removed as unused on 2026-12-01 (`087c8c62`). Approved 2026-10-27. The founder chose to change the brand rule ("Change the rule") rather than leave blur out or limit it to decorative pages, and approved the three-slice plan.
 
 **Input**: The founder asked for Motion Primitives' progressive blur (https://motion-primitives.com/docs/progressive-blur) in the Telesphoros app. `docs/design/branding.md` says data surfaces have "no blur over operational information", and `apps/frontend/src/styles/tokens.css:94` repeats it. The brand gate (`apps/frontend/scripts/check-branding.mjs`) has no blur check at all: the rule is prose only. On `main` `cbbbe7b` no frontend or SMART UI source uses `backdrop-filter`, `filter: blur()` or a Tailwind blur utility.
 
