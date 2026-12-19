@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-25
 
-**Status**: Draft, waiting for the founder's approval of [plan.md](plan.md). On 2026-10-25 the founder decided D6 to D10 as the plan recommends (no stored text, the gate inside `verify`, thresholds after slice 1, English first, counsel before readiness) and chose the defaults D1 to D5: *"the model explains verified engine output only, no model-driven tools, synthetic data, direct Bedrock client, and I will review the golden cases as the pharmacist."*
+**Status**: Explanation lane paused by the founder 2026-12-19 ([tasks.md](tasks.md)); Help continues under spec 053. Before that: draft, waiting for the founder's approval of [plan.md](plan.md). On 2026-10-25 the founder decided D6 to D10 as the plan recommends (no stored text, the gate inside `verify`, thresholds after slice 1, English first, counsel before readiness) and chose the defaults D1 to D5: *"the model explains verified engine output only, no model-driven tools, synthetic data, direct Bedrock client, and I will review the golden cases as the pharmacist."*
 
 **Amended 2026-11-26** (spec 053 HC-D6): a second task, the help lane, is specified in [help-lane.md](help-lane.md). It reuses this harness's port, budgets, switch and evaluation gate, and none of the clinical evidence rules. Nothing below changes.
 

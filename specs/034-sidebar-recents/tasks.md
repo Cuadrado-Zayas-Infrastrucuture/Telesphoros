@@ -10,4 +10,5 @@ Frontend only; no API, schema or migration change. The plan is the decisions in 
 - [x] T006 Unit tests: `WorkspaceSidebar.test.tsx`, `PatientsPage.test.tsx` (the Add patient and demographics tests moved from the sidebar), `routes.test.tsx`, `SettingsPage.test.tsx`.
 - [x] T007 Browser tests follow the new places: helpers `openAccountMenu`, `signOutFromSidebar`, `openPatients`; "All reports" is "Reports"; Patients and Add patient are on `/patients`; a resize test in `e2e/sidebar.spec.ts`.
 - [x] T008 Screenshots at 1280×800 and 375 wide from the local preview, reviewed by the founder at each step ("Good, finish it", 2026-11-05).
-- [ ] T009 Full local loop, the browser configs that cover the sidebar, and gitleaks 8.30.1; results recorded here.
+- [x] T009 Full local loop, the browser configs that cover the sidebar, and gitleaks 8.30.1; results recorded here.
+  - Done: the results are in #291.
