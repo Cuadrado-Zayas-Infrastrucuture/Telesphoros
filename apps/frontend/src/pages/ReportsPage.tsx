@@ -132,8 +132,10 @@ export default function ReportsPage() {
               variant="outline"
               size="sm"
               aria-label="Refresh reports"
-              disabled={reportsLoading}
+              // Not `disabled`: a browser drops keyboard focus from a button that becomes disabled.
+              aria-disabled={reportsLoading}
               onClick={() => {
+                if (reportsLoading) return;
                 setStagesRefresh((current) => current + 1);
                 loadReports(reports && reports.data.length === 0 ? 1 : request.page);
               }}

@@ -455,11 +455,21 @@ describe('report stages', () => {
     await waitFor(() => expect(stageCalls(api)).toHaveLength(3));
   });
 
-  it('disables Refresh while the reports are loading, instead of only marking it aria-disabled', async () => {
-    const api = fetcher(['reviewer'], () => new Promise<Response>(() => {}));
+  it('marks Refresh unavailable while the reports load, keeps it focusable and ignores another press', async () => {
+    vi.stubGlobal('location', { hostname: '127.0.0.1' });
+    const api = fetcher(['reviewer'], () => new Promise<Response>(() => {}), stagePage(stageRows()));
     renderApp('/reports', { signedInAs: ['reviewer'], fetchImpl: api });
     await heading();
-    expect(screen.getByRole('button', { name: 'Refresh reports' })).toBeDisabled();
+    const listCalls = () => api.mock.calls.filter(([url]) => new URL(String(url)).searchParams.get('pageSize') === '20' && String(url).includes('/reports?'));
+    await waitFor(() => expect(listCalls()).toHaveLength(1));
+    await waitFor(() => expect(stageCalls(api)).toHaveLength(1));
+    const refresh = screen.getByRole('button', { name: 'Refresh reports' });
+    expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    // Only a real browser drops focus from a disabled button, so the nightly storage-e2e suite checks focus; here the native attribute must be absent.
+    expect(refresh).not.toHaveAttribute('disabled');
+    await userEvent.setup().click(refresh);
+    expect(listCalls()).toHaveLength(1);
+    expect(stageCalls(api)).toHaveLength(1);
   });
 
   it('says when a count fails, without the server message, and retries on request', async () => {
