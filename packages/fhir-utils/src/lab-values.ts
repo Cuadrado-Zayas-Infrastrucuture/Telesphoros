@@ -32,6 +32,13 @@ export function namesOtherGene(text: string, symbol: string): boolean {
   return /^(?!RS\d)(?=.*\d)[A-Z][A-Z0-9-]{3,11}$/.test(first) && !resolveAllowlistedGene(first);
 }
 
+/** The PharmVar versions that the notes mention, each once, in the order found. "v6.1", "6.1" and "6.1.0" are one version. */
+export function pharmVarVersionsIn(notes: readonly string[]): string[] {
+  const found = notes.flatMap((note) => note.match(/PharmVar\s+v?\d+(?:\.\d+)*/gi) ?? []);
+  const number = (version: string) => version.replace(/^\D+/, '').replace(/(?:\.0+)+$/, '');
+  return found.filter((version, i) => found.findIndex((other) => number(other) === number(version)) === i);
+}
+
 /** The genome versions (GRCh37, GRCh38) that the notes mention, each once, in the order found. */
 export function genomeVersionsIn(notes: readonly string[]): string[] {
   const found = notes.flatMap((note) => note.match(/GRCh\d{2}/gi) ?? []);

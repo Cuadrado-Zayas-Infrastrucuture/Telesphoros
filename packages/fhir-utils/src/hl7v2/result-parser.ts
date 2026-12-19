@@ -9,7 +9,8 @@ import {
   type PgxCanonicalIngestionResult,
   type PgxHoldReason,
 } from '../contracts';
-import { genomeVersionsIn, isSameGene, isSameText, namesOtherGene, readExactCopyNumber } from '../lab-values';
+import { finishIngestion } from '../finish-ingestion';
+import { genomeVersionsIn, isSameGene, isSameText, namesOtherGene, pharmVarVersionsIn, readExactCopyNumber } from '../lab-values';
 import { ALLOWLISTED_OBSERVATION_LOINC_CODES, PGX_LOINC_CODES, resolveAllowlistedGene } from '../terminology';
 import { unescapeHl7Value } from './order-builder';
 
@@ -74,7 +75,6 @@ interface SubGroup {
   subId: string;
   geneToken: string | null;
   diplotypeText: string | null;
-  diplotypeLoinc: string | null;
   phenotypeText: string | null;
   copyNumber: number | null;
   variantHgvs: string | null;
@@ -89,6 +89,14 @@ interface SubGroup {
   withdrawn: boolean;
   notes: string[];
   firstSetId: string;
+}
+
+/** The code the laboratory sent the stored value under, in the order the value is chosen. A group with no value keeps its phenotype or gene code. */
+function valueCodeOf(group: SubGroup): string {
+  if (group.diplotypeText) return PGX_LOINC_CODES.GENOTYPE_DISPLAY.code;
+  if (group.variantHgvs) return PGX_LOINC_CODES.GENOMIC_DNA_CHANGE.code;
+  if (group.copyNumber !== null) return PGX_LOINC_CODES.COPY_NUMBER.code;
+  return group.phenotypeText ? PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code : PGX_LOINC_CODES.GENE_STUDIED.code;
 }
 
 /**
@@ -178,7 +186,6 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
   let observedAt: string | null = null;
   let obrStatusRaw: string | null = null;
   let assayMethod: string | null = null;
-  let nomenclatureVersion: string | null = null;
   const reportLimitations: string[] = [];
   const auditAttachments: PgxAuditAttachment[] = [];
 
@@ -192,7 +199,6 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         subId,
         geneToken: null,
         diplotypeText: null,
-        diplotypeLoinc: null,
         phenotypeText: null,
         copyNumber: null,
         variantHgvs: null,
@@ -250,8 +256,6 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
     if (seg === 'NTE') {
       const noteText = unescapeHl7Value((fields[3] ?? '').trim());
       if (noteText) {
-        const nomMatch = noteText.match(/PharmVar\s+v?\d+(?:\.\d+)*/i);
-        if (nomMatch && !nomenclatureVersion) nomenclatureVersion = nomMatch[0];
         if (lastSubId && groups.has(lastSubId)) {
           groups.get(lastSubId)?.notes.push(noteText);
         } else {
@@ -277,17 +281,15 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
         const dataSubtype = (edParts[2] ?? '').toLowerCase();
         const encoding = (edParts[3] ?? '').toLowerCase();
         const data = (edParts[4] ?? '').trim();
-        if ((dataType === 'application' || dataType === 'ap') && dataSubtype === 'pdf' && encoding === 'base64' && data.length > 0) {
-          const decoded = Buffer.from(data, 'base64');
-          if (decoded.byteLength > 0) {
-            auditAttachments.push({
-              contentType: 'application/pdf',
-              title: component(fields[3], 1) || `HL7 OBX-${setId} PDF`,
-              sha256: sha256Hex(decoded),
-              sizeBytes: decoded.byteLength,
-              sourceRef: `OBX[${setId}]`,
-            });
-          }
+        const decoded = Buffer.from(data, 'base64');
+        if ((dataType === 'application' || dataType === 'ap') && dataSubtype === 'pdf' && encoding === 'base64' && decoded.byteLength > 0) {
+          auditAttachments.push({
+            contentType: 'application/pdf',
+            title: component(fields[3], 1) || `HL7 OBX-${setId} PDF`,
+            sha256: sha256Hex(decoded),
+            sizeBytes: decoded.byteLength,
+            sourceRef: `OBX[${setId}]`,
+          });
         } else {
           holdReasons.push({
             code: 'malformed-payload',
@@ -316,7 +318,9 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
             message: `OBX[${setId}]-11 method status "${obxStatus}" is not final/amended/corrected.`,
             path: `OBX[${setId}]-11`,
           });
-        } else if (methodText) assayMethod = methodText;
+        } else if (assayMethod && methodText && !isSameText(assayMethod, methodText)) {
+          holdReasons.push({ code: 'conflicting-target-calls', message: 'The message states two different assay methods.', path: `OBX[${setId}]-5` });
+        } else assayMethod ||= methodText || null;
         lastSubId = null;
         continue;
       }
@@ -354,7 +358,6 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
           });
         } else if (val) {
           group.diplotypeText = val;
-          group.diplotypeLoinc = obxLoinc;
         }
       } else if (obxLoinc === PGX_LOINC_CODES.METABOLIZER_PHENOTYPE.code) {
         const phenotype = component(rawVal, 1) || component(rawVal, 0) || null;
@@ -497,7 +500,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       findingId: `hl7-obx-${group.subId}`,
       gene: resolvedGene.symbol,
       hgncId: resolvedGene.hgncId,
-      loincCode: group.diplotypeLoinc ?? PGX_LOINC_CODES.GENOTYPE_DISPLAY.code,
+      loincCode: valueCodeOf(group),
       status: group.status,
       analyticalState,
       reportedCall,
@@ -549,6 +552,15 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
       path: 'NTE',
     });
   }
+  const pharmVarVersions = pharmVarVersionsIn(dedupLimitations);
+  const nomenclatureVersion = pharmVarVersions[0] ?? null;
+  if (pharmVarVersions.length > 1) {
+    holdReasons.push({
+      code: 'conflicting-target-calls',
+      message: `NTE notes name different PharmVar versions: ${pharmVarVersions.join(' and ')}.`,
+      path: 'NTE',
+    });
+  }
   if (dedupLimitations.length === 0) {
     holdReasons.push({
       code: 'missing-assay-limitations',
@@ -557,7 +569,7 @@ export function parseHl7OruR01(rawMessage: string, options: ParseOptions = {}): 
     });
   }
 
-  return pgxCanonicalIngestionResultSchema.parse({
+  return finishIngestion({
     schemaVersion: PGX_INGESTION_SCHEMA_VERSION,
     channel: 'hl7-v2-oru-r01',
     status: holdReasons.length === 0 ? 'ready' : 'held',
