@@ -16,6 +16,8 @@ test('paused recording retains the compact form, creates no entry and leaves rea
   await section.getByRole('button', { name: 'Add medication' }).click();
   const picker = section.getByRole('combobox', { name: 'Drug', exact: true });
   await picker.fill('hydralaz');
+  // Suggestions come from the server: choose only once the drug is listed.
+  await expect(section.getByRole('option', { name: 'hydralazine', exact: true })).toHaveText('hydrALAZINE');
   await picker.press('ArrowDown');
   await picker.press('Enter');
   await section.getByLabel('Start month (optional)').fill('2026-01');
