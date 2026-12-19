@@ -14,10 +14,12 @@ Spec amendment A1 (plan.md) was approved on 2026-10-31 and is part of spec.md D6
 
 ## Page PR (`feat/usage-calendar`), after the backend PR merges
 
-- [ ] T008 `loadUsageDays`, with 404 as unavailable (USC-4)
-- [ ] T009 `usageCalendar` layout, shades and monthly totals, with unit tests (D7, D8, D9)
-- [ ] T010 Shade and "not counted" tokens for both themes (D8, USC-6)
-- [ ] T011 `UsageCalendar`: picker, grid, key, table, and its own states (D3, D4, D9, scenario 7)
-- [ ] T012 Place it in `UsageReportView` below the monthly blocks; component and axe tests
-- [ ] T013 Playwright; `check:chunks` and `check:brand`; light and dark screenshots at desktop and phone widths (USC-6, USC-7)
-- [ ] T014 Full local loop and gitleaks
+**Reconciled 2026-12-19**: T008 to T014 were merged as #225, which records the tiers, the browser suites, gitleaks and the light and dark visual check.
+
+- [x] T008 `loadUsageDays`, with 404 as unavailable (USC-4)
+- [x] T009 `usageCalendar` layout, shades and monthly totals, with unit tests (D7, D8, D9)
+- [x] T010 Shade and "not counted" tokens for both themes (D8, USC-6)
+- [x] T011 `UsageCalendar`: picker, grid, key, table, and its own states (D3, D4, D9, scenario 7)
+- [x] T012 Place it in `UsageReportView` below the monthly blocks; component and axe tests
+- [x] T013 Playwright; `check:chunks` and `check:brand`; light and dark screenshots at desktop and phone widths (USC-6, USC-7)
+- [x] T014 Full local loop and gitleaks

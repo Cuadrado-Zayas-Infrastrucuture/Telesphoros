@@ -8,6 +8,11 @@
 
 **Organization**: One phase per slice in plan.md, one draft PR per phase off `main`, never stacked. `[P]` marks tasks that can run in parallel within a phase (different files, no dependency). Hosted CI is capped at 3 runs per PR.
 
+**Paused 2026-12-19 (founder)**: the remaining tasks for AI-written explanations of results wait until the founder decides to offer them. What is built stays, and its checks keep running in `verify`.
+
+- **Not paused, because Help (spec 053) needs them too before any real use:** T039 (counsel), T040 (the AWS BAA) and T046 (the post-release monitor).
+- **Partly done for Help only:** T033 (the adapter exists and is pinned, but sends no response schema and is not connected to explanations), T034 (`help:live` is Help's live run) and T042 (a model was chosen and its profile recorded for Help).
+
 ## Format: `[ID] [P?] [Story] Description`
 
 ## Phase 1: Slice 1, the evaluation harness, the sensors and the gate (US1, US2, US3, US4) — needs D7; D8 later
@@ -72,10 +77,13 @@
 
 ### Tests first
 
-- [ ] T030 [P] A `global.*` profile is refused; a cross-region profile is refused unless a recorded allowlist entry names that exact ID and its destination regions; an alias or `latest` model ID is refused (FR-010, FR-016).
+- [x] T030 [P] A `global.*` profile is refused; a cross-region profile is refused unless a recorded allowlist entry names that exact ID and its destination regions; an alias or `latest` model ID is refused (FR-010, FR-016).
+  - Done with Help's adapter (spec 053): `apps/ai-service/test/bedrock.test.ts`, "the region and egress rule (FR-016)".
 - [ ] T042 Before this phase writes any adapter code, a read-only check in the account (founder signs in): is the chosen model offered on demand in us-east-2 or only through a profile, which destination regions, and does the organization policy allow each. The result is recorded in `docs/verification/` and the founder approves the path (FR-016).
-- [ ] T031 [P] The adapter reads usage from the provider's own report and fails closed without it.
-- [ ] T032 [P] The adapter has no destination other than the Bedrock runtime endpoint in us-east-2.
+- [x] T031 [P] The adapter reads usage from the provider's own report and fails closed without it.
+  - Done: `bedrock.test.ts`, "no usage means no observation".
+- [x] T032 [P] The adapter has no destination other than the Bedrock runtime endpoint in us-east-2.
+  - Done: `BEDROCK_REGION` is a constant and `bedrockRoute` refuses any other region; same test file.
 
 ### Implementation
 
