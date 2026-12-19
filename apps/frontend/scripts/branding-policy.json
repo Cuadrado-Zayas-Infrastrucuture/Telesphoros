@@ -29,7 +29,6 @@
     "font-family-sans": "Inter, 'Inter Fallback', Arial, sans-serif",
     "font-family-ui-heading": "var(--font-family-sans)",
     "size-control": "2.75rem",
-    "size-blur-edge": "3rem",
     "font-family-mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
     "font-feature-ui": "\"ss04\"",
     "dashboard-foreground": "#263034",

@@ -10,7 +10,7 @@ Always follow `apps/frontend/AGENTS.md` and read `docs/design/branding.md` befor
 
 ## Design System & Branding
 - Define fonts and literal colors only in `apps/frontend/src/styles/tokens.css`. Never add inline colors/fonts, external font services, foreign palettes, or arbitrary Tailwind color values.
-- Use `ProgressiveBlur` for scroll-edge blur only; no glassmorphism, frosted panels, or blurred backdrops (the Vite branding plugin rejects them).
+- No blur anywhere: no glassmorphism, frosted panels, blurred backdrops, or blurred scroll edges (the Vite branding plugin rejects them).
 - Keep interactive targets at least 44px high with visible keyboard focus and WCAG A/AA contrast in both light and dark themes.
 - Express clinical/operational status as words, not color alone; ensure accessible names start with visible button/link text (WCAG 2.5.3).
 - Preserve approved artwork and fonts; never reintroduce retired assets listed in `apps/frontend/scripts/branding-policy.json`.

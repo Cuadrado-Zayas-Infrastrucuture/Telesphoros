@@ -137,38 +137,36 @@ test('does not confuse a class variant named outline with an inline CSS declarat
   assert.deepEqual(findBrandViolations(input), []);
 });
 
-// Blur is allowed only as the progressive scroll edge (specs/005-progressive-blur-edge).
+// No blur anywhere. The files of the retired scroll edge (spec 005) get no exception if they come back.
 const blurComponent = 'apps/frontend/src/components/motion-primitives/ProgressiveBlur.tsx';
 const blurStyles = 'apps/frontend/src/styles/progressive-blur.css';
-test('rejects blur in a stylesheet outside the scroll-edge component', () => {
+test('rejects blur in a stylesheet', () => {
   for (const css of ['.panel { backdrop-filter: blur(8px); }', '.panel { -webkit-backdrop-filter: blur(8px); }', '.panel { filter: blur(2px); }', '.panel { @apply backdrop-blur-md; }']) rejects(input => {
     input.textFiles['apps/frontend/src/styles/new-panel.css'] = css;
-  }, /blur is only allowed/);
+  }, /blur is not allowed/);
 });
-test('rejects Tailwind blur utilities outside the scroll-edge component', () => {
+test('rejects Tailwind blur utilities', () => {
   for (const value of ['rounded-lg backdrop-blur-md', 'blur-sm', 'hover:backdrop-blur', 'blur']) rejects(input => {
     input.textFiles['apps/frontend/src/components/NewPanel.tsx'] = `export function NewPanel() { return <p className="${value}">Report</p>; }`;
-  }, /blur is only allowed/);
+  }, /blur is not allowed/);
 });
-test('rejects inline backdrop and blur filters outside the scroll-edge component', () => {
+test('rejects inline backdrop and blur filters', () => {
   for (const style of ["{ backdropFilter: 'blur(4px)' }", "{ WebkitBackdropFilter: 'blur(4px)' }", "{ filter: 'blur(1px)' }"]) rejects(input => {
     input.textFiles['apps/frontend/src/components/NewPanel.tsx'] = `export function NewPanel() { return <p style={${style}}>Report</p>; }`;
-  }, /blur is only allowed/);
+  }, /blur is not allowed/);
 });
-test('allows blur inside the scroll-edge component and its stylesheet', () => {
-  const input = copy();
-  input.textFiles[blurComponent] = "export function ProgressiveBlur() { return <div aria-hidden=\"true\" style={{ backdropFilter: 'blur(1px)' }} />; }";
-  input.textFiles[blurStyles] = '@supports not (backdrop-filter: blur(1px)) { .progressive-blur-layer { display: none; } }';
-  assert.deepEqual(findBrandViolations(input).filter(error => /blur/.test(error)), []);
+test('rejects blur in the files of the retired scroll edge too', () => {
+  rejects(input => {
+    input.textFiles[blurComponent] = "export function ProgressiveBlur() { return <div aria-hidden=\"true\" style={{ backdropFilter: 'blur(1px)' }} />; }";
+  }, /ProgressiveBlur\.tsx: blur is not allowed/);
+  rejects(input => {
+    input.textFiles[blurStyles] = '.progressive-blur-layer { backdrop-filter: blur(1px); }';
+  }, /progressive-blur\.css: blur is not allowed/);
 });
 test('does not mistake a blur event for a blur style', () => {
   const input = copy();
   input.textFiles['apps/frontend/src/components/NewPanel.tsx'] = "export function NewPanel({ onLeave }: { onLeave: () => void }) { window.addEventListener('blur', onLeave); return <input onBlur={onLeave} aria-label=\"Patient\" />; }";
   assert.deepEqual(findBrandViolations(input), []);
-});
-test('rejects a deeper or missing blur edge', () => {
-  rejects(input => { input.textFiles[tokenPath] = input.textFiles[tokenPath].replace('--size-blur-edge: 3rem;', '--size-blur-edge: 12rem;'); }, /--size-blur-edge/);
-  rejects(input => { input.textFiles[tokenPath] = input.textFiles[tokenPath].replace('--size-blur-edge: 3rem;', ''); }, /--size-blur-edge/);
 });
 test('rejects a changed dark color without touching the light one', () => rejects(input => {
   input.textFiles[tokenPath] = input.textFiles[tokenPath].replace('--panel: #222628;', '--panel: #1a2b2f;');
