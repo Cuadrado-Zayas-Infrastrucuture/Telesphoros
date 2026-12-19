@@ -9,7 +9,8 @@ import {
   type PgxCanonicalIngestionResult,
   type PgxHoldReason,
 } from '../contracts';
-import { genomeVersionsIn, isSameGene, isSameText, namesOtherGene, readExactCopyNumber } from '../lab-values';
+import { finishIngestion } from '../finish-ingestion';
+import { genomeVersionsIn, isSameGene, isSameText, namesOtherGene, pharmVarVersionsIn, readExactCopyNumber } from '../lab-values';
 import { ALLOWLISTED_OBSERVATION_LOINC_CODES, FHIR_GENOMICS_PROFILE_BASE, HGNC_SYSTEM, LOINC_SYSTEM, PGX_LOINC_CODES, resolveAllowlistedGene } from '../terminology';
 
 type JsonRecord = Record<string, unknown>;
@@ -193,6 +194,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
   const holdReasons: PgxHoldReason[] = [];
   const resourceIndex = new Map<string, JsonRecord>();
   const documentReferences: JsonRecord[] = [];
+  const observations = new Set<JsonRecord>();
   let report: JsonRecord | null = null;
   let reportCount = 0;
 
@@ -206,6 +208,9 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     }
     if (rt === 'DocumentReference') {
       documentReferences.push(res);
+    }
+    for (const observation of [res, ...asArray(res.contained).map((inner) => asRecord(inner))]) {
+      if (observation?.resourceType === 'Observation') observations.add(observation);
     }
   };
 
@@ -315,14 +320,19 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
 
   // Gather audit attachments from DiagnosticReport.presentedForm and DocumentReference resources.
   const auditAttachments: PgxAuditAttachment[] = [];
+  /** The bytes of a PDF. One sent only as a link, or with no readable data, holds: nobody could check it later. */
+  const readPdf = (att: JsonRecord, path: string): Buffer | null => {
+    const decoded = Buffer.from(asNonBlankString(att.data) ?? '', 'base64');
+    if (decoded.byteLength > 0) return decoded;
+    holdReasons.push({ code: 'malformed-payload', message: 'An attached PDF has no content in the message; send the file itself, not a link.', path });
+    return null;
+  };
   asArray(report.presentedForm).forEach((rawAtt, idx) => {
     const att = asRecord(rawAtt);
     if (!att) return;
     if (asNonBlankString(att.contentType)?.toLowerCase() !== 'application/pdf') return;
-    const data = asNonBlankString(att.data);
-    if (!data) return;
-    const decoded = Buffer.from(data, 'base64');
-    if (decoded.byteLength === 0) return;
+    const decoded = readPdf(att, `DiagnosticReport.presentedForm[${idx}]`);
+    if (!decoded) return;
     auditAttachments.push({
       contentType: 'application/pdf',
       title: asNonBlankString(att.title) ?? `DiagnosticReport presentedForm #${idx + 1}`,
@@ -339,10 +349,8 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       const att = asRecord(asRecord(contentEntry)?.attachment);
       if (!att) continue;
       if (asNonBlankString(att.contentType)?.toLowerCase() !== 'application/pdf') continue;
-      const data = asNonBlankString(att.data);
-      if (!data) continue;
-      const decoded = Buffer.from(data, 'base64');
-      if (decoded.byteLength === 0) continue;
+      const decoded = readPdf(att, `DocumentReference/${docId}`);
+      if (!decoded) continue;
       auditAttachments.push({
         contentType: 'application/pdf',
         title: asNonBlankString(att.title) ?? asNonBlankString(docRef.description) ?? `DocumentReference/${docId}`,
@@ -382,6 +390,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       });
       return;
     }
+    observations.delete(obs);
     if (isOtherPatients(obs, ref)) return;
     const loinc = findLoincCode(obs.code);
     const members = asArray(obs.hasMember);
@@ -403,9 +412,16 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
 
   enqueueAll(asArray(report.result), 'DiagnosticReport.result');
 
+  // What is left was never read. Without this a report could look complete with a gene missing.
+  for (const unlisted of observations) {
+    const ref = `Observation/${asNonBlankString(unlisted.id) ?? 'unknown'}`;
+    holdReasons.push({ code: 'malformed-payload', message: `"${ref}" is in the payload, but the report does not list it as a result.`, path: ref });
+  }
+
   const assayLimitations: string[] = [...extractNoteTexts(report)];
   let assayMethod: string | null = null;
-  let nomenclatureVersion: string | null = null;
+  /** Methods named by single results. They count only when the report itself names none. */
+  const resultMethods: string[] = [];
 
   const findings: PgxCanonicalFinding[] = [];
   const findingsByGene = new Map<string, PgxCanonicalFinding>();
@@ -422,16 +438,19 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
       continue;
     }
 
-    const obsMethod = extractCodeableText(obs.method);
-    if (obsMethod && !assayMethod) assayMethod = obsMethod;
-
     if (obsLoinc === PGX_LOINC_CODES.ASSAY_METHOD.code) {
       if (!ACCEPTED_STATUSES.has(readStatus(obs, ref))) continue; // a withdrawn method is not stored
       const val = asNonBlankString(obs.valueString) ?? extractCodeableText(obs.valueCodeableConcept);
-      if (val) assayMethod = val;
+      if (assayMethod && val && !isSameText(assayMethod, val)) {
+        holdReasons.push({ code: 'conflicting-target-calls', message: 'The report states two different assay methods.', path: ref });
+      }
+      assayMethod ??= val;
       for (const note of extractNoteTexts(obs)) assayLimitations.push(note);
       continue;
     }
+
+    const obsMethod = extractCodeableText(obs.method);
+    if (obsMethod) resultMethods.push(obsMethod);
 
     // Extract gene studied (48018-6) and other components.
     const components = asArray(obs.component)
@@ -512,6 +531,9 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
         componentVariantHgvs = keepFirst(componentVariantHgvs, variant, isSameText, () => {
           variantsDisagree = true;
         });
+      } else if (compLoinc === PGX_LOINC_CODES.ASSAY_METHOD.code) {
+        const method = extractCodeableText(comp.valueCodeableConcept) ?? asNonBlankString(comp.valueString);
+        if (method) resultMethods.push(method);
       }
     }
 
@@ -540,10 +562,6 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     }
 
     const obsNotes = extractNoteTexts(obs);
-    for (const note of obsNotes) {
-      const nomMatch = note.match(/PharmVar\s+v?\d+(?:\.\d+)*/i);
-      if (nomMatch && !nomenclatureVersion) nomenclatureVersion = nomMatch[0];
-    }
 
     const topLevelValue = extractCodeableText(obs.valueCodeableConcept) ?? asNonBlankString(obs.valueString);
     const ownDiplotype = obsLoinc === PGX_LOINC_CODES.GENOTYPE_DISPLAY.code ? topLevelValue : null;
@@ -644,6 +662,15 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     });
   }
 
+  if (!assayMethod && resultMethods.some((method) => !isSameText(method, resultMethods[0]!))) {
+    holdReasons.push({
+      code: 'conflicting-target-calls',
+      message: `The results name different assay methods; send one ${PGX_LOINC_CODES.ASSAY_METHOD.code} result that describes the whole assay.`,
+      path: 'DiagnosticReport.result',
+    });
+  }
+  assayMethod ??= resultMethods[0] ?? null;
+
   const dedupLimitations = Array.from(new Set([...assayLimitations, ...findings.flatMap((f) => f.limitations)]));
   const genomeVersions = genomeVersionsIn(dedupLimitations);
   const referenceAssembly = genomeVersions[0] ?? null;
@@ -651,6 +678,15 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     holdReasons.push({
       code: 'conflicting-target-calls',
       message: `Report notes name two genome versions: ${genomeVersions.join(' and ')}.`,
+      path: 'DiagnosticReport.note',
+    });
+  }
+  const pharmVarVersions = pharmVarVersionsIn(dedupLimitations);
+  const nomenclatureVersion = pharmVarVersions[0] ?? null;
+  if (pharmVarVersions.length > 1) {
+    holdReasons.push({
+      code: 'conflicting-target-calls',
+      message: `Report notes name different PharmVar versions: ${pharmVarVersions.join(' and ')}.`,
       path: 'DiagnosticReport.note',
     });
   }
@@ -662,7 +698,7 @@ export function parseFhirPgxDiagnosticReport(input: string | unknown, options: P
     });
   }
 
-  return pgxCanonicalIngestionResultSchema.parse({
+  return finishIngestion({
     schemaVersion: PGX_INGESTION_SCHEMA_VERSION,
     channel: 'fhir-r4-genomics-3.0.0',
     status: holdReasons.length === 0 ? 'ready' : 'held',

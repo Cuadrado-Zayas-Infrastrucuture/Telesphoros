@@ -18,7 +18,7 @@ One schema covers both channels: [`packages/fhir-utils/src/contracts.ts`](../pac
 - **Assay:** method, reference assembly (GRCh), nomenclature version (PharmVar), and limitations.
 - **Audit attachments:** PDF only — SHA-256 and size. Attached PDFs are hashed, never parsed for genotypes.
 - **Safety fields on every result:** `synthetic: true`, `clinicalUse: "not-approved"`, `actionable: false`.
-- **Size limit:** 2 MiB per payload (`MAX_INGESTION_BYTES`).
+- **Size limits:** 2 MiB per payload (`MAX_INGESTION_BYTES`), 4,000 characters per note and 100 notes. A report with a value too long to store is held with `malformed-payload` and the name of the field, and none of its results are stored.
 
 **Version 1.1** (`pgx-ingestion-1.1`) adds assay-manifest binding: `manifestId` + `manifestSha256`, `referenceCertainty` (`confirmed-reference`, `assumed-reference-not-assayed`, `confirmed-variant`, `confirmed-variant-unphased-cnv`, `no-call`), CNV region counts (intron 2/6, exon 9), hybrid-detection flags, and residual risk (biogeographical group, missed actionable allele frequency, risk band, top missed alleles).
 
@@ -42,7 +42,10 @@ Parser: `parseFhirPgxDiagnosticReport` in [`packages/fhir-utils/src/fhir/result-
 - A gene name sent in words (the HGNC display, or in front of the genotype or phenotype) must match the gene id. Notes that name two genome versions hold.
 - Every component needs a LOINC code; one with only a laboratory's own code holds.
 - Assay-limitation notes are required; a report with none holds.
-- PDFs attached via `presentedForm` or `DocumentReference` become hash-only audit attachments.
+- Every `Observation` in the payload must be listed, in `DiagnosticReport.result` or as a member of the panel. One that is not listed holds the report.
+- The PharmVar version is read from the notes of the report and of its results. Two different versions hold.
+- Send one `81304-8` result that describes the whole assay. Two that differ hold. Without it, the method named by the results is used, and results that name different methods hold.
+- PDFs attached via `presentedForm` or `DocumentReference` become hash-only audit attachments. A PDF sent only as a link, or with no content, holds.
 
 ### HL7 v2 `ORU^R01` (results; the first channel for a lab with an interface engine)
 
@@ -51,11 +54,12 @@ Parser: `parseHl7OruR01` in [`packages/fhir-utils/src/hl7v2/result-parser.ts`](.
 - MSH, PID-3 patient identifier, and an OBR with a placer or filler order number are required; OBR-25 status must be `F`, `C`, or `A`.
 - OBX-11 of every gene result segment must also be `F`, `C`, or `A`; any other value holds the message. If OBX-11 is empty, the OBR-25 status applies.
 - Discrete LOINC-coded OBX segments group by OBX-4 Sub-ID; gene, diplotype, phenotype, copy number, and variant read the same way as the FHIR parser.
-- The rules for conflicting values, gene names, genome versions and copy numbers are the same as for FHIR.
+- The rules for conflicting values, gene names, genome and PharmVar versions, and copy numbers are the same as for FHIR.
+- Each result is stored with the code its value was sent under: genotype, variant or copy number.
 - One message is one patient and one order. Two patients (PID-3), or two messages joined together, hold and store no result. Two orders (a different OBR-2 or OBR-3) hold.
-- A method segment (`81304-8`) also needs a released OBX-11 status.
+- A method segment (`81304-8`) also needs a released OBX-11 status. Two that state different methods hold.
 - A report time is required: OBR-22, or else MSH-7 or OBR-7. A message with none holds.
-- `OBX-2=ED` base64 PDFs become hash-only audit attachments.
+- `OBX-2=ED` base64 PDFs become hash-only audit attachments. One with no readable content holds.
 - The same fail-closed hold behaviour as FHIR: unmapped segments hold, nothing is guessed.
 
 **Channel order (founder decision, 2026-12-13):** HL7 first for results — laboratories send `ORU^R01` over MLLP through interface engines today, so it is the shortest path to a live first partner. FHIR first for orders — the outbound FHIR order bundle is already built and is the modern path. Both channels speak the same canonical contract, so the order can flip for an EHR-native first partner without changing anything downstream of the parsers.
@@ -136,6 +140,10 @@ Source: [`packages/fhir-utils/test/fixtures/synthetic-fixtures.ts`](../packages/
 | Two different genes, phenotypes or copy numbers in one result, or a copy number that differs from the genotype's | `conflicting-target-calls` |
 | Two patients, two reports, two orders, or two joined messages in one payload | `malformed-payload` |
 | A gene name that differs from the gene id, or two genome versions | `conflicting-target-calls` |
+| Two PharmVar versions, or two assay methods | `conflicting-target-calls` |
+| A FHIR observation that the report does not list | `malformed-payload` |
+| A PDF sent only as a link (FHIR), or with no readable content | `malformed-payload` |
+| A note over 4,000 characters, or more than 100 notes | `malformed-payload` |
 | A withdrawn assay method | `unsupported-report-status` |
 | Copy number `>=3`, `3+` or `2.6` | `ambiguous-or-unresolved-call` |
 | FHIR component without a LOINC code | `unrecognized-loinc-code` |

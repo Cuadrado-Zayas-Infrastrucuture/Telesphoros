@@ -288,6 +288,16 @@ describe('LabOrdersService', () => {
     });
 
     it.each([
+      ['4000 characters is stored whole', 4000, 'ready', 1],
+      ['more is held on its order, with the reason', 4001, 'held', 0],
+    ] as const)('a laboratory note of %s', async (_name, length, status, findings) => {
+      const { service, order } = await orderFor('ORD-NOTE-1');
+      const receipt = await service.ingestHl7(tenantA, actor, makeHl7Oru('ORD-NOTE-1').replace('SYNTHETIC ONLY. GRCh38 PharmVar v6.1.', 'x'.repeat(length)));
+      expect([receipt.orderId, receipt.status, receipt.canonicalResult.findings.length]).toEqual([order.id, status, findings]);
+      expect(receipt.holdReasons.map(({ path }) => path)).toEqual(status === 'held' ? ['assay.limitations.0'] : []);
+    });
+
+    it.each([
       ['a relative reference', { reference: `Patient/${PATIENT_ID}` }],
       ['a full URL', { reference: `https://lab.example/fhir/Patient/${PATIENT_ID}` }],
       ['a UUID URN', { reference: `urn:uuid:${PATIENT_ID}` }],

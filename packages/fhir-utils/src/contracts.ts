@@ -3,6 +3,11 @@ import { ALLOWLISTED_PGX_GENES, HOLD_REASON_CODES } from './terminology';
 
 export const PGX_INGESTION_SCHEMA_VERSION = 'pgx-ingestion-1.0' as const;
 export const MAX_INGESTION_BYTES = 2 * 1024 * 1024;
+/** Laboratory notes are often a paragraph or more. A report over either limit is held with the reason (see finish-ingestion.ts). */
+export const MAX_NOTE_LENGTH = 4000;
+export const MAX_NOTES = 100;
+export const MAX_HOLD_MESSAGE_LENGTH = 300;
+export const MAX_PATH_LENGTH = 160;
 
 const nonBlank = (max: number) =>
   z
@@ -51,8 +56,8 @@ export type PgxLabOrderRequest = z.infer<typeof pgxLabOrderRequestSchema>;
 
 export const pgxHoldReasonSchema = z.strictObject({
   code: z.enum(HOLD_REASON_CODES),
-  message: nonBlank(300),
-  path: nonBlank(160).optional(),
+  message: nonBlank(MAX_HOLD_MESSAGE_LENGTH),
+  path: nonBlank(MAX_PATH_LENGTH).optional(),
 });
 export type PgxHoldReason = z.infer<typeof pgxHoldReasonSchema>;
 
@@ -101,7 +106,7 @@ export const pgxCanonicalFindingSchema = z.strictObject({
   labPhenotype: nonBlank(160).nullable(),
   labActivityScore: z.number().min(0).max(20).nullable(),
   copyNumber: z.number().int().min(0).max(20).nullable(),
-  limitations: z.array(nonBlank(300)).max(20),
+  limitations: z.array(nonBlank(MAX_NOTE_LENGTH)).max(MAX_NOTES),
   sourceObservationRef: nonBlank(160),
 });
 export type PgxCanonicalFinding = z.infer<typeof pgxCanonicalFindingSchema>;
@@ -146,7 +151,7 @@ export const pgxCanonicalIngestionResultSchema = z.strictObject({
     method: nonBlank(200).nullable(),
     referenceAssembly: nonBlank(80).nullable(),
     nomenclatureVersion: nonBlank(80).nullable(),
-    limitations: z.array(nonBlank(300)).max(30),
+    limitations: z.array(nonBlank(MAX_NOTE_LENGTH)).max(MAX_NOTES),
   }),
   findings: z.array(pgxCanonicalFindingSchema),
   auditAttachments: z.array(pgxAuditAttachmentSchema),
@@ -208,7 +213,7 @@ export const pgxCanonicalIngestionResultV11Schema = z.strictObject({
     method: nonBlank(200).nullable(),
     referenceAssembly: nonBlank(80).nullable(),
     nomenclatureVersion: nonBlank(80).nullable(),
-    limitations: z.array(nonBlank(300)).max(30),
+    limitations: z.array(nonBlank(MAX_NOTE_LENGTH)).max(MAX_NOTES),
   }),
   findings: z.array(pgxCanonicalFindingV11Schema),
   auditAttachments: z.array(pgxAuditAttachmentSchema),
