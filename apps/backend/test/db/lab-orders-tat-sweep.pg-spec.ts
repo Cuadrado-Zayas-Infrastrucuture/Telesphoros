@@ -7,7 +7,7 @@ import { ReportsRepository } from '../../src/storage/reports.repository';
 import { createTestApp, usingPostgres } from '../helpers/app';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
 
-function makeReadyFhirBundle(placerOrderNumber: string) {
+function makeReadyFhirBundle(placerOrderNumber: string, patientId: string) {
   return {
     resourceType: 'Bundle',
     type: 'collection',
@@ -24,7 +24,7 @@ function makeReadyFhirBundle(placerOrderNumber: string) {
           ],
           status: 'final',
           code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code }] },
-          subject: { reference: 'Patient/syn-pat-1' },
+          subject: { reference: `Patient/${patientId}` },
           issued: '2026-12-01T14:30:00Z',
           result: [{ reference: 'Observation/obs-1' }],
           note: [{ text: 'SYNTHETIC ONLY.' }],
@@ -142,8 +142,8 @@ function makeReadyFhirBundle(placerOrderNumber: string) {
     expect(freshLoaded.order.tatBreachedAt).toBeNull();
 
     // Ready FHIR ingestion bridges to linked structured report and marks order resulted.
-    await expect(service.ingestFhir(tenantA, actor, makeReadyFhirBundle('ORD-ORPHAN-409'))).rejects.toMatchObject({ status: 409 });
-    const receipt = await service.ingestFhir(tenantA, actor, makeReadyFhirBundle('ORD-PG-FRESH'));
+    await expect(service.ingestFhir(tenantA, actor, makeReadyFhirBundle('ORD-ORPHAN-409', patientId))).rejects.toMatchObject({ status: 409 });
+    const receipt = await service.ingestFhir(tenantA, actor, makeReadyFhirBundle('ORD-PG-FRESH', patientId));
     expect(receipt.status).toBe('ready');
     const resulted = await service.getOrder(tenantA, fresh.order.id);
     expect(resulted.order.status).toBe('resulted');

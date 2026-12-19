@@ -59,6 +59,27 @@ function toLabOrderDto(record: LabOrderRecord, nowMs = Date.now()): LabOrderDto 
   };
 }
 
+/** The order sends the patient's id; the laboratory returns it as HL7 PID-3, or as a FHIR identifier or `Patient` reference. */
+function isOrderPatient(patientReference: string, patientId: string): boolean {
+  const reference = patientReference.toLowerCase();
+  const id = patientId.toLowerCase();
+  return [id, `patient/${id}`, `urn:uuid:${id}`].includes(reference) || reference.endsWith(`/patient/${id}`);
+}
+
+/** Holds a result for another patient than the order's, and keeps none of that patient's data on this order. */
+function holdForOtherPatient(parsed: PgxCanonicalIngestionResult): PgxCanonicalIngestionResult {
+  return {
+    ...parsed,
+    status: 'held',
+    // The only reason kept: the parser's own messages can quote the other patient's genotype.
+    holdReasons: [{ code: 'malformed-payload', message: 'The result names another patient than the order does. No result was stored.', path: 'patientReference' }],
+    patientReference: null,
+    assay: { provided: false, method: null, referenceAssembly: null, nomenclatureVersion: null, limitations: [] },
+    findings: [],
+    auditAttachments: [],
+  };
+}
+
 function safeReportFilename(orderNumber: string): string {
   const sanitized = orderNumber.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 90);
   return `${sanitized || 'lab-order'}.json`;
@@ -205,8 +226,9 @@ export class LabOrdersService {
       throw AppException.conflictBecause('unlinked-lab-order', 'Incoming PGx lab result could not be matched to an active lab order in this organization.');
     }
 
-    let canonical: PgxCanonicalIngestionResult | PgxCanonicalIngestionResultV11 = parsed;
-    if (options.assayManifest) {
+    const isOtherPatient = parsed.patientReference !== null && !isOrderPatient(parsed.patientReference, matchedOrder.patientId);
+    let canonical: PgxCanonicalIngestionResult | PgxCanonicalIngestionResultV11 = isOtherPatient ? holdForOtherPatient(parsed) : parsed;
+    if (options.assayManifest && !isOtherPatient) {
       const bound = bindIngestionResultToAssayManifest(parsed, options.assayManifest, {
         ...(options.biogeographicalGroup ? { biogeographicalGroup: options.biogeographicalGroup } : {}),
         ...(options.failedLociByGene ? { failedLociByGene: options.failedLociByGene } : {}),
