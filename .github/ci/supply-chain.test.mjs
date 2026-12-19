@@ -116,6 +116,7 @@ export function supplyChainProblems({ workflows, requirementsIn, requirementsTxt
   need(/timeout-minutes: \d+/.test(storage), 'e2e-storage.yml must have a time limit');
   need(/^concurrency:\n {2}group: e2e-storage\n {2}cancel-in-progress: false\n/m.test(storage), 'e2e-storage.yml must run one at a time and never cancel a run in progress (the emulator and browser ports are fixed)');
   need(/^\s*run: pnpm --filter @telesphoros\/frontend e2e:storage\s*$/m.test(storage), 'e2e-storage.yml must run the e2e:storage suite');
+  need(/^\s*run: pnpm --filter @telesphoros\/backend test:decision-browser\s*$/m.test(storage), 'e2e-storage.yml must run the patient-decisions browser suite: no other workflow does');
   need(/scripts\/e2e-storage\/provision\.sh/.test(storage), 'e2e-storage.yml must build its database with scripts/e2e-storage/provision.sh');
   need(!/continue-on-error/.test(storage), 'e2e-storage.yml must not hide a failure with continue-on-error');
   return problems;
@@ -147,6 +148,7 @@ test('the supply-chain rules report each way the files could be weakened (contro
     ['the rescan action by tag', { workflows: { ...real.workflows, 'rescan.yml': rescan.replace(/actions\/checkout@[0-9a-f]{40}/, 'actions/checkout@v7') } }],
     ['the nightly browser suite runs on pull requests (a merge gate)', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('  workflow_dispatch:\n', '  workflow_dispatch:\n  pull_request:\n') } }],
     ['the nightly browser suite no longer runs the suite', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('e2e:storage\n', 'e2e\n') } }],
+    ['the nightly browser suite drops the patient decisions', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('test:decision-browser\n', 'test\n') } }],
     ['the nightly browser suite hides its failure', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('    timeout-minutes: 30\n', '    timeout-minutes: 30\n    continue-on-error: true\n') } }],
     ['the nightly browser suite has no time limit', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('    timeout-minutes: 30\n', '') } }],
     ['the nightly browser suite may be cancelled by the next run', { workflows: { ...real.workflows, 'e2e-storage.yml': storageYml.replace('cancel-in-progress: false', 'cancel-in-progress: true') } }],

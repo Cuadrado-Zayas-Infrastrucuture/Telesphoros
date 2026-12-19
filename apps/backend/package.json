@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "test": "jest",
     "test:db": "TEST_STORAGE=postgres jest",
+    "test:decision-browser": "TEST_STORAGE=postgres DECISION_BROWSER=1 jest --runTestsByPath test/patient-decisions-browser.e2e-spec.ts",
     "test:fixture-lifecycle": "node --test ../../scripts/test-fixtures/lifecycle.test.cjs",
     "db:migrate": "node dist/db/cli.js migrate up",
     "db:migrate:down": "node dist/db/cli.js migrate down",

@@ -28,6 +28,8 @@ decisions in [spec.md](spec.md). One branch and one pull request per slice.
   not run, because the sandbox has no browser; two of their specs were edited by reading. No rendered screen was inspected.
   The pull-request `browser` job runs `e2e`, `local-e2e` and `report-workspace` only: the two edited specs (`decision-e2e`,
   `product-demo-e2e`) are run by neither it nor the nightly job, so a person runs them.
+  **Since 2026-12-19** every one of these suites has a workflow: `product-demo-e2e` in the pull-request `browser` check, `e2e:storage` and the
+  patient decisions (`patient-decisions.spec.ts`, formerly `decision-e2e`) in the nightly `e2e-storage`. Still open: a person looking at the screens.
 - [x] T110 Hosted run 1 of #384 failed in `browser`: the welcome's "Open a patient" link was 17 pixels tall, under the 44-pixel
   target (`e2e/foundation.spec.ts`). Fixed with the control-height utility; `WorkspacePage.test.tsx` now checks the link carries it.
 

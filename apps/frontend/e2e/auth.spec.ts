@@ -1,17 +1,5 @@
-import { createRequire } from 'node:module';
-import { expect, test, type Page } from '@playwright/test';
-import { openAccountMenu, JWT_PATTERN, ROLE, signInAs, signOutFromSidebar, waitPastSignOutSecond } from './helpers';
-
-const require = createRequire(import.meta.url);
-
-async function axeViolations(page: Page) {
-  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  return page.evaluate(async () => {
-    // @ts-expect-error axe is injected into the page above
-    const results = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });
-    return results.violations.map((v: { id: string; nodes: unknown[] }) => `${v.id} (${v.nodes.length})`);
-  });
-}
+import { expect, test } from '@playwright/test';
+import { axeViolations, openAccountMenu, JWT_PATTERN, ROLE, signInAs, signOutFromSidebar, waitPastSignOutSecond } from './helpers';
 
 test.describe('signing in', () => {
   test('an anonymous visitor to a protected page is sent to sign in; the sign-in page is accessible', async ({ page }, testInfo) => {
@@ -134,7 +122,6 @@ test.describe('the keyboard', () => {
     await expect(page.getByRole('heading', { name: /Fake identity provider/ })).toBeVisible();
   });
 });
-
 
 // Since 2026-10-27 the published build has Reports (only file download needs the owned-storage opt-in); it stays behind sign-in.
 test('reports asks an anonymous visitor to sign in, and offers no Reports link before sign-in', async ({ page }) => {

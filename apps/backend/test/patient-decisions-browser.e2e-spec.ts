@@ -14,6 +14,8 @@ import { LedgerVerifier } from '../src/ledger/verifier';
 
 // Explicit browser tier. Uses the existing PostgreSQL fixture harness; the reader and recorded-text
 // runner remain its test-only substitutes. This cannot establish that a product extraction engine exists.
+// Run by the nightly e2e-storage workflow and by hand: `pnpm --filter @telesphoros/backend test:decision-browser`.
+if (process.env.DECISION_BROWSER === '1' && !usingPostgres()) throw new Error('DECISION_BROWSER=1 needs TEST_STORAGE=postgres; refusing to skip a browser run that was asked for.');
 (usingPostgres() && process.env.DECISION_BROWSER === '1' ? describe : describe.skip)('patient decision browser workflow', () => {
   it('runs the real patient UI against PostgreSQL-backed decision and follow-up APIs', async () => {
     let db: EphemeralDatabase | undefined;

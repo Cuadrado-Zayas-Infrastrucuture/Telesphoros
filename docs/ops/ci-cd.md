@@ -429,6 +429,8 @@ exist. An exception goes in the list at the top of that file with its reason; an
   shows its result in the Actions tab and emails nobody. What it proves: the signed-in pages work against the real database and policies on `main`.
   What it does not: the production image, AWS storage or any deployed service, and it runs `main` only, never a pull request. `supply-chain.test.mjs` pins
   that it stays advisory, time-limited, one run at a time and without write permission. Its cost is a knob: the cron line.
+  Since 2026-12-19 it also runs the patient-decisions suite (`pnpm --filter @telesphoros/backend test:decision-browser`: recording a decision and its
+  follow-up), which no workflow ran before. It makes its own database, so it runs even when `e2e:storage` fails.
 - **CODEOWNERS** (`.github/CODEOWNERS`): requests review for migrations, auth and tenancy, clinical content and logic,
   infrastructure, and CI itself.
 - **Pull request template** (`.github/pull_request_template.md`): carries the safety invariants onto every PR
