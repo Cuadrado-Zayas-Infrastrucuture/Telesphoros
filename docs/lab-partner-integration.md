@@ -80,9 +80,10 @@ What Telesphoros does with a submission, in order:
 
 1. Parses it with the channel parser above, with `synthetic: true` hardcoded.
 2. Correlates `placerOrderNumber` within the caller's tenant. **An unlinked result is rejected before anything is written** (409 `unlinked-lab-order`): clinical reports never accept unmatched lab results.
-3. Binds the assay manifest when one is supplied. If the order pins an `assayManifestId` and the received manifest differs, the result is held with `assay-manifest-mismatch`.
-4. Stores an immutable receipt in `pgx_ingestion_receipts` (append-only, forced tenant RLS, no update/delete/truncate).
-5. **Only when the canonical status is `ready`** does the order advance to `resulted` and a structured report shell get linked. A `held` result leaves the order where it was, visible on the receipt with its verbatim hold reasons.
+3. Compares the patient with the order's. **The laboratory must return the patient id sent in the order**, in PID-3 or as the FHIR `subject` (`Patient/<id>`, or an identifier with that value). Another patient holds with `malformed-payload`, and the receipt keeps none of that patient's data.
+4. Binds the assay manifest when one is supplied. If the order pins an `assayManifestId` and the received manifest differs, the result is held with `assay-manifest-mismatch`.
+5. Stores an immutable receipt in `pgx_ingestion_receipts` (append-only, forced tenant RLS, no update/delete/truncate).
+6. **Only when the canonical status is `ready`** does the order advance to `resulted` and a structured report shell get linked. A `held` result leaves the order where it was, visible on the receipt with its verbatim hold reasons.
 
 ### The receipt (what comes back)
 

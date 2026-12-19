@@ -22,7 +22,10 @@ import { LabOrdersService } from './lab-orders.service';
 
 const SYNTHETIC_PDF_B64 = Buffer.from('%PDF-1.4\n% SYNTHETIC\n%%EOF\n', 'utf8').toString('base64');
 
-function makeFhirBundle(placerOrderNumber: string, status = 'final') {
+/** The one patient of these tests: orders are for it, and the synthetic results name it. */
+const PATIENT_ID = crypto.randomUUID();
+
+function makeFhirBundle(placerOrderNumber: string, status = 'final', subject: Record<string, unknown> = { reference: `Patient/${PATIENT_ID}` }) {
   return {
     resourceType: 'Bundle',
     type: 'collection',
@@ -39,7 +42,7 @@ function makeFhirBundle(placerOrderNumber: string, status = 'final') {
           ],
           status,
           code: { coding: [{ system: LOINC_SYSTEM, code: PGX_LOINC_CODES.GENETIC_ANALYSIS_REPORT.code }] },
-          subject: { reference: 'Patient/syn-pat-1' },
+          subject,
           issued: '2026-12-01T14:30:00Z',
           result: [{ reference: 'Observation/obs-1' }],
           note: [{ text: 'SYNTHETIC ONLY. GRCh38 PharmVar v6.1. Targeted alleles only.' }],
@@ -65,10 +68,10 @@ function makeFhirBundle(placerOrderNumber: string, status = 'final') {
   };
 }
 
-function makeHl7Oru(placerOrderNumber: string) {
+function makeHl7Oru(placerOrderNumber: string, patientId = PATIENT_ID) {
   return [
     'MSH|^~\\&|SYN_LAB|SYN_FAC|TELESPHOROS|tenant-a|20261201143000||ORU^R01^ORU_R01|CTRL-1|T|2.5.1',
-    'PID|1||syn-pat-1^^^TELESPHOROS||SYNTHETIC^PATIENT',
+    `PID|1||${patientId}^^^TELESPHOROS||SYNTHETIC^PATIENT`,
     `OBR|1|${placerOrderNumber}|FILL-HL7-1|51969-4^Genetic analysis report^LN|||20261201100000|||||||||||||||20261201143000|||F`,
     'NTE|1|L|SYNTHETIC ONLY. GRCh38 PharmVar v6.1.',
     'OBX|1|CWE|48018-6^Gene Studied^LN|1|HGNC:2625^CYP2D6^HGNC||||||F',
@@ -96,7 +99,7 @@ describe('LabOrdersService', () => {
     const repo = new InMemoryLabOrdersRepository();
     const service = new LabOrdersService(repo, patients, reportsService);
     const now = new Date().toISOString();
-    const patient = { id: crypto.randomUUID(), tenantId: tenantA, label: 'SYN-PAT-001', createdBy: actor, createdAt: now, updatedAt: now };
+    const patient = { id: PATIENT_ID, tenantId: tenantA, label: 'SYN-PAT-001', createdBy: actor, createdAt: now, updatedAt: now };
     await patients.insert(patient);
     return { patients, reports, repo, service, patient, storage, reportsService };
   }
@@ -236,6 +239,62 @@ describe('LabOrdersService', () => {
     await expect(service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-DOES-NOT-EXIST'))).rejects.toMatchObject({ status: 409 });
     await expect(service.ingestHl7(tenantA, actor, makeHl7Oru('ORD-ALSO-MISSING'))).rejects.toMatchObject({ status: 409 });
     expect(await repo.listOrders(tenantA, { limit: 25 })).toEqual([]);
+  });
+
+  describe('the patient of a result', () => {
+    async function orderFor(orderNumber: string) {
+      const context = await setup();
+      const { order } = await context.service.createOrder(tenantA, actor, {
+        patientId: context.patient.id,
+        orderNumber,
+        channel: 'fhir-r4',
+        orderingOrganization: 'Synthetic Clinic',
+        panelCode: 'TEL-PGX-1',
+        panelDisplay: 'Synthetic PGx Panel',
+        targetGenes: ['CYP2C19'],
+        specimenType: 'buccal-swab',
+        priority: 'routine',
+        tatTier: 'standard-5d',
+        consentRecordId: 'syn-consent-patient',
+      });
+      return { ...context, order };
+    }
+    const OTHER_ID = crypto.randomUUID();
+
+    it.each([
+      ['FHIR', (service: LabOrdersService) => service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PAT-1', 'final', { reference: `Patient/${OTHER_ID}` }))],
+      ['FHIR, held for its status too', (service: LabOrdersService) => service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PAT-1', 'preliminary', { reference: OTHER_ID }))],
+      ['HL7 v2', (service: LabOrdersService) => service.ingestHl7(tenantA, actor, makeHl7Oru('ORD-PAT-1', OTHER_ID))],
+      [
+        'FHIR with an assay manifest',
+        (service: LabOrdersService) => service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PAT-1', 'final', { reference: OTHER_ID }), { assayManifest: makeSyntheticAcm() }),
+      ],
+      ['an id that only ends like the order patient', (service: LabOrdersService) => service.ingestHl7(tenantA, actor, makeHl7Oru('ORD-PAT-1', `9${PATIENT_ID}`))],
+    ])('holds a result for another patient (%s) and stores nothing of it', async (_name, ingest) => {
+      const { service, reports, patient, order } = await orderFor('ORD-PAT-1');
+      const receipt = await ingest(service);
+      expect(receipt.status).toBe('held');
+      expect(receipt.holdReasons.map(({ code, path }) => [code, path])).toEqual([['malformed-payload', 'patientReference']]);
+      expect(receipt.canonicalResult).toMatchObject({ status: 'held', patientReference: null, findings: [], auditAttachments: [], assay: { provided: false, limitations: [] } });
+      expect(receipt.auditAttachments).toEqual([]);
+      expect(JSON.stringify(receipt)).not.toContain(OTHER_ID);
+
+      const fetched = await service.getOrder(tenantA, order.id);
+      expect(fetched.order).toMatchObject({ status: 'submitted', linkedReportId: null });
+      expect(fetched.receipts).toHaveLength(1);
+      expect(await reports.countByPatient(tenantA, patient.id)).toBe(0);
+    });
+
+    it.each([
+      ['a relative reference', { reference: `Patient/${PATIENT_ID}` }],
+      ['a full URL', { reference: `https://lab.example/fhir/Patient/${PATIENT_ID}` }],
+      ['a UUID URN', { reference: `urn:uuid:${PATIENT_ID}` }],
+      ['the identifier sent in the order', { identifier: { value: PATIENT_ID } }],
+      ['the id in capitals', { identifier: { value: PATIENT_ID.toUpperCase() } }],
+    ])('accepts the patient of the order named by %s', async (_name, subject) => {
+      const { service } = await orderFor('ORD-PAT-2');
+      expect((await service.ingestFhir(tenantA, actor, makeFhirBundle('ORD-PAT-2', 'final', subject))).status).toBe('ready');
+    });
   });
 
   it('bridges a ready ingestion receipt to a linked unverified structured report without forging two-person links', async () => {
