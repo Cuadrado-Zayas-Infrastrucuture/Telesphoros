@@ -10,15 +10,21 @@ import { axeViolations, openPatients, signInAs } from '../e2e/helpers';
 const list: DrugList = JSON.parse(readFileSync(new URL('../../../packages/shared-types/src/drug-list/bundled.json', import.meta.url), 'utf8'));
 const name = 'SYN-retired-ingredient';
 
-// Historical fixture construction through the real repository and ledger writer. No API bypass is shipped.
+// Historical fixture construction through the real repository and ledger writer. No API bypass is shipped. It writes as alice, under a capability the
+// session issuer gives for alice's own sign-in, because the database accepts nothing less.
 // Its old synthetic catalog/code is intentionally absent from the current bundle; no row is updated or tampered with.
 const seed = `
 const {randomUUID} = require('node:crypto');
 const {Database} = require('./dist/db/database');
+const {HttpCapabilityIssuer} = require('./dist/issuer/issuer-http-client');
 const {PostgresLedgerRecordsRepository} = require('./dist/storage/postgres/ledger-records.repository');
 const {PostgresPatientMedicationsRepository} = require('./dist/storage/postgres/patient-medications.repository');
+const issuer = new HttpCapabilityIssuer({baseUrl:process.env.E2E_ISSUER_URL});
+class SeedDatabase extends Database {
+  capabilityFor() { return issuer.issue({accessToken:process.env.SYN_ACCESS_TOKEN,requestId:randomUUID()}); }
+}
 (async () => {
-  const db = new Database({url:process.env.E2E_DATABASE_URL,ssl:'disable'});
+  const db = new SeedDatabase({url:process.env.E2E_DATABASE_URL,ssl:'disable'});
   try {
     const repo = new PostgresPatientMedicationsRepository(db,new PostgresLedgerRecordsRepository(db));
     await repo.insertVersion('alpha','11111111-1111-4111-8111-111111111111',{
@@ -44,7 +50,7 @@ test('historical ingredient corrections and stops remain compact among 20 medica
   const headers = { Authorization: response.request().headers().authorization! };
   await promisify(execFile)(process.execPath, ['-e', seed], {
     cwd: fileURLToPath(new URL('../../backend', import.meta.url)),
-    env: { ...process.env, SYN_PATIENT_ID: patient.id },
+    env: { ...process.env, SYN_PATIENT_ID: patient.id, SYN_ACCESS_TOKEN: headers.Authorization.replace(/^Bearer /, '') },
     timeout: 30_000,
   });
   for (const entry of list.entries.slice(0, 19)) {

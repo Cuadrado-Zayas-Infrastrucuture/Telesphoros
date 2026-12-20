@@ -122,17 +122,18 @@ test('a reviewer can inspect decision history without write controls', async ({ 
 
 test('a temporary read failure stays distinct from disabled processing and can retry', async ({ page }) => {
   const f = fixtures[`${test.info().project.name}:reviewer`]!;
-  // The results are read with the page (specs/038 D4), so the failing read is arranged before the page opens.
+  // The results are read with the page (specs/038 D4), so the failing read is arranged before the page opens. More than one part of the page reads
+  // them, so every read fails until the person retries; failing only the first would fail whichever part asked first.
   let fail = true;
   await page.route('**/api/v1/evaluations?*', async (route) => {
     if (fail) {
-      fail = false;
       await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UNAVAILABLE' } }) });
     } else await route.continue();
   });
   await signInAs(page, 'alice', `/patients/${f.patient}`);
   const section = page.getByRole('region', { name: 'Recorded results', exact: true });
   await expect(section.getByRole('alert')).toHaveText('Stored results could not be loaded. Please retry.');
+  fail = false;
   await section.getByRole('button', { name: 'Retry stored results', exact: true }).click();
   await expect(section.getByRole('region', { name: `Stored result ${f.drug}` }).first()).toBeVisible();
   await expect(section.getByRole('alert')).toHaveCount(0);

@@ -125,6 +125,7 @@ function storageRunId(): string {
 
 function storageServers(): Server[] {
   const runId = storageRunId();
+  process.env.E2E_ISSUER_URL = `http://127.0.0.1:${ISSUER_PORT}`; // for a spec that writes its own fixture row through the repositories
   const servers = foundationServers().map((server, index) =>
     index === 1
       ? { ...server, url: `http://127.0.0.1:5557/synthetic-storage-${runId}`, env: { L2_BROWSER_RUN_ID: runId } }
