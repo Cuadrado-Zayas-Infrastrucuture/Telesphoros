@@ -66,10 +66,11 @@ Everyone who takes part in this project follows the [Code of Conduct](CODE_OF_CO
 
 Telesphoros is proprietary software (see [LICENSE](LICENSE)). A contributor
 licence agreement (CLA) is pending counsel's review. Until it is in place,
-outside contributions cannot be accepted under a dual licence — which means:
+outside code contributions cannot be merged.
 
-- You may still open an issue or a pull request. It will be reviewed, and
-  review comments are welcome.
+- Issues and review comments are welcome. A code pull request requires the
+  permissions described in [LICENSE](LICENSE); an invitation to contribute
+  does not itself grant a licence to run or modify the software.
 - A pull request from an outside contributor will **not be merged** until the
   CLA exists and you have signed it. It will be held open, not closed, and the
   hold reason will be stated on the PR.

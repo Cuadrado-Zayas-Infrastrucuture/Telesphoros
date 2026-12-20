@@ -14,7 +14,23 @@ waiting on a person: [docs/STATUS.md](docs/STATUS.md).
 
 ## Licence
 
-Telesphoros is proprietary software of Cuadrado Zayas Infrastructure LLC. This repository is public to facilitate engineering contributions, partner onboarding, and transparency — but public visibility does not grant any right to use it: under the [LICENSE](LICENSE), no licence is granted to use, copy, modify, merge, publish, distribute, sublicense, or sell any part of this software or its documentation without prior written permission from Cuadrado Zayas Infrastructure LLC. The ontology layer is the company's intellectual property and is not in this repository. To request permission, contact jan@cuadradozayasinfrastructure.com. See [CONTRIBUTING.md](CONTRIBUTING.md) for how contributions are handled.
+Telesphoros is proprietary software of Cuadrado Zayas Infrastructure LLC.
+This repository is public for transparency, partner review, and approved
+engineering contributions. It is not released under an open-source licence.
+Public visibility does not grant a general licence to run, modify,
+redistribute, or commercially exploit company-owned software. See
+[LICENSE](LICENSE); rights under applicable law, third-party licences, and
+GitHub's applicable terms remain unaffected.
+
+Local evaluation and development require prior written permission unless
+already permitted by applicable law or a separate written agreement. Request
+permission at jan@cuadradozayasinfrastructure.com. The setup instructions
+below are for people who have the required permission and do not themselves
+grant a licence. No clinical use is approved.
+
+The ontology layer is the company's intellectual property and is not in
+this repository. Outside code contributions remain subject to the
+contributor agreement hold in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Start here
 
