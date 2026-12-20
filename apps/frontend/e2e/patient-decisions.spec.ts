@@ -138,3 +138,50 @@ test('a temporary read failure stays distinct from disabled processing and can r
   await expect(section.getByRole('region', { name: `Stored result ${f.drug}` }).first()).toBeVisible();
   await expect(section.getByRole('alert')).toHaveCount(0);
 });
+
+test('DIAGNOSIS the follow-up button before and after a picture of the form', async ({ page }) => {
+  test.setTimeout(90_000);
+  const f = fixtures[`${test.info().project.name}:conflict`]!;
+  await signInAs(page, 'alice', `/patients/${f.patient}`);
+  const followups = page.getByRole('region', { name: 'Follow-up', exact: true });
+  await followups.getByRole('button', { name: 'Schedule follow-up', exact: true }).click();
+  const form = followups.getByRole('form', { name: 'Schedule follow-up' });
+  await form.getByRole('combobox', { name: 'Recorded medication', exact: true }).selectOption(f.medication);
+  await form.getByLabel('Next follow-up date').fill('2099-02-01');
+  const button = form.getByRole('button', { name: 'Schedule follow-up', exact: true });
+  const probe = async (label: string) => {
+    const clickable = await button.click({ trial: true, timeout: 3000 }).then(
+      () => 'yes',
+      () => 'NO',
+    );
+    const seen = await button.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const box = (e: Element | null) => (e ? [Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().bottom)] : null);
+      const v = window.visualViewport!;
+      return {
+        hit: hit === b || b.contains(hit) ? 'button' : `${hit?.tagName}.${hit?.className}`.slice(0, 60),
+        button: box(b),
+        fieldsets: [...b.closest('form')!.querySelectorAll('fieldset')].map(box),
+        form: box(b.closest('form')),
+        inner: [innerWidth, innerHeight],
+        visual: [v.width, v.height, v.offsetTop, v.pageTop, v.scale].map((n) => Math.round(n * 100) / 100),
+        scrollY: Math.round(scrollY),
+      };
+    });
+    console.log(`PROBE ${test.info().project.name} | ${label} | clickable ${clickable} | ${JSON.stringify(seen)}`);
+  };
+  await probe('1 no picture yet');
+  expect(await axeViolations(page)).toEqual([]);
+  await probe('2 after the accessibility check');
+  await page.screenshot({ path: test.info().outputPath('view.png') });
+  await probe('3 after a picture of the view');
+  await form.screenshot({ path: test.info().outputPath('form.png') });
+  await probe('4 after a picture of the form');
+  await page.evaluate(() => scrollTo(0, 0));
+  await probe('5 after scrolling away and back');
+  await form.getByLabel('Next follow-up date').fill('2099-02-02');
+  await probe('6 after typing again');
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: page.viewportSize()!.height + 1 });
+  await probe('7 after a resize');
+});
