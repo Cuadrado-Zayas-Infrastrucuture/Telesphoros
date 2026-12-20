@@ -11,6 +11,7 @@ import {
 import { assertSessionCurrent } from '../auth/session-admission';
 import { AppException } from '../common/app-exception';
 import { CapabilityCounter, type CapabilityStats } from './capability-counter';
+import { surviveLostConnections } from './lost-connections';
 import { migrationReadiness, pendingMigrations, type MigrationReadiness } from './migrator';
 import { pgClientConfig } from './tls';
 import type { SecurityAuditEvent } from '../auth/security-audit';
@@ -92,9 +93,8 @@ export class Database {
       idle_in_transaction_session_timeout: 10_000,
       application_name: options.applicationName ?? 'telesphoros-backend',
     });
-    // An idle client can die (failover, restart). Without a listener that becomes a process crash.
     // The class and code only: a driver message can carry the host or the user name (audit finding INF-10).
-    this.pool.on('error', (error) => this.logger.error({ event: 'database-idle-client-error', error }, 'Idle database client error'));
+    surviveLostConnections(this.pool, (error) => this.logger.error({ event: 'database-connection-lost', error }, 'A database connection was lost'));
   }
 
   async withTenant<T>(tenantId: string, work: (client: PoolClient) => Promise<T>, options: TenantWorkOptions = {}): Promise<T> {

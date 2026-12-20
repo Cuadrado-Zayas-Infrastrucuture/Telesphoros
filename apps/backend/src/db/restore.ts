@@ -7,6 +7,7 @@ import { BackupCryptoError, decryptFile, keyIdHex, readEncryptionHeader, readKey
 import { type BackupManifest, ManifestError, parseManifest } from './backup-manifest';
 import { LedgerVerifier } from '../ledger/verifier';
 import { makeTempDir, sweepStaleTempDirs } from './cleanup';
+import { surviveLostConnections } from './lost-connections';
 import { pgEnv, quoteIdent, run } from './pg-process';
 import { describeRestoreFailure } from './restore-failure';
 import { diffPrivilegeFacts, legacyRequiredRoles, missingRoles, readPrivilegeFacts } from './privilege-facts';
@@ -400,7 +401,7 @@ async function verifyLedgerChain(
     return;
   }
   const pool = new Pool({ ...pgClientConfig(url), max: 1, connectionTimeoutMillis: timeoutMs ?? 10_000, query_timeout: timeoutMs, options: '-c role=telesphoros_ledger_verifier' });
-  pool.on('error', () => undefined); // intentional: an idle connection can die; the check reports what it could not do
+  surviveLostConnections(pool, () => undefined); // intentional: a connection can die; the check reports what it could not do
   try {
     // The point of using this role is to exercise ITS policies and grants: prove the connection really has it, not just that it was asked for.
     const who = await pool.query<{ u: string }>(`SELECT current_user AS u`);

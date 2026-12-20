@@ -5,6 +5,7 @@ import { HASH_VERSION, PROJECTION_VERSION, RECORD_TABLES, TOMBSTONE } from './le
 import { loadProjections, projectionHash } from './projections';
 import type { Compromise, OpenIncident } from './ledger-status';
 import type { PassLock } from './ledger-monitor';
+import { surviveLostConnections } from '../db/lost-connections';
 import { pgClientConfig } from '../db/tls';
 
 /**
@@ -117,7 +118,7 @@ export class LedgerVerifier {
       query_timeout: 35_000, // longer than the verifier's statement budget; still finite if the server response is lost
       application_name: 'telesphoros-ledger-verifier',
     });
-    pool.on('error', () => undefined); // intentional: an idle verifier connection can die; the next verification opens another
+    surviveLostConnections(pool, () => undefined); // intentional: the verification using it fails and reports that; the next one opens another
     return new LedgerVerifier(pool);
   }
 
@@ -131,7 +132,6 @@ export class LedgerVerifier {
    */
   async acquirePassLock(): Promise<PassLock | undefined> {
     const client = await this.pool.connect();
-    client.on('error', () => undefined); // intentional: a held connection that dies must not crash the process; the lock is gone with it
     try {
       const { rows } = await client.query<{ held: boolean }>(`SELECT pg_try_advisory_lock(hashtextextended('telesphoros:ledger-full-walk', 0)) AS held`);
       if (!rows[0]!.held) {
