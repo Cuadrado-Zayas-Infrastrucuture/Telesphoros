@@ -1,10 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ArrowUpFromLine, ChartColumn, ChevronsUpDown, ClipboardCheck, FileText, Gauge, House, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
+import {
+  ArrowUpFromLine,
+  ChartColumn,
+  ChevronsUpDown,
+  ClipboardCheck,
+  FileText,
+  FlaskConical,
+  Gauge,
+  House,
+  Menu,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Users,
+  X,
+} from 'lucide-react';
 import productMark from '@/assets/telesphoros-shield-rx.png';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { ADMIN_ROLES, CLINICAL_READ_ROLES, WRITER_ROLES, primaryRole } from '@/auth/roles';
+import { ADMIN_ROLES, CLINICAL_READ_ROLES, FOLLOWUP_READ_ROLES, WRITER_ROLES, primaryRole } from '@/auth/roles';
 import { LazyTooltip } from '@/components/arc/LazyTooltip';
 import { SidebarLink } from '@/components/layout/SidebarLink';
 import { CommandBarButton } from '@/components/layout/CommandBarButton';
@@ -121,6 +136,8 @@ export function WorkspaceSidebar() {
   // Recents below them, and Settings with Sign out in the account menu at the bottom. The chat is gone (spec 052 RC1b, RC-6); Help stays.
   const everything: PanelItem[] = [
     { kind: 'link', to: '/patients', panel: 'Patients', label: words.patients, icon: Users, show: canRead },
+    // Spec 066 S1 (CW-D5): the open lab orders, for the roles that read them.
+    { kind: 'link', to: '/lab-orders', panel: 'Lab orders', label: words.labOrders, icon: FlaskConical, show: roles.some((role) => FOLLOWUP_READ_ROLES.includes(role)) },
     { kind: 'link', to: '/reports', panel: 'Reports', label: words.reports, icon: FileText, show: canRead },
     { kind: 'link', to: '/reports/upload', panel: 'Attach a report', label: 'Attach a report', icon: ArrowUpFromLine, show: roles.some((role) => WRITER_ROLES.includes(role)) },
     { kind: 'followups', show: followups },

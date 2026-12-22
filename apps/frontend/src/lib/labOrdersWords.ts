@@ -1,4 +1,4 @@
-import type { IngestionChannel, IngestionStatus, LabOrderChannel, LabOrderStatus } from '@/lib/labOrders';
+import type { IngestionChannel, IngestionStatus, LabOrderChannel, LabOrderDto, LabOrderStatus, OpenLabOrderGroup } from '@/lib/labOrders';
 
 /**
  * Spec 058 Slices 1–2: PGx lab orders & fail-closed structured ingestion UI copy
@@ -48,6 +48,29 @@ export const LAB_ORDER_STATUS_LABELS: Readonly<Record<LabOrderStatus, string>> =
   cancelled: 'Cancelled',
   failed: 'Failed',
 };
+
+/** Spec 066 section 8.1: the open list's group headings. */
+export const OPEN_LAB_ORDER_GROUP_LABELS: Readonly<Record<OpenLabOrderGroup, string>> = {
+  attention: 'Needs attention',
+  lateOrAtRisk: 'Late or at risk',
+  onTrack: 'On track',
+  notSubmitted: 'Not submitted',
+};
+
+/**
+ * How an open order stands against its own target, in whole hours, never rounded in the order's favour while time is left. Null where no time
+ * is shown: a draft was not sent, and a failed order is not being timed.
+ */
+export function labOrderTiming(order: LabOrderDto): string | null {
+  if (order.status === 'draft' || order.status === 'failed') return null;
+  const late = order.slaStatus === 'breached';
+  if (order.slaRemainingHours === null || order.slaRemainingHours === undefined) return late ? 'Late' : 'Time left is not known';
+  const hours = Math.floor(Math.abs(order.slaRemainingHours));
+  // The turnaround check can have marked an order late that still has time by the clock: the mark wins, without a number that contradicts it.
+  if (late && order.slaRemainingHours > 0) return 'Late';
+  const amount = hours === 0 ? 'Less than 1 hour' : hours === 1 ? '1 hour' : `${hours} hours`;
+  return `${amount} ${late ? 'late' : 'left'}`;
+}
 
 export const LAB_ORDER_CHANNEL_LABELS: Readonly<Record<LabOrderChannel, string>> = {
   'fhir-r4': 'FHIR R4',

@@ -235,7 +235,8 @@ it('shows the Lab turnaround queue to clinicians/reviewers with breached/at-risk
 
   const fetchImpl = vi.fn<typeof fetch>(async (url) => {
     const at = new URL(String(url), 'http://synthetic');
-    if (at.pathname === '/api/v1/lab-orders') return json({ data: [breachedOrder] });
+    if (at.pathname === '/api/v1/lab-orders')
+      return json({ data: [breachedOrder], meta: { total: 1, limit: 5, offset: 0, counts: { attention: 0, lateOrAtRisk: 1, onTrack: 0, notSubmitted: 0 } } });
     if (at.pathname === '/api/v1/evaluations') return page([]);
     if (at.pathname === '/api/v1/followups') return followups();
     if (at.pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
@@ -248,7 +249,8 @@ it('shows the Lab turnaround queue to clinicians/reviewers with breached/at-risk
   const tatRegion = within(await screen.findByRole('region', { name: 'Lab turnaround queue' }));
   const link = await tatRegion.findByRole('link', { name: /ORD-RAPID-99/i });
   expect(link).toHaveAttribute('href', `/patients/${patient(0)}#patient-lab-orders-heading`);
-  expect(tatRegion.getByText(/breached/i)).toBeVisible();
+  expect(tatRegion.getByText('Late or at risk · 6 hours late')).toBeVisible();
+  expect(tatRegion.getByRole('link', { name: 'View all lab orders' })).toHaveAttribute('href', '/lab-orders');
 });
 
 it('held results are in place from the start and do not wait for follow-ups to settle (M2)', async () => {

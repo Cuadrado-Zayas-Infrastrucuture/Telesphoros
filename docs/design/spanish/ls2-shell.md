@@ -21,6 +21,7 @@ its row here fails the test.
 | `shell-sidebar.primary` | Primary |  |
 | `shell-sidebar.home` | Home |  |
 | `shell-sidebar.patients` | Patients |  |
+| `shell-sidebar.labOrders` | Lab orders |  |
 | `shell-sidebar.reports` | Reports |  |
 | `shell-sidebar.followups` | Follow-ups |  |
 | `shell-sidebar.followupsCount` | Follow-ups ({1}) |  |
