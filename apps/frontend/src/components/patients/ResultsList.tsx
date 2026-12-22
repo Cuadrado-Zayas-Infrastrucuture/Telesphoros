@@ -108,7 +108,9 @@ export function ResultsList({
             <StandingNotices notices={standing.notices} />
             <SignedKnowledgeLabel evaluation={evaluation} />
             {!standing.fold && <p className="text-sm text-muted-foreground">Current evaluation</p>}
-            {evaluation.advisory.activeDisputes > 0 && <p className="text-warning">Active evidence dispute. New decisions are unavailable.</p>}
+            {evaluation.advisory.activeDisputes > 0 && (
+              <p className="text-warning">Some guideline evidence is under dispute. A result that cites it says so when you open it, and cannot take a new decision.</p>
+            )}
             {evaluation.disposition === 'held' && (
               <p role="status" className="text-warning">
                 Held: {evaluation.hold?.message ?? evaluation.holdCode ?? 'No interpretation available.'} {evaluation.hold?.reviewerAction}

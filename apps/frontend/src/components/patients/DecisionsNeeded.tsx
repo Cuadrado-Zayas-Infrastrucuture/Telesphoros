@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { drugPresentation, type EvaluationSummaryDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
-import { currentDecisionEntry, decisionStanding, readDecisionHistory } from '@/lib/clinicianDecisions';
+import { basisIsActive, currentDecisionEntry, decisionStanding, readDecisionHistory } from '@/lib/clinicianDecisions';
 import { showResults } from '@/components/patients/GenomicDecisionControl';
 
 type Needed = { resultId: string; drug: string };
@@ -30,7 +30,7 @@ export function DecisionsNeeded({ patientId, evaluations }: { patientId: string;
               const history = await readDecisionHistory(apiFetch, result.id, evaluation.id, patientId, controller.signal);
               if (currentDecisionEntry(history) !== null) return null;
               // The decision panel's own condition for offering a new decision: its basis must be the active one.
-              if (!(history.basis.length === 1 && history.basis[0] === 'active')) return null;
+              if (!basisIsActive(history)) return null;
               return { resultId: result.id, drug: result.drug };
             } catch {
               return null;

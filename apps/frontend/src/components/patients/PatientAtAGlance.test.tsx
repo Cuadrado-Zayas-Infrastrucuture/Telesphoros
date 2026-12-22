@@ -179,6 +179,17 @@ it('counts decisions in the synthetic staging too, where they document intent on
   expect(within(strip).getByRole('link', { name: '2 current results' })).toBeVisible();
 });
 
+it('still counts a recorded decision while some evidence in the organization is under dispute', async () => {
+  const answer = auth.apiFetch.getMockImplementation()!;
+  auth.apiFetch.mockImplementation(async (input: unknown) =>
+    String(input).includes('/api/v1/evaluations')
+      ? json({ data: [{ ...evaluation, advisory: { ...evaluation.advisory, activeDisputes: 1 } }], meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } })
+      : answer(input),
+  );
+  render(<PatientAtAGlance patientId={patientId} />);
+  expect(await screen.findByRole('link', { name: '1 decision recorded' })).toBeVisible();
+});
+
 it('renders nothing when none of its reads answer', async () => {
   auth.apiFetch.mockImplementation(async () => new Response(JSON.stringify({ error: { code: 'UNAVAILABLE' } }), { status: 503 }));
   render(<PatientAtAGlance patientId={patientId} />);
