@@ -422,6 +422,8 @@ it('re-reads the list when a decision write was refused because the result chang
 it('a hidden tab does not re-read the list (control for the visibility case)', async () => {
   show();
   expect(await screen.findByText('Z normal-low.')).toBeVisible();
+  // The history read starts in an effect that can run just after the text appears, and hiding the tab does not make it run.
+  await vi.waitFor(() => expect(auth.apiFetch).toHaveBeenCalledTimes(2));
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   act(() => document.dispatchEvent(new Event('visibilitychange')));
   visibility.mockRestore();
