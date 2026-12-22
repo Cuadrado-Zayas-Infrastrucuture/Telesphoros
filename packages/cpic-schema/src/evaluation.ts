@@ -1,6 +1,17 @@
 import { z } from 'zod';
-import { hasAtMostTwoDecimals } from './diplotype';
-import { alleleNameSchema, drugNameSchema, geneSymbolSchema, KNOWLEDGE_ORIGINS } from './knowledge';
+import { hasAtMostThreeDecimals, hasAtMostTwoDecimals } from './diplotype';
+import {
+  alleleNameSchema,
+  doseIntentSchema,
+  doseUnitSchema,
+  drugNameSchema,
+  geneSymbolSchema,
+  KNOWLEDGE_ORIGINS,
+  MAX_DAILY_DOSE_MG,
+  therapyPhaseSchema,
+  toDailyDoseMgThousandths,
+  treatmentHistorySchema,
+} from './knowledge';
 import { callerReasonCodeSchema, cpicStrengthSchema, reasonCodeSchema, verificationStateSchema } from './vocabulary';
 
 /**
@@ -55,7 +66,20 @@ export type GeneInput = z.infer<typeof geneInputSchema>;
 export const MAX_GENE_INPUTS = 200;
 export const geneInputsSchema = z.array(geneInputSchema).max(MAX_GENE_INPUTS);
 
-/** Optional clinical context predicates for evaluating context-scoped schema 1.4 guidelines. */
+/** Schema 1.5 total daily dose input (mg/day or g/day, canonicalized <= 100,000 mg/day). */
+export const evaluationDailyDoseSchema = z
+  .strictObject({
+    value: z.number().gt(0).max(MAX_DAILY_DOSE_MG).refine(hasAtMostThreeDecimals, 'At most three decimal places.'),
+    unit: doseUnitSchema,
+  })
+  .superRefine((dose, ctx) => {
+    if (toDailyDoseMgThousandths(dose.value, dose.unit) > MAX_DAILY_DOSE_MG * 1000) {
+      ctx.addIssue({ code: 'custom', message: 'Daily dose must be at most 100,000 mg/day (100 g/day).', path: ['value'] });
+    }
+  });
+export type EvaluationDailyDose = z.infer<typeof evaluationDailyDoseSchema>;
+
+/** Optional clinical context predicates for evaluating context-scoped schema 1.4/1.5 guidelines. */
 export const evaluationContextSchema = z.strictObject({
   indicationCode: z
     .string()
@@ -63,6 +87,20 @@ export const evaluationContextSchema = z.strictObject({
     .optional(),
   population: z.enum(['adult', 'pediatric']).optional(),
   route: z.string().min(1).max(40).optional(),
+  /** Schema 1.5: patient age in years (strictly positive, <= 150, at most 3 decimals). */
+  ageYears: z.number().gt(0).max(150).refine(hasAtMostThreeDecimals, 'At most three decimal places.').optional(),
+  /** Schema 1.5: patient body weight in kilograms (strictly positive, <= 500 kg, at most 3 decimals). */
+  weightKg: z.number().gt(0).max(500).refine(hasAtMostThreeDecimals, 'At most three decimal places.').optional(),
+  /** Schema 1.5: initial-dose intent (high-initial-dose vs low-initial-dose). */
+  doseIntent: doseIntentSchema.optional(),
+  /** Schema 1.5: total daily dose with validated unit (mg/day or g/day). */
+  dailyDose: evaluationDailyDoseSchema.optional(),
+  /** Schema 1.5: prior drug exposure / tolerance history. */
+  treatmentHistory: treatmentHistorySchema.optional(),
+  /** Schema 1.5: therapy phase (loading vs maintenance). */
+  therapyPhase: therapyPhaseSchema.optional(),
+  /** Schema 1.5: whether clinically suitable alternative therapies are available. */
+  alternativesAvailable: z.boolean().optional(),
 });
 export type EvaluationContext = z.infer<typeof evaluationContextSchema>;
 

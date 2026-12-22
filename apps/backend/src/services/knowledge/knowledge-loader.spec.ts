@@ -774,4 +774,202 @@ describe('loadKnowledge: schema 1.4 context-scoped guidelines and production sig
     const problems = await problemsOf(dir, 'production');
     expect(problems.join('\n')).toContain('cannot mix context-free and context-scoped guidelines');
   });
+
+  it('refuses semantically overlapping guideline contexts for the same drug and genes', async () => {
+    const dir = await buildSchema14Dir();
+    const strokeFile = await readJson(join(dir, 'guidelines/drugp-stroke.json'));
+    const overlapping = {
+      ...strokeFile,
+      id: 'drugp-pci-all',
+      context: { indication: { system: 'snomed', code: '415070008', label: 'PCI' }, population: 'all' },
+      review: { status: 'unreviewed' },
+    };
+    const hash = contentSha256(overlapping as never);
+    await writeJson(join(dir, 'guidelines/drugp-pci-all.json'), {
+      ...overlapping,
+      review: {
+        status: 'reviewed',
+        reviewedBy: 'Test Pharmacist',
+        reviewedAt: '2026-11-30',
+        contentSha256: hash,
+        signatures: [signatureBy(a, 'drugp-pci-all', hash), signatureBy(b, 'drugp-pci-all', hash)],
+      },
+    });
+    const problems = await problemsOf(dir, 'production');
+    expect(problems.join('\n')).toContain('overlapping clinical contexts');
+  });
+
+  it('loads signed schema 1.5 guidelines with row predicates, guards no-result coverage gaps, and validates activity-score maps', async () => {
+    const dir = await tempDir();
+    await mkdir(join(dir, 'phenotypes'), { recursive: true });
+    await mkdir(join(dir, 'guidelines'), { recursive: true });
+    const provenance = {
+      source: 'SYNTHETIC TEST',
+      sourceUrl: 'https://example.invalid/cpic',
+      retrievedAt: '2026-12-21',
+      sourceVersion: '2026.2',
+      license: 'cc0-1.0' as const,
+      redistribution: 'allowed' as const,
+    };
+    const sign = (file: Record<string, unknown>) => {
+      const hash = contentSha256({ ...file, review: { status: 'unreviewed' } } as never);
+      return {
+        ...file,
+        review: {
+          status: 'reviewed' as const,
+          reviewedBy: 'Test Pharmacist',
+          reviewedAt: '2026-12-21',
+          contentSha256: hash,
+          signatures: [signatureBy(a, String(file.id), hash), signatureBy(b, String(file.id), hash)],
+        },
+      };
+    };
+
+    await writeJson(
+      join(dir, 'phenotypes/genex.json'),
+      sign({
+        schemaVersion: '1.5',
+        id: 'genex',
+        kind: 'gene-phenotype-map',
+        synthetic: false,
+        provenance,
+        gene: 'GENEX',
+        hgncId: 'HGNC:900001',
+        origin: 'cpic',
+        pharmvarVersion: '999.0.0',
+        alleles: [
+          { name: '*1', function: 'Normal function', activityValue: 1 },
+          { name: '*2', function: 'Decreased function', activityValue: 0.5 },
+          { name: '*3', function: 'No function', activityValue: 0 },
+        ],
+        phenotypes: ['Poor', 'Normal'],
+        method: {
+          type: 'activity-score',
+          ranges: [
+            { min: 0, minInclusive: true, max: 1, maxInclusive: true, phenotype: 'Poor' },
+            { min: 1, minInclusive: false, max: 2, maxInclusive: true, phenotype: 'Normal' },
+          ],
+        },
+      }),
+    );
+
+    await writeJson(
+      join(dir, 'phenotypes/geney.json'),
+      sign({
+        schemaVersion: '1.5',
+        id: 'geney',
+        kind: 'gene-phenotype-map',
+        synthetic: false,
+        provenance,
+        gene: 'GENEY',
+        hgncId: 'HGNC:900002',
+        origin: 'cpic',
+        pharmvarVersion: '999.0.0',
+        alleles: [{ name: '*15:02', function: 'Positive' }],
+        phenotypes: ['Positive', 'Negative'],
+        method: {
+          type: 'allele-carrier',
+          rows: [
+            { allele: '*15:02', carrierState: 'positive', phenotype: 'Positive' },
+            { allele: '*15:02', carrierState: 'negative', phenotype: 'Negative' },
+          ],
+        },
+      }),
+    );
+
+    const verified = { state: 'verified', verifiedBy: 'Test Pharmacist', verifiedAt: '2026-12-21' };
+    const makeRec = (when: Record<string, string>, row: string, whenPredicates?: Record<string, unknown>) => ({
+      when,
+      ...(whenPredicates ? { whenPredicates } : {}),
+      locator: { table: 'T1', row },
+      verification: verified,
+      strength: 'Strong',
+      recommendationText: `Action for ${row}`,
+      origin: 'cpic',
+    });
+
+    await writeJson(
+      join(dir, 'guidelines/drugq.json'),
+      sign({
+        schemaVersion: '1.5',
+        id: 'drugq',
+        kind: 'guideline',
+        synthetic: false,
+        provenance,
+        guidelineVersion: '2026.2',
+        title: 'DrugQ Schema 1.5',
+        drug: 'drugq',
+        rxcui: '9900000002',
+        cpicLevel: 'A',
+        genes: ['GENEX', 'GENEY'],
+        supersedes: [],
+        recommendations: [
+          makeRec({ GENEX: 'Poor', GENEY: 'Positive' }, 'P+Pos', { activityScores: { GENEX: { exact: [0] } } }),
+          makeRec({ GENEX: 'Poor', GENEY: 'Positive' }, 'P05+Pos', { activityScores: { GENEX: { exact: [0.5, 1] } } }),
+          makeRec({ GENEX: 'Poor', GENEY: 'Negative' }, 'P+Neg'),
+          makeRec({ GENEX: 'Normal', GENEY: 'Positive' }, 'N+Pos'),
+          makeRec({ GENEX: 'Normal', GENEY: 'Negative' }, 'N+Neg'),
+          makeRec({ GENEX: 'Normal' }, 'N+NoResult', { genePresence: { GENEY: 'no-result' } }),
+        ],
+      }),
+    );
+
+    const set = await loadKnowledge({ directory: dir, mode: 'production', signerKeys: TEST_SIGNER_KEYS });
+    expect(set.drugForRxcui('9900000002')).toBe('drugq');
+    expect(set.geneForHgnc('HGNC:900001')).toBe('GENEX');
+
+    // Dropping Normal+Positive while keeping Normal+NoResult must STILL fail production coverage check!
+    await writeJson(
+      join(dir, 'guidelines/drugq.json'),
+      sign({
+        schemaVersion: '1.5',
+        id: 'drugq',
+        kind: 'guideline',
+        synthetic: false,
+        provenance,
+        guidelineVersion: '2026.2',
+        title: 'DrugQ Schema 1.5 Gap',
+        drug: 'drugq',
+        rxcui: '9900000002',
+        cpicLevel: 'A',
+        genes: ['GENEX', 'GENEY'],
+        supersedes: [],
+        recommendations: [
+          makeRec({ GENEX: 'Poor', GENEY: 'Positive' }, 'P+Pos'),
+          makeRec({ GENEX: 'Poor', GENEY: 'Negative' }, 'P+Neg'),
+          makeRec({ GENEX: 'Normal', GENEY: 'Negative' }, 'N+Neg'),
+          makeRec({ GENEX: 'Normal' }, 'N+NoResult', { genePresence: { GENEY: 'no-result' } }),
+        ],
+      }),
+    );
+    const gapProblems = await problemsOf(dir, 'production');
+    expect(gapProblems.join('\n')).toContain('has no cell for GENEX "Normal" + GENEY "Positive"');
+
+    // Using activityScores on an allele-carrier gene (GENEY) must be refused
+    await writeJson(
+      join(dir, 'guidelines/drugq.json'),
+      sign({
+        schemaVersion: '1.5',
+        id: 'drugq',
+        kind: 'guideline',
+        synthetic: false,
+        provenance,
+        guidelineVersion: '2026.2',
+        title: 'DrugQ Bad Activity Score Gene',
+        drug: 'drugq',
+        rxcui: '9900000002',
+        cpicLevel: 'A',
+        genes: ['GENEX', 'GENEY'],
+        supersedes: [],
+        recommendations: [
+          makeRec({ GENEX: 'Poor', GENEY: 'Positive' }, 'P+Pos', { activityScores: { GENEY: { exact: [1] } } }),
+          makeRec({ GENEX: 'Poor', GENEY: 'Negative' }, 'P+Neg'),
+          makeRec({ GENEX: 'Normal', GENEY: 'Positive' }, 'N+Pos'),
+          makeRec({ GENEX: 'Normal', GENEY: 'Negative' }, 'N+Neg'),
+        ],
+      }),
+    );
+    const badAsProblems = await problemsOf(dir, 'production');
+    expect(badAsProblems.join('\n')).toContain('does not map activity scores');
+  });
 });

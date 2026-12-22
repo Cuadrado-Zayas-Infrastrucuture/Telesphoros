@@ -51,7 +51,7 @@ export class KnowledgeSet {
    */
   private indexIdentifiers(geneMaps: readonly GeneMapFile[], guidelines: readonly GuidelineFile[]): void {
     for (const guideline of guidelines) {
-      const identified = guideline.schemaVersion === '1.3' || guideline.schemaVersion === '1.4';
+      const identified = guideline.schemaVersion !== '1.2';
       if (!identified || guideline.rxcui === undefined) continue;
       const stated = this.rxcuiByDrug.get(guideline.drug);
       if (stated !== undefined && stated !== guideline.rxcui) throw new Error(`KnowledgeSet: drug "${guideline.drug}" states two RxNorm ids.`);
@@ -64,7 +64,7 @@ export class KnowledgeSet {
       this.drugByRxcui.set(guideline.rxcui, guideline.drug);
     }
     for (const map of geneMaps) {
-      const identified = map.schemaVersion === '1.3' || map.schemaVersion === '1.4';
+      const identified = map.schemaVersion !== '1.2';
       if (!identified || map.hgncId === undefined) continue;
       const owner = this.geneByHgnc.get(map.hgncId);
       if (owner !== undefined && owner !== map.gene) {

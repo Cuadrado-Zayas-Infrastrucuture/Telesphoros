@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GENE_MODIFIER_LIST_KIND, type GeneMapFile, type GuidelineFile, knowledgeFileSchema, type KnowledgeFile } from '@telesphoros/cpic-schema';
+import { GENE_MODIFIER_LIST_KIND, type GeneMapFile, guidelineContextsOverlap, type GuidelineFile, knowledgeFileSchema, type KnowledgeFile } from '@telesphoros/cpic-schema';
 import { canonicalJson, contentSha256, fullSha256, knowledgeSetId } from './content-hash';
 import { genesKey, type KnowledgeFileInfo, KnowledgeSet } from './knowledge-set';
 import { checkSignatures, type SignerKeys } from './signatures';
@@ -142,6 +142,12 @@ export async function loadKnowledge(options: LoadKnowledgeOptions): Promise<Know
         if (phenotype !== undefined && !map.phenotypes.includes(phenotype)) {
           problems.push(`${path}: phenotype "${phenotype}" is not one of the phenotypes defined for ${gene}.`);
         }
+        if (entry.whenPredicates?.activityScores?.[gene] !== undefined) {
+          const mapsActivity = map.method?.type === 'activity-score' || map.method?.type === 'quantitative-activity';
+          if (!mapsActivity) {
+            problems.push(`${path}: gene ${gene} does not map activity scores, so whenPredicates.activityScores.${gene} cannot be evaluated.`);
+          }
+        }
       }
     }
     if (strict) checkCoverage(path, file, geneMaps, problems);
@@ -167,7 +173,9 @@ function checkCoverage(path: string, file: GuidelineFile, maps: ReadonlyMap<stri
   const phenotypes = file.genes.map((gene) => maps.get(gene)?.phenotypes);
   if (phenotypes.some((list) => list === undefined)) return; // already reported: no phenotype map for a gene
   const keyOf = (when: Readonly<Record<string, string | undefined>>) => JSON.stringify(file.genes.map((gene) => when[gene]));
-  const covered = new Set([...file.recommendations, ...(file.notCovered ?? [])].map((entry) => keyOf(entry.when)));
+  // Schema 1.5 partial/no-result rows omit a gene from `when`; count only full-phenotype rows toward Cartesian phenotype coverage.
+  const fullPhenotypeEntries = [...file.recommendations, ...(file.notCovered ?? [])].filter((entry) => file.genes.every((gene) => entry.when[gene] !== undefined));
+  const covered = new Set(fullPhenotypeEntries.map((entry) => keyOf(entry.when)));
   // Cells and markers are unique (the schema) and use defined phenotypes (checked above), so the count alone says how many are missing, and the
   // walk below meets at most `covered.size` covered combinations before it has listed enough gaps.
   const missing = phenotypes.reduce((count, list) => count * list!.length, 1) - covered.size;
@@ -216,19 +224,29 @@ function checkSupersession(path: string, file: GuidelineFile, byId: ReadonlyMap<
  * clinical context; mixing a context-free fallback with context-scoped tables would create ambiguity.
  */
 function checkContextGroups(candidates: readonly Candidate[], problems: string[]): void {
-  const groups = new Map<string, { hasContextFree: boolean; contextualPaths: string[] }>();
+  const groups = new Map<string, { hasContextFree: boolean; contextual: { path: string; file: GuidelineFile }[] }>();
   for (const { path, file } of candidates) {
     if (file.kind !== 'guideline') continue;
     const key = `${file.drug}\0${genesKey(file)}`;
-    const group = groups.get(key) ?? { hasContextFree: false, contextualPaths: [] };
+    const group = groups.get(key) ?? { hasContextFree: false, contextual: [] };
     if (file.context === undefined) group.hasContextFree = true;
-    else group.contextualPaths.push(path);
+    else group.contextual.push({ path, file });
     groups.set(key, group);
   }
   for (const group of groups.values()) {
-    if (group.hasContextFree && group.contextualPaths.length > 0) {
-      for (const path of group.contextualPaths) {
+    if (group.hasContextFree && group.contextual.length > 0) {
+      for (const { path } of group.contextual) {
         problems.push(`${path}: cannot mix context-free and context-scoped guidelines for the same drug and genes.`);
+      }
+    }
+    for (let i = 0; i < group.contextual.length; i++) {
+      for (let j = i + 1; j < group.contextual.length; j++) {
+        const a = group.contextual[i]!;
+        const b = group.contextual[j]!;
+        if (canonicalJson(a.file.context) === canonicalJson(b.file.context)) continue; // already reported above as exact duplicate
+        if (guidelineContextsOverlap(a.file.context, b.file.context)) {
+          problems.push(`${b.path}: overlapping clinical contexts with ${a.path} for ${b.file.drug} and ${b.file.genes.join(' + ')}.`);
+        }
       }
     }
   }
@@ -245,7 +263,7 @@ function checkIdentifierKeys(candidates: readonly Candidate[], problems: string[
   const geneOfHgnc = new Map<string, { gene: string; path: string }>();
   const versionOfDrug = new Map<string, { identified: boolean; version: string; path: string }>();
   for (const { path, file } of candidates) {
-    const identified = file.schemaVersion === '1.3' || file.schemaVersion === '1.4';
+    const identified = file.schemaVersion !== '1.2';
     if (file.kind === 'gene-phenotype-map') {
       if (!identified || file.hgncId === undefined) continue;
       const owner = geneOfHgnc.get(file.hgncId);
