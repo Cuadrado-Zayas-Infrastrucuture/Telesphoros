@@ -224,6 +224,10 @@ it('measures filtered/public pages, complete internal reads and sparse/dense con
     [dense.reportId, 'verified'],
     [sparse.reportId, 'rejected'],
   ]);
+  // The 60 evaluations of the verified report give one that is current, with one shown result; its cell is not one of the 25 disputed.
+  const undecided = await measure('undecided-results', () => ledger.undecidedResults(t, { labKnowledgeSetId: null, syntheticKnowledgeSetId: null }, page));
+  expect(undecided).toMatchObject({ items: [{ patientId: dense.patientId, resultCount: 1 }], total: 1, resultTotal: 1, disputedTotal: 0 });
+  expect((evidence.find((e) => e.label === 'undecided-results') as { statements: number }).statements).toBe(1);
   const quarantine = await measure('quarantine-page', () => ledger.pageQuarantine(t, page));
   expect([quarantine.total, quarantine.items.map((e) => [e.reportId, e.activeEvaluationIds.length])]).toEqual([1, [[sparse.reportId, 5]]]);
   expect((await measure('disputes-page', () => ledger.pageDisputes(t, page))).total).toBe(25);
@@ -284,7 +288,7 @@ it('resolves the organization once for each statement, not for each row, in ever
   const perRow = (plan: PlanNode) => /app_tenant(_bound)?\(\)/.test(JSON.stringify(plan)); // it stands in a Filter or an Index Cond
   const initPlans = (plan: PlanNode) => nodes(plan).filter((n) => n['Parent Relationship'] === 'InitPlan');
   expect(recorded.flatMap((e) => e.plans.filter((p) => perRow(p.Plan)).map(() => e.label))).toEqual([]);
-  for (const label of ['patients-list', 'patient-detail', 'reports-list', 'report-detail', 'evaluations-page']) {
+  for (const label of ['patients-list', 'patient-detail', 'reports-list', 'report-detail', 'evaluations-page', 'undecided-results']) {
     const plans = recorded.find((e) => e.label === label)!.plans;
     expect([label, plans.every((p) => initPlans(p.Plan).length > 0)]).toEqual([label, true]);
   }

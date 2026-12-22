@@ -67,6 +67,26 @@ Roles: `CLINICAL_READ_ROLES` (reader, clinician, reviewer).
 }
 ```
 
+## `GET /evaluation-results/undecided?page&pageSize`
+
+Roles: `clinician`. Read only. The results of the organization that a first or new decision can be recorded on now, by patient (added 2026-12-22).
+
+```jsonc
+{
+  "data": [{
+    "patientId": "uuid",            // the surviving record of a merged patient
+    "label": "SYN-204", "resultCount": 4,
+    "results": [{ "resultId": "uuid", "evaluationId": "uuid", "drug": "…", "knowledgeStatus": "same" }] // the first three in stored order; or changed, unknown
+  }],
+  "meta": { "page": 1, "pageSize": 20, "total": 1, "totalPages": 1 }, // patients
+  "counts": { "results": 4, "disputedResults": 0 },                  // disputed results are counted, never listed
+  "clinicalUse": "not-approved", "actionable": false
+}
+```
+
+A result is listed when it is `shown`, its evaluation is current and completed, its report's patient link is verified for the file it holds now, no
+decision stands on it, and the cell it cites is not under dispute. The patient waiting longest comes first; strength never affects the order.
+
 ## `ClinicianDecisionDto`
 
 ```jsonc
