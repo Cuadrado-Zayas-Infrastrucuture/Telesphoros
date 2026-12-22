@@ -255,7 +255,11 @@ export class EvaluationsService {
       currentIds,
       links,
       activeDisputes: disputes,
-    } = await ledger.evaluationPage(principal.tenantId, { ...filter, current: current === 'true', knowledgeChanged }, { offset: (page - 1) * pageSize, limit: pageSize });
+    } = await ledger.evaluationPage(
+      principal.tenantId,
+      { ...filter, current: current === 'true', held: filter.held === 'true', knowledgeChanged },
+      { offset: (page - 1) * pageSize, limit: pageSize },
+    );
     const out: EvaluationSummaryDto[] = [];
     for (const record of records) {
       const context = contexts.get(record.id);

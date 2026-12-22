@@ -625,6 +625,8 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
       `WITH matching AS MATERIALIZED (SELECT e.id, e.seq FROM evaluations e
           WHERE e.tenant_id = $1 AND ($2::uuid IS NULL OR e.report_id = $2::uuid) AND ($3::uuid IS NULL OR e.patient_id IN (SELECT patient_group_ids($1, $3::uuid)))
             AND (NOT $4::boolean OR e.id IN (${CURRENT_EVALUATIONS_SQL})) AND ($7::text IS NULL OR e.disposition = $7::text)
+            AND (NOT $11::boolean OR e.disposition = 'held'
+              OR EXISTS (SELECT 1 FROM evaluation_results r WHERE r.tenant_id = $1 AND r.evaluation_id = e.id AND r.outcome = 'held'))
             AND (NOT $8::boolean OR (
               (e.structured_revision_id IS NULL AND $9::text IS NOT NULL AND COALESCE(e.binding->'overlay'->>'baseKnowledgeSetId', e.knowledge_set_id) <> $9::text)
               OR (e.structured_revision_id IS NOT NULL AND $10::text IS NOT NULL AND COALESCE(e.binding->'overlay'->>'baseKnowledgeSetId', e.knowledge_set_id) <> $10::text)
@@ -643,6 +645,7 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
         filterKnowledge,
         filter.knowledgeChanged?.labKnowledgeSetId ?? null,
         filter.knowledgeChanged?.syntheticKnowledgeSetId ?? null,
+        filter.held === true,
       ],
     );
     return {
@@ -680,6 +683,8 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
       const { rows } = await client.query<{
         held_count: string;
         held_oldest: Date | null;
+        held_results_count: string;
+        held_results_oldest: Date | null;
         abstained_count: string;
         abstained_oldest: Date | null;
         no_guideline_count: string;
@@ -693,6 +698,10 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
          SELECT
            (SELECT count(*) FROM current c WHERE c.disposition = 'held') AS held_count,
            (SELECT min(c.created_at) FROM current c WHERE c.disposition = 'held') AS held_oldest,
+           (SELECT count(*) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
+             WHERE r.tenant_id = $1 AND r.outcome = 'held') AS held_results_count,
+           (SELECT min(c.created_at) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
+             WHERE r.tenant_id = $1 AND r.outcome = 'held') AS held_results_oldest,
            (SELECT count(*) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
              WHERE r.tenant_id = $1 AND r.outcome = 'abstained') AS abstained_count,
            (SELECT min(c.created_at) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
@@ -709,6 +718,7 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
       const bucket = (count: string, oldest: Date | null): OperationsCountBucket => ({ count: Number(count), oldestAt: oldest?.toISOString() ?? null });
       return {
         held: bucket(row.held_count, row.held_oldest),
+        heldResults: bucket(row.held_results_count, row.held_results_oldest),
         abstainedResults: bucket(row.abstained_count, row.abstained_oldest),
         noGuidelineResults: bucket(row.no_guideline_count, row.no_guideline_oldest),
         staleKnowledge: bucket(row.stale_count, row.stale_oldest),
