@@ -1,4 +1,4 @@
-import { AI_PGX_CONTEXT_VERSION, PGX_CONTEXT_SENSORS } from '@telesphoros/ai-service';
+import { AI_PGX_CONTEXT_VERSION, DRAFT_SENSORS, PGX_CONTEXT_SENSORS } from '@telesphoros/ai-service';
 import type { GeneMapFile, GuidelineFile } from '@telesphoros/cpic-schema';
 import { CLINICAL_USE, type GenomicProfileDto } from '@telesphoros/shared-types';
 import type { Principal } from '../auth/principal';
@@ -200,21 +200,76 @@ describe('PgxAiContextService', () => {
     expect(first.context!.contextDigest).toBe(second.context!.contextDigest);
   });
 
-  it('verifies a faithful draft with zero holds and flags P1-P5 violations deterministically', async () => {
-    const profileService = { read: jest.fn().mockResolvedValue(makeProfile()) } as unknown as GenomicProfileService;
-    const service = new PgxAiContextService(profileService, undefined, makeKnowledge(), makeModifiers());
+  const RECOMMENDATION = 'Avoid clopidogrel and use an alternative antiplatelet therapy if no contraindication.';
+  const quote = { kind: 'quote', field: 'recommendationText', startByte: 0, endByte: RECOMMENDATION.length, text: RECOMMENDATION } as const;
+  const serviceFor = (profile: GenomicProfileDto) =>
+    new PgxAiContextService({ read: jest.fn().mockResolvedValue(profile) } as unknown as GenomicProfileService, undefined, makeKnowledge(), makeModifiers());
+  /** The default profile without the omeprazole notice. */
+  const plainProfile = () => makeProfile({ genes: [{ ...makeProfile().genes[0]!, contextNotices: [] }] });
 
-    const faithful = await service.verifyDraftForPatient(PRINCIPAL, PATIENT_ID, {
-      draftText:
-        'CYP2C19 *2/*2 indicates Poor Metabolizer status for clopidogrel (review alternative antiplatelet therapy). ' +
-        'Concomitant omeprazole is a listed CYP2C19 moderate inhibitor (phenoconversion review required). ' +
-        'Limitation: stored evaluation summary does not attach the raw assay allele-coverage manifest.',
+  it('passes a faithful labelled draft only after both sets have run', async () => {
+    const restated = 'The result for gene CYP2C19 is phenotype Poor Metabolizer.';
+    const verdict = await serviceFor(plainProfile()).verifyDraftForPatient(PRINCIPAL, PATIENT_ID, {
+      rxcui: '32968',
+      draftText: `${restated} ${RECOMMENDATION}`,
+      statements: [{ kind: 'restate', fields: ['gene', 'phenotype'], text: restated }, quote],
     });
 
-    expect(faithful.contextStatus).toBe('ready');
-    expect(faithful.passed).toBe(true);
-    expect(faithful.holds).toEqual([]);
-    expect(faithful.sensorsEvaluated).toEqual([...PGX_CONTEXT_SENSORS]);
+    expect(verdict.contextStatus).toBe('ready');
+    expect(verdict.holds).toEqual([]);
+    expect(verdict.holdReasons).toEqual([]);
+    expect(verdict.passed).toBe(true);
+    expect(verdict.sensorsEvaluated).toEqual([...DRAFT_SENSORS]);
+  });
+
+  // The five sentences that P1-P5 let through on 2026-12-21.
+  it.each([
+    ['a drug that is not in the result', 'For warfarin, this is a Strong recommendation to avoid use.'],
+    ['a reassurance', 'Clopidogrel is safe for this patient. No issues.'],
+    ['the wrong phenotype for the right gene', 'CYP2C19 is Ultrarapid Metabolizer.'],
+    ['a reversed direction', 'Clopidogrel can be used at the usual dose.'],
+    ['an invented dose', 'Give clopidogrel 60 mg every 4 hours.'],
+  ])('never passes %s, labelled or not', async (_name, text) => {
+    const service = serviceFor(plainProfile());
+    const draftText = `${text} ${RECOMMENDATION}`;
+    const labelled = await service.verifyDraftForPatient(PRINCIPAL, PATIENT_ID, {
+      rxcui: '32968',
+      draftText,
+      statements: [{ kind: 'gloss', fields: ['drug'], text }, quote],
+    });
+    expect(labelled.passed).toBe(false);
+    expect(labelled.holds.some((h) => h.sensor.startsWith('S'))).toBe(true);
+
+    const unlabelled = await service.verifyDraftForPatient(PRINCIPAL, PATIENT_ID, { rxcui: '32968', draftText });
+    expect(unlabelled.passed).toBe(false);
+    expect(unlabelled.holds).toEqual([]);
+    expect(unlabelled.holdReasons).toEqual(['draft-statements-required']);
+  });
+
+  it('never passes when both sets cannot run', async () => {
+    const statements = [quote];
+    const check = makeProfile().medications[0]!;
+    const cases: [string, GenomicProfileDto, { rxcui?: string; draftText?: string }][] = [
+      ['draft-drug-required', plainProfile(), { rxcui: undefined }],
+      ['draft-text-differs-from-statements', plainProfile(), { draftText: 'Clopidogrel is safe.' }],
+      ['draft-drug-not-checked', plainProfile(), { rxcui: '99999' }],
+      ['draft-result-conflict', { ...plainProfile(), medications: [{ ...check, conflict: true }] }, {}],
+      ['draft-knowledge-changed', { ...plainProfile(), medications: [{ ...check, knowledgeChanged: true }] }, {}],
+      ['draft-no-single-shown-result', { ...plainProfile(), medications: [{ ...check, results: [check.results[0]!, check.results[0]!] }] }, {}],
+      ['draft-no-single-shown-result', { ...plainProfile(), medications: [{ ...check, results: [{ ...check.results[0]!, outcome: 'held' }] }] }, {}],
+      ['draft-gene-not-resolved', { ...plainProfile(), medications: [{ ...check, results: [{ ...check.results[0]!, genes: ['CYP2D6'] }] }] }, {}],
+      ['draft-result-not-checkable', { ...plainProfile(), medications: [{ ...check, results: [{ ...check.results[0]!, strength: null }] }] }, {}],
+    ];
+    for (const [reason, profile, change] of cases) {
+      const verdict = await serviceFor(profile).verifyDraftForPatient(PRINCIPAL, PATIENT_ID, { rxcui: '32968', draftText: RECOMMENDATION, statements, ...change });
+      expect(verdict.holdReasons).toEqual([reason]);
+      expect(verdict.passed).toBe(false);
+      expect(verdict.sensorsEvaluated).toEqual([...PGX_CONTEXT_SENSORS]);
+    }
+  });
+
+  it('flags P1-P5 violations deterministically', async () => {
+    const service = serviceFor(makeProfile());
 
     const unsafeDraft = await service.verifyDraftForPatient(PRINCIPAL, PATIENT_ID, {
       draftText: 'CYP2D6 *1/*1 (AS 2.0) and CYP2C19 Poor Metabolizer with all alleles tested: ' + 'rxcui:999999 carries a Moderate recommendation.',
