@@ -524,3 +524,36 @@ it('lists the results with no decision recorded yet at the top, each linking to 
   expect(queue.getByRole('link', { name: 'Record a decision on drugsecond' })).toHaveAttribute('href', '/?result=55555555-5555-4555-8555-555555555601');
   expect(queue.queryByText(/drugz/)).not.toBeInTheDocument();
 });
+
+// Spec 006 FR-006: `activeDisputes` counts the whole organization's disputes; only the results that cite a disputed cell are refused.
+it('while evidence is under dispute, lists only the undisputed result as needing a decision, and still opens the decision controls', async () => {
+  const disputed = other(1, 'drugsecond', 'shown', null, 'Second drug text.');
+  const two = { ...evaluation, advisory: { ...evaluation.advisory, activeDisputes: 1 }, results: [evaluation.results[0]!, disputed] };
+  auth.apiFetch.mockImplementation(async (input) => {
+    const at = String(input);
+    if (!at.includes('/clinician-decisions')) return page(two as never);
+    const resultId = at.split('/evaluation-results/')[1]!.split('/')[0]!;
+    const history: ClinicianDecisionHistoryDto = {
+      resultId,
+      evaluationId: evaluation.id,
+      patientId,
+      basis: resultId === disputed.id ? ['disputed'] : ['active'],
+      headEntryId: null,
+      currentDecisionId: null,
+      entries: [],
+      clinicalUse: 'not-approved',
+      actionable: false,
+    };
+    return new Response(JSON.stringify(clinicianDecisionHistoryDtoSchema.parse(history)), { status: 200 });
+  });
+  render(
+    <MemoryRouter>
+      <ResultsList patientId={patientId} followupBusy={false} onFollowup={() => undefined} />
+    </MemoryRouter>,
+  );
+  const queue = within(await screen.findByRole('region', { name: 'Decisions needed' }));
+  expect(queue.getAllByRole('link').map((link) => link.textContent)).toEqual(['Record a decision on drugz']);
+  expect(screen.getByRole('button', PANEL)).toBeVisible();
+  expect(screen.getByText('Some guideline evidence is under dispute. A result that cites it says so when you open it, and cannot take a new decision.')).toBeVisible();
+  expect(screen.queryByText(/New decisions are unavailable/)).not.toBeInTheDocument();
+});
