@@ -83,7 +83,16 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
         (await c.query<{ id: string; outcome: string }>('SELECT id::text AS id, outcome FROM evaluation_results WHERE evaluation_id = $1 ORDER BY ordinal', [evaluation.id])).rows,
     );
     expect(rows.map((r) => r.outcome)).toEqual(['shown', 'held', 'no-guideline', 'abstained', 'no-published-recommendation']); // control: the fixture is what the tests below assume
-    return { tenant, clinician, reader, report, evaluationId: evaluation.id as string, patientId: report.patientId, shown: rows[0]!.id, idOf: (outcome: string) => rows.find((r) => r.outcome === outcome)!.id };
+    return {
+      tenant,
+      clinician,
+      reader,
+      report,
+      evaluationId: evaluation.id as string,
+      patientId: report.patientId,
+      shown: rows[0]!.id,
+      idOf: (outcome: string) => rows.find((r) => r.outcome === outcome)!.id,
+    };
   }
   type Setup = Awaited<ReturnType<typeof evaluated>>;
   const input = (s: Setup, resultId = s.shown, extra: Partial<ClinicianDecisionInput> = {}): ClinicianDecisionInput => ({
