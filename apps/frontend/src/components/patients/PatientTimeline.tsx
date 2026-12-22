@@ -25,7 +25,8 @@ const PER_ITEM_READ_CAP = 50;
 /**
  * The first slice reads only what the page already reads, plus bounded per-item reads for the visible window (spec §5): one link read per
  * report, one decision history per result, one history per follow-up thread, one read per earlier medication version. No bulk endpoints, no
- * new endpoint. A failed read of one source names that source and leaves the rest standing.
+ * new endpoint. A failed read of one source names that source and leaves the rest standing. Links whose route is switched off in this
+ * environment are left out without a line: retrying cannot bring them back.
  */
 async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: AbortSignal, selectedThreadId: string | null): Promise<TimelineLoad> {
   const failures: TimelineSourceKey[] = [];
