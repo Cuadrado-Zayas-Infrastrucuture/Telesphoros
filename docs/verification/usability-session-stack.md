@@ -47,6 +47,10 @@ Each break was made alone, run and restored. All 14 turned the test red.
 | Refusal of real settings removed | refusals |
 | Copy left as `synthetic: true`; only one signature | the API refuses the list, so the session does not start |
 
+## Repository checks
+
+On the committed files: `test:ci-config` 267 of 267, `test:scripts` 86 of 86, `test:infra` 621 of 621, and the format check passed. The first run of `test:ci-config` failed one test: the investor demo guard's self-test edits the first `LOCAL_PG_BIN:` line in the workflow, which had become the new step's. The new step now sets that value in its command, and the guard is unchanged.
+
 ## A gap in the build
 
 A **withdrawn result** (task 6) cannot be created through the API's routes in this build. Only the lab-report pipeline can withdraw one, and the API refuses that pipeline beside the synthetic assessment. The seed does not work around it, the launcher says so at each start, and the protocol skips task 6.
