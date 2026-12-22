@@ -106,6 +106,15 @@ export async function openPatients(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
 }
 
+/** The Follow-ups page, through Home's "All follow-ups": the side menu does not list it (spec 066 CW-D6). */
+export async function openFollowups(page: Page) {
+  await openWorkspaceNavigation(page);
+  await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'All follow-ups', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups', exact: true })).toBeVisible();
+  return page.getByRole('main');
+}
+
 /** WCAG 2.0/2.1 A and AA violations on the current page, colour contrast included, as "rule (count)" strings. */
 export async function axeViolations(page: Page) {
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { DrugList } from '@telesphoros/shared-types';
-import { axeViolations, openWorkspaceNavigation, signInAs } from '../e2e/helpers';
+import { axeViolations, openFollowups, signInAs } from '../e2e/helpers';
 const drugs: DrugList = JSON.parse(readFileSync(new URL('../../../packages/shared-types/src/drug-list/bundled.json', import.meta.url), 'utf8'));
 const createdPatients = new WeakMap<Page, { api: string; patient: string; headers: { Authorization: string } }>();
 test.afterEach(async ({ page }) => {
@@ -52,10 +52,7 @@ async function fixture(page: Page, earlier = 0) {
   return { patient, thread, label };
 }
 async function openInbox(page: Page) {
-  await openWorkspaceNavigation(page);
-  await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: /^Follow-ups/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups', exact: true })).toBeVisible();
-  const panel = page.getByRole('main');
+  const panel = await openFollowups(page);
   await expect(panel.getByText('Loading follow-ups…', { exact: true })).toHaveCount(0);
   return panel;
 }

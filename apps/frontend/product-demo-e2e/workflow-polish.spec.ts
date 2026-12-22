@@ -27,10 +27,14 @@ test('a roster beyond 20 patients stays searchable, and Attach a report pages to
     const patients = view.getByRole('region', { name: 'Patient records', exact: true });
     await expect(view.getByRole('link', { name: 'Add patient', exact: true })).toBeInViewport();
     await patients.getByRole('textbox', { name: 'Find a patient' }).fill(firstLabel);
-    await expect(patients.getByText(/No match among loaded patients/)).toBeVisible();
+    // Typing alone reaches the server, so the oldest patient is found while it is not on the loaded page (spec 040 D4 as amended).
+    await expect(patients.getByText('Searched all patients: 1 match.', { exact: true })).toBeVisible();
+    await expect(patients.getByRole('link', { name: firstLabel, exact: true })).toBeVisible();
+    // Cleared, the list is the loaded page again, and paging still reaches the same patient.
+    await patients.getByRole('textbox', { name: 'Find a patient' }).fill('');
+    await expect(patients.getByRole('link', { name: firstLabel, exact: true })).toHaveCount(0);
     await patients.getByRole('button', { name: 'More patients' }).click();
     await expect(patients.getByRole('link', { name: firstLabel, exact: true })).toBeVisible();
-    await patients.getByRole('textbox', { name: 'Find a patient' }).fill('');
     expect(await view.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await view.screenshot({ path: info.outputPath('busy-roster.png') });
     // Spec 052 RC1b: the file is attached on Attach a report, whose patient list pages as the Patients list does; the chosen file stays.
