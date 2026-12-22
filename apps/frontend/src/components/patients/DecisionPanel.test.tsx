@@ -143,9 +143,9 @@ function noteCalls() {
   return auth.apiFetch.mock.calls.filter(([path]) => typeof path === 'string' && path.startsWith('/api/v1/notes/'));
 }
 
-function renderPanel() {
+function renderPanel(shown: EvaluationSummaryDto = evaluation) {
   const onFollowup = vi.fn();
-  render(<DecisionPanel evaluation={evaluation} result={result} followupBusy={false} onFollowup={onFollowup} onStale={() => undefined} />);
+  render(<DecisionPanel evaluation={shown} result={result} followupBusy={false} onFollowup={onFollowup} onStale={() => undefined} />);
   return { onFollowup };
 }
 
@@ -276,5 +276,33 @@ describe('DecisionPanel copy decision record (workflow #13 first slice)', () => 
     expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeInTheDocument();
     expect(screen.getByText('Decision record could not be copied.')).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Spec 006 FR-006: a dispute refuses only the results that cite the disputed cell. `activeDisputes` counts the whole organization's, so it
+// decides nothing here; the history's `basis` is the server's answer for this one result.
+describe('DecisionPanel while evidence is under dispute', () => {
+  const disputedSomewhere: EvaluationSummaryDto = { ...evaluation, advisory: { ...evaluation.advisory, activeDisputes: 1 } };
+  const DISPUTED = 'The evidence is under dispute. You cannot record a new decision for this result.';
+
+  it('a dispute on another guideline cell does not stop a decision on this result', async () => {
+    installApi(makeHistory([], null), 'ready');
+    renderPanel(disputedSomewhere);
+    expect(await screen.findByRole('button', { name: 'Record decision' })).toBeEnabled();
+    expect(screen.queryByText(DISPUTED)).not.toBeInTheDocument();
+  });
+
+  it('a dispute on the cell this result cites refuses the decision and says why', async () => {
+    installApi({ ...makeHistory([], null), basis: ['disputed'] }, 'ready');
+    renderPanel(disputedSomewhere);
+    expect(await screen.findByText(DISPUTED)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Record decision' })).not.toBeInTheDocument();
+  });
+
+  it('a result that is disputed and also corrected names both states', async () => {
+    installApi({ ...makeHistory([], null), basis: ['retracted', 'disputed'] }, 'ready');
+    renderPanel(disputedSomewhere);
+    expect(await screen.findByText('New decisions are unavailable for this result. State: retracted, disputed.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Record decision' })).not.toBeInTheDocument();
   });
 });

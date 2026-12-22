@@ -8,14 +8,16 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 
 ## What is here
 
-- `scripts/breakages/catalogue.json`: 82 entries. Each has the rule in plain words, the file, the exact text to find (it must
+- `scripts/breakages/catalogue.json`: 89 entries. Each has the rule in plain words, the file, the exact text to find (it must
   occur once), what to put in its place, the command that runs the guarding tests, and the test title expected to go red.
 - `scripts/breakages/run.mjs`: applies one entry at a time, runs its command, and always puts the file back. Before the first entry of
   each command it runs that command unbroken (the control); an entry only counts when its control was green.
+- `scripts/breakages/catalogue.test.mjs`: part of `pnpm test:scripts`, which CI runs. It fails when an entry's text no longer occurs exactly once
+  in its file, or its test file is gone. It applies nothing.
 - `scripts/breakages/results.json`: written by the runner, never committed (it is in `.gitignore`).
 
 The entries come from: spec 045 slices N2, N3 and N4 (the phenoconversion notices); spec 044 slice B2; spec 049 W1 and W2 (the worklist
-home); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); and spec 052 RC1a and RC1b (retiring the chat). The `source`
+home); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); spec 052 RC1a and RC1b (retiring the chat); and spec 066 S2 (the patient page). The `source`
 field of each entry names the plan section it came from; "designed" means the plan named the rule but not the breakage, so the
 breakage was written for it. RC1a entries marked "adapted" test the rule as it stands after RC1b removed the drawer.
 
@@ -25,7 +27,7 @@ The runner edits source files and runs tests, so it runs only inside an OpenSand
 ([agent policy](../ops/agent-policy.md)):
 
 1. `job_start(runtime="telesphoros")`, then `job_upload_repo`.
-2. `job_exec`: `tele-services` (PostgreSQL and the S3 emulator, needed by the `backend-postgres` tier).
+2. `job_exec`: `tele-services` (PostgreSQL and the S3 emulator, needed by both backend tiers).
 3. `job_exec`: `node scripts/breakages/run.mjs`. It runs every tier except `browser` and prints a table. `--tier`, `--id` and `--list`
    narrow or list it.
 4. Copy the table into the results below, then `job_end`.
@@ -34,11 +36,11 @@ Exit code 0 means every entry was caught. Anything else is a finding to look at,
 
 | Tier | Entries | Needs |
 | --- | --- | --- |
-| `frontend-unit` | 38 | Nothing beyond the image |
-| `backend-memory` | 11 | Nothing beyond the image |
-| `package-unit` | 11 | Nothing beyond the image |
+| `frontend-unit` | 51 | Nothing beyond the image |
+| `backend-memory` | 11 | `tele-services` running: the backend's Jest setup connects to PostgreSQL even for in-memory tests |
+| `package-unit` | 21 | Nothing beyond the image |
 | `backend-postgres` | 4 | `tele-services` running |
-| `browser` | 3 | Playwright and a browser; the job image may not have one. Run with `--tier browser` where a browser exists, or leave for CI on a branch |
+| `browser` | 2 | Playwright and a browser; the job image may not have one. Run with `--tier browser` where a browser exists, or leave for CI on a branch |
 
 ## What each outcome means
 
@@ -48,15 +50,25 @@ Exit code 0 means every entry was caught. Anything else is a finding to look at,
 | `SURVIVED` | The command passed with the rule broken. No test guards the rule: a gap to fix with a test. |
 | `red-elsewhere` | It failed, but not visibly on the expected test. Read the tail in `results.json`: often still a catch by another test, sometimes a type or compile error that hides the real question. |
 | `control-red` | The command was already red unbroken. Fix that first; the entry says nothing yet. |
-| `find-matches-N` / `file-missing` | The code moved since the entry was written. Update the entry. |
+| `find-matches-N` / `file-missing` | The code moved since the entry was written. Update the entry (see "When the code moves"). |
 
 Expected survivor, named in advance: **W1-5** (another tenant's held evaluations). Removing the tenant condition from the query may
 still be hidden by row-level security, which is the point of having both. A survivor there says the query alone is not what keeps
 tenants apart, not that tenants leak.
 
+## When the code moves
+
+`pnpm test:scripts` names each entry that no longer fits. Find where the rule lives now (`git log` on the old file) and update `file`, `find`,
+`replace`, `command` and `expectRed`; then run the entry in a sandbox job and see it caught. If the rule itself is gone, remove the entry and say why
+here. Do not point an entry at an easier line only to turn it green: a breakage that survives is a finding.
+
+Removed: **B2-7** ("in the synthetic staging, 'Record a decision' is a disabled button"), 2026-12-22. The founder reversed that rule on
+2026-12-13: decisions are on in the synthetic staging ([status](../status/2026-12-13-first-use-severity-1.md), F2).
+
 ## Results
 
-Not run yet. The founder runs it in a sandbox job and fills in the last column.
+The 14 entries repaired on 2026-12-22 were run that day in sealed jobs, and all were caught. So were the 8 entries of spec 066 S2, B2-8 where its text is now, and N3-3, whose replacement had been invalid code and now hides the line. The others have not been run yet: the founder runs
+them in a sandbox job and fills in the last column.
 
 | Breakage | Slice | Tier | Rule | Outcome |
 | --- | --- | --- | --- | --- |
@@ -64,32 +76,31 @@ Not run yet. The founder runs it in a sandbox job and fills in the last column.
 | N2-2 | N2 (spec 045) | backend-memory | A notice needs the modifier to be listed against a gene the row's matching results used (PN-2). | |
 | N2-3 | N2 (spec 045) | backend-memory | A row with no matching result has no genes and so no notice, whatever the patient takes (rule 3). | |
 | N2-4 | N2 (spec 045) | backend-memory | A gene's card carries a notice for every current active medication listed against that gene (rule 4, D9). | |
-| N2-5 | N2 (spec 045) | backend-memory | With no modifier list loaded the profile says so and carries no notices (rule 7, PN-6). | |
+| N2-5 | N2 (spec 045) | backend-memory | With no modifier list loaded the profile says so and carries no notices (rule 7, PN-6). | caught, 2026-12-22 |
 | N2-6 | N2 (spec 045) | backend-memory | Each notice carries the list's source locator (table and row) exactly as loaded (PN-7). | |
 | N3-1 | N3 (spec 045) | frontend-unit | The row says an inhibitor 'lowers' and an inducer 'raises' gene activity (N3-D3). | |
 | N3-2 | N3 (spec 045) | frontend-unit | Every notice the server sends is shown on the row, in the order sent; none is dropped. | |
-| N3-3 | N3 (spec 045) | frontend-unit | The coverage line under the medications heading is always shown, 'not checked yet' included (N3-D2, PN-6). | |
+| N3-3 | N3 (spec 045) | frontend-unit | The coverage line under the medications heading is always shown, 'not checked yet' included (N3-D2, PN-6). | caught (2026-12-22) |
 | N3-4 | N3 (spec 045) | frontend-unit | The gene's card gives each notice's source on the line under it (PN-7). | |
 | N3-5 | N3 (spec 045) | frontend-unit | A null source row is left out of the evidence's source line, never printed as 'row null' (PN-7). | |
 | N3-6 | N3 (spec 045) | frontend-unit | The evidence links a notice's source only over https; any other scheme is named but not linked. | |
 | N4-1 | N4 (spec 045) | backend-memory | A candidate notice with nothing affected is left out (N4-D1, rule 3). | |
 | N4-2 | N4 (spec 045) | backend-memory | A checked drug the patient already takes gets no candidate notice (rule 8). | |
-| N4-3 | N4 (spec 045) | backend-memory | candidateNotices appear only on the ?rxcui= check, never on a current medication's row (rule 1, N4-D2). | |
+| N4-3 | N4 (spec 045) | backend-memory | A current medication's row never carries candidateNotices; they belong to the ?rxcui= check and, since spec 056, to class peers (rule 1, N4-D2). | caught, 2026-12-22 |
 | N4-4 | N4 (spec 045) | backend-memory | The checked drug itself is listed as affected (self: true) when its own results rest on the gene (rule 2). | |
 | N4-5 | N4 (spec 045) | frontend-unit | When only the checked drug is affected, the screen speaks of its own guidance alone. | |
 | N4-6 | N4 (spec 045) | frontend-unit | The checked drug's candidate notice puts its source terms and locator under the row's opened evidence (PN-7). | |
-| B2-1 | B2 (spec 044) | package-unit | A glossary entry marked signed must name at least two pharmacists. | |
+| B2-1 | B2 (spec 044) | package-unit | A signed glossary entry names at least one pharmacist (single-pharmacist governance, 2026-12-14). | |
 | B2-2 | B2 (spec 044) | package-unit | A draft glossary entry may not name any signers. | |
 | B2-3 | B2 (spec 044) | package-unit | Every glossary signature carries a real ISO date. | |
 | B2-4 | B2 (spec 044) | package-unit | An alias belongs to one entry only, compared ignoring letter case and repeated spaces. | |
 | B2-5 | B2 (spec 044) | package-unit | A screen string opens a glossary entry only on a whole-alias match; nothing is guessed. | |
 | B2-6 | B2 (spec 044) | frontend-unit | The glossary drawer says 'Draft: not yet reviewed by a pharmacist.' on an unsigned entry. | |
-| B2-7 | B2 (spec 044) | frontend-unit | In the synthetic staging, 'Record a decision' is a disabled button with its sentence beside it. | |
-| B2-8 | B2 (spec 044) | frontend-unit | The signed-knowledge label shows only on a row with a result made with the signed knowledge scope. | |
+| B2-8 | B2 (spec 044) | frontend-unit | The signed-knowledge label shows only on a row with a result made with the signed knowledge scope. | caught (2026-12-22) |
 | B2-9 | B2 (spec 044) | backend-memory | Each profile result carries its evaluation's stored scope, copied unchanged (B2-D5). | |
 | B2-10 | B2 (spec 044) | browser | A glossary word on the screen is a 44 px target. | |
-| W1-1 | W1 (spec 049) | backend-postgres | The PostgreSQL list really applies the disposition filter. | |
-| W1-2 | W1 (spec 049) | backend-postgres | The evaluations service passes the disposition parameter on to the ledger read. | |
+| W1-1 | W1 (spec 049) | backend-postgres | The PostgreSQL list really applies the disposition filter. | caught, 2026-12-22 |
+| W1-2 | W1 (spec 049) | backend-postgres | The evaluations service passes the disposition parameter on to the ledger read. | caught, 2026-12-22 |
 | W1-3 | W1 (spec 049) | package-unit | The disposition parameter accepts only held or evaluated; any other value is a 400. | |
 | W1-4 | W1 (spec 049) | backend-postgres | meta.total counts the whole filtered set, not the rows on the page. | |
 | W1-5 | W1 (spec 049) | backend-postgres | Another tenant's held evaluations never appear in the filtered list. | |
@@ -98,27 +109,27 @@ Not run yet. The founder runs it in a sandbox job and fills in the last column.
 | W2-3 | W2 (spec 049) | frontend-unit | An empty held-results section says so in its fixed sentence (WL-3). | |
 | W2-4 | W2 (spec 049) | frontend-unit | If one section fails, the page and the other section stay up (WL-1). | |
 | W2-5 | W2 (spec 049) | browser | Every control on the worklist, each held-result line included, is a 44 px target (WL-10). | |
-| H1-1 | H1 (spec 051) | package-unit | An article that says signed names at least two pharmacists, and a draft names none. | |
+| H1-1 | H1 (spec 051) | package-unit | An article that says signed names at least one pharmacist, and a draft names none. | |
 | H1-2 | H1 (spec 051) | package-unit | The patient-question refusal sentence follows the same signing rule as an article. | |
 | H1-3 | H1 (spec 051) | package-unit | Article text is plain: no web address outside links. | |
 | H1-4 | H1 (spec 051) | package-unit | An article cannot link to a route that has a parameter, such as the patient page. | |
 | H1-5 | H1 (spec 051) | package-unit | No article reassures: none says safe, no interaction, not affected or none. | |
 | H2-1 | H2 (spec 051) | frontend-unit | Help checks for a patient question before it searches, and does not search one (spec 053 C1: in answerFor). | |
-| H2-2 | H2 (spec 051) | frontend-unit | A refused question shows the fixed refusal sentence from packages/help-content. | |
+| H2-2 | H2 (spec 051) | frontend-unit | A refused question shows the fixed refusal sentence from packages/help-content. | caught, 2026-12-22 |
 | H2-3 | H2 (spec 051) | frontend-unit | A match is weak when the best result covers fewer than half the words. | |
 | H2-4 | H2 (spec 051) | frontend-unit | An article is never listed for a role it excludes. | |
-| H2-5 | H2 (spec 051) | frontend-unit | A quoted draft article shows the draft line. | |
-| H2-6 | H2 (spec 051) | browser | Nothing the person types is sent: asking makes no API request. | |
+| H2-5 | H2 (spec 051) | frontend-unit | A quoted article always shows its review line: that it is a draft, or who signed it and when. | caught, 2026-12-22 |
+| H2-6 | H2 (spec 051) | frontend-unit | A question about a patient is never sent to the server; only a product question may be. | caught, 2026-12-22 |
 | C1-1 | C1 (spec 053) | frontend-unit | The refusal is decided before any search: searching first and refusing only when nothing matches is caught. | |
-| C1-2 | C1 (spec 053) | frontend-unit | The conversation is cleared when the drawer closes (spec 053 section 1). | |
-| C1-3 | C1 (spec 053) | frontend-unit | Only the last 20 exchanges are kept on screen (C1-D2). | |
-| C1-4 | C1 (spec 053) | frontend-unit | A chosen article joins the conversation with no message from the person, who typed nothing (C1-D1). | |
-| C1-5 | C1 (spec 053) | frontend-unit | A blank box sends nothing. | |
-| C2-1 | C2b (spec 053) | package-unit | HC1: a cited passage must be a byte-exact span of the cited article. | |
-| C2-2 | C2b (spec 053) | package-unit | HC2: a cited article must have been in the prompt. | |
+| C1-2 | C1 (spec 053) | frontend-unit | Clear empties the conversation, which otherwise stays while the person moves between pages (UI slice 3). | caught, 2026-12-22 |
+| C1-3 | C1 (spec 053) | frontend-unit | Only the last 20 exchanges are kept on screen (C1-D2). | caught, 2026-12-22 |
+| C1-4 | C1 (spec 053) | frontend-unit | A chosen article joins the conversation with no message from the person, who typed nothing (C1-D1). | caught, 2026-12-22 |
+| C1-5 | C1 (spec 053) | frontend-unit | A blank box sends nothing. | caught, 2026-12-22 |
+| C2-1 | C2b (spec 053) | package-unit | HC1: a cited passage must be a byte-exact span of the cited article. | caught, 2026-12-22 |
+| C2-2 | C2b (spec 053) | package-unit | HC2: a cited article must have been in the prompt. | caught, 2026-12-22 |
 | C2-3 | C2b (spec 053) | package-unit | HC3: every meaning-carrying word of a sentence must be in its cited passage (HC-D5). | |
 | C2-4 | C2b (spec 053) | package-unit | HC4: an answer never names a drug from the bundled list. | |
-| C2-5 | C2b (spec 053) | package-unit | HC5: an answer never reassures. | |
+| C2-5 | C2b (spec 053) | package-unit | HC5: an answer never reassures. | caught, 2026-12-22 |
 | C2-6 | C2b (spec 053) | package-unit | HC6: an answer has no markup or links. | |
 | C2-7 | C2b (spec 053) | package-unit | The refusal rule runs before the model: a refused question never reaches it. | |
 | C2-8 | C2b (spec 053) | package-unit | The model's out-of-scope flag becomes the refusal and never releases anything (HL-D3). | |
@@ -142,9 +153,26 @@ Not run yet. The founder runs it in a sandbox job and fills in the last column.
 | RC1B-1 | RC1b (spec 052) | frontend-unit | The sidebar has no Chat entry for any role (RC-6). | |
 | RC1B-2 | RC1b (spec 052) | frontend-unit | An old /chat link or bookmark lands on the home, never on an error (RC-5, RC-D2). | |
 | RC1B-3 | RC1b (spec 052) | frontend-unit | The home holds no box for typed questions (RC-1). | |
+| CW2-1 | CW S2 (spec 066) | frontend-unit | A medicine another medicine can change says so on the list, before it is opened (CW-4). | caught (2026-12-22) |
+| CW2-2 | CW S2 (spec 066) | frontend-unit | A recommended medicine that also has a held result says so on the list and when open (CW-4). | caught (2026-12-22) |
+| CW2-3 | CW S2 (spec 066) | frontend-unit | The medicines without a guideline always carry 'This does not mean it is safe.' (CW-2). | caught (2026-12-22) |
+| CW2-4 | CW S2 (spec 066) | frontend-unit | A medicine with something to say is never among those behind 'Show more' (CW-4). | caught (2026-12-22) |
+| CW2-5 | CW S2 (spec 066) | frontend-unit | When the results for drugs off the list cannot be read, the page says so and never looks as if there are none. | caught (2026-12-22) |
+| CW2-6 | CW S2 (spec 066) | frontend-unit | A link to a result that is not stored opens nothing, never another drug's result. | caught (2026-12-22) |
+| CW2-7 | CW S2 (spec 066) | frontend-unit | Changing tab keeps an unsaved form (A6). | caught (2026-12-22) |
+| CW2-8 | CW S2 (spec 066) | frontend-unit | Only results a second person confirmed as this patient's are listed for drugs off the medication list. | caught (2026-12-22) |
 
 ## How this was checked
 
 In the cloud session, without running code: a script read each entry and confirmed that its file exists, that its find text occurs
 exactly once, that its command names a test file that exists, and that the expected title occurs in that file. No test was run and
 no breakage was applied.
+
+On 2026-12-22, 15 entries no longer fitted the code. Fourteen were repaired and run in sealed jobs on an image whose lockfile matched `main`. For each,
+the control was green, the runner said `caught`, and a second pass confirmed that the expected test was itself among the failures. That pass was
+needed because the runner only looks for the title anywhere in the output. What changed in meaning:
+
+- **H2-5, H2-6, C1-2 and N4-3** state the rule as it stands now: articles are signed, a product question may go to the server, the conversation stays
+  between pages, and class peers carry candidate notices. H2-6 moved from the browser tier to a unit test, so a sealed job can run it.
+- **C1-5** breaks the shared input box, not the Help page. Both refuse blank text, so removing the page's check alone changes nothing and
+  survives; the box is what decides, and its own test guards it.

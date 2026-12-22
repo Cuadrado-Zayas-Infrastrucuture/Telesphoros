@@ -13,7 +13,7 @@
     "format:check": "prettier --check \"{apps,packages}/*/{src,test}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}\"",
     "typecheck": "node scripts/workspace-build/workspace.cjs run typecheck",
     "test": "pnpm test:scripts && node scripts/workspace-build/workspace.cjs run test",
-    "test:scripts": "node --test scripts/drug-list/build.test.mjs scripts/workspace-build/workspace.test.cjs scripts/workspace-build/versions.test.cjs scripts/lint/type-imports.test.mjs scripts/lint/prettier-scope.test.mjs scripts/local-storage/operations.test.cjs scripts/local-storage/product-demo-ci.test.cjs scripts/local-review/sign-vocabulary.test.mjs",
+    "test:scripts": "node --test scripts/drug-list/build.test.mjs scripts/workspace-build/workspace.test.cjs scripts/workspace-build/versions.test.cjs scripts/lint/type-imports.test.mjs scripts/lint/prettier-scope.test.mjs scripts/local-storage/operations.test.cjs scripts/local-storage/product-demo-ci.test.cjs scripts/local-review/sign-vocabulary.test.mjs scripts/breakages/catalogue.test.mjs",
     "build": "node scripts/workspace-build/workspace.cjs run build",
     "test:infra": "node --test infrastructure/terraform/guard.test.mjs",
     "test:ci-config": "node --test .github/ci/*.test.mjs",
