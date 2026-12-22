@@ -113,7 +113,7 @@ import { bearer } from './helpers/tokens';
     await followup(await decide(gone)).expect(400);
   });
 
-  it('keeps medications and follow-ups under the patient they were written for: the merged-away patient’s are not listed on the surviving one', async () => {
+  it('keeps a medication under the patient it was written for: the merged-away patient’s is not listed on the surviving one', async () => {
     const { c1, kept, gone } = await mergedPair();
     const medication = await post(c1, `/patients/${gone.patientId}/medications`, {
       requestId: randomUUID(),
