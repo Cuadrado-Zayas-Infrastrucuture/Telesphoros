@@ -14,7 +14,7 @@ Every slice starts and ends the same way:
 - [x] T103 Group, count and order in SQL and in memory. Test A2 and A3 on PostgreSQL.
 - [x] T104 Add the strict client schema and reader. Point `HomeLabOrders` at it. A1 passes.
 - [x] T105 Build `/lab-orders`: groups, both filters, paging, loading, empty, failed and switched-off states, role guard.
-- [ ] T106 Add the side menu item. Browser test at 375 and 1280 px with axe. *The menu item is in and tested. The browser test is written but has not run yet; see the [verification record](../../docs/verification/lab-orders-page.md).*
+- [x] T106 Add the side menu item. Browser test at 375 and 1280 px with axe. *Results: [verification record](../../docs/verification/lab-orders-page.md).*
 
 ## S2: patient page
 
