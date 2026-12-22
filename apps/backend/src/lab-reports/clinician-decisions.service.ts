@@ -122,7 +122,10 @@ function toAppError(error: unknown): unknown {
     return AppException.conflictBecause('decision-binding-mismatch', 'The evaluation or patient named does not match this result.');
   }
   if (error instanceof ClinicianDecisionBasisError) {
-    return AppException.conflictBecause('decision-basis-unavailable', 'This result is not on a current, undisputed, unheld evaluation, so no decision can be recorded on it.');
+    return AppException.conflictBecause(
+      'decision-basis-unavailable',
+      'A decision can be recorded only on a result that shows a recommendation, on a current evaluation whose evidence is not under dispute.',
+    );
   }
   if (error instanceof ClinicianDecisionStaleError) return AppException.conflictBecause('decision-stale', 'The history changed: read it again and name its newest entry.');
   if (error instanceof ClinicianDecisionNotAuthorError) {

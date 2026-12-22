@@ -24,7 +24,7 @@ export interface ResultBasis {
   evaluationId: string;
   patientId: string;
   basis: CdrBasis[];
-  /** The basis rule (`cdr-eligibility-v1`) allows a new entry: the basis is `active` and the result is not held. */
+  /** The basis rule (`cdr-eligibility-v1`) allows a new entry: the basis is `active` and the result is `shown`. Every entry kind is held to it. */
   eligible: boolean;
 }
 

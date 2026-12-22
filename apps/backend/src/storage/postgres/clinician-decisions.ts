@@ -94,7 +94,7 @@ function toBasis(row: BasisRow): ResultBasis {
     evaluationId: row.evaluation_id,
     patientId: row.patient_id,
     basis,
-    eligible: basis.length === 1 && basis[0] === 'active' && row.outcome !== 'held',
+    eligible: basis.length === 1 && basis[0] === 'active' && row.outcome === 'shown',
   };
 }
 

@@ -138,6 +138,47 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
     },
   );
 
+  it('an entry stored on a no-guideline result before the rule covered it stays readable, but cannot be amended, withdrawn or replaced; on a shown result it can (control)', async () => {
+    const s = await evaluated();
+    // What the repository did before the outcome was checked: the row and its event, without the basis check.
+    const storeUnchecked = async (first: ClinicianDecisionInput) => {
+      const session = await Session.open(db.appUrl, `cdr-old-${randomUUID().slice(0, 6)}`, s.tenant, s.clinician);
+      try {
+        const row = await insertDecisionRow(session.client as never, s.tenant, s.clinician, first, async () => {
+          throw new Error('no note in this test');
+        });
+        if (!('inserted' in row)) throw new Error('expected a new row');
+        const { rows } = await session.client.query<{ e: string }>('SELECT ledger_event_id::text AS e FROM clinician_result_decisions WHERE id = $1', [row.inserted]);
+        await appendEvent(OPEN_GATE, s.tenant, session.client, 'clinician_result_decisions', row.inserted, rows[0]!.e);
+        await session.commit();
+        return row.inserted;
+      } finally {
+        await session.close();
+      }
+    };
+    const next = (resultId: string, previousEntryId: string): ClinicianDecisionInput[] => [
+      input(s, resultId, { entryKind: 'amendment', previousEntryId }),
+      input(s, resultId, { entryKind: 'entered-in-error', previousEntryId, response: null }),
+      input(s, resultId, { previousEntryId }),
+    ];
+
+    const old = s.idOf('no-guideline');
+    const first = input(s, old);
+    const id = await storeUnchecked(first);
+    for (const entry of next(old, id)) await expect(repo.insertClinicianDecision(s.tenant, s.clinician, entry)).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
+    const history = await repo.clinicianDecisionHistory(s.tenant, old);
+    expect(history?.entries.map((e) => [e.id, e.entryKind, e.response])).toEqual([[id, 'decision', 'accepted']]);
+    const replay = await repo.insertClinicianDecision(s.tenant, s.clinician, first); // a retry of the stored request still finds it
+    expect([replay.created, replay.record.id]).toEqual([false, id]);
+
+    let head = await storeUnchecked(input(s));
+    for (const [index, kind] of ['amendment', 'entered-in-error', 'decision'].entries()) {
+      const stored = await repo.insertClinicianDecision(s.tenant, s.clinician, next(s.shown, head)[index]!);
+      expect([stored.created, stored.record.entryKind]).toEqual([true, kind]);
+      head = stored.record.id as string;
+    }
+  });
+
   describe('a direct INSERT as the application role (T01, roles, rules)', () => {
     it('a correctly bound row by a clinician is accepted up to its missing ledger event (control)', async () => {
       const s = await evaluated();
