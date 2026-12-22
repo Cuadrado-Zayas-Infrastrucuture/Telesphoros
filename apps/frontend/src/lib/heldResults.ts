@@ -1,4 +1,4 @@
-import { ErrorCode, evaluationSummaryDtoSchema, paginatedSchema } from '@telesphoros/shared-types';
+import { ErrorCode, evaluationSummaryDtoSchema, paginatedSchema, type EvaluationSummaryDto } from '@telesphoros/shared-types';
 import { SubmitError, type ApiFetch } from './api';
 import { getPatient } from './patientDemographics';
 
@@ -15,14 +15,15 @@ export interface HeldRow {
   label: string | null;
   /** The hold in its fixed words (`hold.message`, then what a reviewer does about it), never text from a report. */
   hold: string;
+  /** The two parts of `hold` on their own: why it is held, and the next step (null when the hold names none). */
+  holdMessage: string;
+  holdAction: string | null;
 }
 
 /** One row of the held queue: the worklist row plus what the queue filters and sorts by. */
 export interface HeldQueueRow extends HeldRow {
   /** When the evaluation was recorded, so the queue can sort oldest first. */
   createdAt: string;
-  /** The hold's fixed message on its own, so the reason filter can name it. */
-  holdMessage: string;
 }
 
 /** `off`: the evaluations route is switched off in this environment (WL-7), a state and not a failure. */
@@ -53,7 +54,7 @@ export async function readHeldResults(apiFetch: ApiFetch, signal: AbortSignal): 
       evaluationId: evaluation.id,
       patientId: evaluation.patientId,
       label: labels.get(evaluation.patientId) ?? null,
-      hold: evaluation.hold ? `${evaluation.hold.message} ${evaluation.hold.reviewerAction}` : 'On hold.',
+      ...holdWords(evaluation.hold),
     })),
   };
 }
@@ -85,11 +86,16 @@ export async function readHeldResultsPage(apiFetch: ApiFetch, page: number, sign
         evaluationId: evaluation.id,
         patientId: evaluation.patientId,
         label: labels.get(evaluation.patientId) ?? null,
-        hold: evaluation.hold ? `${evaluation.hold.message} ${evaluation.hold.reviewerAction}` : 'On hold.',
+        ...holdWords(evaluation.hold),
         createdAt: evaluation.createdAt,
-        holdMessage: evaluation.hold?.message ?? 'On hold.',
       })),
   };
+}
+
+/** A hold's fixed words, whole and in its two parts. */
+function holdWords(hold: EvaluationSummaryDto['hold']): Pick<HeldRow, 'hold' | 'holdMessage' | 'holdAction'> {
+  if (!hold) return { hold: 'On hold.', holdMessage: 'On hold.', holdAction: null };
+  return { hold: `${hold.message} ${hold.reviewerAction}`, holdMessage: hold.message, holdAction: hold.reviewerAction };
 }
 
 /** The patient's synthetic label, or null when it cannot be read: the row then shows the identifier (WL-9). */

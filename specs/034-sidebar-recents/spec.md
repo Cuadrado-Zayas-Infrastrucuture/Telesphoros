@@ -25,3 +25,9 @@
 ## Out of scope
 
 Backend APIs; the one-screen preview's `WorkspaceBar` (`/local-workspace`); the unfinished-uploads wording and controls (`fix/unfinished-uploads` owns `ReportStatusText`, `PastReports` and `WorkspaceConversation`).
+
+## Amended on 2026-12-22
+
+[Spec 066](../066-clinician-workspace/spec.md) CW-D6 shortens the menu: D1's block is Home, Patients, Lab orders, Reports, then Review, Usage and
+Operations by role, then Help. D3 (Recents) is gone: the Reports page lists the newest first and offers Remove for an unfinished upload. D6
+holds: Attach a report opens from Home and Reports, Follow-ups from Home, and Quick jump from the account menu (D4) and by its keys.

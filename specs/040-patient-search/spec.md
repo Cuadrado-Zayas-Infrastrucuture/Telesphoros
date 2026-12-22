@@ -47,6 +47,12 @@ route, no change to patient creation, merging, demographics, reports or any clin
 | D4 | When the roster asks the server | (a) On Enter or a "Search all patients" button, offered only while more pages remain; typing filters the loaded rows at once, as now. (b) As you type, after a pause, always. (c) As you type, only while more pages remain | (a). One request per deliberate search, a scope change the clinician chose, and no list that redraws under the pointer while typing. When every page is loaded, the loaded filter already searches everything and no request is needed | Approved 2026-11-13 |
 | D5 | Slices | (a) Three draft PRs in order: A the API and shared types, B the roster, C the two pickers. (b) A and B now; the pickers in a later spec. (c) One PR | (a). A is inert until B uses it and can ship alone. B and C each change a screen and each get a browser check the founder runs from written steps, as the 2026-11-13 decisions set for the workspace panels; C changes two upload surfaces that B does not touch | Approved 2026-11-13 |
 
+**D4 amended on 2026-12-22** (founder, with [spec 066](../066-clinician-workspace/spec.md) section 9.1): the roster now does (c). Typing still
+filters the loaded rows at once; while more pages remain, the server is asked once the typing stops, or at once on Enter or "Search all
+patients". When every patient is loaded, typing only filters. PS-10 and PS-12 hold unchanged: only a 200 says every patient was searched, any
+other answer keeps the loaded rows and says so, and an older answer never replaces a newer one. While the answer is awaited, nothing says there
+is no match. Home has the same search. The upload page still searches on request.
+
 ## Done when
 
 1. Slice A: every test in `plan.md` was seen failing before the code and passing after, on the in-memory, PostgreSQL and PostgreSQL plus S3

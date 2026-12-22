@@ -19,31 +19,13 @@ async function withinSafeArea(page: Page, control: Locator) {
 
 test('the page, navigation and home controls stay inside device safe areas', async ({ page }, info) => {
   await cutout(page);
-  const signedIn = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/me');
   await signInAs(page, 'alice', '/workspace');
-  const me = await signedIn;
-  const api = new URL(me.url()).origin;
-  const headers = { Authorization: me.request().headers().authorization! };
-  // Fill a real first page of Recents (specs/034 D3): a long panel must keep its foot, the account row, above the home indicator too.
-  const patient = await page.request.post(`${api}/api/v1/patients`, { headers, data: { label: `SYN-SAFE-${crypto.randomUUID().slice(0, 8)}`, requestId: crypto.randomUUID() } });
-  expect(patient.ok()).toBe(true);
-  const patientId = ((await patient.json()) as { id: string }).id;
-  for (let index = 0; index < 20; index++) {
-    const added = await page.request.post(`${api}/api/v1/reports`, {
-      headers,
-      data: { patientId, type: 'structured', filename: `safe-area-${index}.json`, sizeBytes: 64, requestId: crypto.randomUUID() },
-    });
-    expect(added.ok()).toBe(true);
-  }
   // Visit home, then use its account link to remount a fresh workspace panel.
   // A second sign-in would use the identity provider's existing session and skip its persona picker.
   await page.locator('header.workspace-navigation a[href="/"]').click();
   await page.getByRole('link', { name: 'Open workspace', exact: true }).click();
-  // "Open workspace" opens the worklist home (spec 049); its quick actions are the controls to check (the chat is gone, spec 052 RC1b).
-  await expect(page.getByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
-  await openWorkspaceNavigation(page);
-  await expect(page.getByRole('list', { name: 'Recent reports' }).getByRole('listitem')).toHaveCount(20);
-  if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: 'Workspace navigation', exact: true }).click();
+  // "Open workspace" opens the worklist home (spec 049); its Attach a report is the control to check (the chat is gone, spec 052 RC1b).
+  await expect(page.getByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
   await expect(page.locator('body')).toHaveCSS('padding-top', '24px');
   await expect(page.locator('body')).toHaveCSS('padding-left', '32px');
   await expect(page.locator('body')).toHaveCSS('padding-right', '32px');

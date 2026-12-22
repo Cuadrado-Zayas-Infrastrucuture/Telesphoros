@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
-import { Button } from '@/components/ui/Button';
+import { HomeFailure } from '@/components/workspace/HomeFailure';
+import { HomeRow } from '@/components/workspace/HomeRow';
+import { HomeSection } from '@/components/workspace/HomeSection';
 import { openLabOrderGroup, readOpenLabOrders, type OpenLabOrdersRead } from '@/lib/labOrders';
 import { labOrderPatientPath } from '@/lib/labOrderPatientPath';
 import { labOrderTiming, OPEN_LAB_ORDER_GROUP_LABELS } from '@/lib/labOrdersWords';
@@ -31,18 +33,15 @@ export function HomeLabOrders() {
   }, [apiFetch, attempt]);
   const current = result?.attempt === attempt ? result : null;
   const read = current?.read;
+  const orders = read?.state === 'listed' ? read.orders : [];
   return (
-    <section aria-label="Lab turnaround queue" className="flex w-full flex-col gap-2 text-sm">
-      <h2 className="font-medium">Lab turnaround queue</h2>
+    <HomeSection name="Lab orders" quiet={orders.length === 0}>
       {current?.failed ? (
-        <>
-          <p>Lab turnaround queue could not be loaded.</p>
-          <Button variant="outline" size="sm" className="self-start" onClick={() => setAttempt((value) => value + 1)}>
-            Retry lab orders
-          </Button>
-        </>
+        <HomeFailure retry="Retry lab orders" onRetry={() => setAttempt((value) => value + 1)}>
+          Lab orders could not be loaded.
+        </HomeFailure>
       ) : !read ? (
-        <p className="text-muted-foreground">Loading lab turnaround queue…</p>
+        <p className="text-muted-foreground">Loading lab orders…</p>
       ) : read.state === 'off' ? (
         <p className="text-muted-foreground">Lab orders are switched off in this environment. This does not mean no orders are open.</p>
       ) : read.total === 0 ? (
@@ -50,28 +49,23 @@ export function HomeLabOrders() {
       ) : (
         <>
           <ul className="divide-y divide-divider">
-            {read.orders.map((order) => (
-              <li key={order.id} className="flex flex-col py-1">
-                <Link
-                  className="inline-flex min-h-control items-center font-medium underline-offset-2 wrap-anywhere hover:underline"
-                  to={labOrderPatientPath(order.patientId, roles)}
-                >
-                  <span className="slashed-zero">
-                    {order.orderNumber} — {order.panelDisplay}
-                  </span>
-                </Link>
-                <p className="text-muted-foreground">{[OPEN_LAB_ORDER_GROUP_LABELS[openLabOrderGroup(order)!], labOrderTiming(order)].filter(Boolean).join(' · ')}</p>
-              </li>
+            {orders.map((order) => (
+              <HomeRow
+                key={order.id}
+                to={labOrderPatientPath(order.patientId, roles)}
+                who={order.orderNumber}
+                what={order.panelDisplay}
+                detail={[OPEN_LAB_ORDER_GROUP_LABELS[openLabOrderGroup(order)!], labOrderTiming(order)].filter(Boolean).join(' · ')}
+              />
             ))}
           </ul>
-          <p className="text-muted-foreground">
-            {read.total} open lab {read.total === 1 ? 'order' : 'orders'} in all.
-          </p>
-          <Link className="inline-flex min-h-control items-center self-start font-medium text-primary underline-offset-2 hover:underline" to="/lab-orders">
-            View all lab orders
-          </Link>
+          {read.total > orders.length && (
+            <Link className="inline-flex min-h-control items-center self-start text-primary underline-offset-2 hover:underline" to="/lab-orders">
+              View all {read.total} open lab orders
+            </Link>
+          )}
         </>
       )}
-    </section>
+    </HomeSection>
   );
 }

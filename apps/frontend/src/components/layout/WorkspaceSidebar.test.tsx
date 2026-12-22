@@ -12,13 +12,8 @@ const primary = async () => {
   await screen.findByRole('button', { name: /^(Collapse|Expand) sidebar$/ });
   return within(screen.getByRole('navigation', { name: 'Primary' }));
 };
-/** The links above Recents (Recents loads on its own; its rows are checked separately). */
-const linkNames = async () =>
-  (await primary())
-    .getAllByRole('link')
-    .filter((link) => !link.closest('.workspace-recents'))
-    .map((link) => link.textContent);
-/** The panel's items in order: links by their text, Follow-ups and Recents by their names (specs/034 D1). */
+const linkNames = async () => (await primary()).getAllByRole('link').map((link) => link.textContent);
+/** The panel's items in order, by their fixed names (specs/034 D1). */
 const panelItems = async () => {
   await primary();
   return [...screen.getByRole('navigation', { name: 'Primary' }).querySelectorAll<HTMLElement>('[data-panel-item]')].map((item) => item.dataset.panelItem);
@@ -63,8 +58,10 @@ afterEach(() => {
 describe('one sidebar for every signed-in page (specs/018-unified-sidebar)', () => {
   it('frames Settings with the sidebar, holding the feature panel for a clinician', async () => {
     open('/settings', ['clinician']);
-    // Follow-ups is a link to its page now (specs/041 C2), not a button that opened a drawer; so is Help (spec 053 C1b).
-    expect(await linkNames()).toEqual(['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Help']);
+    expect(await linkNames()).toEqual(['Home', 'Patients', 'Lab orders', 'Reports', 'Help']);
+    // Spec 066 CW-D6: nothing else in the menu, neither a button nor a list.
+    expect((await primary()).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Recent reports' })).not.toBeInTheDocument();
     expect(sidebar()).not.toBeNull();
   });
 
@@ -239,17 +236,18 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
   it('lists, in order, only the items the role may use', async () => {
     const cases: [Role[], string[]][] = [
       // Spec 049: Home (the worklist) for the clinical read roles. Spec 052 RC-6: no Chat for anyone; Help (spec 053 C1b) is not a panel item.
-      [['clinician'], ['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
-      [['reader'], ['Home', 'Patients', 'Reports', 'Recents']],
-      [['reviewer'], ['Home', 'Patients', 'Lab orders', 'Reports', 'Follow-ups', 'Review', 'Recents']],
+      // Spec 066 CW-D6: Attach a report and Follow-ups open from Home; recent reports are on the Reports page, newest first.
+      [['clinician'], ['Home', 'Patients', 'Lab orders', 'Reports']],
+      [['reader'], ['Home', 'Patients', 'Reports']],
+      [['reviewer'], ['Home', 'Patients', 'Lab orders', 'Reports', 'Review']],
       [['admin'], ['Usage', 'Operations']],
       [
         ['clinician', 'reviewer'],
-        ['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Review', 'Recents'],
+        ['Home', 'Patients', 'Lab orders', 'Reports', 'Review'],
       ],
       [
         ['admin', 'clinician'],
-        ['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Usage', 'Operations', 'Recents'],
+        ['Home', 'Patients', 'Lab orders', 'Reports', 'Usage', 'Operations'],
       ],
       [[], []],
     ];
@@ -260,27 +258,16 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
     }
   });
 
-  it('asks for its recent reports newest first, so the latest are on top', async () => {
-    const fetchImpl = api(['clinician']);
-    renderApp('/settings', { signedInAs: ['clinician'], fetchImpl: fetchImpl as unknown as typeof fetch });
-    await panelItems();
-    const urls = () => fetchImpl.mock.calls.map(([input]) => String(input));
-    await vi.waitFor(() => {
-      expect(urls().some((url) => url.endsWith('/api/v1/reports?page=1&pageSize=20&order=desc'))).toBe(true);
-    });
-  });
-
   it('points each link where its page is: Home at /workspace (spec 049), Patients at its page (specs/034 D2), and no link to the chat (spec 052)', async () => {
     open('/settings', ['admin', 'clinician']);
     const nav = await primary();
     const href = (name: string) => nav.getByRole('link', { name }).getAttribute('href');
     expect(nav.queryByRole('link', { name: 'Chat' })).toBeNull();
     expect(nav.getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain('/chat');
-    expect({ home: href('Home'), patients: href('Patients'), reports: href('Reports'), upload: href('Attach a report'), usage: href('Usage'), help: href('Help') }).toEqual({
+    expect({ home: href('Home'), patients: href('Patients'), reports: href('Reports'), usage: href('Usage'), help: href('Help') }).toEqual({
       home: '/workspace',
       patients: '/patients',
       reports: '/reports',
-      upload: '/reports/upload',
       usage: '/usage',
       help: '/assistant',
     });
@@ -294,24 +281,13 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
     expect((await primary()).queryByRole('link', { name: 'Review' })).toBeNull();
   });
 
-  it('shows the recent reports one line each, the status as a word in color, and each row opens its report on the Reports page (D3)', async () => {
-    open('/settings', ['clinician']);
-    await primary();
-    const recents = await screen.findByRole('list', { name: 'Recent reports' });
-    const row = await within(recents).findByRole('link', { name: /^SYN-004-cyp2c19\s*,\s*Processed$/ });
-    expect(row).toHaveAttribute('title', 'SYN-004-cyp2c19.json');
-    expect(within(row).getByText('Processed')).toHaveClass('text-success');
-    expect(screen.queryByRole('list', { name: 'Patients' })).toBeNull();
-    await userEvent.click(row);
-    const details = await screen.findByRole('region', { name: 'Report details' });
-    expect(within(details).getAllByText('SYN-004-cyp2c19.json').length).toBeGreaterThan(0);
-  });
-
-  it('asks for neither list when the role has no clinical read access', async () => {
-    const { fetchImpl } = open('/usage', ['admin']);
-    await primary();
-    expect(screen.queryByRole('list', { name: 'Recent reports' })).toBeNull();
-    expect(fetchImpl.mock.calls.some(([input]) => /\/api\/v1\/(reports|patients)/.test(String(input)))).toBe(false);
+  it('makes no request of its own for reports, patients or follow-ups, for any role', async () => {
+    for (const roles of [['admin'], ['clinician', 'reviewer']] as Role[][]) {
+      const { fetchImpl, unmount } = open('/settings', roles);
+      await primary();
+      expect(fetchImpl.mock.calls.some(([input]) => /\/api\/v1\/(reports|patients|followups)/.test(String(input)))).toBe(false);
+      unmount();
+    }
   });
 
   it('puts the account at the bottom; its menu holds Settings and Sign out and closes on Escape (D4)', async () => {
@@ -387,8 +363,10 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
     await userEvent.click(within(account).getByRole('button', { name: 'Account, clinician' }));
     expect(within(account).getByRole('link', { name: 'Settings' })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
+    expect(within(account).getByRole('button', { name: 'Quick jump' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
     expect(within(account).getByRole('button', { name: /^Language/ })).toHaveFocus();
-    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
     expect(within(account).getByRole('button', { name: 'Sign out' })).toHaveFocus();
   });
 

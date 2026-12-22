@@ -31,5 +31,5 @@ export function KnowledgeUpdateHeadline({ evaluationId }: { evaluationId: string
     );
     return () => controller.abort();
   }, [apiFetch, evaluationId]);
-  return <p className="text-muted-foreground">{headline ?? KNOWLEDGE_DIFF_WORDS.worklistRowDetail}</p>;
+  return <>{headline ?? KNOWLEDGE_DIFF_WORDS.worklistRowDetail}</>;
 }

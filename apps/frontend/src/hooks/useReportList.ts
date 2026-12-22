@@ -5,7 +5,7 @@ import { SubmitError } from '@/lib/api';
 import { EMPTY_PAGE_META } from '@/lib/emptyPageMeta';
 import { listReports } from '@/lib/ownedStorageApi';
 
-/** One page of reports for an optional patient. `load` replaces the page; call it again with the same arguments to retry or refresh. */
+/** One page of reports, newest first, for an optional patient. `load` replaces the page; call it again with the same arguments to retry or refresh. */
 export function useReportList() {
   const { apiFetch } = useAuth();
   const [request, setRequest] = useState({ page: 1, patientId: '', attempt: 0 });
@@ -15,7 +15,7 @@ export function useReportList() {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    void listReports(apiFetch, request.page, controller.signal, request.patientId || undefined)
+    void listReports(apiFetch, request.page, controller.signal, request.patientId || undefined, 'newest')
       .then((result) => {
         if (!controller.signal.aborted) {
           setReports(result);

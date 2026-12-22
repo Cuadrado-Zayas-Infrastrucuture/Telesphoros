@@ -32,7 +32,7 @@ Every slice starts and ends the same way:
 - [ ] T301 Share the follow-up hand-off between both places.
 - [ ] T302 Open `DecisionPanel` under the medicine. Test stale results, 409 and an unconfirmed save (A8).
 - [ ] T303 Add "Next: MEDICINE" and "Back to worklist".
-- [ ] T304 Shorten the side menu as CW-D6 decides. Every removed item is still reachable; test it.
+- [x] T304 Shorten the side menu as CW-D6 decides. Every removed item is still reachable; test it. Built early, with the simpler Home (spec 9.1).
 
 ## S4: request records
 

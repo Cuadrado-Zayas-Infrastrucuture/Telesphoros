@@ -52,13 +52,12 @@ function open(path: string, roles: Role[], items: unknown[] = []) {
 const primary = () => within(screen.getByRole('navigation', { name: 'Primary' }));
 
 describe('one way to move around (specs/041 slice C)', () => {
-  it('opens Follow-ups as a page from the sidebar link, which keeps its count and marks the current page (C2)', async () => {
+  it('opens Follow-ups as a page, with the clinic totals and the way back to Home, where it opens from (C2, spec 066 CW-D6)', async () => {
     open('/follow-ups', ['clinician']);
     expect(await screen.findByRole('heading', { level: 1, name: 'Follow-ups' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Follow-ups' })).not.toBeInTheDocument();
-    const link = await primary().findByRole('link', { name: 'Follow-ups (3)' });
-    expect(link).toHaveAttribute('href', '/follow-ups');
-    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(primary().queryByRole('link', { name: /Follow-ups/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/workspace');
     expect(await screen.findByText('Clinic totals: 1 overdue · 2 due today · 0 upcoming')).toBeInTheDocument();
   });
 

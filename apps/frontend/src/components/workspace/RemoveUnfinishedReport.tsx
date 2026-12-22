@@ -8,7 +8,7 @@ import { announceReportsChanged } from '@/lib/workspaceEvents';
 
 /**
  * "Remove" for a report whose file never arrived, with a second step to confirm. Offered only for such reports: the request reads the report again and
- * refuses one whose file is stored. On success the report lists reload. Shown only to a role the API lets remove a report.
+ * refuses one whose file is stored. On success the Reports page reloads. Shown only to a role the API lets remove a report.
  */
 export function RemoveUnfinishedReport({ reportId, filename }: { reportId: string; filename: string }) {
   const { apiFetch, roles } = useAuth();

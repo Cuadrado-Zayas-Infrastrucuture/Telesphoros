@@ -1,31 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import {
-  ArrowUpFromLine,
-  ChartColumn,
-  ChevronsUpDown,
-  ClipboardCheck,
-  FileText,
-  FlaskConical,
-  Gauge,
-  House,
-  Menu,
-  MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Users,
-  X,
-} from 'lucide-react';
+import { ChartColumn, ChevronsUpDown, ClipboardCheck, FileText, FlaskConical, Gauge, House, Menu, MessageSquare, PanelLeftClose, PanelLeftOpen, Users, X } from 'lucide-react';
 import productMark from '@/assets/telesphoros-shield-rx.png';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { ADMIN_ROLES, CLINICAL_READ_ROLES, FOLLOWUP_READ_ROLES, WRITER_ROLES, primaryRole } from '@/auth/roles';
+import { ADMIN_ROLES, CLINICAL_READ_ROLES, FOLLOWUP_READ_ROLES, primaryRole } from '@/auth/roles';
 import { LazyTooltip } from '@/components/arc/LazyTooltip';
 import { SidebarLink } from '@/components/layout/SidebarLink';
-import { CommandBarButton } from '@/components/layout/CommandBarButton';
+import { CommandBarHost } from '@/components/layout/CommandBarHost';
 import { ASSISTANT_PATH, assistantFrom, type AssistantState } from '@/components/help/AssistantProvider';
-import { FollowupsNavLink } from '@/components/workspace/FollowupsNavLink';
-import { SidebarReports } from '@/components/workspace/SidebarReports';
 import { WORKSPACE_PATH } from '@/lib/localWorkspace';
 import { preferenceStorage } from '@/lib/storageConsent';
 import { clampSidebarWidth, readSidebarCollapsed, readSidebarWidth, SIDEBAR_WIDTH, writeSidebarCollapsed, writeSidebarWidth } from '@/lib/sidebarPreference';
@@ -37,11 +20,11 @@ import { SIDEBAR_WORDS } from '@/lib/words/shell';
 import { useWords } from '@/lib/words/screens';
 
 // `panel` is a fixed name for the tests and the panel's own markup; `label` is the word shown, in the shell's language (spec 050 LS2a).
-type PanelItem = { kind: 'link'; to: string; panel: string; label: string; icon: typeof FileText; show: boolean } | { kind: 'followups'; show: boolean };
+type PanelItem = { to: string; panel: string; label: string; icon: typeof FileText; show: boolean };
 
 /**
- * The frame of every signed-in page (specs/018-unified-sidebar), laid out as specs/034: Home (the worklist, spec 049), Help (spec 053 C1b), a short block
- * of destinations, one Recents list that takes the remaining height, and the account pinned at the bottom. On desktop it collapses to icons,
+ * The frame of every signed-in page (specs/018-unified-sidebar), laid out as specs/034 and shortened by spec 066 CW-D6: Home (spec 049), a short block
+ * of destinations, Help (spec 053 C1b), and the account pinned at the bottom. On desktop it collapses to icons,
  * remembered in this browser; the layout narrows its column through `.workspace-layout:has(.is-collapsed)`. On small screens it is a
  * disclosure menu instead.
  */
@@ -126,26 +109,23 @@ export function WorkspaceSidebar() {
   const header = useRef<HTMLElement>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountToggle = useRef<HTMLButtonElement>(null);
+  const [jumpOpen, setJumpOpen] = useState(false);
   const canRead = roles.some((role) => CLINICAL_READ_ROLES.includes(role));
-  // The local previews promise to make no API request of their own (local-e2e checks it), so their pages keep the panel's lists out.
   const location = useLocation();
   const { pathname } = location;
-  const lists = canRead && !pathname.startsWith('/local-');
-  const followups = lists && roles.some((role) => role === 'clinician' || role === 'reviewer');
   // The destinations (specs/034 D1, replacing the order of specs/024 D2), each only for the roles that may use it. Home sits above them (spec 049),
-  // Recents below them, and Settings with Sign out in the account menu at the bottom. The chat is gone (spec 052 RC1b, RC-6); Help stays.
+  // Help below them, and Settings with Quick jump and Sign out in the account menu at the bottom. Spec 066 CW-D6: a destination a person starts
+  // from Home is not repeated here. Attach a report opens from Home and Reports, follow-ups from Home, and recent reports are on Reports.
   const everything: PanelItem[] = [
-    { kind: 'link', to: '/patients', panel: 'Patients', label: words.patients, icon: Users, show: canRead },
+    { to: '/patients', panel: 'Patients', label: words.patients, icon: Users, show: canRead },
     // Spec 066 S1 (CW-D5): the open lab orders, for the roles that read them.
-    { kind: 'link', to: '/lab-orders', panel: 'Lab orders', label: words.labOrders, icon: FlaskConical, show: roles.some((role) => FOLLOWUP_READ_ROLES.includes(role)) },
-    { kind: 'link', to: '/reports', panel: 'Reports', label: words.reports, icon: FileText, show: canRead },
-    { kind: 'link', to: '/reports/upload', panel: 'Attach a report', label: 'Attach a report', icon: ArrowUpFromLine, show: roles.some((role) => WRITER_ROLES.includes(role)) },
-    { kind: 'followups', show: followups },
-    // Workflow item #4: the production review surface, reviewer only, like the follow-ups destination.
-    { kind: 'link', to: '/review', panel: 'Review', label: words.review, icon: ClipboardCheck, show: roles.includes('reviewer') },
-    { kind: 'link', to: '/usage', panel: 'Usage', label: words.usage, icon: ChartColumn, show: roles.some((role) => ADMIN_ROLES.includes(role)) },
+    { to: '/lab-orders', panel: 'Lab orders', label: words.labOrders, icon: FlaskConical, show: roles.some((role) => FOLLOWUP_READ_ROLES.includes(role)) },
+    { to: '/reports', panel: 'Reports', label: words.reports, icon: FileText, show: canRead },
+    // Workflow item #4: the production review surface, reviewer only.
+    { to: '/review', panel: 'Review', label: words.review, icon: ClipboardCheck, show: roles.includes('reviewer') },
+    { to: '/usage', panel: 'Usage', label: words.usage, icon: ChartColumn, show: roles.some((role) => ADMIN_ROLES.includes(role)) },
     // Workflow item #12: the operations overview, administrator only, beside Usage.
-    { kind: 'link', to: '/operations', panel: 'Operations', label: words.operations, icon: Gauge, show: roles.some((role) => ADMIN_ROLES.includes(role)) },
+    { to: '/operations', panel: 'Operations', label: words.operations, icon: Gauge, show: roles.some((role) => ADMIN_ROLES.includes(role)) },
   ];
   const items = everything.filter((item) => item.show);
   // The open drawer (phones only: the menu button is hidden on desktop) keeps Tab inside it and closes on Escape from anywhere in it.
@@ -200,6 +180,12 @@ export function WorkspaceSidebar() {
   function close() {
     setOpen(false);
     setAccountOpen(false);
+  }
+  /** Closes the menu it was chosen from first, and leaves focus on a control that stays, so closing Quick jump returns there. */
+  function quickJump() {
+    (open ? toggle : accountToggle).current?.focus();
+    close();
+    setJumpOpen(true);
   }
   function dismiss(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape' && open) {
@@ -259,48 +245,37 @@ export function WorkspaceSidebar() {
                 </LazyTooltip>
               </li>
             )}
-            {items.map((item) =>
-              item.kind === 'link' ? (
-                <li key={item.to}>
-                  <LazyTooltip label={iconsOnly ? item.label : undefined} side="right">
-                    <SidebarLink to={item.to} end data-panel-item={item.panel} onKeyDown={dismiss} onClick={close} styleFor={linkClass}>
-                      <item.icon aria-hidden="true" className="size-4 shrink-0" />
-                      <span className="workspace-link-label">{item.label}</span>
-                    </SidebarLink>
-                  </LazyTooltip>
-                </li>
-              ) : (
-                <li key={item.kind}>
-                  <FollowupsNavLink iconsOnly={iconsOnly} className={linkClass} onClick={close} onKeyDown={dismiss} />
-                </li>
-              ),
-            )}
+            {items.map((item) => (
+              <li key={item.to}>
+                <LazyTooltip label={iconsOnly ? item.label : undefined} side="right">
+                  <SidebarLink to={item.to} end data-panel-item={item.panel} onKeyDown={dismiss} onClick={close} styleFor={linkClass}>
+                    <item.icon aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="workspace-link-label">{item.label}</span>
+                  </SidebarLink>
+                </LazyTooltip>
+              </li>
+            ))}
             {status === 'signedIn' && (
-              <>
-                <li>
-                  <CommandBarButton iconsOnly={iconsOnly} onKeyDown={dismiss} />
-                </li>
-                <li>
-                  {/* Spec 053 C1b (AI-D1): Help is the assistance page, named Help while no model is live. It is told the page the person is on, never in the address. */}
-                  <LazyTooltip label={iconsOnly ? HELP_WORDS.button : undefined} side="right">
-                    <SidebarLink
-                      to={ASSISTANT_PATH}
-                      state={{ from: assistantFrom(pathname, location.state) } satisfies AssistantState}
-                      end
-                      onKeyDown={dismiss}
-                      onClick={close}
-                      styleFor={linkClass}
-                    >
-                      <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
-                      <span className="workspace-link-label">{HELP_WORDS.button}</span>
-                    </SidebarLink>
-                  </LazyTooltip>
-                </li>
-              </>
+              <li>
+                {/* Spec 053 C1b (AI-D1): Help is the assistance page, named Help while no model is live. It is told the page the person is on, never in the address. */}
+                <LazyTooltip label={iconsOnly ? HELP_WORDS.button : undefined} side="right">
+                  <SidebarLink
+                    to={ASSISTANT_PATH}
+                    state={{ from: assistantFrom(pathname, location.state) } satisfies AssistantState}
+                    end
+                    onKeyDown={dismiss}
+                    onClick={close}
+                    styleFor={linkClass}
+                  >
+                    <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
+                    <span className="workspace-link-label">{HELP_WORDS.button}</span>
+                  </SidebarLink>
+                </LazyTooltip>
+              </li>
             )}
           </ul>
-          {lists && <SidebarReports onNavigate={close} />}
         </nav>
+        {status === 'signedIn' && <CommandBarHost open={jumpOpen} onOpenChange={setJumpOpen} />}
         <div className="workspace-account relative border-t border-divider pt-3">
           <LazyTooltip label={iconsOnly ? words.account(role) : undefined} side="right">
             <button
@@ -332,7 +307,7 @@ export function WorkspaceSidebar() {
             hidden={!accountOpen}
             className="workspace-account-menu absolute bottom-full left-0 z-20 mb-2 w-60 rounded-md border border-divider bg-panel p-1 shadow-panel"
           >
-            <SidebarAccountMenu open={accountOpen} name={preferredName ?? role} onClose={close} onKeyDown={dismiss} />
+            <SidebarAccountMenu open={accountOpen} name={preferredName ?? role} onClose={close} onQuickJump={quickJump} onKeyDown={dismiss} />
           </div>
         </div>
       </div>

@@ -109,7 +109,7 @@ test('an order made through the API is on the page and on Home, and Ordered by y
   await expect(page).toHaveURL(new RegExp(`/patients/${patient.id}#patient-lab-orders-heading$`));
   await openWorkspaceNavigation(page);
   await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Home', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Lab turnaround queue' }).getByText(/open lab orders? in all\./)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Lab orders', exact: true }).getByRole('link', { name: /^ORD-/ }).first()).toBeVisible();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

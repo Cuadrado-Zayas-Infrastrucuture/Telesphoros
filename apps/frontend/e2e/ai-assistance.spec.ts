@@ -12,7 +12,7 @@ const conversation = (page: Page) => main(page).getByRole('log', { name: 'Help c
 const answers = (page: Page) => conversation(page).getByRole('listitem', { name: 'Help', exact: true });
 
 /** Signs in at `start`, then opens Help from the sidebar, as a person would. */
-async function openAssistance(page: Page, colorScheme: 'light' | 'dark', start = '/workspace', heading = 'Your worklist') {
+async function openAssistance(page: Page, colorScheme: 'light' | 'dark', start = '/workspace', heading = 'What needs you today') {
   await page.emulateMedia({ colorScheme });
   await signInAs(page, 'alice', start);
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
