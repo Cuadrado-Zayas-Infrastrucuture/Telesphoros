@@ -1,15 +1,32 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REASON_MESSAGES, REVIEWER_ACTIONS } from '@telesphoros/cpic-schema/vocabulary';
 import { GLOSSARY_EN } from '@telesphoros/help-content';
 import { genomicProfileDtoSchema, type CandidateNotice, type ContextNotice, type GenomicProfileDto } from '@telesphoros/shared-types';
 import { readGenomicProfile } from '@/lib/genomicProfile';
 import { SIGNED_ASSESSMENT_SCOPE, SIGNED_KNOWLEDGE_LABEL } from '@/components/SignedKnowledgeLabel';
-import { CANDIDATE_WORDS, DECISION_WORDS, GLOSSARY_WORDS, NOT_SAFE_SENTENCE, NOTICE_WORDS } from '@/lib/genomicProfileWords';
+import { CANDIDATE_WORDS, DECISION_WORDS, GLOSSARY_WORDS, LIST_WORDS, NOT_SAFE_SENTENCE, NOTICE_WORDS } from '@/lib/genomicProfileWords';
 import { RecordingHeldContext } from '@/lib/patientIdentity';
+import { NO_GUIDANCE_MARKER } from '@/lib/resultStatus';
+import { useGenomicProfile } from '@/hooks/useGenomicProfile';
+import { GenomicGenesSection } from './GenomicGenesSection';
+import { GenomicGlossary } from './GenomicGlossary';
 import { GenomicProfileSection } from './GenomicProfileSection';
+
+/** The two tabs that show the profile, reading it once between them and sharing one glossary, as the patient page does. */
+function Profile({ patientId }: { patientId: string }) {
+  const state = useGenomicProfile(patientId);
+  return (
+    <GenomicGlossary>
+      <GenomicProfileSection patientId={patientId} state={state} />
+      <div data-testid="genes">
+        <GenomicGenesSection state={state} />
+      </div>
+    </GenomicGlossary>
+  );
+}
 
 const auth = vi.hoisted(() => ({ apiFetch: vi.fn(), roles: ['clinician'] as string[] }));
 vi.mock('@/auth/AuthProvider', async (original) => ({ ...(await original<typeof import('@/auth/AuthProvider')>()), useAuth: () => auth }));
@@ -119,10 +136,35 @@ const serve = (body: GenomicProfileDto) => {
   });
 };
 const show = async () => {
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   return screen.findByText('1 of 4 current medications has guidance to review');
 };
-const row = (name: string) => screen.getByRole('article', { name });
+const list = () => within(screen.getByRole('region', { name: LIST_WORDS.regionLabel }));
+/** Opens a medicine from the list (specs/066 5.2: one is open at a time) and returns it. A medicine already open stays as it is. */
+const row = (name: string) => {
+  const open = screen.queryByRole('article', { name });
+  if (open) return open;
+  fireEvent.click(list().getByRole('button', { name: (accessible) => accessible === name || accessible.startsWith(`${name} `) }));
+  return screen.getByRole('article', { name });
+};
+/** Everything the profile says, over every medicine opened in turn with its evidence. */
+const everyText = async () => {
+  let text = '';
+  for (const name of NAMES) {
+    const why = within(row(name)).queryByRole('button', { name: 'Why, and the evidence' });
+    if (why) await userEvent.click(why);
+    text += ` ${document.body.textContent}`;
+  }
+  return text.split(NOT_SAFE_SENTENCE).join(' ');
+};
+/** Opens the class comparison or the sandbox, and returns its content. */
+const openPart = async (name: string) => {
+  const button = screen.getByRole('button', { name });
+  await userEvent.click(button);
+  expect(button).toHaveAttribute('aria-expanded', 'true');
+  return within(document.getElementById(button.getAttribute('aria-controls')!)!);
+};
+const NAMES = ['simvastatin', 'sertraline', 'clopidogrel', '5-hydroxytryptophan / melatonin'];
 
 beforeEach(() => {
   auth.apiFetch.mockReset();
@@ -135,7 +177,7 @@ it('the fixture is a valid profile response, so the cases below test the screen 
 
 it('leads with a summary that counts only guidance to review, and the notice for reports waiting for their patient link', async () => {
   await show();
-  expect(screen.getByRole('status')).toHaveTextContent('1 report is waiting for review. A second person has not yet confirmed that it belongs to this patient');
+  expect(screen.getAllByRole('status')[0]).toHaveTextContent('1 report is waiting for review. A second person has not yet confirmed that it belongs to this patient');
 });
 
 it('gives each medication its word and the sentence the word always carries (G3 draft)', async () => {
@@ -145,11 +187,10 @@ it('gives each medication its word and the sentence the word always carries (G3 
   expect(held.getByText('On hold: needs review')).toBeInTheDocument();
   expect(held.getByText(`${REASON_MESSAGES[HELD_REASON]} ${REVIEWER_ACTIONS[HELD_REASON]}`)).toBeInTheDocument();
   expect(held.getByText('A reviewer needs to act on this hold. You do not need to do anything.')).toBeInTheDocument();
-  // The filter buckets are the outcome words themselves; the two no-guidance words are never lumped as "Other".
-  expect(screen.getByRole('button', { name: 'The guideline gives no recommendation for this case (0)' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'No guideline for this drug (2)' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /^Other \(/ })).not.toBeInTheDocument();
-  expect(screen.getByText(/No guideline for this drug means only that the loaded guidelines do not cover the drug/)).toBeInTheDocument();
+  // The list's groups are the outcome words themselves, with no empty group; the two no-guidance words are never lumped as "Other".
+  const groups = list().getAllByRole('heading', { level: 4 });
+  expect(groups.map((heading) => heading.textContent)).toEqual(['Recommendation', 'On hold: needs review', 'No guideline for 2 drugs']);
+  expect(list().getByText(NOT_SAFE_SENTENCE)).toBeInTheDocument();
   const none = within(row('clopidogrel'));
   expect(none.getByText('No guideline for this drug')).toBeInTheDocument();
   expect(none.getByText('The loaded guidelines do not cover this drug. This does not mean it is safe.')).toBeInTheDocument();
@@ -195,35 +236,36 @@ it('shows one card per gene, and "Not tested" for a gene a guideline needs that 
   await show();
   expect(screen.getAllByText('Synthetic Poor').length).toBeGreaterThan(0);
   expect(screen.getByText('Two reports disagree. Both are shown under the evidence of each medication that uses this gene.')).toBeInTheDocument();
-  const untested = screen.getByRole('heading', { name: 'GENEC' }).closest('li')!;
+  const untested = genes().getByRole('heading', { name: 'GENEC' }).closest('li')!;
   expect(within(untested).getByText('Not tested')).toBeInTheDocument();
 });
 
 it('says when the profile does not include every report', async () => {
   serve({ ...profile, capped: true });
   await show();
-  expect(screen.getByText('Not every report is included here. Open Reports for the rest.')).toBeInTheDocument();
+  // on both tabs that are built from it
+  expect(screen.getAllByText('Not every report is included here. Open Reports for the rest.')).toHaveLength(2);
 });
 
 it('says when no medication is recorded, and points to recording them instead of reading as nothing to review', async () => {
   serve({ ...profile, medications: [], awaitingLinkReview: [] });
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   expect(await screen.findByText('No current medications are recorded for this patient.')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Add their medications below to check them against the loaded guidelines.' })).toHaveAttribute('href', '#medications-heading');
+  expect(screen.getByRole('link', { name: 'Add their medications below to check them against the loaded guidelines.' })).toHaveAttribute('href', '/#medications-heading');
 });
 
 it('answers in place when the environment does not serve the profile (503)', async () => {
   auth.apiFetch.mockImplementation(async () => json({}, 503));
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
-  expect(await screen.findByText('The genomic profile is not available in this environment.')).toBeInTheDocument();
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
+  expect(await screen.findAllByText('The genomic profile is not available in this environment.')).toHaveLength(2);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
 it('answers in place when the read fails, with a retry that reads again', async () => {
   auth.apiFetch.mockImplementationOnce(async () => json({}, 500));
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not read the genomic profile.');
-  fireEvent.click(screen.getByRole('button', { name: 'Retry the genomic profile' }));
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
+  expect((await screen.findAllByRole('alert')).map((alert) => alert.textContent)).toEqual(Array(2).fill('Could not read the genomic profile.'));
+  fireEvent.click(screen.getAllByRole('button', { name: 'Retry the genomic profile' })[0]!);
   expect(await screen.findByText('1 of 4 current medications has guidance to review')).toBeInTheDocument();
 });
 
@@ -242,8 +284,7 @@ it('checks a drug before prescribing by its RxNorm id, from a brand or an ingred
 
 it('never reassures: no rendered text says safe, no interaction, normal response or OK, except the sentence that says the opposite', async () => {
   await show();
-  for (const button of screen.getAllByRole('button', { name: 'Why, and the evidence' })) await userEvent.click(button);
-  const text = document.body.textContent!.split(NOT_SAFE_SENTENCE).join(' ');
+  const text = await everyText();
   expect(text).not.toMatch(/\bsafe\b|no interaction|normal response|\bOK\b|all clear|no issues/i);
 });
 
@@ -283,7 +324,8 @@ const withNotices = (notices: ContextNotice[] = [sertralineLowers, simvastatinRa
 const sertralineOnRow = `Sertraline, which this patient takes, strongly lowers GENEA activity. ${NOTICE_WORDS.rowEnd}`;
 const simvastatinOnRow = `Simvastatin itself moderately raises GENEA activity. ${NOTICE_WORDS.startNotRecorded} ${NOTICE_WORDS.rowEnd}`;
 const sertralineOnCard = `Sertraline, which this patient takes, strongly lowers GENEA activity. ${NOTICE_WORDS.cardEnd}`;
-const geneCard = (gene: string) => within(screen.getByRole('heading', { name: gene }).closest('li')!);
+const genes = () => within(screen.getByTestId('genes'));
+const geneCard = (gene: string) => within(genes().getByRole('heading', { name: gene }).closest('li')!);
 
 it('the N3 fixture is a valid profile response', () => {
   expect(() => genomicProfileDtoSchema.parse(withNotices())).not.toThrow();
@@ -407,6 +449,7 @@ it('changes nothing else on the screen: without the notice texts, the page reads
   await show();
   const withoutText = document.body.textContent!;
   const noticeTexts = [
+    `${LIST_WORDS.canChange}. `,
     NOTICE_WORDS.lead,
     GLOSSARY_WORDS.phenoconversion,
     'Read more in Help',
@@ -426,8 +469,7 @@ it('never reassures with or without notices: no text says safe, no interaction, 
     serve(body);
     await show();
     await userEvent.click(screen.getByRole('button', { name: NOTICE_WORDS.aboutLabel }));
-    for (const button of screen.getAllByRole('button', { name: 'Why, and the evidence' })) await userEvent.click(button);
-    const text = document.body.textContent!.split(NOT_SAFE_SENTENCE).join(' ');
+    const text = await everyText();
     expect(text).not.toMatch(/\bsafe\b|no interaction|not affected|\bnone\b/i);
     cleanup();
   }
@@ -467,10 +509,10 @@ it('opens a word on the row in the glossary drawer, says who signed the entry, a
     ],
   };
   serve(withClassProfile);
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   await screen.findByText('1 of 4 current medications has guidance to review');
-  await userEvent.click(screen.getByRole('tab', { name: 'By clinical class' }));
-  const peer = within(screen.getByRole('article', { name: 'simvastatin' }));
+  const classes = await openPart('By clinical class');
+  const peer = within(classes.getByRole('article', { name: 'simvastatin' }));
   const word = peer.getByRole('button', { name: 'Recommendation' });
   // the drawer's text is in the page only while it is open
   expect(screen.queryByText(entryOf('guidance-to-review').body)).not.toBeInTheDocument();
@@ -494,7 +536,7 @@ it("opens the gene's value from the row's because-line and from its card, and th
 
 it('opens "Not tested" on the gene card in the glossary drawer, and returns focus to it when closed', async () => {
   await show();
-  const untested = screen.getByRole('heading', { name: 'GENEC' }).closest('li')!;
+  const untested = genes().getByRole('heading', { name: 'GENEC' }).closest('li')!;
   const word = within(untested).getByRole('button', { name: 'Not tested' });
   await userEvent.click(word);
   expect(drawer().getByText(entryOf('not-tested').body)).toBeInTheDocument();
@@ -512,7 +554,7 @@ it('leaves a word with no entry as plain text, guessing nothing', async () => {
 
 it('lists every term from the ⓘ, and moves between an entry and the list inside the drawer', async () => {
   await show();
-  await userEvent.click(screen.getByRole('button', { name: GLOSSARY_WORDS.listTitle }));
+  await userEvent.click(screen.getAllByRole('button', { name: GLOSSARY_WORDS.listTitle })[0]!);
   for (const item of GLOSSARY_EN) expect(drawer().getByRole('button', { name: item.term })).toBeInTheDocument();
   await userEvent.click(drawer().getByRole('button', { name: 'Diplotype' }));
   expect(drawer().getByText(entryOf('diplotype').body)).toBeInTheDocument();
@@ -567,7 +609,7 @@ it("says once, under the drug's name, when a result on the row was made with the
   expect(within(row('sertraline')).queryByText(SIGNED_KNOWLEDGE_LABEL)).not.toBeInTheDocument();
   cleanup();
   serve({ ...withSignedSimvastatin, medications: [{ ...reviewCheck, results: reviewCheck.results.map((item) => ({ ...item, scope: 'synthetic-patient' })) }] });
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   expect(await screen.findByRole('article', { name: 'simvastatin' })).toBeInTheDocument();
   expect(screen.queryByText(SIGNED_KNOWLEDGE_LABEL)).not.toBeInTheDocument();
 });
@@ -580,7 +622,7 @@ it('the signed fixture is a valid profile response', () => {
 it('does not offer "Record a decision" while the patient page holds recording, and still shows the evidence', async () => {
   render(
     <RecordingHeldContext.Provider value={true}>
-      <GenomicProfileSection patientId={PATIENT} />
+      <Profile patientId={PATIENT} />
     </RecordingHeldContext.Provider>,
     { wrapper: MemoryRouter },
   );
@@ -707,12 +749,12 @@ it('dispatches contextual Help articles from Learn why triggers and Glossary han
     serve(withNotices());
     await show();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Learn why this result is held' }));
-    await userEvent.click(screen.getAllByRole('button', { name: "Learn why another medication can change a gene's effect" })[0]);
+    await userEvent.click(within(row('sertraline')).getByRole('button', { name: 'Learn why this result is held' }));
+    await userEvent.click(within(row('simvastatin')).getAllByRole('button', { name: "Learn why another medication can change a gene's effect" })[0]);
 
     // Glossary -> Help handoff closes the glossary drawer and requests the related help article.
     // The check row's word is now the outcome badge (C2/C3/M3), so the held entry is opened from the glossary list.
-    await userEvent.click(screen.getByRole('button', { name: GLOSSARY_WORDS.listTitle }));
+    await userEvent.click(screen.getAllByRole('button', { name: GLOSSARY_WORDS.listTitle })[0]!);
     await userEvent.click(drawer().getByRole('button', { name: 'On hold: needs review' }));
     const glossary = screen.getByRole('dialog', { name: 'On hold: needs review' });
     await userEvent.click(within(glossary).getByRole('button', { name: 'Ask for help about this' }));
@@ -724,7 +766,7 @@ it('dispatches contextual Help articles from Learn why triggers and Glossary han
   }
 });
 
-it('switches between Medications & checks and By gene & panel coverage with keyboard/click, cross-references drugs, and passes safety wording and axe checks (Spec 056 Slice 2)', async () => {
+it('the genes view counts panel coverage, cross-references drugs, and passes safety wording and axe checks (Spec 056 Slice 2)', async () => {
   const { axe } = await import('vitest-axe');
   const withClassProfile: GenomicProfileDto = {
     ...withNotices(),
@@ -766,26 +808,10 @@ it('switches between Medications & checks and By gene & panel coverage with keyb
     ],
   };
   serve(withClassProfile);
-  const { container } = render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  const { container } = render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   await screen.findByText('1 of 4 current medications has guidance to review');
 
-  const tablist = screen.getByRole('tablist', { name: 'Genomic profile views' });
-  const medsTab = within(tablist).getByRole('tab', { name: 'Medications & checks' });
-  const classesTab = within(tablist).getByRole('tab', { name: 'By clinical class' });
-  const genesTab = within(tablist).getByRole('tab', { name: 'By gene & panel coverage' });
-  expect(medsTab).toHaveAttribute('aria-selected', 'true');
-  expect(classesTab).toHaveAttribute('aria-selected', 'false');
-  expect(genesTab).toHaveAttribute('aria-selected', 'false');
-
-  // Keyboard ArrowRight steps Medications & checks -> By clinical class -> By gene & panel coverage.
-  medsTab.focus();
-  await userEvent.keyboard('{ArrowRight}');
-  expect(classesTab).toHaveAttribute('aria-selected', 'true');
-  await userEvent.keyboard('{ArrowRight}');
-  expect(genesTab).toHaveAttribute('aria-selected', 'true');
-
-  const panel = screen.getByRole('tabpanel', { name: 'By gene & panel coverage' });
-  const coverage = within(panel);
+  const coverage = genes();
   expect(coverage.getByText('Panel coverage summary')).toBeInTheDocument();
   expect(coverage.getByText(/Resolved in reports:\s*1/)).toBeInTheDocument();
   expect(coverage.getByText(/Report disagreements:\s*1/)).toBeInTheDocument();
@@ -806,7 +832,7 @@ it('switches between Medications & checks and By gene & panel coverage with keyb
   expect(await axe(container)).toHaveNoViolations();
 });
 
-it('handles a realistic 20-medication profile cleanly in By gene & panel coverage', async () => {
+it('handles a realistic 20-medication profile cleanly in the genes view', async () => {
   const twentyMeds: GenomicProfileDto = {
     ...profile,
     medications: Array.from({ length: 20 }, (_, i) => ({
@@ -819,20 +845,18 @@ it('handles a realistic 20-medication profile cleanly in By gene & panel coverag
     })),
   };
   serve(twentyMeds);
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   await screen.findByText('7 of 20 current medications have guidance to review');
-  await userEvent.click(screen.getByRole('tab', { name: 'By gene & panel coverage' }));
-  const geneA = within(screen.getByRole('region', { name: 'GENEA' }));
+  const geneA = within(genes().getByRole('region', { name: 'GENEA' }));
   expect(geneA.getByText('syn-drug-01 — Recommendation')).toBeInTheDocument();
   expect(geneA.getByText('syn-drug-20 — On hold: needs review')).toBeInTheDocument();
 });
 
-it('renders the empty-gene state cleanly in By gene & panel coverage', async () => {
+it('renders the empty-gene state cleanly in the genes view', async () => {
   serve({ ...profile, genes: [], medications: [] });
-  render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   await screen.findAllByText('No current medications are recorded for this patient.');
-  await userEvent.click(screen.getByRole('tab', { name: 'By gene & panel coverage' }));
-  expect(screen.getByText('No confirmed report includes a gene result for this patient.')).toBeInTheDocument();
+  expect(genes().getByText('No confirmed report includes a gene result for this patient.')).toBeInTheDocument();
 });
 
 it('renders By clinical class comparison matrix with active meds, unevaluated peers, untested gaps, candidate notices, copy basis, and zero axe/wording violations (Spec 056 Slice 3)', async () => {
@@ -893,12 +917,10 @@ it('renders By clinical class comparison matrix with active meds, unevaluated pe
   };
 
   serve(matrixProfile);
-  const { container } = render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  const { container } = render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   await screen.findByText('1 of 4 current medications has guidance to review');
 
-  await userEvent.click(screen.getByRole('tab', { name: 'By clinical class' }));
-  const panel = screen.getByRole('tabpanel', { name: 'By clinical class' });
-  const matrix = within(panel);
+  const matrix = await openPart('By clinical class');
 
   expect(matrix.getByText('Compare medications by clinical class')).toBeInTheDocument();
   expect(matrix.getByText(/WHO ATC C10AA/)).toBeInTheDocument();
@@ -929,7 +951,7 @@ it('renders By clinical class comparison matrix with active meds, unevaluated pe
   expect(await axe(container)).toHaveNoViolations();
 });
 
-it('simulates stopping and adding modifiers in the What-if sandbox tab, renders before/after diffs, copies hypothetical summary, and passes safety wording and axe checks (Spec 064 Slice 2)', async () => {
+it('simulates stopping and adding modifiers in the What-if sandbox, renders before/after diffs, copies hypothetical summary, and passes safety wording and axe checks (Spec 064 Slice 2)', async () => {
   const { axe } = await import('vitest-axe');
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -1006,12 +1028,10 @@ it('simulates stopping and adding modifiers in the What-if sandbox tab, renders 
     });
   });
 
-  const { container } = render(<GenomicProfileSection patientId={PATIENT} />, { wrapper: MemoryRouter });
+  const { container } = render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
   await screen.findByText('1 of 4 current medications has guidance to review');
 
-  await userEvent.click(screen.getByRole('tab', { name: 'What-if sandbox (simulation)' }));
-  const panel = screen.getByRole('tabpanel', { name: 'What-if sandbox (simulation)' });
-  const sandbox = within(panel);
+  const sandbox = await openPart('What-if sandbox (simulation)');
 
   expect(sandbox.getByText(/Hypothetical scenario only/)).toBeInTheDocument();
 
@@ -1042,4 +1062,119 @@ it('simulates stopping and adding modifiers in the What-if sandbox tab, renders 
   // Reset clears the scenario.
   await userEvent.click(sandbox.getByRole('button', { name: 'Reset scenario' }));
   expect(sandbox.queryByText('New modifier notices introduced in this scenario')).not.toBeInTheDocument();
+});
+
+// Specs/066 5.2 and 5.3: the list and the one open medicine.
+describe('the medicine list', () => {
+  it('says what matters about every medicine before any is opened (CW-4)', async () => {
+    serve(withNotices());
+    await show();
+    const said = (name: string) => list().getByRole('button', { name: (accessible) => accessible.startsWith(name) });
+    expect(said('simvastatin')).toHaveTextContent(`${LIST_WORDS.canChange}. ${LIST_WORDS.changed}.`);
+    expect(said('sertraline')).toHaveTextContent(`${LIST_WORDS.disagree}.`);
+    expect(said('sertraline').closest('ul')).toHaveAccessibleName('On hold: needs review');
+    // control: a medicine with nothing to say has only its name
+    expect(said('clopidogrel')).toHaveTextContent(/^clopidogrel$/);
+  });
+
+  it('opens the first medicine of the first group, then the one chosen, one at a time', async () => {
+    await show();
+    expect(screen.getByRole('article', { name: 'simvastatin' })).toBeVisible();
+    await userEvent.click(list().getByRole('button', { name: /^clopidogrel/ }));
+    expect(screen.getByRole('article', { name: 'clopidogrel' })).toBeVisible();
+    expect(screen.queryByRole('article', { name: 'simvastatin' })).not.toBeInTheDocument();
+    expect(list().getByRole('button', { name: /^clopidogrel/ })).toHaveAttribute('aria-current', 'true');
+  });
+
+  const uncovered = (count: number): GenomicProfileDto => ({
+    ...profile,
+    medications: [
+      reviewCheck,
+      ...Array.from({ length: count }, (_, i) => ({
+        rxcui: String(40000 + i),
+        name: `syn-uncovered-${i + 1}`,
+        word: 'no-guideline-loaded' as const,
+        knowledgeChanged: false,
+        conflict: false,
+        results: [],
+        // the last one can change a gene's effect: that is never behind "Show more"
+        ...(i === count - 1 ? { contextNotices: [sertralineLowers] } : {}),
+      })),
+    ],
+  });
+
+  it('keeps the count, the not-safe sentence and any notice in view while a long no-guideline group is short (CW-2, CW-4)', async () => {
+    serve(uncovered(8));
+    render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
+    expect(await screen.findByRole('heading', { name: 'No guideline for 8 drugs' })).toBeVisible();
+    expect(list().getByText(NOT_SAFE_SENTENCE)).toBeVisible();
+    expect(list().getByText(NO_GUIDANCE_MARKER)).toBeVisible();
+    expect(list().queryByRole('button', { name: 'syn-uncovered-6' })).not.toBeInTheDocument();
+    expect(list().getByRole('button', { name: /^syn-uncovered-8 A medication can change this/ })).toBeVisible();
+    await userEvent.click(list().getByRole('button', { name: 'Show 2 more' }));
+    expect(list().getByRole('button', { name: 'syn-uncovered-6' })).toBeVisible();
+    expect(list().getByRole('button', { name: 'syn-uncovered-7' })).toBeVisible();
+  });
+
+  it('gives a result that could not be evaluated its own group, not "the guideline gives no recommendation"', async () => {
+    serve({
+      ...profile,
+      medications: [
+        reviewCheck,
+        {
+          rxcui: '40100',
+          name: 'syn-abstained',
+          word: 'no-recommendation',
+          knowledgeChanged: false,
+          conflict: false,
+          results: [result('55555555-5555-4555-8555-555555555570', 'abstained', ['GENEA'])],
+        },
+      ],
+    });
+    render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
+    const abstained = await screen.findByRole('button', { name: 'syn-abstained' });
+    expect(abstained.closest('ul')).toHaveAccessibleName('Could not be evaluated');
+    expect(screen.queryByRole('heading', { name: 'The guideline gives no recommendation for this case' })).not.toBeInTheDocument();
+  });
+
+  it('with two recommendations and a hold, says so on the row and in the medicine, offers each decision apart and chooses none', async () => {
+    const second = result('55555555-5555-4555-8555-555555555571', 'shown', ['GENEB'], { recommendationText: '[Second synthetic text]', strength: 'Moderate' });
+    const heldToo = result('55555555-5555-4555-8555-555555555572', 'held', ['GENEB'], { reasonCode: HELD_REASON });
+    serve({ ...profile, medications: [{ ...reviewCheck, results: [...reviewCheck.results, second, heldToo] }] });
+    render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
+    expect(await screen.findByRole('button', { name: /^simvastatin/ })).toHaveTextContent(LIST_WORDS.alsoHeld);
+    const open = within(row('simvastatin'));
+    expect(open.getByText(`${LIST_WORDS.alsoHeld}.`)).toBeVisible();
+    expect(open.getByText(LIST_WORDS.chooseResult)).toBeVisible();
+    expect(open.getAllByRole('link', { name: /^Record a decision/ }).map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      [`${DECISION_WORDS.recordHere} (1 of 2)`, '/?result=55555555-5555-4555-8555-555555555551'],
+      [`${DECISION_WORDS.recordHere} (2 of 2)`, '/?result=55555555-5555-4555-8555-555555555571'],
+    ]);
+  });
+
+  it('offers no decision on a medicine that is held or has no recommendation', async () => {
+    await show();
+    for (const name of ['sertraline', 'clopidogrel']) expect(within(row(name)).queryByRole('link', { name: /^Record a decision/ })).not.toBeInTheDocument();
+  });
+
+  it('"Simulate stopping this" opens the sandbox with that medicine stopped', async () => {
+    await show();
+    await userEvent.click(within(row('simvastatin')).getByRole('button', { name: /^Simulate stopping this/ }));
+    const button = screen.getByRole('button', { name: 'What-if sandbox (simulation)' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button).toHaveFocus();
+    await waitFor(() => expect((auth.apiFetch.mock.calls as [string][]).some(([path]) => path.includes(`stopRxcui=${SIMVASTATIN}`))).toBe(true));
+  });
+
+  it('on a small screen shows one at a time: the medicine takes focus, and "All medications" returns it to its row', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    await show();
+    await userEvent.click(list().getByRole('button', { name: /^sertraline/ }));
+    expect(screen.getByRole('heading', { name: 'sertraline' })).toHaveFocus();
+    expect(document.querySelector(`[aria-label="${LIST_WORDS.regionLabel}"]`)).toHaveClass('hidden');
+    await userEvent.click(screen.getByRole('button', { name: LIST_WORDS.back }));
+    expect(list().getByRole('button', { name: /^sertraline/ })).toHaveFocus();
+    expect(screen.getByRole('region', { name: LIST_WORDS.regionLabel })).not.toHaveClass('hidden');
+    vi.unstubAllGlobals();
+  });
 });

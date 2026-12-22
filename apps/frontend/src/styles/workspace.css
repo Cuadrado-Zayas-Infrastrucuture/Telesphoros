@@ -141,12 +141,6 @@
   .context-drawer::backdrop { transition: opacity var(--duration-press) ease-out !important; }
 }
 
-/* Slice 2: sticky patient orientation strip and jump-anchor clearance. */
-.patient-sticky-bar { position: sticky; top: var(--safe-area-top); z-index: 15; }
-.patient-section-anchors :is(#genomic-profile-heading, #genomic-check-heading, #demographics-heading, #medications-heading, #patient-results, #followups) {
-  scroll-margin-top: 4.5rem;
-}
-
 /* Slice 2: zero-animation keyboard Command Bar (instant open/close for power-tool speed; opaque surface, no blur). */
 .command-bar {
   position: fixed;

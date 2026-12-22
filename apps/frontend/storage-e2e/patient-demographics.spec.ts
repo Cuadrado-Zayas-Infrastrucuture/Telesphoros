@@ -34,6 +34,7 @@ test.describe('Patient demographics: collected in Add patient, read and correcte
     await expect(row.getByText('Incomplete')).toHaveCount(0);
     await row.getByRole('link', { name: created, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: created })).toBeVisible();
+    await page.getByRole('tab', { name: 'History' }).click(); // specs/066 5.1: the demographics are on the History tab
     const demographics = page.getByRole('region', { name: 'Demographics' });
     await expect(demographics.getByText(given)).toBeVisible();
     await expect(demographics.getByText('Complete', { exact: true })).toBeVisible();
@@ -52,7 +53,7 @@ test.describe('Patient demographics: collected in Add patient, read and correcte
 
     // gina is a reviewer in the same organization: she reads, and is offered no correction.
     const reader = await browser.newPage();
-    await signInAs(reader, 'gina', new URL(patientUrl).pathname);
+    await signInAs(reader, 'gina', `${new URL(patientUrl).pathname}?tab=history`);
     const readerSection = reader.getByRole('region', { name: 'Demographics' });
     await expect(readerSection.getByText('Corrected', { exact: true })).toBeVisible();
     await expect(readerSection.getByRole('button', { name: 'Correct' })).toHaveCount(0);

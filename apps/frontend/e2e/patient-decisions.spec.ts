@@ -9,7 +9,7 @@ const fixtures = JSON.parse(readFileSync(process.env.DECISION_FIXTURES!, 'utf8')
 test('a stored result records a decision and schedules a linked follow-up', async ({ page }) => {
   const f = fixtures[`${test.info().project.name}:decision`]!;
   const me = page.waitForResponse((reply) => reply.url().endsWith('/api/v1/me'));
-  await signInAs(page, 'alice', `/patients/${f.patient}`);
+  await signInAs(page, 'alice', `/patients/${f.patient}?tab=history`);
   const auth = await me;
   const api = new URL(auth.url()).origin;
   const headers = { Authorization: auth.request().headers().authorization! };
@@ -74,7 +74,7 @@ test('a stored result records a decision and schedules a linked follow-up', asyn
 test('a changed decision head refuses the stale save and preserves the physician draft', async ({ page }) => {
   const f = fixtures[`${test.info().project.name}:conflict`]!;
   const me = page.waitForResponse((reply) => reply.url().endsWith('/api/v1/me'));
-  await signInAs(page, 'alice', `/patients/${f.patient}`);
+  await signInAs(page, 'alice', `/patients/${f.patient}?tab=history`);
   const auth = await me;
   const api = new URL(auth.url()).origin;
   const headers = { Authorization: auth.request().headers().authorization! };
@@ -99,7 +99,7 @@ test('a changed decision head refuses the stale save and preserves the physician
 
 test('a retracted stored result cannot offer a new decision', async ({ page }) => {
   const f = fixtures[`${test.info().project.name}:held`]!;
-  await signInAs(page, 'alice', `/patients/${f.patient}`);
+  await signInAs(page, 'alice', `/patients/${f.patient}?tab=history`);
   const result = page.getByRole('region', { name: `Stored result ${f.drug}` }).first();
   // Specs/038 D4, D7: a result that is not current is never opened for the reader. Its row says so; opened, it says that no decision can
   // be recorded, and only its history is behind a further click.
@@ -113,7 +113,7 @@ test('a retracted stored result cannot offer a new decision', async ({ page }) =
 
 test('a reviewer can inspect decision history without write controls', async ({ page }) => {
   const f = fixtures[`${test.info().project.name}:reviewer`]!;
-  await signInAs(page, 'gina', `/patients/${f.patient}`);
+  await signInAs(page, 'gina', `/patients/${f.patient}?tab=history`);
   const result = page.getByRole('region', { name: `Stored result ${f.drug}` }).first();
   await expect(result.getByText('No decisions recorded.', { exact: true })).toBeVisible();
   await expect(result.getByRole('button', { name: 'Record decision', exact: true })).toHaveCount(0);
@@ -130,7 +130,7 @@ test('a temporary read failure stays distinct from disabled processing and can r
       await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UNAVAILABLE' } }) });
     } else await route.continue();
   });
-  await signInAs(page, 'alice', `/patients/${f.patient}`);
+  await signInAs(page, 'alice', `/patients/${f.patient}?tab=history`);
   const section = page.getByRole('region', { name: 'Recorded results', exact: true });
   await expect(section.getByRole('alert')).toHaveText('Stored results could not be loaded. Please retry.');
   await section.getByRole('button', { name: 'Retry stored results', exact: true }).click();

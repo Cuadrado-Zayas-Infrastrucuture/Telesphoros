@@ -16,7 +16,16 @@ import { readMedications } from '@/lib/patientMedications';
 import { MEDICATIONS_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 
-export function MedicationsSection({ patientId, canWrite }: { patientId: string; canWrite: boolean }) {
+export function MedicationsSection({
+  patientId,
+  canWrite,
+  onChanged,
+}: {
+  patientId: string;
+  canWrite: boolean;
+  /** A medication was saved: what is worked out from the medications elsewhere on the page is out of date. */
+  onChanged?: () => void;
+}) {
   const { apiFetch } = useAuth();
   const words = useWords(MEDICATIONS_WORDS);
   const [items, setItems] = useState<PatientMedicationDto[] | null>(null);
@@ -190,6 +199,7 @@ export function MedicationsSection({ patientId, canWrite }: { patientId: string;
               setEditing(null);
               setSaved(true);
               reload();
+              onChanged?.();
             }}
           />
         ) : (

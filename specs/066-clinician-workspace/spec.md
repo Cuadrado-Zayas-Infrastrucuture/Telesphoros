@@ -128,6 +128,21 @@ and `KnowledgeDiffPanel`. It does not restate their logic.
 - If one medicine has several shown results, the person chooses the result before deciding. None is chosen for them.
 - Below 1024 px, the list and the medicine are separate views, with "All medications" to go back. Focus moves to the medicine's heading, and back to its row.
 
+### 5.4 As built (S2, 2026-12-22)
+
+The founder approved the plan for this slice on 2026-12-22, with the second row below. The other rows are choices made while building, for the founder to confirm in the pull request.
+
+| Where | Difference | Why |
+| --- | --- | --- |
+| 5.2 | A fifth group, "Could not be evaluated", before "No guideline for N drugs" | The server's `no-recommendation` also covers an abstained result. "The guideline gives no recommendation" would be untrue for it |
+| 5.2 | "Results for drugs not on the medication list" ends the list, with reports held as a whole | A recommendation or a hold for a drug nobody recorded was visible only in the stored results |
+| 5.1 | The Genes tab shows `GenomicGeneCoverageView` only; `GenomicGeneCards` is removed | Everything on a gene card is on the coverage card. Both would list every gene twice |
+| 5.1 | The drug check comes after the list, not before it | The list is what the person came for |
+| 5.1 | An overdue follow-up, or follow-ups that could not be read, show above the tabs | They would otherwise wait unseen in History |
+| 5.1 | "Manage medications" opens by itself when no medicine is recorded or the profile cannot be read | There is no list to read, and what is recorded must stay in reach |
+| 5.1 | A `?result=` link finds its result on any page, or says that it is not there | It opened the first result of page 1: another drug's result |
+| 5.1 | Signing in returns to the section a link named, not only to its page | A follow-up link would have opened Medications after sign-in |
+
 ## 6. Deciding and telling the prescriber
 
 ### 6.1 Buttons
