@@ -5,7 +5,7 @@ import { CDR_CODE_LABELS, drugPresentation } from '@telesphoros/shared-types';
 import { Check, Copy } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
-import { currentDecisionEntry, decisionLabels, decisionStanding, readDecisionHistory, type DecisionLink } from '@/lib/clinicianDecisions';
+import { basisIsActive, currentDecisionEntry, decisionLabels, decisionStanding, EVIDENCE_DISPUTED, readDecisionHistory, type DecisionLink } from '@/lib/clinicianDecisions';
 import { readFollowupAssignees } from '@/lib/patientFollowups';
 import { useFollowupRecording } from '@/hooks/useFollowupRecording';
 import { DecisionForm } from './DecisionForm';
@@ -122,7 +122,8 @@ export function DecisionPanel({
   if (!read) return <ContentSkeleton label="Loading decision history…" variant="list" />;
   const { history, actor } = read;
   const head = history.entries.find((entry) => entry.id === history.headEntryId);
-  const eligible = decisionStanding(evaluation, result).open && history.basis.length === 1 && history.basis[0] === 'active';
+  const eligible = decisionStanding(evaluation, result).open && basisIsActive(history);
+  const onlyDisputed = history.basis.length === 1 && history.basis[0] === 'disputed';
   const canWrite = roles.includes('clinician') && eligible;
   const author = head?.createdBy === actor && head.entryKind !== 'entered-in-error';
   // One visible checklist for the decision just saved and the follow-up that follows it, so the clinician never has to infer whether the
@@ -174,7 +175,9 @@ export function DecisionPanel({
           {current.reviewBy ? ` · Review by ${current.reviewBy}` : ''}
         </p>
       )}
-      {!eligible && <p className="text-sm text-warning">New decisions are unavailable for this result. State: {history.basis.join(', ')}.</p>}
+      {!eligible && (
+        <p className="text-sm text-warning">{onlyDisputed ? EVIDENCE_DISPUTED : `New decisions are unavailable for this result. State: ${history.basis.join(', ')}.`}</p>
+      )}
       {editing ? (
         <DecisionForm
           history={history}
