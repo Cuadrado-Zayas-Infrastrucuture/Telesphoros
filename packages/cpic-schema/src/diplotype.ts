@@ -90,3 +90,13 @@ export function toHundredths(value: number): number {
 export function hasAtMostTwoDecimals(value: number): boolean {
   return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
 }
+
+/** Schema 1.5 numeric predicates compare as exact integer thousandths to avoid floating-point drift. */
+export function toThousandths(value: number): number {
+  return Math.round(value * 1000);
+}
+
+/** True if the number has at most three decimal places. */
+export function hasAtMostThreeDecimals(value: number): boolean {
+  return Number.isFinite(value) && Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6;
+}

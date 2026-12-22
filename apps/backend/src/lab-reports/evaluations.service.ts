@@ -349,7 +349,7 @@ export class EvaluationsService {
     const active = (await ledger.listDisputes(principal.tenantId)).filter((d) => d.status !== 'dismissed');
     const overlayResult = this.overlayFor(currentKnowledge, active, {});
     const hasContextFields = (ctx?: CpicEvaluationContext): ctx is CpicEvaluationContext =>
-      ctx !== undefined && (ctx.indicationCode !== undefined || ctx.population !== undefined || ctx.route !== undefined);
+      ctx !== undefined && (ctx.indicationCode !== undefined || ctx.population !== undefined || ctx.route !== undefined || ctx.weightKg !== undefined);
     const storedContext = evaluationContextSchema.safeParse(binding.evaluationContext);
     const effectiveContext = hasContextFields(requestedContext) ? requestedContext : storedContext.success && hasContextFields(storedContext.data) ? storedContext.data : undefined;
     const engine = evaluate(overlayResult.knowledge, parsedInputs.data, effectiveContext ? { context: effectiveContext } : {});
@@ -466,6 +466,7 @@ export class EvaluationsService {
     if (context.indicationCode !== undefined) normalized.indicationCode = context.indicationCode;
     if (context.population !== undefined) normalized.population = context.population;
     if (context.route !== undefined) normalized.route = context.route;
+    if (context.weightKg !== undefined) normalized.weightKg = context.weightKg;
     return Object.keys(normalized).length > 0 ? normalized : undefined;
   }
 

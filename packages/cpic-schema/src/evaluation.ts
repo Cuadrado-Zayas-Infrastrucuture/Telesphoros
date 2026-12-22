@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hasAtMostTwoDecimals } from './diplotype';
+import { hasAtMostThreeDecimals, hasAtMostTwoDecimals } from './diplotype';
 import { alleleNameSchema, drugNameSchema, geneSymbolSchema, KNOWLEDGE_ORIGINS } from './knowledge';
 import { callerReasonCodeSchema, cpicStrengthSchema, reasonCodeSchema, verificationStateSchema } from './vocabulary';
 
@@ -55,7 +55,7 @@ export type GeneInput = z.infer<typeof geneInputSchema>;
 export const MAX_GENE_INPUTS = 200;
 export const geneInputsSchema = z.array(geneInputSchema).max(MAX_GENE_INPUTS);
 
-/** Optional clinical context predicates for evaluating context-scoped schema 1.4 guidelines. */
+/** Optional clinical context predicates for evaluating context-scoped schema 1.4/1.5 guidelines. */
 export const evaluationContextSchema = z.strictObject({
   indicationCode: z
     .string()
@@ -63,6 +63,8 @@ export const evaluationContextSchema = z.strictObject({
     .optional(),
   population: z.enum(['adult', 'pediatric']).optional(),
   route: z.string().min(1).max(40).optional(),
+  /** Schema 1.5: patient body weight in kilograms (strictly positive, <= 500 kg, at most 3 decimals). */
+  weightKg: z.number().gt(0).max(500).refine(hasAtMostThreeDecimals, 'At most three decimal places.').optional(),
 });
 export type EvaluationContext = z.infer<typeof evaluationContextSchema>;
 

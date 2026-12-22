@@ -531,4 +531,261 @@ describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme acti
     const badCtx = evaluate(set, inputs, { context: { indicationCode: '999999', population: 'adult' } });
     expect(badCtx.results.find((r) => r.drug === 'drugp')).toMatchObject({ outcome: 'held', reasonCode: 'knowledge-gap', citation: null });
   });
+
+  it('evaluates schema 1.5 activityScore, weightKg, and explicit no-result predicates and fails closed on missing or ambiguous matches', () => {
+    const base15 = {
+      schemaVersion: '1.5' as const,
+      synthetic: true,
+      provenance: {
+        source: 'SYNTHETIC',
+        sourceUrl: 'https://example.invalid/syn',
+        retrievedAt: '2026-12-21',
+        sourceVersion: '1.0',
+        license: 'cc0-1.0' as const,
+        redistribution: 'allowed' as const,
+      },
+      review: { status: 'unreviewed' as const },
+    };
+
+    const verified = { state: 'verified' as const, verifiedBy: 'SYN', verifiedAt: '2026-12-21' };
+    const set = new KnowledgeSet(
+      'b'.repeat(64),
+      'non-production',
+      [
+        {
+          ...base15,
+          id: 'genex-as',
+          kind: 'gene-phenotype-map',
+          gene: 'GENEX',
+          hgncId: 'syn-hgnc-genex',
+          origin: 'cpic',
+          pharmvarVersion: 'syn-pharmvar-1',
+          alleles: [
+            { name: '*1', function: 'Normal function', activityValue: 1 },
+            { name: '*2', function: 'Decreased function', activityValue: 0.5 },
+            { name: '*3', function: 'No function', activityValue: 0 },
+          ],
+          phenotypes: ['Poor', 'Intermediate', 'Normal'],
+          method: {
+            type: 'activity-score',
+            ranges: [
+              { min: 0, minInclusive: true, max: 0.5, maxInclusive: true, phenotype: 'Poor' },
+              { min: 0.5, minInclusive: false, max: 1.5, maxInclusive: true, phenotype: 'Intermediate' },
+              { min: 1.5, minInclusive: false, max: 2, maxInclusive: true, phenotype: 'Normal' },
+            ],
+          },
+        },
+        {
+          ...base15,
+          id: 'geney-carrier',
+          kind: 'gene-phenotype-map',
+          gene: 'GENEY',
+          hgncId: 'syn-hgnc-geney',
+          origin: 'cpic',
+          pharmvarVersion: 'syn-pharmvar-1',
+          alleles: [{ name: '*15:02', function: 'Positive' }],
+          phenotypes: ['Positive', 'Negative'],
+          method: {
+            type: 'allele-carrier',
+            rows: [
+              { allele: '*15:02', carrierState: 'positive', phenotype: 'Positive' },
+              { allele: '*15:02', carrierState: 'negative', phenotype: 'Negative' },
+            ],
+          },
+        },
+      ],
+      [
+        // Activity-score split within a single Intermediate phenotype (AS 1.0 vs AS 1.5)
+        {
+          ...base15,
+          id: 'drugas-genex',
+          kind: 'guideline',
+          guidelineVersion: '2026.2',
+          title: 'DrugAS Activity Score Split',
+          drug: 'drugas',
+          rxcui: 'syn-rxcui-drugas',
+          genes: ['GENEX'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEX: 'Intermediate' },
+              whenPredicates: { activityScores: { GENEX: { exact: [1] } } },
+              locator: { table: 'T2', row: 'IM AS 1.0' },
+              verification: verified,
+              strength: 'Moderate',
+              recommendationText: 'Reduce dose 50% for AS 1.0.',
+              origin: 'cpic',
+            },
+            {
+              when: { GENEX: 'Intermediate' },
+              whenPredicates: { activityScores: { GENEX: { exact: [1.5] } } },
+              locator: { table: 'T2', row: 'IM AS 1.5' },
+              verification: verified,
+              strength: 'Optional',
+              recommendationText: 'Start standard dose with monitoring for AS 1.5.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        // Pediatric weight boundary (<= 40 kg vs > 40 kg)
+        {
+          ...base15,
+          id: 'drugwt-genex',
+          kind: 'guideline',
+          guidelineVersion: '2026.2',
+          title: 'DrugWT Weight Split',
+          drug: 'drugwt',
+          rxcui: 'syn-rxcui-drugwt',
+          genes: ['GENEX'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEX: 'Poor' },
+              whenPredicates: { weightKg: { max: 40, maxInclusive: true } },
+              locator: { table: 'T3', row: 'PM <=40kg' },
+              verification: verified,
+              strength: 'Strong',
+              recommendationText: 'Pediatric <=40kg regimen.',
+              origin: 'cpic',
+            },
+            {
+              when: { GENEX: 'Poor' },
+              whenPredicates: { weightKg: { min: 40, minInclusive: false } },
+              locator: { table: 'T3', row: 'PM >40kg' },
+              verification: verified,
+              strength: 'Strong',
+              recommendationText: 'Adult / >40kg regimen.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        // Explicit curated no-result cell for GENEY when GENEX is Normal, but NOT when GENEX is Poor
+        {
+          ...base15,
+          id: 'drugpartial-genex-geney',
+          kind: 'guideline',
+          guidelineVersion: '2026.2',
+          title: 'DrugPartial Combined',
+          drug: 'drugpartial',
+          rxcui: 'syn-rxcui-drugpartial',
+          genes: ['GENEX', 'GENEY'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEX: 'Normal', GENEY: 'Negative' },
+              locator: { table: 'T4', row: 'NM + Neg' },
+              verification: verified,
+              strength: 'Strong',
+              recommendationText: 'Standard therapy (both tested).',
+              origin: 'cpic',
+            },
+            {
+              when: { GENEX: 'Normal' },
+              whenPredicates: { genePresence: { GENEY: 'no-result' } },
+              locator: { table: 'T4', row: 'NM + No Result' },
+              verification: verified,
+              strength: 'Moderate',
+              recommendationText: 'Use standard therapy when GENEY has no result.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        // Defense-in-depth: synthetic overlapping rows (bypassing schema check) must fail closed, never pick first
+        {
+          ...base15,
+          id: 'drugambig-genex',
+          kind: 'guideline',
+          guidelineVersion: '2026.2',
+          title: 'DrugAmbig Overlap',
+          drug: 'drugambig',
+          rxcui: 'syn-rxcui-drugambig',
+          genes: ['GENEX'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEX: 'Normal' },
+              whenPredicates: { activityScores: { GENEX: { min: 1.5, minInclusive: false, max: 2, maxInclusive: true } } },
+              locator: { table: 'T5', row: 'Branch A' },
+              verification: verified,
+              strength: 'Strong',
+              recommendationText: 'Branch A.',
+              origin: 'cpic',
+            },
+            {
+              when: { GENEX: 'Normal' },
+              whenPredicates: { activityScores: { GENEX: { exact: [2] } } },
+              locator: { table: 'T5', row: 'Branch B' },
+              verification: verified,
+              strength: 'Strong',
+              recommendationText: 'Branch B.',
+              origin: 'cpic',
+            },
+          ],
+        },
+      ],
+      [],
+    );
+
+    // 1. Activity score 1.0 (*1/*3) vs 1.5 (*1/*2) vs phenotype-only without score
+    const as10 = evaluate(set, [{ gene: 'GENEX', state: 'diplotype', diplotype: '*1/*3', callSource: 'lab-report' }], { drugs: ['drugas'] });
+    expect(as10.results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Reduce dose 50% for AS 1.0.',
+      identifiers: { rxcui: 'syn-rxcui-drugas', genes: [{ gene: 'GENEX', hgncId: 'syn-hgnc-genex', pharmvarVersion: 'syn-pharmvar-1' }], origin: 'cpic' },
+    });
+    const as15 = evaluate(set, [{ gene: 'GENEX', state: 'diplotype', diplotype: '*1/*2', callSource: 'lab-report' }], { drugs: ['drugas'] });
+    expect(as15.results[0]).toMatchObject({ outcome: 'shown', recommendationText: 'Start standard dose with monitoring for AS 1.5.' });
+    const phenoOnly = evaluate(set, [{ gene: 'GENEX', state: 'canonical', phenotype: 'Intermediate', callSource: 'lab-report' }], { drugs: ['drugas'] });
+    expect(phenoOnly.results[0]).toMatchObject({ outcome: 'held', reasonCode: 'knowledge-gap', citation: null });
+
+    // 2. Weight boundary: <=40kg vs >40kg vs missing weight
+    const pmInput: GeneInput[] = [{ gene: 'GENEX', state: 'diplotype', diplotype: '*3/*3', callSource: 'lab-report' }];
+    expect(evaluate(set, pmInput, { drugs: ['drugwt'], context: { weightKg: 40 } }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Pediatric <=40kg regimen.',
+    });
+    expect(evaluate(set, pmInput, { drugs: ['drugwt'], context: { weightKg: 40.1 } }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Adult / >40kg regimen.',
+    });
+    expect(evaluate(set, pmInput, { drugs: ['drugwt'] }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+
+    // 3. Explicit no-result cell matches null and absent, NEVER unresolved, and uncurated phenotype still holds with gene reason
+    const nmInput: GeneInput = { gene: 'GENEX', state: 'diplotype', diplotype: '*1/*1', callSource: 'lab-report' };
+    expect(evaluate(set, [nmInput, { gene: 'GENEY', state: 'null', callSource: 'lab-report' }], { drugs: ['drugpartial'] }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Use standard therapy when GENEY has no result.',
+    });
+    expect(evaluate(set, [nmInput], { drugs: ['drugpartial'] }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Use standard therapy when GENEY has no result.',
+    });
+    expect(evaluate(set, [nmInput, { gene: 'GENEY', state: 'diplotype', diplotype: 'bad', callSource: 'lab-report' }], { drugs: ['drugpartial'] }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'malformed-diplotype',
+      citation: null,
+    });
+    // Poor + null/absent has NO curated no-result cell -> holds with original gene reason
+    expect(evaluate(set, [...pmInput, { gene: 'GENEY', state: 'null', callSource: 'lab-report' }], { drugs: ['drugpartial'] }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'sentinel-literal-in-source',
+      citation: null,
+    });
+    expect(evaluate(set, pmInput, { drugs: ['drugpartial'] }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'gene-absent',
+      citation: null,
+    });
+
+    // 4. Ambiguous match (>1 matching rows) fails closed
+    expect(evaluate(set, [nmInput], { drugs: ['drugambig'] }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+  });
 });

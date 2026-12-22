@@ -1,15 +1,17 @@
 import { z } from 'zod';
-import { canonicalDiplotype, hasAtMostTwoDecimals, toHundredths } from './diplotype';
+import { canonicalDiplotype, hasAtMostThreeDecimals, hasAtMostTwoDecimals, toHundredths, toThousandths } from './diplotype';
 import { cpicStrengthSchema } from './vocabulary';
 
 /** Bump when a file's shape changes. Files declare the version they were written for. */
-export const KNOWLEDGE_SCHEMA_VERSION = '1.4';
+export const KNOWLEDGE_SCHEMA_VERSION = '1.5';
 /**
- * Versions the loader still reads. A 1.2 or 1.3 file parses and hashes identically to before;
+ * Versions the loader still reads. A 1.2, 1.3 or 1.4 file parses and hashes identically to before;
  * 1.4 adds clinical context predicates, copy-number activity support, allele-carrier/quantitative-activity
  * maps, CPIC pair levels, and external regulatory/guideline references (spec 054).
+ * 1.5 adds row-level clinical applicability predicates (per-gene activity scores, weight boundaries,
+ * and explicit partial/no-result gene cells) with fail-closed disjointness validation.
  */
-export const KNOWLEDGE_SCHEMA_VERSIONS = ['1.2', '1.3', '1.4'] as const;
+export const KNOWLEDGE_SCHEMA_VERSIONS = ['1.2', '1.3', '1.4', '1.5'] as const;
 /**
  * Which source a cell or gene map came from. "unknown" is a draft state: a reviewed, non-synthetic file may not use it. Being listed here lets
  * a file state its source; it does not let the file into production, which accepts only the origins the backend's loader approves.
@@ -179,7 +181,7 @@ function requireStatedLicense(file: { synthetic: boolean; provenance: { license:
  * had. `present` lists each 1.3+ field with its path and whether the file gives it.
  */
 function requireVersionedFields(file: { schemaVersion: string }, present: readonly { path: (string | number)[]; given: boolean }[], ctx: z.RefinementCtx): void {
-  const hasIdentifiers = file.schemaVersion === '1.3' || file.schemaVersion === '1.4';
+  const hasIdentifiers = file.schemaVersion !== '1.2';
   for (const { path, given } of present) {
     if (hasIdentifiers && !given) addIssue(ctx, path, 'Required from schema 1.3.');
     if (!hasIdentifiers && given) addIssue(ctx, path, 'Not part of schema 1.2: declare schemaVersion "1.3" to use it.');
@@ -188,9 +190,17 @@ function requireVersionedFields(file: { schemaVersion: string }, present: readon
 
 /** Fields and mapping methods introduced in schema 1.4 are refused on 1.2 and 1.3 so earlier versions stay unchanged. */
 function refuse14FieldsBefore14(file: { schemaVersion: string }, present: readonly { path: (string | number)[]; given: boolean }[], ctx: z.RefinementCtx): void {
-  if (file.schemaVersion === '1.4') return;
+  if (file.schemaVersion === '1.4' || file.schemaVersion === '1.5') return;
   for (const { path, given } of present) {
     if (given) addIssue(ctx, path, 'Not part of schema 1.2 or 1.3: declare schemaVersion "1.4" to use it.');
+  }
+}
+
+/** Fields introduced in schema 1.5 are refused on 1.2, 1.3 and 1.4 so earlier versions stay unchanged. */
+function refuse15FieldsBefore15(file: { schemaVersion: string }, present: readonly { path: (string | number)[]; given: boolean }[], ctx: z.RefinementCtx): void {
+  if (file.schemaVersion === '1.5') return;
+  for (const { path, given } of present) {
+    if (given) addIssue(ctx, path, 'Not part of schema 1.2, 1.3 or 1.4: declare schemaVersion "1.5" to use it.');
   }
 }
 
@@ -346,7 +356,7 @@ export const geneMapFileSchema = z
       ],
       ctx,
     );
-    const hasIdentifiers = file.schemaVersion === '1.3' || file.schemaVersion === '1.4';
+    const hasIdentifiers = file.schemaVersion !== '1.2';
     if (hasIdentifiers && (file.pharmvarVersion === undefined) !== (file.alleles === undefined)) {
       addIssue(ctx, ['pharmvarVersion'], 'Give pharmvarVersion exactly when the map lists alleles.');
     }
@@ -457,9 +467,154 @@ const cellVerificationSchema = z.discriminatedUnion('state', [
 ]);
 export type CellVerification = z.infer<typeof cellVerificationSchema>;
 
+/** Schema 1.5 numeric bound (at most 3 decimal places, compared as exact integer thousandths). */
+const numericBoundSchema = z.number().min(0).max(1_000_000).refine(hasAtMostThreeDecimals, 'At most three decimal places.');
+
+/** Schema 1.5 numeric range predicate. Explicit inclusivity flags are required for every stated bound. */
+export const numericRangeSchema = z
+  .strictObject({
+    min: numericBoundSchema.optional(),
+    minInclusive: z.boolean().optional(),
+    max: numericBoundSchema.optional(),
+    maxInclusive: z.boolean().optional(),
+  })
+  .superRefine((range, ctx) => {
+    if (range.min === undefined && range.max === undefined) {
+      addIssue(ctx, [], 'A numeric range must specify at least min or max.');
+    }
+    if (range.min !== undefined && range.minInclusive === undefined) {
+      addIssue(ctx, ['minInclusive'], 'Specify minInclusive when min is set.');
+    }
+    if (range.min === undefined && range.minInclusive !== undefined) {
+      addIssue(ctx, ['minInclusive'], 'minInclusive requires min.');
+    }
+    if (range.max !== undefined && range.maxInclusive === undefined) {
+      addIssue(ctx, ['maxInclusive'], 'Specify maxInclusive when max is set.');
+    }
+    if (range.max === undefined && range.maxInclusive !== undefined) {
+      addIssue(ctx, ['maxInclusive'], 'maxInclusive requires max.');
+    }
+    if (range.min !== undefined && range.max !== undefined) {
+      const low = toThousandths(range.min);
+      const high = toThousandths(range.max);
+      if (low > high || (low === high && !(range.minInclusive && range.maxInclusive))) {
+        addIssue(ctx, [], 'This range is empty.');
+      }
+    }
+  });
+export type NumericRange = z.infer<typeof numericRangeSchema>;
+
+/** Schema 1.5 patient weight range in kilograms (strictly positive upper bound, <= 500 kg). */
+export const weightRangeSchema = numericRangeSchema.superRefine((range, ctx) => {
+  if (range.min !== undefined && range.min > 500) addIssue(ctx, ['min'], 'Weight bound must be at most 500 kg.');
+  if (range.max !== undefined && (range.max <= 0 || range.max > 500)) addIssue(ctx, ['max'], 'Weight max must be > 0 and <= 500 kg.');
+});
+
+const exactActivityScoreSchema = z
+  .strictObject({
+    exact: z.array(numericBoundSchema).min(1).max(20),
+  })
+  .superRefine((pred, ctx) => {
+    const seen = new Set<number>();
+    pred.exact.forEach((value, index) => {
+      const key = toThousandths(value);
+      if (seen.has(key)) addIssue(ctx, ['exact', index], 'Duplicate activity score value.');
+      seen.add(key);
+    });
+  });
+
+/** Schema 1.5 per-gene activity score predicate: either an explicit list of exact scores or a numeric range. */
+export const activityScorePredicateSchema = z.union([exactActivityScoreSchema, numericRangeSchema]);
+export type ActivityScorePredicate = z.infer<typeof activityScorePredicateSchema>;
+
+export const GENE_PRESENCE_STATES = ['result', 'no-result'] as const;
+export const genePresenceSchema = z.enum(GENE_PRESENCE_STATES);
+export type GenePresence = z.infer<typeof genePresenceSchema>;
+
+/** Schema 1.5 row-level clinical applicability predicates (activity scores, weight bounds, and explicit partial/no-result genes). */
+export const rowPredicatesSchema = z
+  .strictObject({
+    activityScores: z.record(geneSymbolSchema, activityScorePredicateSchema).optional(),
+    weightKg: weightRangeSchema.optional(),
+    genePresence: z.record(geneSymbolSchema, genePresenceSchema).optional(),
+  })
+  .superRefine((pred, ctx) => {
+    const hasActivity = pred.activityScores !== undefined && Object.keys(pred.activityScores).length > 0;
+    const hasWeight = pred.weightKg !== undefined;
+    const hasPresence = pred.genePresence !== undefined && Object.keys(pred.genePresence).length > 0;
+    if (pred.activityScores !== undefined && !hasActivity) addIssue(ctx, ['activityScores'], 'activityScores cannot be empty.');
+    if (pred.genePresence !== undefined && !hasPresence) addIssue(ctx, ['genePresence'], 'genePresence cannot be empty.');
+    if (!hasActivity && !hasWeight && !hasPresence) {
+      addIssue(ctx, [], 'whenPredicates must specify at least one predicate.');
+    }
+  });
+export type RowPredicates = z.infer<typeof rowPredicatesSchema>;
+
+/** Whether a numeric value falls within a Schema 1.5 numeric range using exact integer thousandths. */
+export function matchesNumericRange(range: NumericRange, value: number): boolean {
+  if (!Number.isFinite(value)) return false;
+  const v = toThousandths(value);
+  if (range.min !== undefined) {
+    const low = toThousandths(range.min);
+    if (v < low || (v === low && !range.minInclusive)) return false;
+  }
+  if (range.max !== undefined) {
+    const high = toThousandths(range.max);
+    if (v > high || (v === high && !range.maxInclusive)) return false;
+  }
+  return true;
+}
+
+/** Whether two Schema 1.5 numeric ranges share at least one point (exact thousandths). */
+export function numericRangesOverlap(a: NumericRange, b: NumericRange): boolean {
+  const aLow = a.min === undefined ? -Infinity : toThousandths(a.min);
+  const aLowInc = a.min === undefined ? true : Boolean(a.minInclusive);
+  const aHigh = a.max === undefined ? Infinity : toThousandths(a.max);
+  const aHighInc = a.max === undefined ? true : Boolean(a.maxInclusive);
+
+  const bLow = b.min === undefined ? -Infinity : toThousandths(b.min);
+  const bLowInc = b.min === undefined ? true : Boolean(b.minInclusive);
+  const bHigh = b.max === undefined ? Infinity : toThousandths(b.max);
+  const bHighInc = b.max === undefined ? true : Boolean(b.maxInclusive);
+
+  // Intersection lower bound is max(aLow, bLow)
+  const low = Math.max(aLow, bLow);
+  const lowInc = aLow === bLow ? aLowInc && bLowInc : aLow > bLow ? aLowInc : bLowInc;
+  // Intersection upper bound is min(aHigh, bHigh)
+  const high = Math.min(aHigh, bHigh);
+  const highInc = aHigh === bHigh ? aHighInc && bHighInc : aHigh < bHigh ? aHighInc : bHighInc;
+
+  if (low < high) return true;
+  if (low === high) return lowInc && highInc;
+  return false;
+}
+
+/** Whether an activity score matches a Schema 1.5 activity-score predicate. */
+export function matchesActivityScorePredicate(predicate: ActivityScorePredicate, score: number): boolean {
+  if (!Number.isFinite(score)) return false;
+  if ('exact' in predicate) {
+    const target = toThousandths(score);
+    return predicate.exact.some((candidate) => toThousandths(candidate) === target);
+  }
+  return matchesNumericRange(predicate, score);
+}
+
+/** Whether two Schema 1.5 activity-score predicates can match the same numeric score. */
+export function activityScorePredicatesOverlap(a: ActivityScorePredicate, b: ActivityScorePredicate): boolean {
+  if ('exact' in a && 'exact' in b) {
+    const setA = new Set(a.exact.map(toThousandths));
+    return b.exact.some((value) => setA.has(toThousandths(value)));
+  }
+  if ('exact' in a) return a.exact.some((value) => matchesNumericRange(b as NumericRange, value));
+  if ('exact' in b) return b.exact.some((value) => matchesNumericRange(a as NumericRange, value));
+  return numericRangesOverlap(a, b);
+}
+
 const recommendationRowSchema = z.strictObject({
-  /** The phenotype of each gene this cell applies to. Exactly the guideline's genes. */
+  /** The phenotype of each gene this cell applies to. Exactly the guideline's genes (unless marked no-result in schema 1.5). */
   when: z.record(geneSymbolSchema, label(100)),
+  /** Schema 1.5: optional row-level clinical applicability predicates (activity scores, weight, partial/no-result genes). */
+  whenPredicates: rowPredicatesSchema.optional(),
   locator: locatorSchema,
   verification: cellVerificationSchema,
   strength: cpicStrengthSchema,
@@ -478,12 +633,14 @@ export type RecommendationRow = z.infer<typeof recommendationRowSchema>;
  */
 const notCoveredSchema = z.strictObject({
   when: z.record(geneSymbolSchema, label(100)),
+  /** Schema 1.5: optional row-level predicates for an uncovered sub-region (e.g. weight or activity-score gap). */
+  whenPredicates: rowPredicatesSchema.optional(),
   /** Why the table does not address it, for the reviewer who signs the file. */
   note: prose(1000),
 });
 export type NotCovered = z.infer<typeof notCoveredSchema>;
 
-/** Schema 1.4: clinical context predicates so drugs with indication/population/route-specific tables stay unambiguous. */
+/** Schema 1.4+ clinical context predicates so drugs with indication/population/route/weight-specific tables stay unambiguous. */
 export const guidelineContextSchema = z
   .strictObject({
     indication: z
@@ -495,9 +652,54 @@ export const guidelineContextSchema = z
       .optional(),
     population: z.enum(['adult', 'pediatric', 'all']).optional(),
     route: z.array(label(40)).min(1).max(10).optional(),
+    /** Schema 1.5: optional patient weight range (kg) scoping this guideline table. */
+    weightKg: weightRangeSchema.optional(),
   })
-  .refine((context) => context.indication !== undefined || context.population !== undefined || context.route !== undefined, 'Context must specify at least one predicate.');
+  .refine(
+    (context) => context.indication !== undefined || context.population !== undefined || context.route !== undefined || context.weightKg !== undefined,
+    'Context must specify at least one predicate.',
+  );
 export type GuidelineContext = z.infer<typeof guidelineContextSchema>;
+
+/** Whether two file-level clinical contexts can match the same patient/prescription simultaneously. */
+export function guidelineContextsOverlap(a?: GuidelineContext, b?: GuidelineContext): boolean {
+  if (!a || !b) return true;
+  if (a.population && a.population !== 'all' && b.population && b.population !== 'all' && a.population !== b.population) return false;
+  if (a.indication && b.indication) {
+    if (a.indication.system !== b.indication.system || a.indication.code.trim().toLowerCase() !== b.indication.code.trim().toLowerCase()) {
+      return false;
+    }
+  }
+  if (a.route && b.route) {
+    const routesA = new Set(a.route.map((r) => r.trim().toLowerCase()));
+    if (!b.route.some((r) => routesA.has(r.trim().toLowerCase()))) return false;
+  }
+  if (a.weightKg && b.weightKg && !numericRangesOverlap(a.weightKg, b.weightKg)) return false;
+  return true;
+}
+
+/** Whether two Schema 1.5 rows (or notCovered markers) can match the same patient simultaneously. */
+export function rowPredicatesOverlap(
+  genes: readonly string[],
+  a: { when: Readonly<Record<string, string>>; whenPredicates?: RowPredicates },
+  b: { when: Readonly<Record<string, string>>; whenPredicates?: RowPredicates },
+): boolean {
+  for (const gene of genes) {
+    const presA = a.whenPredicates?.genePresence?.[gene] ?? 'result';
+    const presB = b.whenPredicates?.genePresence?.[gene] ?? 'result';
+    if (presA !== presB) return false;
+    if (presA === 'result') {
+      if (a.when[gene] !== b.when[gene]) return false;
+      const scoreA = a.whenPredicates?.activityScores?.[gene];
+      const scoreB = b.whenPredicates?.activityScores?.[gene];
+      if (scoreA && scoreB && !activityScorePredicatesOverlap(scoreA, scoreB)) return false;
+    }
+  }
+  if (a.whenPredicates?.weightKg && b.whenPredicates?.weightKg && !numericRangesOverlap(a.whenPredicates.weightKg, b.whenPredicates.weightKg)) {
+    return false;
+  }
+  return true;
+}
 
 const externalRefSchema = z.strictObject({
   origin: z.enum(EXTERNAL_REF_ORIGINS),
@@ -554,6 +756,15 @@ export const guidelineFileSchema = z
       ],
       ctx,
     );
+    refuse15FieldsBefore15(
+      file,
+      [
+        { path: ['context', 'weightKg'], given: file.context?.weightKg !== undefined },
+        ...file.recommendations.map((row, index) => ({ path: ['recommendations', index, 'whenPredicates'], given: row.whenPredicates !== undefined })),
+        ...(file.notCovered ?? []).map((gap, index) => ({ path: ['notCovered', index, 'whenPredicates'], given: gap.whenPredicates !== undefined })),
+      ],
+      ctx,
+    );
     requireIdentifierForm(file, 'rxcui', file.rxcui, ['rxcui'], ctx);
     requireStatedOrigin(
       file,
@@ -568,28 +779,102 @@ export const guidelineFileSchema = z
     if (new Set(file.supersedes).size !== file.supersedes.length) addIssue(ctx, ['supersedes'], 'Ids must be unique.');
     if (file.supersedes.includes(file.id)) addIssue(ctx, ['supersedes'], 'A guideline cannot supersede itself.');
     const wanted = [...file.genes].sort();
-    const seen = new Set<string>();
+    const wantedSet = new Set(wanted);
+
+    if (file.schemaVersion !== '1.5') {
+      const seen = new Set<string>();
+      file.recommendations.forEach((row, index) => {
+        const given = Object.keys(row.when).sort();
+        if (given.length !== wanted.length || given.some((gene, position) => gene !== wanted[position])) {
+          addIssue(ctx, ['recommendations', index, 'when'], "A cell must give a phenotype for exactly this guideline's genes.");
+          return;
+        }
+        const key = JSON.stringify(wanted.map((gene) => row.when[gene]));
+        if (seen.has(key)) addIssue(ctx, ['recommendations', index, 'when'], 'This combination of phenotypes appears more than once.');
+        seen.add(key);
+      });
+      const marked = new Set<string>();
+      file.notCovered?.forEach((gap, index) => {
+        const given = Object.keys(gap.when).sort();
+        if (given.length !== wanted.length || given.some((gene, position) => gene !== wanted[position])) {
+          addIssue(ctx, ['notCovered', index, 'when'], "A marker must give a phenotype for exactly this guideline's genes.");
+          return;
+        }
+        const key = JSON.stringify(wanted.map((gene) => gap.when[gene]));
+        if (seen.has(key)) addIssue(ctx, ['notCovered', index, 'when'], 'This combination has a cell; it cannot also be marked not covered.');
+        else if (marked.has(key)) addIssue(ctx, ['notCovered', index, 'when'], 'This combination of phenotypes appears more than once.');
+        marked.add(key);
+      });
+      return;
+    }
+
+    // Schema 1.5 validation: explicit when/genePresence partition + pairwise disjointness across row predicates.
+    const validateEntryGenes = (
+      entry: { when: Readonly<Record<string, string>>; whenPredicates?: RowPredicates },
+      root: 'recommendations' | 'notCovered',
+      index: number,
+    ): boolean => {
+      let ok = true;
+      const presence = entry.whenPredicates?.genePresence ?? {};
+      const scores = entry.whenPredicates?.activityScores ?? {};
+      for (const gene of Object.keys(entry.when)) {
+        if (!wantedSet.has(gene)) {
+          addIssue(ctx, [root, index, 'when', gene], `Gene "${gene}" is not in this guideline's genes.`);
+          ok = false;
+        }
+      }
+      for (const gene of Object.keys(presence)) {
+        if (!wantedSet.has(gene)) {
+          addIssue(ctx, [root, index, 'whenPredicates', 'genePresence', gene], `Gene "${gene}" is not in this guideline's genes.`);
+          ok = false;
+        }
+      }
+      for (const gene of Object.keys(scores)) {
+        if (!wantedSet.has(gene)) {
+          addIssue(ctx, [root, index, 'whenPredicates', 'activityScores', gene], `Gene "${gene}" is not in this guideline's genes.`);
+          ok = false;
+        } else if (presence[gene] === 'no-result') {
+          addIssue(ctx, [root, index, 'whenPredicates', 'activityScores', gene], `A gene marked no-result cannot also state an activityScore predicate.`);
+          ok = false;
+        }
+      }
+      for (const gene of wanted) {
+        const isNoResult = presence[gene] === 'no-result';
+        const hasPhenotype = entry.when[gene] !== undefined;
+        if (isNoResult && hasPhenotype) {
+          addIssue(ctx, [root, index, 'when', gene], `A gene marked no-result cannot also give a phenotype in when.`);
+          ok = false;
+        } else if (!isNoResult && !hasPhenotype) {
+          addIssue(
+            ctx,
+            [root, index, 'when'],
+            root === 'recommendations'
+              ? 'A cell must give a phenotype for every guideline gene not marked no-result.'
+              : 'A marker must give a phenotype for every guideline gene not marked no-result.',
+          );
+          ok = false;
+        }
+      }
+      return ok;
+    };
+
+    const validRecs: { when: Readonly<Record<string, string>>; whenPredicates?: RowPredicates }[] = [];
     file.recommendations.forEach((row, index) => {
-      const given = Object.keys(row.when).sort();
-      if (given.length !== wanted.length || given.some((gene, position) => gene !== wanted[position])) {
-        addIssue(ctx, ['recommendations', index, 'when'], "A cell must give a phenotype for exactly this guideline's genes.");
-        return;
+      if (!validateEntryGenes(row, 'recommendations', index)) return;
+      if (validRecs.some((prior) => rowPredicatesOverlap(wanted, prior, row))) {
+        addIssue(ctx, ['recommendations', index, 'when'], 'This row overlaps another row for the same clinical predicates.');
       }
-      const key = JSON.stringify(wanted.map((gene) => row.when[gene]));
-      if (seen.has(key)) addIssue(ctx, ['recommendations', index, 'when'], 'This combination of phenotypes appears more than once.');
-      seen.add(key);
+      validRecs.push(row);
     });
-    const marked = new Set<string>();
+    const validGaps: { when: Readonly<Record<string, string>>; whenPredicates?: RowPredicates }[] = [];
     file.notCovered?.forEach((gap, index) => {
-      const given = Object.keys(gap.when).sort();
-      if (given.length !== wanted.length || given.some((gene, position) => gene !== wanted[position])) {
-        addIssue(ctx, ['notCovered', index, 'when'], "A marker must give a phenotype for exactly this guideline's genes.");
-        return;
+      if (!validateEntryGenes(gap, 'notCovered', index)) return;
+      if (validRecs.some((rec) => rowPredicatesOverlap(wanted, rec, gap))) {
+        addIssue(ctx, ['notCovered', index, 'when'], 'This combination overlaps a recommendation row; it cannot also be marked not covered.');
+      } else if (validGaps.some((prior) => rowPredicatesOverlap(wanted, prior, gap))) {
+        addIssue(ctx, ['notCovered', index, 'when'], 'This notCovered marker overlaps another notCovered marker.');
       }
-      const key = JSON.stringify(wanted.map((gene) => gap.when[gene]));
-      if (seen.has(key)) addIssue(ctx, ['notCovered', index, 'when'], 'This combination has a cell; it cannot also be marked not covered.');
-      else if (marked.has(key)) addIssue(ctx, ['notCovered', index, 'when'], 'This combination of phenotypes appears more than once.');
-      marked.add(key);
+      validGaps.push(gap);
     });
   });
 export type GuidelineFile = z.infer<typeof guidelineFileSchema>;

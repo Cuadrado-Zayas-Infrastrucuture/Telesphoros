@@ -163,7 +163,7 @@ const evaluationGeneStateDtoSchema = z.strictObject({
   reasonCode: z.string().nullable(),
 });
 
-/** Optional Schema 1.4 clinical context predicates supplied for an evaluation (indicationCode, population, route). */
+/** Optional Schema 1.4/1.5 clinical context predicates supplied for an evaluation (indicationCode, population, route, weightKg). */
 export const evaluationContextDtoSchema = z
   .strictObject({
     indicationCode: z
@@ -172,8 +172,17 @@ export const evaluationContextDtoSchema = z
       .optional(),
     population: z.enum(['adult', 'pediatric']).optional(),
     route: z.string().trim().min(1).max(40).optional(),
+    weightKg: z
+      .number()
+      .gt(0)
+      .max(500)
+      .refine((value) => Number.isFinite(value) && Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6, 'At most three decimal places.')
+      .optional(),
   })
-  .refine((context) => context.indicationCode !== undefined || context.population !== undefined || context.route !== undefined, 'Context must specify at least one predicate.');
+  .refine(
+    (context) => context.indicationCode !== undefined || context.population !== undefined || context.route !== undefined || context.weightKg !== undefined,
+    'Context must specify at least one predicate.',
+  );
 export type EvaluationContextDto = z.infer<typeof evaluationContextDtoSchema>;
 
 /** Optional body for `POST /reports/:id/structured-assessment`: omitting the body or sending `{}` runs a context-free assessment. */

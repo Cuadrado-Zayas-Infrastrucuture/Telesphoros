@@ -10,6 +10,8 @@ import {
   geneInputsSchema,
   type GeneStateResult,
   type GuidelineFile,
+  matchesActivityScorePredicate,
+  matchesNumericRange,
   type ReasonCode,
   REASON_OUTCOME,
   REASON_PRECEDENCE,
@@ -67,12 +69,12 @@ export function evaluate(knowledge: KnowledgeSet, inputs: readonly GeneInput[], 
     for (const group of byGenes.values()) {
       for (const guideline of group) guideline.genes.forEach((gene) => needed.add(gene));
       if (group.length === 1 && group[0]!.context === undefined) {
-        results.push(evaluateGuideline(knowledge, group[0]!, stateOf));
+        results.push(evaluateGuideline(knowledge, group[0]!, stateOf, parsedOptions.data.context));
         continue;
       }
       const matched = group.filter((guideline) => matchesGuidelineContext(guideline, parsedOptions.data.context));
       if (matched.length === 1) {
-        results.push(evaluateGuideline(knowledge, matched[0]!, stateOf));
+        results.push(evaluateGuideline(knowledge, matched[0]!, stateOf, parsedOptions.data.context));
         continue;
       }
       const unionGenes = [...new Set(group.flatMap((g) => g.genes))].sort(byText);
@@ -113,6 +115,7 @@ function matchesGuidelineContext(guideline: GuidelineFile, context?: EvaluationC
   if (required.indication && context?.indicationCode !== required.indication.code) return false;
   if (required.population && required.population !== 'all' && context?.population !== required.population) return false;
   if (required.route && (context?.route === undefined || !required.route.includes(context.route))) return false;
+  if (required.weightKg && (context?.weightKg === undefined || !matchesNumericRange(required.weightKg, context.weightKg))) return false;
   return true;
 }
 
@@ -170,40 +173,77 @@ function citationFor(knowledge: KnowledgeSet, guideline: GuidelineFile, row: Rec
 }
 
 /**
- * The standard identifiers of a cell (spec 033 K2-6), only when the guideline and every gene map it reads are schema 1.3 or 1.4.
+ * The standard identifiers of a cell (spec 033 K2-6), only when the guideline and every gene map it reads are schema 1.3+.
  * Copied, never looked up elsewhere, and never used to choose a cell or an outcome.
  */
 function identifiersFor(knowledge: KnowledgeSet, guideline: GuidelineFile, row: RecommendationRow): { identifiers?: ResultIdentifiers } {
-  const hasGuidelineIds = guideline.schemaVersion === '1.3' || guideline.schemaVersion === '1.4';
+  const hasGuidelineIds = guideline.schemaVersion !== '1.2';
   if (!hasGuidelineIds || guideline.rxcui === undefined || row.origin === undefined) return {};
   const genes: ResultIdentifiers['genes'] = [];
   for (const gene of guideline.genes) {
     const map = knowledge.gene(gene);
-    const hasMapIds = map?.schemaVersion === '1.3' || map?.schemaVersion === '1.4';
+    const hasMapIds = map !== undefined && map.schemaVersion !== '1.2';
     if (!hasMapIds || map.hgncId === undefined) return {};
     genes.push({ gene, hgncId: map.hgncId, pharmvarVersion: map.pharmvarVersion ?? null });
   }
   return { identifiers: { rxcui: guideline.rxcui, genes, origin: row.origin } };
 }
 
-function evaluateGuideline(knowledge: KnowledgeSet, guideline: GuidelineFile, stateOf: (gene: string) => GeneStateResult): DrugResult {
+function matchesRow(guideline: GuidelineFile, row: RecommendationRow, stateByGene: ReadonlyMap<string, GeneStateResult>, context?: EvaluationContext): boolean {
+  const predicates = row.whenPredicates;
+  for (const gene of guideline.genes) {
+    const state = stateByGene.get(gene);
+    if (!state) return false;
+    const requiredPresence = predicates?.genePresence?.[gene] ?? 'result';
+    if (requiredPresence === 'no-result') {
+      if (state.state !== 'null' && state.state !== 'absent') return false;
+      continue;
+    }
+    if (state.state !== 'canonical' || row.when[gene] !== state.phenotype) return false;
+    const scorePredicate = predicates?.activityScores?.[gene];
+    if (scorePredicate !== undefined) {
+      if (state.activityScore === null || !matchesActivityScorePredicate(scorePredicate, state.activityScore)) return false;
+    }
+  }
+  if (predicates?.weightKg !== undefined) {
+    if (context?.weightKg === undefined || !matchesNumericRange(predicates.weightKg, context.weightKg)) return false;
+  }
+  return true;
+}
+
+function evaluateGuideline(knowledge: KnowledgeSet, guideline: GuidelineFile, stateOf: (gene: string) => GeneStateResult, context?: EvaluationContext): DrugResult {
   const { drug, genes } = guideline;
   const states = genes.map(stateOf);
   const geneStates = states.map(evidence);
-
-  // Any gene that is not a clean canonical phenotype stops the whole table: no fallback to a narrower row.
   const problems = states.flatMap((state) => (state.reasonCode === null ? [] : [state.reasonCode]));
-  if (problems.length > 0) {
+  const holdOrAbstain = (): DrugResult => {
     const reasonCode = REASON_PRECEDENCE.find((code) => problems.includes(code)) ?? problems[0]!;
     return REASON_OUTCOME[reasonCode] === 'abstained'
       ? { outcome: 'abstained', drug, genes, geneStates, reasonCode: 'association-abstained' }
       : { outcome: 'held', drug, genes, geneStates, reasonCode, citation: null };
+  };
+
+  // Hard unresolved genes (duplicates, malformed diplotype, unknown allele, association-abstained) NEVER match any row, not even no-result cells.
+  // Use full REASON_PRECEDENCE across all gene problems so holds (e.g. sentinel-literal-in-source) still take precedence over abstention.
+  if (states.some((state) => state.state === 'unresolved')) {
+    return holdOrAbstain();
   }
 
-  const phenotypes = new Map(states.map((state) => [state.gene, state.phenotype]));
-  const row = guideline.recommendations.find((candidate) => genes.every((gene) => candidate.when[gene] === phenotypes.get(gene)));
-  // No cell for this combination is a gap in the knowledge, not a published "No recommendation": a person must look (audit DATA-01).
-  if (!row) return { outcome: 'held', drug, genes, geneStates, reasonCode: 'knowledge-gap', citation: null };
+  const stateByGene = new Map(states.map((state) => [state.gene, state]));
+  const matched = guideline.recommendations.filter((candidate) => matchesRow(guideline, candidate, stateByGene, context));
+
+  if (matched.length === 0) {
+    if (problems.length > 0) return holdOrAbstain();
+    // No cell for this combination is a gap in the knowledge, not a published "No recommendation": a person must look (audit DATA-01).
+    return { outcome: 'held', drug, genes, geneStates, reasonCode: 'knowledge-gap', citation: null };
+  }
+
+  // Fail closed on any ambiguous multi-row match: never silently pick the first row.
+  if (matched.length > 1) {
+    return { outcome: 'held', drug, genes, geneStates, reasonCode: 'knowledge-gap', citation: null };
+  }
+
+  const row = matched[0]!;
 
   const citation = citationFor(knowledge, guideline, row);
   const ids = identifiersFor(knowledge, guideline, row);

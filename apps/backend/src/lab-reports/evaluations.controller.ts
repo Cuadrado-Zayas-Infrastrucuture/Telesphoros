@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import { type EvaluationContext as CpicEvaluationContext, evaluationContextSchema } from '@telesphoros/cpic-schema';
+import { z } from 'zod';
 import {
   type EvaluationCreate,
   evaluationCreateSchema,
@@ -22,6 +23,16 @@ import { RequiresPipeline, RequiresPipelineOrSyntheticAssessment } from './pipel
 import { RateLimitClass } from '../rate-limit/rate-limit.decorators';
 
 const CAN_EVALUATE = ['clinician', 'reviewer'] as const;
+
+const STRICT_WEIGHT_QUERY = /^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/;
+const knowledgeDiffQuerySchema = z.preprocess((raw) => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.weightKg === 'string' && STRICT_WEIGHT_QUERY.test(record.weightKg)) {
+    return { ...record, weightKg: Number(record.weightKg) };
+  }
+  return record;
+}, evaluationContextSchema);
 
 /** `POST /reports/:id/evaluations`: the report-side route of the pipeline's last step. */
 @Controller('reports')
@@ -62,7 +73,7 @@ export class EvaluationsController {
   knowledgeDiff(
     @CurrentPrincipal() principal: Principal,
     @Param(new ZodValidationPipe(idParamSchema)) { id }: IdParam,
-    @Query(new ZodValidationPipe(evaluationContextSchema)) query: CpicEvaluationContext,
+    @Query(new ZodValidationPipe(knowledgeDiffQuerySchema)) query: CpicEvaluationContext,
   ): Promise<KnowledgeDiffDto> {
     return this.evaluations.knowledgeDiff(principal, id, query);
   }
