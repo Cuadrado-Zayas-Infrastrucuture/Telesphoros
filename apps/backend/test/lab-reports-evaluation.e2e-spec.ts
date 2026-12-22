@@ -281,4 +281,11 @@ const golden = (JSON.parse(readFileSync(join(REPO_ROOT, 'tests/report_adapter/go
     const adminOnly = await lab.person('held-admin', ['admin']);
     await get(adminOnly, 'held=true').expect(403);
   });
+
+  // Six reports hold both test drugs (D02 to D07); D08 and D12 are held as a whole and have no results; D10 and D11 abstain on both.
+  it('the operations overview counts evaluations held as a whole and held results apart, as the hand-written expectations say', async () => {
+    const admin = await lab.person('operations-admin', ['admin']);
+    const res = await lab.api().get('/api/v1/operations/dispositions').set(bearer(admin.token)).expect(200);
+    expect(res.body).toMatchObject({ state: 'ready', held: { count: 2 }, heldResults: { count: 12 }, abstainedResults: { count: 4 }, noGuidelineResults: { count: 0 } });
+  });
 });
