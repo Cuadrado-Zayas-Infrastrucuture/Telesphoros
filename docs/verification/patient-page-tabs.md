@@ -1,6 +1,6 @@
 # Patient page tabs and medicine list (spec 066 S2): verification record
 
-Spec, plan and tasks: `specs/066-clinician-workspace/`. The change was written by an AI agent (Claude Code). Everything below ran in sealed `opensandbox-pilot` jobs on 2026-12-22, on the image whose lockfile matches this branch, with `main` at `72b23d70` merged in.
+Spec, plan and tasks: `specs/066-clinician-workspace/`. The change was written by an AI agent (Claude Code). Everything below ran in sealed `opensandbox-pilot` jobs on 2026-12-22, on the image whose lockfile matches this branch, with `main` at `72b23d70` merged in. `main` moved to `0cc6e155` afterwards, which changed only the breakage runner, its test and its page; the repository scripts, CI-config and the ten breakages below ran again on that.
 
 ## What ran
 
@@ -8,7 +8,7 @@ Spec, plan and tasks: `specs/066-clinician-workspace/`. The change was written b
 | --- | --- |
 | Build with typecheck, lint, formatting, page chunks, brand | passed |
 | Frontend tests | 128 files, 1,474 tests passed, and 65 script and brand tests |
-| Repository scripts, CI-config | 89 and 267 passed |
+| Repository scripts, CI-config | 100 and 267 passed |
 | Playwright, `--list` only | the browser tests load; none ran |
 
 ## Acceptance
