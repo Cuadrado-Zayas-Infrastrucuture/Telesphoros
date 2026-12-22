@@ -99,10 +99,10 @@ export class PgxAiContextService {
       };
     }
 
-    const base = {
+    const base: Pick<VerifyPgxDraftResponse, 'patientId' | 'clinicalUse' | 'contextStatus' | 'contextDigest'> = {
       patientId,
       clinicalUse: CLINICAL_USE,
-      contextStatus: 'ready' as const,
+      contextStatus: 'ready',
       contextDigest: assembled.context.contextDigest,
     };
     const contextOnly = (holdReason: string): VerifyPgxDraftResponse => ({
