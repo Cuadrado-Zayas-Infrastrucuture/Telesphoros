@@ -26,11 +26,13 @@ import {
   type OperationsCountBucket,
   type OperationsDispositionCounts,
 } from '../ledger-records.repository';
-import type { ClinicianDecisionInput, ResultBasis } from '../clinician-decisions';
+import type { ClinicianDecisionInput, LoadedKnowledgeSetIds, ResultBasis, UndecidedResultsPage } from '../clinician-decisions';
 import { assertDecisionBasis, clinicianDecisionError, insertDecisionRow, resultBasis } from './clinician-decisions';
 import type { ResultAcknowledgementInput } from '../result-acknowledgements';
+import { CURRENT_EVALUATIONS_SQL, currentEvaluationsSql, LINK_APPLIES } from './current-evaluations';
 import { insertCaptureProvenance, insertEvaluationProvenance } from './data-provenance';
 import { assertAcknowledgementBasis, insertAcknowledgementRow, resultAcknowledgementError } from './result-acknowledgements';
+import { undecidedResultsPage } from './undecided-results';
 import type {
   AcceptanceInput,
   CaptureInput,
@@ -1020,6 +1022,10 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
     });
   }
 
+  undecidedResults(tenantId: string, loaded: LoadedKnowledgeSetIds, page: PageRequest): Promise<UndecidedResultsPage> {
+    return this.read(tenantId, (client) => undecidedResultsPage(client, tenantId, loaded, page));
+  }
+
   // ---- result acknowledgements (spec 019 D02a; the SQL and the write order are in result-acknowledgements.ts) -------------------------------
 
   async insertResultAcknowledgement(tenantId: string, actor: string, input: ResultAcknowledgementInput): Promise<InsertResult> {
@@ -1142,38 +1148,6 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
     });
   }
 }
-
-/**
- * The newest decision `d` about the report `r` still applies: it names the file (hash and storage version) and the patient the report has now. A decision about an
- * earlier file leaves the report unverified, not quarantined.
- */
-const LINK_APPLIES = `d.report_sha256 = r.sha256 AND d.object_version = r.object_version AND d.patient_id = r.patient_id`;
-
-/**
- * The current evaluation of each report (specification 4.5, amended in section 22): the NEWEST (`seq`) evaluation of the report, if it is
- * ACTIVE, and otherwise none. An older active evaluation is never promoted when the newest is retracted: a retraction says "do not rely on
- * this", and nobody has said the older one is what to rely on instead. An evaluation is not active when its last correction (the one with
- * no child) is a retraction or a supersession; no corrections, or a last reinstatement, means active.
- * Uses `$1` for the tenant. Computed in one statement, so a list built from it is consistent.
- * With `reportsParam` (the name of a uuid[] parameter, e.g. `$2`) only those reports are looked at: the newest evaluation of a report is the same
- * whichever other reports are read, so the answer for them is unchanged, but the work no longer grows with every report the tenant has.
- */
-const currentEvaluationsSql = (reportsParam?: string) => `
-  SELECT newest.id
-    FROM (SELECT DISTINCT ON (a.report_id) a.id, a.tenant_id, a.report_id
-            FROM evaluations a
-           WHERE a.tenant_id = $1${reportsParam ? ` AND a.report_id = ANY(${reportsParam}::uuid[])` : ''}
-           ORDER BY a.report_id, a.seq DESC) newest
-   WHERE NOT EXISTS (
-     -- M2.1c-1: a report whose patient link was rejected for the file it holds now is quarantined, and nothing on it is current.
-     SELECT 1 FROM reports r
-       JOIN LATERAL (SELECT x.* FROM report_patient_decisions x WHERE x.tenant_id = r.tenant_id AND x.report_id = r.id ORDER BY x.seq DESC LIMIT 1) d ON true
-      WHERE r.id = newest.report_id AND r.tenant_id = newest.tenant_id AND d.decision = 'rejected' AND (${LINK_APPLIES}))
-   AND NOT EXISTS (
-     SELECT 1 FROM corrections c
-      WHERE c.tenant_id = newest.tenant_id AND c.evaluation_id = newest.id AND c.kind IN ('retraction', 'supersession')
-        AND NOT EXISTS (SELECT 1 FROM corrections n WHERE n.tenant_id = c.tenant_id AND n.previous_correction_id = c.id))`;
-const CURRENT_EVALUATIONS_SQL = currentEvaluationsSql();
 
 /**
  * The key under which "the same evaluation" is recognised: what was evaluated (capture and acceptance), with which knowledge and

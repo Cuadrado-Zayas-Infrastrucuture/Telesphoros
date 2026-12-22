@@ -34,14 +34,26 @@ const TIME_WINDOW = 'CD004';
 const CHAIN_KEYS = ['clinician_result_decisions_first_uq', 'clinician_result_decisions_successor_uq'];
 
 /**
- * The newest decision `d` about the report `rp` still applies (LINK_APPLIES in ledger-records.repository.ts, for the report alias used here).
+ * The newest decision `d` about the report `rp` still applies (LINK_APPLIES in current-evaluations.ts, for the report alias used here).
  */
 const LINK_APPLIES_RP = `d.report_sha256 = rp.sha256 AND d.object_version = rp.object_version AND d.patient_id = rp.patient_id`;
 
 /**
+ * Whether a dispute in force (open, or decided `upheld`) is on the cell the result `r` cites, matched as cellEvaluationCandidates does. The check made
+ * when a decision is saved and the list of undecided results both read this one fragment, so what is listed is what can be decided.
+ */
+export const CITED_CELL_DISPUTED = `(r.guideline_id IS NOT NULL AND EXISTS (
+           SELECT 1 FROM cell_disputes cd
+             LEFT JOIN cell_dispute_decisions dd ON dd.dispute_id = cd.id AND dd.tenant_id = cd.tenant_id
+            WHERE cd.tenant_id = r.tenant_id AND (dd.id IS NULL OR dd.decision = 'upheld')
+              AND cd.guideline_id = r.guideline_id AND cd.guideline_version = r.guideline_version
+              AND cd.locator_table = r.citation->'locator'->>'table' AND cd.locator_row = r.citation->'locator'->>'row'
+              AND cd.locator_column IS NOT DISTINCT FROM (r.citation->'locator'->>'column')))`;
+
+/**
  * The basis of one result now, in one statement (`$1` tenant, `$2` result). The categories restate the current-evaluation rule
- * (CURRENT_EVALUATIONS_SQL in ledger-records.repository.ts): newest of its report, not quarantined, last correction not a retraction or
- * supersession. `disputed` is a dispute in force (open, or decided `upheld`) on the result's cited cell, matched as cellEvaluationCandidates does.
+ * (CURRENT_EVALUATIONS_SQL in current-evaluations.ts): newest of its report, not quarantined, last correction not a retraction or
+ * supersession.
  */
 const BASIS_SQL = `
   SELECT r.id::text AS result_id, e.id::text AS evaluation_id, e.patient_id::text AS patient_id, r.outcome,
@@ -54,13 +66,7 @@ const BASIS_SQL = `
            SELECT 1 FROM reports rp
              JOIN LATERAL (SELECT x.* FROM report_patient_decisions x WHERE x.tenant_id = rp.tenant_id AND x.report_id = rp.id ORDER BY x.seq DESC LIMIT 1) d ON true
             WHERE rp.id = e.report_id AND rp.tenant_id = e.tenant_id AND d.decision = 'rejected' AND (${LINK_APPLIES_RP})) AS quarantined,
-         (r.guideline_id IS NOT NULL AND EXISTS (
-           SELECT 1 FROM cell_disputes cd
-             LEFT JOIN cell_dispute_decisions dd ON dd.dispute_id = cd.id AND dd.tenant_id = cd.tenant_id
-            WHERE cd.tenant_id = r.tenant_id AND (dd.id IS NULL OR dd.decision = 'upheld')
-              AND cd.guideline_id = r.guideline_id AND cd.guideline_version = r.guideline_version
-              AND cd.locator_table = r.citation->'locator'->>'table' AND cd.locator_row = r.citation->'locator'->>'row'
-              AND cd.locator_column IS NOT DISTINCT FROM (r.citation->'locator'->>'column'))) AS disputed
+         ${CITED_CELL_DISPUTED} AS disputed
     FROM evaluation_results r JOIN evaluations e ON e.id = r.evaluation_id AND e.tenant_id = r.tenant_id
    WHERE r.tenant_id = $1 AND r.id = $2`;
 

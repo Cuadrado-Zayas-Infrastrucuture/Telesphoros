@@ -1,8 +1,18 @@
-import { Injectable, Optional } from '@nestjs/common';
-import { type ClinicianDecisionCreate, type ClinicianDecisionDto, type ClinicianDecisionHistoryDto, cdrCurrentDecisionId, ErrorCode } from '@telesphoros/shared-types';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  buildMeta,
+  type ClinicianDecisionCreate,
+  type ClinicianDecisionDto,
+  type ClinicianDecisionHistoryDto,
+  cdrCurrentDecisionId,
+  ErrorCode,
+  type UndecidedResultsQuery,
+  type UndecidedResultsResponse,
+} from '@telesphoros/shared-types';
 import { AppException } from '../common/app-exception';
 import type { Principal } from '../auth/principal';
 import type { Projected } from '../storage/ledger-records';
+import type { KnowledgeSet } from '../services/knowledge/knowledge-set';
 import { canonicalHash } from '../services/report-adapter/canonical-json';
 import {
   ClinicianDecisionBasisError,
@@ -15,11 +25,16 @@ import {
   ClinicianDecisionStaleError,
 } from '../storage/clinician-decisions';
 import { LedgerRecordsRepository } from '../storage/ledger-records.repository';
+import { LAB_KNOWLEDGE, SYNTHETIC_KNOWLEDGE } from './evaluations.service';
 
 /** Clinician result decisions (spec 006 D01b). Postgres only, like every ledger record: without a database the routes answer "misconfigured". */
 @Injectable()
 export class ClinicianDecisionsService {
-  constructor(@Optional() private readonly ledger?: LedgerRecordsRepository) {}
+  constructor(
+    @Optional() private readonly ledger?: LedgerRecordsRepository,
+    @Optional() @Inject(LAB_KNOWLEDGE) private readonly knowledge?: KnowledgeSet,
+    @Optional() @Inject(SYNTHETIC_KNOWLEDGE) private readonly syntheticKnowledge?: KnowledgeSet,
+  ) {}
 
   private need(): LedgerRecordsRepository {
     if (!this.ledger) throw AppException.pipelineMisconfigured();
@@ -63,6 +78,22 @@ export class ClinicianDecisionsService {
     } catch (error) {
       throw toAppError(error);
     }
+  }
+
+  /** The results of the organization that still need a decision, by patient. Read only. */
+  async undecided(principal: Principal, { page, pageSize }: UndecidedResultsQuery): Promise<UndecidedResultsResponse> {
+    const found = await this.need().undecidedResults(
+      principal.tenantId,
+      { labKnowledgeSetId: this.knowledge?.id ?? null, syntheticKnowledgeSetId: this.syntheticKnowledge?.id ?? null },
+      { offset: (page - 1) * pageSize, limit: pageSize },
+    );
+    return {
+      data: found.items,
+      meta: buildMeta(page, pageSize, found.total),
+      counts: { results: found.resultTotal, disputedResults: found.disputedTotal },
+      clinicalUse: 'not-approved',
+      actionable: false,
+    };
   }
 
   async history(principal: Principal, resultId: string): Promise<ClinicianDecisionHistoryDto> {

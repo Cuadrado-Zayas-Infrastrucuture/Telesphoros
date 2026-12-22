@@ -636,6 +636,18 @@
     "source": "designed (plan-slice-c1.md section 4); the box shared since spec 053 slice C1b decides it"
   },
   {
+    "id": "C1-6",
+    "slice": "C1b (spec 053)",
+    "rule": "Signing out ends the conversation, so the next person to sign in finds nothing of it.",
+    "file": "apps/frontend/src/components/help/AssistantProvider.tsx",
+    "find": "    if (!signedIn) setExchanges([]);\n",
+    "replace": "",
+    "tier": "frontend-unit",
+    "command": "pnpm --filter @telesphoros/frontend exec vitest run src/app/aiAssistance.test.tsx",
+    "expectRed": "ends the conversation at sign-out: the next person to sign in finds nothing of it",
+    "source": "plan-slice-c1b.md section 6 (\"gone after sign-out\")"
+  },
+  {
     "id": "C2-1",
     "slice": "C2b (spec 053)",
     "rule": "HC1: a cited passage must be a byte-exact span of the cited article.",
