@@ -37,7 +37,9 @@
     "test:storage-recovery": "node scripts/local-storage/recovery.cjs",
     "demo:product:build": "VITE_SYNTHETIC_PGX_DEMO=true pnpm demo:storage:build",
     "test:product-demo": "PLAYWRIGHT_PROFILE=product-demo pnpm --filter @telesphoros/frontend exec playwright test",
-    "test:product-demo:ci": "node scripts/local-storage/product-demo-ci.cjs pnpm test:product-demo"
+    "test:product-demo:ci": "node scripts/local-storage/product-demo-ci.cjs pnpm test:product-demo",
+    "demo:session": "pnpm --filter @telesphoros/backend build && pnpm --filter @telesphoros/fake-idp build && node scripts/session/start.cjs",
+    "test:session": "node --test scripts/session/session.test.cjs"
   },
   "devDependencies": {
     "prettier": "3.10.3"
