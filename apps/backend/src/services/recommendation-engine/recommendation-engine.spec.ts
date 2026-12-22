@@ -788,4 +788,215 @@ describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme acti
       citation: null,
     });
   });
+
+  it('evaluates schema 1.5 dailyDose (cross-unit), doseIntent, ageYears, treatmentHistory, therapyPhase, and alternativesAvailable fail-closed', () => {
+    const base15 = {
+      schemaVersion: '1.5' as const,
+      synthetic: true,
+      provenance: {
+        source: 'SYNTHETIC',
+        sourceUrl: 'https://example.invalid/syn',
+        retrievedAt: '2026-12-21',
+        sourceVersion: '1.0',
+        license: 'cc0-1.0' as const,
+        redistribution: 'allowed' as const,
+      },
+      review: { status: 'unreviewed' as const },
+    };
+    const verified = { state: 'verified' as const, verifiedBy: 'SYN', verifiedAt: '2026-12-21' };
+    const set = new KnowledgeSet(
+      'c'.repeat(64),
+      'non-production',
+      [
+        {
+          ...base15,
+          id: 'geneg-syn',
+          kind: 'gene-phenotype-map',
+          gene: 'GENEG',
+          hgncId: 'syn-hgnc-geneg',
+          origin: 'cpic',
+          phenotypes: ['Deficient', 'Normal'],
+        },
+        {
+          ...base15,
+          id: 'geneh-syn',
+          kind: 'gene-phenotype-map',
+          gene: 'GENEH',
+          hgncId: 'syn-hgnc-geneh',
+          origin: 'cpic',
+          phenotypes: ['Positive', 'Negative'],
+        },
+      ],
+      [
+        // Aspirin-style dailyDose <= 1 g/day (cross-unit comparison with mg/day)
+        {
+          ...base15,
+          id: 'drugdose-geneg',
+          kind: 'guideline',
+          guidelineVersion: '2026.2',
+          title: 'DrugDose Ceiling',
+          drug: 'drugdose',
+          rxcui: 'syn-rxcui-drugdose',
+          genes: ['GENEG'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEG: 'Deficient' },
+              whenPredicates: { dailyDose: { max: 1, maxInclusive: true, unit: 'g/day' } },
+              locator: { table: 'T1', row: 'Deficient <=1g/day' },
+              verification: verified,
+              strength: 'Moderate',
+              recommendationText: 'Low-dose <= 1 g/day acceptable with monitoring.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        // Neuro-style treatmentHistory + therapyPhase + alternativesAvailable
+        {
+          ...base15,
+          id: 'drugneuro-geneh',
+          kind: 'guideline',
+          guidelineVersion: '2026.2',
+          title: 'DrugNeuro History and Alternatives',
+          drug: 'drugneuro',
+          rxcui: 'syn-rxcui-drugneuro',
+          genes: ['GENEH'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEH: 'Positive' },
+              whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: true },
+              locator: { table: 'T2', row: 'Pos Naive Alt' },
+              verification: verified,
+              strength: 'Strong',
+              recommendationText: 'Do not use; choose alternative.',
+              origin: 'cpic',
+            },
+            {
+              when: { GENEH: 'Positive' },
+              whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: false, therapyPhase: 'loading' },
+              locator: { table: 'T2', row: 'Pos Naive NoAlt Loading' },
+              verification: verified,
+              strength: 'Moderate',
+              recommendationText: 'No alternative available; reduce loading dose.',
+              origin: 'cpic',
+            },
+            {
+              when: { GENEH: 'Positive' },
+              whenPredicates: { treatmentHistory: 'continuous-tolerated-gt-3m' },
+              locator: { table: 'T2', row: 'Pos Tolerated >3m' },
+              verification: verified,
+              strength: 'Optional',
+              recommendationText: 'Use with caution if tolerated >3 months.',
+              origin: 'cpic',
+            },
+          ],
+        },
+        // Tricyclic-style doseIntent + ageYears
+        {
+          ...base15,
+          id: 'drugtca-geneg',
+          kind: 'guideline',
+          guidelineVersion: '2026.2',
+          title: 'DrugTCA Dose Intent',
+          drug: 'drugtca',
+          rxcui: 'syn-rxcui-drugtca',
+          genes: ['GENEG'],
+          supersedes: [],
+          recommendations: [
+            {
+              when: { GENEG: 'Normal' },
+              whenPredicates: { doseIntent: 'high-initial-dose', ageYears: { min: 18, minInclusive: true } },
+              locator: { table: 'T3', row: 'Adult High Initial' },
+              verification: verified,
+              strength: 'Strong',
+              recommendationText: 'Adult high-initial-dose protocol.',
+              origin: 'cpic',
+            },
+            {
+              when: { GENEG: 'Normal' },
+              whenPredicates: { doseIntent: 'low-initial-dose', ageYears: { min: 18, minInclusive: true } },
+              locator: { table: 'T3', row: 'Adult Low Initial' },
+              verification: verified,
+              strength: 'Optional',
+              recommendationText: 'Adult low-initial-dose neuropathic protocol.',
+              origin: 'cpic',
+            },
+          ],
+        },
+      ],
+      [],
+    );
+
+    const defInput: GeneInput[] = [{ gene: 'GENEG', state: 'canonical', phenotype: 'Deficient', callSource: 'lab-report' }];
+    // Cross-unit <= 1 g/day boundary: 325 mg/day, 1000 mg/day, 1 g/day match; 1001 mg/day, 1.001 g/day, missing fail closed
+    expect(evaluate(set, defInput, { drugs: ['drugdose'], context: { dailyDose: { value: 325, unit: 'mg/day' } } }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Low-dose <= 1 g/day acceptable with monitoring.',
+    });
+    expect(evaluate(set, defInput, { drugs: ['drugdose'], context: { dailyDose: { value: 1000, unit: 'mg/day' } } }).results[0]).toMatchObject({ outcome: 'shown' });
+    expect(evaluate(set, defInput, { drugs: ['drugdose'], context: { dailyDose: { value: 1, unit: 'g/day' } } }).results[0]).toMatchObject({ outcome: 'shown' });
+    expect(evaluate(set, defInput, { drugs: ['drugdose'], context: { dailyDose: { value: 1001, unit: 'mg/day' } } }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+    expect(evaluate(set, defInput, { drugs: ['drugdose'], context: { dailyDose: { value: 1.001, unit: 'g/day' } } }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+    expect(evaluate(set, defInput, { drugs: ['drugdose'] }).results[0]).toMatchObject({ outcome: 'held', reasonCode: 'knowledge-gap', citation: null });
+
+    // Neuro treatmentHistory + alternativesAvailable + therapyPhase
+    const posInput: GeneInput[] = [{ gene: 'GENEH', state: 'canonical', phenotype: 'Positive', callSource: 'lab-report' }];
+    expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'naive', alternativesAvailable: true } }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Do not use; choose alternative.',
+    });
+    expect(
+      evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'naive', alternativesAvailable: false, therapyPhase: 'loading' } }).results[0],
+    ).toMatchObject({ outcome: 'shown', recommendationText: 'No alternative available; reduce loading dose.' });
+    expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'continuous-tolerated-gt-3m' } }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Use with caution if tolerated >3 months.',
+    });
+    // Missing alternativesAvailable or missing therapyPhase or interrupted-or-prior-reaction (no row) -> fail closed
+    expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'naive' } }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+    expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'naive', alternativesAvailable: false } }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+    expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'interrupted-or-prior-reaction' } }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+
+    // Tricyclic doseIntent + ageYears
+    const nmInput: GeneInput[] = [{ gene: 'GENEG', state: 'canonical', phenotype: 'Normal', callSource: 'lab-report' }];
+    expect(evaluate(set, nmInput, { drugs: ['drugtca'], context: { doseIntent: 'high-initial-dose', ageYears: 18 } }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Adult high-initial-dose protocol.',
+    });
+    expect(evaluate(set, nmInput, { drugs: ['drugtca'], context: { doseIntent: 'low-initial-dose', ageYears: 45 } }).results[0]).toMatchObject({
+      outcome: 'shown',
+      recommendationText: 'Adult low-initial-dose neuropathic protocol.',
+    });
+    expect(evaluate(set, nmInput, { drugs: ['drugtca'], context: { doseIntent: 'high-initial-dose', ageYears: 17.9 } }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+    expect(evaluate(set, nmInput, { drugs: ['drugtca'], context: { ageYears: 45 } }).results[0]).toMatchObject({
+      outcome: 'held',
+      reasonCode: 'knowledge-gap',
+      citation: null,
+    });
+  });
 });

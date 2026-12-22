@@ -349,7 +349,17 @@ export class EvaluationsService {
     const active = (await ledger.listDisputes(principal.tenantId)).filter((d) => d.status !== 'dismissed');
     const overlayResult = this.overlayFor(currentKnowledge, active, {});
     const hasContextFields = (ctx?: CpicEvaluationContext): ctx is CpicEvaluationContext =>
-      ctx !== undefined && (ctx.indicationCode !== undefined || ctx.population !== undefined || ctx.route !== undefined || ctx.weightKg !== undefined);
+      ctx !== undefined &&
+      (ctx.indicationCode !== undefined ||
+        ctx.population !== undefined ||
+        ctx.route !== undefined ||
+        ctx.ageYears !== undefined ||
+        ctx.weightKg !== undefined ||
+        ctx.doseIntent !== undefined ||
+        ctx.dailyDose !== undefined ||
+        ctx.treatmentHistory !== undefined ||
+        ctx.therapyPhase !== undefined ||
+        ctx.alternativesAvailable !== undefined);
     const storedContext = evaluationContextSchema.safeParse(binding.evaluationContext);
     const effectiveContext = hasContextFields(requestedContext) ? requestedContext : storedContext.success && hasContextFields(storedContext.data) ? storedContext.data : undefined;
     const engine = evaluate(overlayResult.knowledge, parsedInputs.data, effectiveContext ? { context: effectiveContext } : {});
@@ -466,7 +476,13 @@ export class EvaluationsService {
     if (context.indicationCode !== undefined) normalized.indicationCode = context.indicationCode;
     if (context.population !== undefined) normalized.population = context.population;
     if (context.route !== undefined) normalized.route = context.route;
+    if (context.ageYears !== undefined) normalized.ageYears = context.ageYears;
     if (context.weightKg !== undefined) normalized.weightKg = context.weightKg;
+    if (context.doseIntent !== undefined) normalized.doseIntent = context.doseIntent;
+    if (context.dailyDose !== undefined) normalized.dailyDose = { value: context.dailyDose.value, unit: context.dailyDose.unit };
+    if (context.treatmentHistory !== undefined) normalized.treatmentHistory = context.treatmentHistory;
+    if (context.therapyPhase !== undefined) normalized.therapyPhase = context.therapyPhase;
+    if (context.alternativesAvailable !== undefined) normalized.alternativesAvailable = context.alternativesAvailable;
     return Object.keys(normalized).length > 0 ? normalized : undefined;
   }
 

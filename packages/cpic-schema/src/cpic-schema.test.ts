@@ -25,6 +25,7 @@ import {
   REVIEWER_ACTIONS,
   signableKnowledgeFileSchema,
   splitDiplotype,
+  toDailyDoseMgThousandths,
   toHundredths,
   toThousandths,
 } from './index';
@@ -1203,5 +1204,89 @@ describe('schema 1.5 row-level clinical predicates', () => {
     expect(evaluationContextSchema.safeParse({ weightKg: 500.1 }).success).toBe(false);
     expect(evaluationContextSchema.safeParse({ weightKg: 40.1234 }).success).toBe(false);
     expect(evaluationContextSchema.safeParse({ weightKg: '40' }).success).toBe(false);
+  });
+
+  it('canonicalizes dailyDose across mg/day and g/day and enforces cross-unit disjointness, treatmentHistory, therapyPhase, alternativesAvailable, doseIntent, and ageYears', () => {
+    expect(toDailyDoseMgThousandths(1000, 'mg/day')).toBe(1_000_000);
+    expect(toDailyDoseMgThousandths(1, 'g/day')).toBe(1_000_000);
+    expect(toDailyDoseMgThousandths(1.001, 'g/day')).toBe(1_001_000);
+
+    // Cross-unit disjoint dailyDose: <= 1 g/day vs > 1000 mg/day
+    const doseGuideline = makeGuideline15({
+      id: 'drugq-dose',
+      context: { ageYears: { min: 18, minInclusive: true }, doseIntent: 'low-initial-dose' },
+      recommendations: [cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { dailyDose: { max: 1, maxInclusive: true, unit: 'g/day' } } })],
+      notCovered: [
+        {
+          when: { GENEA: 'Poor' },
+          whenPredicates: { dailyDose: { min: 1000, minInclusive: false, unit: 'mg/day' } },
+          note: 'Doses > 1 g/day are outside scope.',
+        },
+      ],
+    });
+    expect(guidelineFileSchema.parse(doseGuideline)).toEqual(doseGuideline);
+
+    // Cross-unit overlap: <= 1 g/day vs >= 1000 mg/day overlaps at 1000 mg/day!
+    const overlappingDose = makeGuideline15({
+      id: 'drugq-dose-overlap',
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { dailyDose: { max: 1, maxInclusive: true, unit: 'g/day' } } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { dailyDose: { min: 1000, minInclusive: true, unit: 'mg/day' } } }),
+      ],
+    });
+    expect(issuesOf(guidelineFileSchema, overlappingDose).join('|')).toContain('overlaps another row');
+
+    // Neuro-style treatmentHistory + therapyPhase + alternativesAvailable
+    const neuroGuideline = makeGuideline15({
+      id: 'drugq-neuro',
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: true } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: false, therapyPhase: 'loading' } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: false, therapyPhase: 'maintenance' } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'continuous-tolerated-gt-3m' } }),
+      ],
+    });
+    expect(guidelineFileSchema.parse(neuroGuideline)).toEqual(neuroGuideline);
+
+    // Unconstrained alternativesAvailable alongside constrained row must be refused
+    const overlappingNeuro = makeGuideline15({
+      id: 'drugq-neuro-overlap',
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: true } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive' } }),
+      ],
+    });
+    expect(issuesOf(guidelineFileSchema, overlappingNeuro).join('|')).toContain('overlaps another row');
+
+    // Schema 1.4 refuses all Slice 3 context fields
+    expect(guidelineFileSchema.safeParse({ ...doseGuideline, schemaVersion: '1.4' }).success).toBe(false);
+    expect(guidelineFileSchema.safeParse(makeGuideline15({ schemaVersion: '1.4', context: { treatmentHistory: 'naive' } })).success).toBe(false);
+    expect(guidelineFileSchema.safeParse(makeGuideline15({ schemaVersion: '1.4', context: { therapyPhase: 'loading' } })).success).toBe(false);
+    expect(guidelineFileSchema.safeParse(makeGuideline15({ schemaVersion: '1.4', context: { alternativesAvailable: true } })).success).toBe(false);
+
+    // EvaluationContext validation for Slice 3 fields
+    expect(
+      evaluationContextSchema.parse({
+        ageYears: 12.5,
+        doseIntent: 'high-initial-dose',
+        dailyDose: { value: 325, unit: 'mg/day' },
+        treatmentHistory: 'interrupted-or-prior-reaction',
+        therapyPhase: 'maintenance',
+        alternativesAvailable: false,
+      }),
+    ).toEqual({
+      ageYears: 12.5,
+      doseIntent: 'high-initial-dose',
+      dailyDose: { value: 325, unit: 'mg/day' },
+      treatmentHistory: 'interrupted-or-prior-reaction',
+      therapyPhase: 'maintenance',
+      alternativesAvailable: false,
+    });
+    expect(evaluationContextSchema.safeParse({ dailyDose: { value: 0, unit: 'mg/day' } }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ dailyDose: { value: 100.1, unit: 'g/day' } }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ dailyDose: { value: 500, unit: 'mcg/day' } }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ ageYears: 0 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ ageYears: 151 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ alternativesAvailable: 'true' }).success).toBe(false);
   });
 });

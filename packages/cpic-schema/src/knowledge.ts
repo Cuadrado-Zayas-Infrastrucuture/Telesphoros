@@ -510,6 +510,117 @@ export const weightRangeSchema = numericRangeSchema.superRefine((range, ctx) => 
   if (range.max !== undefined && (range.max <= 0 || range.max > 500)) addIssue(ctx, ['max'], 'Weight max must be > 0 and <= 500 kg.');
 });
 
+/** Schema 1.5 patient age range in years (strictly positive upper bound, <= 150 years). */
+export const ageYearsRangeSchema = numericRangeSchema.superRefine((range, ctx) => {
+  if (range.min !== undefined && range.min > 150) addIssue(ctx, ['min'], 'Age bound must be at most 150 years.');
+  if (range.max !== undefined && (range.max <= 0 || range.max > 150)) addIssue(ctx, ['max'], 'Age max must be > 0 and <= 150 years.');
+});
+
+export const DOSE_UNITS = ['mg/day', 'g/day'] as const;
+export const doseUnitSchema = z.enum(DOSE_UNITS);
+export type DoseUnit = z.infer<typeof doseUnitSchema>;
+
+export const MAX_DAILY_DOSE_MG = 100_000;
+const MAX_DAILY_DOSE_MG_THOUSANDTHS = MAX_DAILY_DOSE_MG * 1000;
+
+/** Canonicalizes a daily dose value to integer thousandths of mg/day so 1 g/day === 1000 mg/day exactly. */
+export function toDailyDoseMgThousandths(value: number, unit: DoseUnit): number {
+  return unit === 'g/day' ? toThousandths(value) * 1000 : toThousandths(value);
+}
+
+/** Schema 1.5 daily dose range predicate (mg/day or g/day, canonicalized to mg/day thousandths for comparison). */
+export const dailyDoseRangeSchema = z
+  .strictObject({
+    min: numericBoundSchema.optional(),
+    minInclusive: z.boolean().optional(),
+    max: numericBoundSchema.optional(),
+    maxInclusive: z.boolean().optional(),
+    unit: doseUnitSchema,
+  })
+  .superRefine((range, ctx) => {
+    if (range.min === undefined && range.max === undefined) {
+      addIssue(ctx, [], 'A dailyDose range must specify at least min or max.');
+    }
+    if (range.min !== undefined && range.minInclusive === undefined) {
+      addIssue(ctx, ['minInclusive'], 'Specify minInclusive when min is set.');
+    }
+    if (range.min === undefined && range.minInclusive !== undefined) {
+      addIssue(ctx, ['minInclusive'], 'minInclusive requires min.');
+    }
+    if (range.max !== undefined && range.maxInclusive === undefined) {
+      addIssue(ctx, ['maxInclusive'], 'Specify maxInclusive when max is set.');
+    }
+    if (range.max === undefined && range.maxInclusive !== undefined) {
+      addIssue(ctx, ['maxInclusive'], 'maxInclusive requires max.');
+    }
+    if (range.min !== undefined && toDailyDoseMgThousandths(range.min, range.unit) > MAX_DAILY_DOSE_MG_THOUSANDTHS) {
+      addIssue(ctx, ['min'], 'Daily dose bound must be at most 100,000 mg/day (100 g/day).');
+    }
+    if (range.max !== undefined) {
+      const maxMg = toDailyDoseMgThousandths(range.max, range.unit);
+      if (maxMg <= 0 || maxMg > MAX_DAILY_DOSE_MG_THOUSANDTHS) {
+        addIssue(ctx, ['max'], 'Daily dose max must be > 0 and <= 100,000 mg/day (100 g/day).');
+      }
+    }
+    if (range.min !== undefined && range.max !== undefined) {
+      const low = toDailyDoseMgThousandths(range.min, range.unit);
+      const high = toDailyDoseMgThousandths(range.max, range.unit);
+      if (low > high || (low === high && !(range.minInclusive && range.maxInclusive))) {
+        addIssue(ctx, [], 'This range is empty.');
+      }
+    }
+  });
+export type DailyDoseRange = z.infer<typeof dailyDoseRangeSchema>;
+
+export const DOSE_INTENTS = ['high-initial-dose', 'low-initial-dose'] as const;
+export const doseIntentSchema = z.enum(DOSE_INTENTS);
+export type DoseIntent = z.infer<typeof doseIntentSchema>;
+
+export const TREATMENT_HISTORIES = ['naive', 'continuous-tolerated-gt-3m', 'interrupted-or-prior-reaction'] as const;
+export const treatmentHistorySchema = z.enum(TREATMENT_HISTORIES);
+export type TreatmentHistory = z.infer<typeof treatmentHistorySchema>;
+
+export const THERAPY_PHASES = ['loading', 'maintenance'] as const;
+export const therapyPhaseSchema = z.enum(THERAPY_PHASES);
+export type TherapyPhase = z.infer<typeof therapyPhaseSchema>;
+
+/** Whether a daily dose value matches a Schema 1.5 dailyDose range across mg/day and g/day. */
+export function matchesDailyDoseRange(range: DailyDoseRange, dose: { value: number; unit: DoseUnit }): boolean {
+  if (!Number.isFinite(dose.value)) return false;
+  const v = toDailyDoseMgThousandths(dose.value, dose.unit);
+  if (range.min !== undefined) {
+    const low = toDailyDoseMgThousandths(range.min, range.unit);
+    if (v < low || (v === low && !range.minInclusive)) return false;
+  }
+  if (range.max !== undefined) {
+    const high = toDailyDoseMgThousandths(range.max, range.unit);
+    if (v > high || (v === high && !range.maxInclusive)) return false;
+  }
+  return true;
+}
+
+/** Whether two Schema 1.5 dailyDose ranges share at least one dose value (canonicalized to mg/day thousandths). */
+export function dailyDoseRangesOverlap(a: DailyDoseRange, b: DailyDoseRange): boolean {
+  const aLow = a.min === undefined ? -Infinity : toDailyDoseMgThousandths(a.min, a.unit);
+  const aLowInc = a.min === undefined ? true : Boolean(a.minInclusive);
+  const aHigh = a.max === undefined ? Infinity : toDailyDoseMgThousandths(a.max, a.unit);
+  const aHighInc = a.max === undefined ? true : Boolean(a.maxInclusive);
+
+  const bLow = b.min === undefined ? -Infinity : toDailyDoseMgThousandths(b.min, b.unit);
+  const bLowInc = b.min === undefined ? true : Boolean(b.minInclusive);
+  const bHigh = b.max === undefined ? Infinity : toDailyDoseMgThousandths(b.max, b.unit);
+  const bHighInc = b.max === undefined ? true : Boolean(b.maxInclusive);
+
+  const low = Math.max(aLow, bLow);
+  const lowInc = aLow === bLow ? aLowInc && bLowInc : aLow > bLow ? aLowInc : bLowInc;
+  const high = Math.min(aHigh, bHigh);
+  const highInc = aHigh === bHigh ? aHighInc && bHighInc : aHigh < bHigh ? aHighInc : bHighInc;
+
+  if (low < high) return true;
+  if (low === high) return lowInc && highInc;
+  return false;
+}
+
 const exactActivityScoreSchema = z
   .strictObject({
     exact: z.array(numericBoundSchema).min(1).max(20),
@@ -531,20 +642,33 @@ export const GENE_PRESENCE_STATES = ['result', 'no-result'] as const;
 export const genePresenceSchema = z.enum(GENE_PRESENCE_STATES);
 export type GenePresence = z.infer<typeof genePresenceSchema>;
 
-/** Schema 1.5 row-level clinical applicability predicates (activity scores, weight bounds, and explicit partial/no-result genes). */
+/** Schema 1.5 row-level clinical applicability predicates (activity scores, age/weight/dose bounds, treatment history, therapy phase, alternatives, and explicit partial/no-result genes). */
 export const rowPredicatesSchema = z
   .strictObject({
     activityScores: z.record(geneSymbolSchema, activityScorePredicateSchema).optional(),
+    ageYears: ageYearsRangeSchema.optional(),
     weightKg: weightRangeSchema.optional(),
+    doseIntent: doseIntentSchema.optional(),
+    dailyDose: dailyDoseRangeSchema.optional(),
+    treatmentHistory: treatmentHistorySchema.optional(),
+    therapyPhase: therapyPhaseSchema.optional(),
+    alternativesAvailable: z.boolean().optional(),
     genePresence: z.record(geneSymbolSchema, genePresenceSchema).optional(),
   })
   .superRefine((pred, ctx) => {
     const hasActivity = pred.activityScores !== undefined && Object.keys(pred.activityScores).length > 0;
-    const hasWeight = pred.weightKg !== undefined;
     const hasPresence = pred.genePresence !== undefined && Object.keys(pred.genePresence).length > 0;
+    const hasClinical =
+      pred.ageYears !== undefined ||
+      pred.weightKg !== undefined ||
+      pred.doseIntent !== undefined ||
+      pred.dailyDose !== undefined ||
+      pred.treatmentHistory !== undefined ||
+      pred.therapyPhase !== undefined ||
+      pred.alternativesAvailable !== undefined;
     if (pred.activityScores !== undefined && !hasActivity) addIssue(ctx, ['activityScores'], 'activityScores cannot be empty.');
     if (pred.genePresence !== undefined && !hasPresence) addIssue(ctx, ['genePresence'], 'genePresence cannot be empty.');
-    if (!hasActivity && !hasWeight && !hasPresence) {
+    if (!hasActivity && !hasClinical && !hasPresence) {
       addIssue(ctx, [], 'whenPredicates must specify at least one predicate.');
     }
   });
@@ -640,7 +764,7 @@ const notCoveredSchema = z.strictObject({
 });
 export type NotCovered = z.infer<typeof notCoveredSchema>;
 
-/** Schema 1.4+ clinical context predicates so drugs with indication/population/route/weight-specific tables stay unambiguous. */
+/** Schema 1.4+ clinical context predicates so drugs with indication/population/route/weight/dose/history-specific tables stay unambiguous. */
 export const guidelineContextSchema = z
   .strictObject({
     indication: z
@@ -652,11 +776,33 @@ export const guidelineContextSchema = z
       .optional(),
     population: z.enum(['adult', 'pediatric', 'all']).optional(),
     route: z.array(label(40)).min(1).max(10).optional(),
+    /** Schema 1.5: optional patient age range (years) scoping this guideline table. */
+    ageYears: ageYearsRangeSchema.optional(),
     /** Schema 1.5: optional patient weight range (kg) scoping this guideline table. */
     weightKg: weightRangeSchema.optional(),
+    /** Schema 1.5: optional initial-dose intent scoping this guideline table (e.g. tricyclics). */
+    doseIntent: doseIntentSchema.optional(),
+    /** Schema 1.5: optional total daily dose range (mg/day or g/day) scoping this guideline table. */
+    dailyDose: dailyDoseRangeSchema.optional(),
+    /** Schema 1.5: optional prior treatment exposure history scoping this guideline table. */
+    treatmentHistory: treatmentHistorySchema.optional(),
+    /** Schema 1.5: optional therapy phase (loading vs maintenance) scoping this guideline table. */
+    therapyPhase: therapyPhaseSchema.optional(),
+    /** Schema 1.5: optional availability of therapeutic alternatives scoping this guideline table. */
+    alternativesAvailable: z.boolean().optional(),
   })
   .refine(
-    (context) => context.indication !== undefined || context.population !== undefined || context.route !== undefined || context.weightKg !== undefined,
+    (context) =>
+      context.indication !== undefined ||
+      context.population !== undefined ||
+      context.route !== undefined ||
+      context.ageYears !== undefined ||
+      context.weightKg !== undefined ||
+      context.doseIntent !== undefined ||
+      context.dailyDose !== undefined ||
+      context.treatmentHistory !== undefined ||
+      context.therapyPhase !== undefined ||
+      context.alternativesAvailable !== undefined,
     'Context must specify at least one predicate.',
   );
 export type GuidelineContext = z.infer<typeof guidelineContextSchema>;
@@ -674,7 +820,13 @@ export function guidelineContextsOverlap(a?: GuidelineContext, b?: GuidelineCont
     const routesA = new Set(a.route.map((r) => r.trim().toLowerCase()));
     if (!b.route.some((r) => routesA.has(r.trim().toLowerCase()))) return false;
   }
+  if (a.ageYears && b.ageYears && !numericRangesOverlap(a.ageYears, b.ageYears)) return false;
   if (a.weightKg && b.weightKg && !numericRangesOverlap(a.weightKg, b.weightKg)) return false;
+  if (a.doseIntent !== undefined && b.doseIntent !== undefined && a.doseIntent !== b.doseIntent) return false;
+  if (a.dailyDose && b.dailyDose && !dailyDoseRangesOverlap(a.dailyDose, b.dailyDose)) return false;
+  if (a.treatmentHistory !== undefined && b.treatmentHistory !== undefined && a.treatmentHistory !== b.treatmentHistory) return false;
+  if (a.therapyPhase !== undefined && b.therapyPhase !== undefined && a.therapyPhase !== b.therapyPhase) return false;
+  if (a.alternativesAvailable !== undefined && b.alternativesAvailable !== undefined && a.alternativesAvailable !== b.alternativesAvailable) return false;
   return true;
 }
 
@@ -695,9 +847,15 @@ export function rowPredicatesOverlap(
       if (scoreA && scoreB && !activityScorePredicatesOverlap(scoreA, scoreB)) return false;
     }
   }
-  if (a.whenPredicates?.weightKg && b.whenPredicates?.weightKg && !numericRangesOverlap(a.whenPredicates.weightKg, b.whenPredicates.weightKg)) {
-    return false;
-  }
+  const pA = a.whenPredicates;
+  const pB = b.whenPredicates;
+  if (pA?.ageYears && pB?.ageYears && !numericRangesOverlap(pA.ageYears, pB.ageYears)) return false;
+  if (pA?.weightKg && pB?.weightKg && !numericRangesOverlap(pA.weightKg, pB.weightKg)) return false;
+  if (pA?.doseIntent !== undefined && pB?.doseIntent !== undefined && pA.doseIntent !== pB.doseIntent) return false;
+  if (pA?.dailyDose && pB?.dailyDose && !dailyDoseRangesOverlap(pA.dailyDose, pB.dailyDose)) return false;
+  if (pA?.treatmentHistory !== undefined && pB?.treatmentHistory !== undefined && pA.treatmentHistory !== pB.treatmentHistory) return false;
+  if (pA?.therapyPhase !== undefined && pB?.therapyPhase !== undefined && pA.therapyPhase !== pB.therapyPhase) return false;
+  if (pA?.alternativesAvailable !== undefined && pB?.alternativesAvailable !== undefined && pA.alternativesAvailable !== pB.alternativesAvailable) return false;
   return true;
 }
 
@@ -759,7 +917,13 @@ export const guidelineFileSchema = z
     refuse15FieldsBefore15(
       file,
       [
+        { path: ['context', 'ageYears'], given: file.context?.ageYears !== undefined },
         { path: ['context', 'weightKg'], given: file.context?.weightKg !== undefined },
+        { path: ['context', 'doseIntent'], given: file.context?.doseIntent !== undefined },
+        { path: ['context', 'dailyDose'], given: file.context?.dailyDose !== undefined },
+        { path: ['context', 'treatmentHistory'], given: file.context?.treatmentHistory !== undefined },
+        { path: ['context', 'therapyPhase'], given: file.context?.therapyPhase !== undefined },
+        { path: ['context', 'alternativesAvailable'], given: file.context?.alternativesAvailable !== undefined },
         ...file.recommendations.map((row, index) => ({ path: ['recommendations', index, 'whenPredicates'], given: row.whenPredicates !== undefined })),
         ...(file.notCovered ?? []).map((gap, index) => ({ path: ['notCovered', index, 'whenPredicates'], given: gap.whenPredicates !== undefined })),
       ],

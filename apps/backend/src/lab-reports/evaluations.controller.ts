@@ -24,12 +24,24 @@ import { RateLimitClass } from '../rate-limit/rate-limit.decorators';
 
 const CAN_EVALUATE = ['clinician', 'reviewer'] as const;
 
-const STRICT_WEIGHT_QUERY = /^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/;
+const STRICT_DECIMAL_QUERY = /^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/;
 const knowledgeDiffQuerySchema = z.preprocess((raw) => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
-  const record = raw as Record<string, unknown>;
-  if (typeof record.weightKg === 'string' && STRICT_WEIGHT_QUERY.test(record.weightKg)) {
-    return { ...record, weightKg: Number(record.weightKg) };
+  const record = { ...(raw as Record<string, unknown>) };
+  if (typeof record.ageYears === 'string' && STRICT_DECIMAL_QUERY.test(record.ageYears)) {
+    record.ageYears = Number(record.ageYears);
+  }
+  if (typeof record.weightKg === 'string' && STRICT_DECIMAL_QUERY.test(record.weightKg)) {
+    record.weightKg = Number(record.weightKg);
+  }
+  if (record.alternativesAvailable === 'true') record.alternativesAvailable = true;
+  else if (record.alternativesAvailable === 'false') record.alternativesAvailable = false;
+  if (record.dailyDose && typeof record.dailyDose === 'object' && !Array.isArray(record.dailyDose)) {
+    const dose = { ...(record.dailyDose as Record<string, unknown>) };
+    if (typeof dose.value === 'string' && STRICT_DECIMAL_QUERY.test(dose.value)) {
+      dose.value = Number(dose.value);
+    }
+    record.dailyDose = dose;
   }
   return record;
 }, evaluationContextSchema);

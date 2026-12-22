@@ -163,7 +163,9 @@ const evaluationGeneStateDtoSchema = z.strictObject({
   reasonCode: z.string().nullable(),
 });
 
-/** Optional Schema 1.4/1.5 clinical context predicates supplied for an evaluation (indicationCode, population, route, weightKg). */
+const hasAtMostThreeDecimalsDto = (value: number): boolean => Number.isFinite(value) && Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6;
+
+/** Optional Schema 1.4/1.5 clinical context predicates supplied for an evaluation. */
 export const evaluationContextDtoSchema = z
   .strictObject({
     indicationCode: z
@@ -172,15 +174,37 @@ export const evaluationContextDtoSchema = z
       .optional(),
     population: z.enum(['adult', 'pediatric']).optional(),
     route: z.string().trim().min(1).max(40).optional(),
-    weightKg: z
-      .number()
-      .gt(0)
-      .max(500)
-      .refine((value) => Number.isFinite(value) && Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6, 'At most three decimal places.')
+    ageYears: z.number().gt(0).max(150).refine(hasAtMostThreeDecimalsDto, 'At most three decimal places.').optional(),
+    weightKg: z.number().gt(0).max(500).refine(hasAtMostThreeDecimalsDto, 'At most three decimal places.').optional(),
+    doseIntent: z.enum(['high-initial-dose', 'low-initial-dose']).optional(),
+    dailyDose: z
+      .strictObject({
+        value: z.number().gt(0).max(100_000).refine(hasAtMostThreeDecimalsDto, 'At most three decimal places.'),
+        unit: z.enum(['mg/day', 'g/day']),
+      })
+      .superRefine((dose, ctx) => {
+        const mgThousandths = dose.unit === 'g/day' ? Math.round(dose.value * 1000) * 1000 : Math.round(dose.value * 1000);
+        if (mgThousandths > 100_000_000) {
+          ctx.addIssue({ code: 'custom', message: 'Daily dose must be at most 100,000 mg/day (100 g/day).', path: ['value'] });
+        }
+      })
       .optional(),
+    treatmentHistory: z.enum(['naive', 'continuous-tolerated-gt-3m', 'interrupted-or-prior-reaction']).optional(),
+    therapyPhase: z.enum(['loading', 'maintenance']).optional(),
+    alternativesAvailable: z.boolean().optional(),
   })
   .refine(
-    (context) => context.indicationCode !== undefined || context.population !== undefined || context.route !== undefined || context.weightKg !== undefined,
+    (context) =>
+      context.indicationCode !== undefined ||
+      context.population !== undefined ||
+      context.route !== undefined ||
+      context.ageYears !== undefined ||
+      context.weightKg !== undefined ||
+      context.doseIntent !== undefined ||
+      context.dailyDose !== undefined ||
+      context.treatmentHistory !== undefined ||
+      context.therapyPhase !== undefined ||
+      context.alternativesAvailable !== undefined,
     'Context must specify at least one predicate.',
   );
 export type EvaluationContextDto = z.infer<typeof evaluationContextDtoSchema>;

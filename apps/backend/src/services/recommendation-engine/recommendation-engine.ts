@@ -11,6 +11,7 @@ import {
   type GeneStateResult,
   type GuidelineFile,
   matchesActivityScorePredicate,
+  matchesDailyDoseRange,
   matchesNumericRange,
   type ReasonCode,
   REASON_OUTCOME,
@@ -115,7 +116,13 @@ function matchesGuidelineContext(guideline: GuidelineFile, context?: EvaluationC
   if (required.indication && context?.indicationCode !== required.indication.code) return false;
   if (required.population && required.population !== 'all' && context?.population !== required.population) return false;
   if (required.route && (context?.route === undefined || !required.route.includes(context.route))) return false;
+  if (required.ageYears && (context?.ageYears === undefined || !matchesNumericRange(required.ageYears, context.ageYears))) return false;
   if (required.weightKg && (context?.weightKg === undefined || !matchesNumericRange(required.weightKg, context.weightKg))) return false;
+  if (required.doseIntent !== undefined && context?.doseIntent !== required.doseIntent) return false;
+  if (required.dailyDose && (context?.dailyDose === undefined || !matchesDailyDoseRange(required.dailyDose, context.dailyDose))) return false;
+  if (required.treatmentHistory !== undefined && context?.treatmentHistory !== required.treatmentHistory) return false;
+  if (required.therapyPhase !== undefined && context?.therapyPhase !== required.therapyPhase) return false;
+  if (required.alternativesAvailable !== undefined && context?.alternativesAvailable !== required.alternativesAvailable) return false;
   return true;
 }
 
@@ -205,9 +212,19 @@ function matchesRow(guideline: GuidelineFile, row: RecommendationRow, stateByGen
       if (state.activityScore === null || !matchesActivityScorePredicate(scorePredicate, state.activityScore)) return false;
     }
   }
+  if (predicates?.ageYears !== undefined) {
+    if (context?.ageYears === undefined || !matchesNumericRange(predicates.ageYears, context.ageYears)) return false;
+  }
   if (predicates?.weightKg !== undefined) {
     if (context?.weightKg === undefined || !matchesNumericRange(predicates.weightKg, context.weightKg)) return false;
   }
+  if (predicates?.doseIntent !== undefined && context?.doseIntent !== predicates.doseIntent) return false;
+  if (predicates?.dailyDose !== undefined) {
+    if (context?.dailyDose === undefined || !matchesDailyDoseRange(predicates.dailyDose, context.dailyDose)) return false;
+  }
+  if (predicates?.treatmentHistory !== undefined && context?.treatmentHistory !== predicates.treatmentHistory) return false;
+  if (predicates?.therapyPhase !== undefined && context?.therapyPhase !== predicates.therapyPhase) return false;
+  if (predicates?.alternativesAvailable !== undefined && context?.alternativesAvailable !== predicates.alternativesAvailable) return false;
   return true;
 }
 
