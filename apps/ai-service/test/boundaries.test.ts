@@ -123,6 +123,7 @@ test('the dormant harness is not exported from the package entry', () => {
 const ENTRY_EXPORTS = [
   'AI_PGX_CONTEXT_VERSION',
   'AI_PGX_JSONLD_CONTEXT',
+  'DRAFT_SENSORS',
   'HELP_LABEL',
   'HELP_LIMITS',
   'HELP_REASONS',
@@ -134,6 +135,9 @@ const ENTRY_EXPORTS = [
   'candidateSchema',
   'contextSchema',
   'createBedrockPort',
+  'draftResultSchema',
+  'draftStatementsSchema',
+  'draftTextOf',
   'liveReadiness',
   'outcomeSchema',
   'parseRequest',
@@ -146,6 +150,7 @@ const ENTRY_EXPORTS = [
   'syntheticProfile',
   'verdictSchema',
   'verifyAgainstPgxContext',
+  'verifyDraftStatements',
   'zoneKGroundingChunkSchema',
 ];
 test('the package entry exports exactly the synthetic kernel, the help lane and the Bedrock adapter', async () => {

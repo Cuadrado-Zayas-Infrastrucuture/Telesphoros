@@ -1,10 +1,12 @@
-import type {
-  ActiveMedicationContext,
-  AiPgxContextInput,
-  DrugAssessmentContext,
-  GeneFindingContext,
-  PhenoconversionNoticeContext,
-  ZoneKGroundingChunk,
+import {
+  draftResultSchema,
+  type ActiveMedicationContext,
+  type AiPgxContextInput,
+  type DraftResult,
+  type DrugAssessmentContext,
+  type GeneFindingContext,
+  type PhenoconversionNoticeContext,
+  type ZoneKGroundingChunk,
 } from '@telesphoros/ai-service';
 import type { GuidelineFile } from '@telesphoros/cpic-schema';
 import { resolveAllowlistedGene } from '@telesphoros/fhir-utils';
@@ -196,6 +198,53 @@ function mapDrugAssessments(profile: GenomicProfileDto, knowledge: KnowledgeSet)
     }
   }
   return assessments;
+}
+
+export type MapDraftResult = { ok: true; result: DraftResult } | { ok: false; holdReason: string };
+
+/**
+ * The one shown result a draft for this drug may be checked against, with its wording exactly as stored. Anything else is a hold: a conflict,
+ * changed knowledge, a held result beside a shown one, more than one result, or a gene whose phenotype is not resolved in the same evaluation.
+ */
+export function mapDraftResult(profile: GenomicProfileDto, knowledge: KnowledgeSet | undefined, rxcui: string): MapDraftResult {
+  const hold = (holdReason: string): MapDraftResult => ({ ok: false, holdReason });
+  const curie = normalizeRxcuiCurie(rxcui);
+  const candidates = profile.check ? [...profile.medications, profile.check] : profile.medications;
+  const check = curie ? candidates.find((item) => normalizeRxcuiCurie(item.rxcui) === curie) : undefined;
+  if (!check) return hold('draft-drug-not-checked');
+  if (check.conflict) return hold('draft-result-conflict');
+  if (check.knowledgeChanged) return hold('draft-knowledge-changed');
+  if (check.word !== 'review' || check.results.length !== 1) return hold('draft-no-single-shown-result');
+
+  const result = check.results[0]!;
+  if (result.outcome.trim().toLowerCase() !== 'shown') return hold('draft-no-single-shown-result');
+
+  const guideline = knowledge?.allGuidelines().find((item) => normalizeRxcuiCurie(item.rxcui) === curie);
+  if (!guideline) return hold('draft-guideline-not-loaded');
+
+  const genes: { gene: string; phenotype: string }[] = [];
+  for (const symbol of result.genes) {
+    const gene = profile.genes.find((item) => item.gene === symbol && item.status === 'resolved');
+    const phenotype = gene?.sources.find((source) => source.evaluationId === result.evaluationId)?.phenotype?.trim();
+    if (!phenotype) return hold('draft-gene-not-resolved');
+    genes.push({ gene: symbol, phenotype });
+  }
+
+  const text = (key: string): string | null => {
+    const value: unknown = result.citation?.[key];
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+  };
+  const parsed = draftResultSchema.safeParse({
+    drug: (check.name ?? guideline.drug).trim().toLowerCase(),
+    strength: normalizeStrength(result.strength),
+    genes,
+    guidelineId: guideline.id,
+    guidelineVersion: text('guidelineVersion') ?? guideline.guidelineVersion,
+    locator: { table: text('table') ?? 'not recorded', row: text('row') ?? 'not recorded', column: text('column') },
+    recommendationText: result.recommendationText,
+    implication: result.implication,
+  });
+  return parsed.success ? { ok: true, result: parsed.data } : hold('draft-result-not-checkable');
 }
 
 function mapActiveMedications(profile: GenomicProfileDto): ActiveMedicationContext[] {

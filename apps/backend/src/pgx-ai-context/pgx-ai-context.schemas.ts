@@ -1,4 +1,4 @@
-import { aiPgxContextSchema, PGX_CONTEXT_SENSORS, zoneKGroundingChunkSchema } from '@telesphoros/ai-service';
+import { aiPgxContextSchema, DRAFT_SENSORS, draftStatementsSchema, zoneKGroundingChunkSchema } from '@telesphoros/ai-service';
 import { CLINICAL_USE } from '@telesphoros/shared-types';
 import { z } from 'zod';
 
@@ -18,6 +18,8 @@ export const verifyPgxDraftBodySchema = z.strictObject({
     .min(1, 'Draft text is required.')
     .max(20000, 'Draft text exceeds the 20,000-character limit.')
     .refine((value) => value.trim().length > 0, 'Draft text cannot be blank.'),
+  /** The same text as labelled statements. Without them S1-S6 cannot run, so the draft cannot pass. */
+  statements: draftStatementsSchema.shape.statements.optional(),
   rxcui: rxcuiDigitsSchema.optional(),
 });
 export type VerifyPgxDraftBody = z.infer<typeof verifyPgxDraftBodySchema>;
@@ -48,7 +50,7 @@ export const zoneKGroundingQuerySchema = z.strictObject({
 export type ZoneKGroundingQueryParams = z.infer<typeof zoneKGroundingQuerySchema>;
 
 export const pgxContextHoldSchema = z.strictObject({
-  sensor: z.enum(PGX_CONTEXT_SENSORS),
+  sensor: z.enum(DRAFT_SENSORS),
   code: z.string().min(1).max(120),
   message: z.string().min(1).max(500),
 });
@@ -72,7 +74,7 @@ export const verifyPgxDraftResponseSchema = z.strictObject({
     .regex(/^[0-9a-f]{64}$/)
     .nullable(),
   passed: z.boolean(),
-  sensorsEvaluated: z.array(z.enum(PGX_CONTEXT_SENSORS)),
+  sensorsEvaluated: z.array(z.enum(DRAFT_SENSORS)),
   holds: z.array(pgxContextHoldSchema),
   holdReasons: z.array(z.string().min(1).max(200)),
 });

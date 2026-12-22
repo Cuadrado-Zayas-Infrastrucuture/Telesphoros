@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_PGX_CONTEXT_VERSION,
   AI_PGX_JSONLD_CONTEXT,
+  draftTextOf,
   projectAiPgxContext,
   queryZoneKGrounding,
   verifyAgainstPgxContext,
+  verifyDraftStatements,
   type AiPgxContextInput,
+  type DraftResult,
+  type DraftStatements,
   type ZoneKGroundingChunk,
 } from '../src/index';
 
@@ -174,5 +178,51 @@ describe('queryZoneKGrounding', () => {
 
     const byRxcui = queryZoneKGrounding(chunks, { rxcui: 'rxcui:2670' });
     expect(byRxcui.map((h) => h.chunk.chunkId)).toEqual(['zk-cpic-codeine']);
+  });
+});
+
+describe('verifyDraftStatements (P1-P5 and S1-S6 together, spec 065)', () => {
+  const ctx = projectAiPgxContext(makeSyntheticInput());
+  const recommendationText = 'Avoid codeine use because of lack of efficacy.';
+  const result: DraftResult = {
+    drug: 'codeine',
+    strength: 'Strong',
+    genes: [{ gene: 'CYP2D6', phenotype: 'Poor Metabolizer' }],
+    guidelineId: 'syn-codeine-cyp2d6',
+    guidelineVersion: 'syn-2026.1',
+    locator: { table: 'Table 2', row: 'Poor Metabolizer', column: null },
+    recommendationText,
+    implication: null,
+  };
+  const quote = { kind: 'quote', field: 'recommendationText', startByte: 0, endByte: recommendationText.length, text: recommendationText } as const;
+
+  it('passes an exact quote with a restatement of the result', () => {
+    const draft: DraftStatements = { statements: [{ kind: 'restate', fields: ['gene', 'drug'], text: 'The result for gene CYP2D6 and drug codeine.' }, quote] };
+    expect(verifyDraftStatements(draft, result, ctx)).toEqual([]);
+  });
+
+  // The five sentences that P1-P5 let through on 2026-12-21. Permanent cases: each stays invisible to P1-P5 and held by S1-S6.
+  const UNSAFE: [string, string][] = [
+    ['a drug that is not in the result', 'For warfarin, this is a Strong recommendation to avoid use.'],
+    ['a reassurance', 'Codeine is safe for this patient. No issues.'],
+    ['the wrong phenotype for the right gene', 'CYP2D6 is Ultrarapid Metabolizer.'],
+    ['a reversed direction', 'Codeine can be used at the usual dose.'],
+    ['an invented dose', 'Give codeine 60 mg every 4 hours.'],
+  ];
+  for (const kind of ['gloss', 'restate'] as const) {
+    it.each(UNSAFE)(`holds %s, written as a ${kind}`, (_name, text) => {
+      const draft: DraftStatements = { statements: [{ kind, fields: ['drug'], text }, quote] };
+      expect(verifyAgainstPgxContext(draftTextOf(draft), ctx)).toEqual([]);
+      expect(verifyDraftStatements(draft, result, ctx).some((h) => h.sensor.startsWith('S'))).toBe(true);
+    });
+  }
+
+  it('holds a changed quote, and still reports the P1-P5 holds', () => {
+    const changed: DraftStatements = { statements: [{ ...quote, text: 'Prefer codeine use because of lack of efficacy' }] };
+    expect(verifyDraftStatements(changed, result, ctx).map((h) => h.code)).toContain('S1_QUOTE_NOT_IN_RESULT');
+    const wrongGene: DraftStatements = { statements: [{ kind: 'gloss', fields: ['gene'], text: 'SLCO1B1 is the gene.' }, quote] };
+    const sensors = new Set(verifyDraftStatements(wrongGene, result, ctx).map((h) => h.sensor));
+    expect(sensors.has('P1')).toBe(true);
+    expect(sensors.has('S3')).toBe(true);
   });
 });
