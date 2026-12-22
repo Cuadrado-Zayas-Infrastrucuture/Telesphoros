@@ -3,12 +3,14 @@ import {
   CALLER_REASON_CODES,
   canonicalDiplotype,
   drugResultSchema,
+  evaluationContextSchema,
   evaluationOptionsSchema,
   geneInputSchema,
   geneMapFileSchema,
   geneModifierListFileSchema,
   geneStateResultSchema,
   guidelineFileSchema,
+  hasAtMostThreeDecimals,
   hasAtMostTwoDecimals,
   isRxcuiForm,
   knowledgeFileSchema,
@@ -23,7 +25,9 @@ import {
   REVIEWER_ACTIONS,
   signableKnowledgeFileSchema,
   splitDiplotype,
+  toDailyDoseMgThousandths,
   toHundredths,
+  toThousandths,
 } from './index';
 import * as everyExport from './index';
 
@@ -1051,5 +1055,238 @@ describe('schema 1.4 ontology extensions (spec 054)', () => {
     expect(geneInputSchema.parse({ gene: 'GENEE', state: 'carrier', allele: '*57:01', carrierState: 'positive', callSource: 'lab-report' })).toBeTruthy();
     expect(geneInputSchema.parse({ gene: 'GENEF', state: 'activity', value: 3.25, unit: 'U/g Hb', callSource: 'lab-report' })).toBeTruthy();
     expect(evaluationOptionsSchema.parse({ drugs: ['druga'], context: { indicationCode: '415070008', population: 'adult', route: 'oral' } })).toBeTruthy();
+  });
+});
+
+describe('schema 1.5 row-level clinical predicates', () => {
+  const s15Base = { ...base, schemaVersion: '1.5' } as const;
+
+  const makeGuideline15 = (overrides: Record<string, unknown> = {}) => ({
+    ...s15Base,
+    id: 'drugq-predicates',
+    kind: 'guideline',
+    guidelineVersion: '2026.2',
+    title: 'Synthetic DrugQ Predicate Guideline',
+    drug: 'drugq',
+    rxcui: 'syn-rxcui-drugq',
+    cpicLevel: 'A',
+    genes: ['GENEA'],
+    supersedes: [],
+    recommendations: [cell({ GENEA: 'Normal' }, { origin: 'cpic' })],
+    ...overrides,
+  });
+
+  it('compares numeric values in exact integer thousandths', () => {
+    expect(toThousandths(0.1 + 0.2)).toBe(300);
+    expect(toThousandths(40.125)).toBe(40125);
+    expect(hasAtMostThreeDecimals(40.125)).toBe(true);
+    expect(hasAtMostThreeDecimals(40.1234)).toBe(false);
+    expect(hasAtMostThreeDecimals(Number.NaN)).toBe(false);
+  });
+
+  it('accepts disjoint activityScores, weightKg, and genePresence no-result predicates on schema 1.5', () => {
+    const activityGuideline = makeGuideline15({
+      recommendations: [
+        cell({ GENEA: 'Intermediate' }, { origin: 'cpic', whenPredicates: { activityScores: { GENEA: { exact: [1] } } } }),
+        cell({ GENEA: 'Intermediate' }, { origin: 'cpic', whenPredicates: { activityScores: { GENEA: { exact: [1.5] } } } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { activityScores: { GENEA: { min: 0, minInclusive: true, max: 0.5, maxInclusive: true } } } }),
+      ],
+    });
+    expect(guidelineFileSchema.parse(activityGuideline)).toEqual(activityGuideline);
+
+    const weightGuideline = makeGuideline15({
+      id: 'drugq-weight',
+      context: { population: 'pediatric', weightKg: { max: 40, maxInclusive: true } },
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { weightKg: { max: 20, maxInclusive: true } } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { weightKg: { min: 20, minInclusive: false, max: 40, maxInclusive: true } } }),
+      ],
+      notCovered: [{ when: { GENEA: 'Poor' }, whenPredicates: { weightKg: { min: 40, minInclusive: false } }, note: 'Adult/over-40kg table applies.' }],
+    });
+    expect(guidelineFileSchema.parse(weightGuideline)).toEqual(weightGuideline);
+
+    const partialGuideline = makeGuideline15({
+      id: 'drugq-partial',
+      genes: ['GENEA', 'GENEB'],
+      recommendations: [
+        cell({ GENEA: 'Normal', GENEB: 'Normal' }, { origin: 'cpic' }),
+        cell({ GENEA: 'Normal' }, { origin: 'cpic', whenPredicates: { genePresence: { GENEB: 'no-result' } } }),
+      ],
+    });
+    expect(guidelineFileSchema.parse(partialGuideline)).toEqual(partialGuideline);
+
+    // Schema 1.4 refuses 1.5-only fields
+    expect(guidelineFileSchema.safeParse({ ...activityGuideline, schemaVersion: '1.4' }).success).toBe(false);
+    expect(guidelineFileSchema.safeParse({ ...weightGuideline, schemaVersion: '1.4' }).success).toBe(false);
+    expect(guidelineFileSchema.safeParse({ ...partialGuideline, schemaVersion: '1.4' }).success).toBe(false);
+  });
+
+  it('refuses overlapping activityScores, weightKg, and unconstrained fallback rows on schema 1.5', () => {
+    const overlappingExact = makeGuideline15({
+      recommendations: [
+        cell({ GENEA: 'Intermediate' }, { origin: 'cpic', whenPredicates: { activityScores: { GENEA: { exact: [1, 1.5] } } } }),
+        cell({ GENEA: 'Intermediate' }, { origin: 'cpic', whenPredicates: { activityScores: { GENEA: { exact: [1.5] } } } }),
+      ],
+    });
+    expect(issuesOf(guidelineFileSchema, overlappingExact).join('|')).toContain('overlaps another row');
+
+    const touchingRange = makeGuideline15({
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { weightKg: { max: 40, maxInclusive: true } } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { weightKg: { min: 40, minInclusive: true } } }),
+      ],
+    });
+    expect(issuesOf(guidelineFileSchema, touchingRange).join('|')).toContain('overlaps another row');
+
+    const unconstrainedMix = makeGuideline15({
+      recommendations: [
+        cell({ GENEA: 'Intermediate' }, { origin: 'cpic', whenPredicates: { activityScores: { GENEA: { exact: [1] } } } }),
+        cell({ GENEA: 'Intermediate' }, { origin: 'cpic' }),
+      ],
+    });
+    expect(issuesOf(guidelineFileSchema, unconstrainedMix).join('|')).toContain('overlaps another row');
+
+    const overlappingNotCovered = makeGuideline15({
+      recommendations: [
+        cell({ GENEA: 'Intermediate' }, { origin: 'cpic', whenPredicates: { activityScores: { GENEA: { min: 1, minInclusive: true, max: 1.5, maxInclusive: true } } } }),
+      ],
+      notCovered: [{ when: { GENEA: 'Intermediate' }, whenPredicates: { activityScores: { GENEA: { exact: [1.5] } } }, note: 'Overlaps.' }],
+    });
+    expect(issuesOf(guidelineFileSchema, overlappingNotCovered).join('|')).toContain('overlaps a recommendation row');
+  });
+
+  it('refuses contradictory genePresence or invalid numeric ranges on schema 1.5', () => {
+    // Gene marked no-result cannot also give a phenotype in when or an activityScore
+    expect(
+      issuesOf(
+        guidelineFileSchema,
+        makeGuideline15({
+          genes: ['GENEA', 'GENEB'],
+          recommendations: [cell({ GENEA: 'Normal', GENEB: 'Normal' }, { origin: 'cpic', whenPredicates: { genePresence: { GENEB: 'no-result' } } })],
+        }),
+      ).join('|'),
+    ).toContain('cannot also give a phenotype');
+
+    expect(
+      issuesOf(
+        guidelineFileSchema,
+        makeGuideline15({
+          genes: ['GENEA', 'GENEB'],
+          recommendations: [cell({ GENEA: 'Normal' }, { origin: 'cpic', whenPredicates: { genePresence: { GENEB: 'no-result' }, activityScores: { GENEB: { exact: [1] } } } })],
+        }),
+      ).join('|'),
+    ).toContain('cannot also state an activityScore predicate');
+
+    // Empty numeric range or missing inclusivity flag
+    expect(
+      issuesOf(
+        guidelineFileSchema,
+        makeGuideline15({
+          recommendations: [cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { weightKg: { min: 40, minInclusive: false, max: 40, maxInclusive: true } } })],
+        }),
+      ).join('|'),
+    ).toContain('This range is empty.');
+    expect(
+      issuesOf(
+        guidelineFileSchema,
+        makeGuideline15({
+          recommendations: [cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { weightKg: { max: 40 } } })],
+        }),
+      ).join('|'),
+    ).toContain('Specify maxInclusive when max is set.');
+  });
+
+  it('validates weightKg on evaluationContextSchema strictly', () => {
+    expect(evaluationContextSchema.parse({ population: 'pediatric', weightKg: 40 })).toEqual({ population: 'pediatric', weightKg: 40 });
+    expect(evaluationContextSchema.parse({ weightKg: 40.125 })).toEqual({ weightKg: 40.125 });
+    expect(evaluationContextSchema.safeParse({ weightKg: 0 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ weightKg: -5 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ weightKg: 500.1 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ weightKg: 40.1234 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ weightKg: '40' }).success).toBe(false);
+  });
+
+  it('canonicalizes dailyDose across mg/day and g/day and enforces cross-unit disjointness, treatmentHistory, therapyPhase, alternativesAvailable, doseIntent, and ageYears', () => {
+    expect(toDailyDoseMgThousandths(1000, 'mg/day')).toBe(1_000_000);
+    expect(toDailyDoseMgThousandths(1, 'g/day')).toBe(1_000_000);
+    expect(toDailyDoseMgThousandths(1.001, 'g/day')).toBe(1_001_000);
+
+    // Cross-unit disjoint dailyDose: <= 1 g/day vs > 1000 mg/day
+    const doseGuideline = makeGuideline15({
+      id: 'drugq-dose',
+      context: { ageYears: { min: 18, minInclusive: true }, doseIntent: 'low-initial-dose' },
+      recommendations: [cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { dailyDose: { max: 1, maxInclusive: true, unit: 'g/day' } } })],
+      notCovered: [
+        {
+          when: { GENEA: 'Poor' },
+          whenPredicates: { dailyDose: { min: 1000, minInclusive: false, unit: 'mg/day' } },
+          note: 'Doses > 1 g/day are outside scope.',
+        },
+      ],
+    });
+    expect(guidelineFileSchema.parse(doseGuideline)).toEqual(doseGuideline);
+
+    // Cross-unit overlap: <= 1 g/day vs >= 1000 mg/day overlaps at 1000 mg/day!
+    const overlappingDose = makeGuideline15({
+      id: 'drugq-dose-overlap',
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { dailyDose: { max: 1, maxInclusive: true, unit: 'g/day' } } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { dailyDose: { min: 1000, minInclusive: true, unit: 'mg/day' } } }),
+      ],
+    });
+    expect(issuesOf(guidelineFileSchema, overlappingDose).join('|')).toContain('overlaps another row');
+
+    // Neuro-style treatmentHistory + therapyPhase + alternativesAvailable
+    const neuroGuideline = makeGuideline15({
+      id: 'drugq-neuro',
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: true } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: false, therapyPhase: 'loading' } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: false, therapyPhase: 'maintenance' } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'continuous-tolerated-gt-3m' } }),
+      ],
+    });
+    expect(guidelineFileSchema.parse(neuroGuideline)).toEqual(neuroGuideline);
+
+    // Unconstrained alternativesAvailable alongside constrained row must be refused
+    const overlappingNeuro = makeGuideline15({
+      id: 'drugq-neuro-overlap',
+      recommendations: [
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive', alternativesAvailable: true } }),
+        cell({ GENEA: 'Poor' }, { origin: 'cpic', whenPredicates: { treatmentHistory: 'naive' } }),
+      ],
+    });
+    expect(issuesOf(guidelineFileSchema, overlappingNeuro).join('|')).toContain('overlaps another row');
+
+    // Schema 1.4 refuses all Slice 3 context fields
+    expect(guidelineFileSchema.safeParse({ ...doseGuideline, schemaVersion: '1.4' }).success).toBe(false);
+    expect(guidelineFileSchema.safeParse(makeGuideline15({ schemaVersion: '1.4', context: { treatmentHistory: 'naive' } })).success).toBe(false);
+    expect(guidelineFileSchema.safeParse(makeGuideline15({ schemaVersion: '1.4', context: { therapyPhase: 'loading' } })).success).toBe(false);
+    expect(guidelineFileSchema.safeParse(makeGuideline15({ schemaVersion: '1.4', context: { alternativesAvailable: true } })).success).toBe(false);
+
+    // EvaluationContext validation for Slice 3 fields
+    expect(
+      evaluationContextSchema.parse({
+        ageYears: 12.5,
+        doseIntent: 'high-initial-dose',
+        dailyDose: { value: 325, unit: 'mg/day' },
+        treatmentHistory: 'interrupted-or-prior-reaction',
+        therapyPhase: 'maintenance',
+        alternativesAvailable: false,
+      }),
+    ).toEqual({
+      ageYears: 12.5,
+      doseIntent: 'high-initial-dose',
+      dailyDose: { value: 325, unit: 'mg/day' },
+      treatmentHistory: 'interrupted-or-prior-reaction',
+      therapyPhase: 'maintenance',
+      alternativesAvailable: false,
+    });
+    expect(evaluationContextSchema.safeParse({ dailyDose: { value: 0, unit: 'mg/day' } }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ dailyDose: { value: 100.1, unit: 'g/day' } }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ dailyDose: { value: 500, unit: 'mcg/day' } }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ ageYears: 0 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ ageYears: 151 }).success).toBe(false);
+    expect(evaluationContextSchema.safeParse({ alternativesAvailable: 'true' }).success).toBe(false);
   });
 });

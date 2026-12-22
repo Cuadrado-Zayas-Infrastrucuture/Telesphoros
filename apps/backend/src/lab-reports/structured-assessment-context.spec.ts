@@ -618,11 +618,38 @@ describe('EvaluationsService.assessStructured with Schema 1.4 clinical context',
     expect(pipe.transform({ context: { indicationCode: '415070008', population: 'adult', route: 'oral' } })).toEqual({
       context: { indicationCode: '415070008', population: 'adult', route: 'oral' },
     });
+    expect(
+      pipe.transform({
+        context: {
+          ageYears: 12.5,
+          weightKg: 40.5,
+          doseIntent: 'low-initial-dose',
+          dailyDose: { value: 325, unit: 'mg/day' },
+          treatmentHistory: 'naive',
+          therapyPhase: 'loading',
+          alternativesAvailable: true,
+        },
+      }),
+    ).toEqual({
+      context: {
+        ageYears: 12.5,
+        weightKg: 40.5,
+        doseIntent: 'low-initial-dose',
+        dailyDose: { value: 325, unit: 'mg/day' },
+        treatmentHistory: 'naive',
+        therapyPhase: 'loading',
+        alternativesAvailable: true,
+      },
+    });
 
     for (const invalid of [
       { context: {} },
       { context: { indicationCode: 'bad code!' } },
       { context: { population: 'geriatric' } },
+      { context: { weightKg: 0 } },
+      { context: { dailyDose: { value: 101, unit: 'g/day' } } },
+      { context: { dailyDose: { value: 500, unit: 'mcg/day' } } },
+      { context: { alternativesAvailable: 'true' } },
       { unknown: 'SYNTHETIC-EXTRA' },
       null,
       [],

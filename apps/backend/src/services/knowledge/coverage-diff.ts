@@ -1,11 +1,15 @@
-import type { GuidelineFile } from '@telesphoros/cpic-schema';
+import type { GuidelineFile, RecommendationRow } from '@telesphoros/cpic-schema';
+import { canonicalJson } from './content-hash';
 import type { KnowledgeSet } from './knowledge-set';
 
 /** One covered combination of a guideline, written as the operator reads it: `GENEA "Poor" + GENEB "Slow"`. */
-const combinationOf = (guideline: GuidelineFile, when: Readonly<Record<string, string>>) => guideline.genes.map((gene) => `${gene} "${when[gene]}"`).join(' + ');
+const combinationOf = (guideline: GuidelineFile, row: RecommendationRow) => {
+  const base = guideline.genes.map((gene) => `${gene} "${row.when[gene] ?? 'No Result'}"`).join(' + ');
+  return row.whenPredicates ? `${base} [${canonicalJson(row.whenPredicates)}]` : base;
+};
 
 function covered(set: KnowledgeSet): Map<string, Set<string>> {
-  return new Map(set.allGuidelines().map((guideline) => [guideline.id, new Set(guideline.recommendations.map((row) => combinationOf(guideline, row.when)))]));
+  return new Map(set.allGuidelines().map((guideline) => [guideline.id, new Set(guideline.recommendations.map((row) => combinationOf(guideline, row)))]));
 }
 
 /**
