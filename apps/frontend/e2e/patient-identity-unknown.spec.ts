@@ -28,11 +28,12 @@ test('the patient page stays up with a warning naming the label, never looks lik
   await expect(page.getByRole('group', { name: 'Patient identity' })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 2, name: 'Genomic profile and medication check' })).toBeVisible();
 
+  await page.getByRole('tab', { name: 'History' }).click();
   const demographics = page.getByRole('region', { name: 'Demographics' });
   await expect(demographics).toContainText('The demographics could not be loaded. Use Retry above.');
   await expect(demographics.getByText('No demographics recorded yet.')).toHaveCount(0);
   await expect(demographics.getByRole('button', { name: 'Record demographics' })).toHaveCount(0);
-  await expect(page.getByText("Results, decisions and follow-ups open once the patient's identity has loaded.")).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: 'History' }).getByText("Results, decisions and follow-ups open once the patient's identity has loaded.")).toBeVisible();
 
   // Retry asks again; the in-memory API still has no demographics, so the warning stays and nothing else on the page is lost.
   await page.getByRole('button', { name: 'Retry loading the identity' }).click();

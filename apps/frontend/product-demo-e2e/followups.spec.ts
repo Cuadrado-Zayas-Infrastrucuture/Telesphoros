@@ -24,6 +24,7 @@ test('a treatment follow-up saves its reminder, opens from the Follow-ups page a
   await medications.getByLabel('Source', { exact: true }).selectOption('patient-reported');
   await medications.getByRole('button', { name: 'Save medication', exact: true }).click();
   await expect(medications.getByRole('heading', { name: 'hydralazine' })).toBeVisible();
+  await page.getByRole('tab', { name: 'History' }).click(); // specs/066 5.1: follow-ups are on the History tab
   const followups = page.getByRole('region', { name: 'Follow-up', exact: true });
   await followups.getByRole('button', { name: 'Schedule follow-up', exact: true }).click();
   let form = followups.getByRole('form', { name: 'Schedule follow-up' });
@@ -114,7 +115,8 @@ test('a treatment follow-up saves its reminder, opens from the Follow-ups page a
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   // The fake identity provider remembers the same Alice session and returns without an account picker.
-  await page.waitForURL(`**${patientPath}`);
+  // Signing in again returns to the section that was open, not only to the page.
+  await page.waitForURL((url) => url.pathname === patientPath && url.hash === '#followups');
   await expect(followups.getByText(`Next follow-up: ${nextDate} (America/Puerto_Rico)`, { exact: true })).toBeVisible();
   await expect(followups.getByText(/Response: improved/)).toBeVisible();
   await followups.getByRole('button', { name: 'History', exact: true }).click();

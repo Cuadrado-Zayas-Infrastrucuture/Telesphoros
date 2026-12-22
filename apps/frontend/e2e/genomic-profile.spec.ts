@@ -12,6 +12,7 @@ const EVALUATION = '66666666-6666-4666-8666-666666666666';
 const REPORT = '11111111-1111-4111-8111-111111111111';
 const RESULT = '55555555-5555-4555-8555-555555555551';
 
+type Profile = ReturnType<typeof profileFor>;
 const profileFor = (patientId: string) => ({
   patientId,
   clinicalUse: 'not-approved',
@@ -128,7 +129,7 @@ async function openPatientPage(page: Page, label: string) {
 }
 
 /** Signs in, creates a synthetic patient, serves its profile from the fixture and opens its page. */
-async function openProfile(page: Page, colorScheme: 'light' | 'dark') {
+async function openProfile(page: Page, colorScheme: 'light' | 'dark', serve: (patientId: string) => unknown = profileFor, summary = '1 of 1 current medication has guidance to review') {
   await page.emulateMedia({ colorScheme });
   const patient = await signInWithPatient(page);
   // The API is another origin than the app, so the browser reads a fulfilled response only with the CORS headers the real API would send.
@@ -141,7 +142,7 @@ async function openProfile(page: Page, colorScheme: 'light' | 'dark') {
     });
   await page.route(
     (url) => url.pathname === `/api/v1/patients/${patient.id}/genomic-profile`,
-    (route) => fulfil(route, 200, profileFor(patient.id)),
+    (route) => fulfil(route, 200, serve(patient.id)),
   );
   // The e2e API runs on the in-memory store, which by design has no demographics: they are ledgered records (spec 025 D5), the ledger exists only
   // on PostgreSQL, so the route answers 503 (UnavailablePatientDemographicsRepository, storage.module.ts). No setting in playwright.config.ts changes
@@ -158,12 +159,22 @@ async function openProfile(page: Page, colorScheme: 'light' | 'dark') {
   );
   await openPatientPage(page, patient.label);
   try {
-    await expect(section(page)).toContainText('1 of 1 current medication has guidance to review', { timeout: 15_000 });
+    await expect(section(page)).toContainText(summary, { timeout: 15_000 });
   } catch (error) {
     // Say where the browser was and what the page showed, so a failure in CI can be read without the screenshot.
     const shown = (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 2000);
     throw new Error(`The genomic profile did not show at ${page.url()}. The page said: ${shown}`, { cause: error });
   }
+}
+
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+
+/** Opens a medicine from the list. Below 1024 px the list and the medicine are two views (specs/066 5.2), so nothing is open to begin with. */
+async function openMedicine(page: Page, name: string) {
+  await section(page).getByRole('region', { name: 'Medicine list' }).getByRole('button', { name }).click();
+  const medicine = section(page).getByRole('article', { name });
+  await expect(medicine).toBeVisible();
+  return medicine;
 }
 
 /** WCAG 2.0/2.1 A and AA violations inside the genomic profile section only, colour contrast included. */
@@ -188,6 +199,7 @@ async function sectionViolations(page: Page, selector = 'section[aria-labelledby
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the genomic profile reads at this width in the ${colorScheme} theme: no sideways scroll, no WCAG A/AA violation`, async ({ page }) => {
     await openProfile(page, colorScheme);
+    await openMedicine(page, 'simvastatin');
     await section(page).getByRole('button', { name: 'Why, and the evidence' }).click();
     await expect(section(page).getByRole('heading', { name: 'The evidence' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -197,6 +209,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test('every control in the genomic profile is a 44 px target, and its headings go down one level at a time', async ({ page }) => {
   await openProfile(page, 'light');
+  await openMedicine(page, 'simvastatin');
   await section(page).getByRole('button', { name: 'Why, and the evidence' }).click();
   const small = await section(page).evaluate((root) =>
     [...root.querySelectorAll<HTMLElement>('a, button, input, select')]
@@ -215,6 +228,7 @@ test('every control in the genomic profile is a 44 px target, and its headings g
 test('by keyboard: open the evidence, a glossary word and the list of words, and Escape returns to where you were', async ({ page }) => {
   await openProfile(page, 'light');
   const profile = section(page);
+  await openMedicine(page, 'simvastatin');
   const open = profile.getByRole('button', { name: 'Why, and the evidence' });
   await open.focus();
   await page.keyboard.press('Enter');
@@ -240,47 +254,127 @@ test('by keyboard: open the evidence, a glossary word and the list of words, and
 
 test('"Record a decision" opens the result in the results list, and the row says the guidance is real CPIC wording', async ({ page }) => {
   await openProfile(page, 'light');
-  const row = section(page).getByRole('article', { name: 'simvastatin' });
+  const row = await openMedicine(page, 'simvastatin');
   await expect(row.getByText('Real CPIC guideline wording. Fictional patient. Not approved for clinical use.')).toBeVisible();
   await row.getByRole('button', { name: 'Why, and the evidence' }).click();
-  // The check row now offers "Record a decision" twice: on layer 1 and under the evidence. This test follows the one under the
+  // The medicine offers "Record a decision" twice: on layer 1 and under the evidence. This test follows the one under the
   // evidence, so scope to the layers the button just opened.
   await row.locator('div[id$="-layers"]').getByRole('link', { name: 'Record a decision on this result' }).click();
   await expect(page).toHaveURL(new RegExp(`\\?result=${RESULT}$`));
   await expect(page.getByRole('region', { name: 'Recorded results' })).toBeVisible();
 });
 
-test('switches to By clinical class and By gene & panel coverage with no sideways scroll and no WCAG A/AA violation (Spec 056)', async ({ page }) => {
+test('the class comparison, the sandbox, the exports, Genes and Lab open with no sideways scroll and no WCAG A/AA violation (Specs 056, 058, 060, 066)', async ({ page }) => {
   await openProfile(page, 'light');
   const profile = section(page);
-  await profile.getByRole('tab', { name: 'By clinical class' }).click();
+  await profile.getByRole('button', { name: 'By clinical class' }).click();
   await expect(profile.getByRole('heading', { name: 'Compare medications by clinical class' })).toBeVisible();
   await expect(profile.getByRole('article', { name: 'rosuvastatin' })).toContainText('Not evaluated in stored reports');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sideways(page)).toBe(false);
   expect(await sectionViolations(page)).toEqual([]);
 
-  await profile.getByRole('tab', { name: 'By gene & panel coverage' }).click();
-  await expect(profile.getByRole('heading', { name: 'Panel coverage summary' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect(await sectionViolations(page)).toEqual([]);
-
-  await profile.getByRole('tab', { name: 'What-if sandbox (simulation)' }).click();
+  await profile.getByRole('button', { name: 'What-if sandbox (simulation)' }).click();
   await expect(profile.getByRole('heading', { name: 'Phenoconversion what-if sandbox' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sideways(page)).toBe(false);
   expect(await sectionViolations(page)).toEqual([]);
 
-  // Spec 060: Prescriber SBAR consult summary & Patient PGx Wallet Card renders cleanly with zero sideways scroll and zero WCAG A/AA violations.
-  await profile.getByRole('button', { name: 'Copy SBAR summary & patient wallet card' }).click();
-  await expect(profile.getByRole('heading', { name: 'SBAR summary & patient wallet card' })).toBeVisible();
-  await expect(profile.getByRole('article', { name: 'Patient PGx wallet card' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect(await sectionViolations(page)).toEqual([]);
+  // Spec 060: the prescriber summary and the wallet card, from the one Export menu. The open menu stays inside the window at both widths.
+  const exports = page.getByRole('button', { name: 'Export', exact: true });
+  await exports.click();
+  const choice = page.getByRole('button', { name: 'Copy SBAR summary & patient wallet card' });
+  const box = (await choice.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await choice.click();
+  await expect(page.getByRole('heading', { name: 'SBAR summary & patient wallet card' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Patient PGx wallet card' })).toBeVisible();
+  expect(await sideways(page)).toBe(false);
+  expect(await sectionViolations(page, 'main')).toEqual([]);
 
-  // Spec 058: PGx lab orders & structured ingestion workbench renders cleanly with zero sideways scroll and zero WCAG A/AA violations.
+  await page.getByRole('tab', { name: 'Genes' }).click();
+  await expect(page.getByRole('heading', { name: 'Panel coverage summary' })).toBeVisible();
+  expect(await sideways(page)).toBe(false);
+  expect(await sectionViolations(page, 'main')).toEqual([]);
+
+  // Spec 058: PGx lab orders and the structured ingestion workbench.
+  await page.getByRole('tab', { name: 'Lab' }).click();
   const labOrders = page.getByRole('region', { name: 'PGx lab orders' });
   await expect(labOrders).toBeVisible();
   await labOrders.getByRole('button', { name: 'Ingest structured result' }).click();
   await expect(labOrders.getByRole('heading', { name: 'Structured result ingestion workbench' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sideways(page)).toBe(false);
   expect(await sectionViolations(page, 'section[aria-labelledby="patient-lab-orders-heading"]')).toEqual([]);
 });
+
+// Specs/066 A7: the busiest patient the page is meant for, at both widths, in both themes, by keyboard.
+const twentyMedicines = (patientId: string): Profile => {
+  const one = profileFor(patientId);
+  const [first] = one.medications;
+  const outcomes = [
+    { word: 'review', outcome: 'shown' },
+    { word: 'held', outcome: 'held' },
+    { word: 'no-recommendation', outcome: 'no-published-recommendation' },
+    { word: 'no-guideline-loaded', outcome: null },
+  ];
+  return {
+    ...one,
+    classComparisons: [],
+    medications: Array.from({ length: 20 }, (_, i) => {
+      const { word, outcome } = outcomes[i % 4]!;
+      return {
+        ...first!,
+        rxcui: String(50000 + i),
+        name: `syn-medicine-${String(i + 1).padStart(2, '0')}`,
+        word,
+        knowledgeChanged: i === 0,
+        results: outcome
+          ? [
+              {
+                ...first!.results[0]!,
+                resultId: `55555555-5555-4555-8555-5555555557${String(i).padStart(2, '0')}`,
+                outcome,
+                ...(outcome === 'shown' ? {} : { strength: null as unknown as string, recommendationText: null as unknown as string }),
+              },
+            ]
+          : [],
+      };
+    }),
+  };
+};
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`twenty medicines in the ${colorScheme} theme: what matters shows before any is opened, one opens by keyboard, no sideways scroll, no WCAG A/AA violation`, async ({
+    page,
+  }, info) => {
+    await openProfile(page, colorScheme, twentyMedicines, '5 of 20 current medications have guidance to review');
+    const list = section(page).getByRole('region', { name: 'Medicine list' });
+    for (const name of ['Recommendation', 'On hold: needs review', 'The guideline gives no recommendation for this case', 'No guideline for 5 drugs'])
+      await expect(list.getByRole('heading', { name, exact: true })).toBeVisible();
+    await expect(list.getByText('This does not mean it is safe.')).toBeVisible();
+    await expect(list.getByRole('button', { name: 'syn-medicine-01' })).toContainText('Guidelines changed.');
+    expect(await sideways(page)).toBe(false);
+    expect(await sectionViolations(page, 'main')).toEqual([]);
+    await page.screenshot({ path: `test-results/patient-page/twenty-${colorScheme}-${info.project.name}.png`, fullPage: true });
+
+    const row = list.getByRole('button', { name: 'syn-medicine-05' });
+    await row.focus();
+    await page.keyboard.press('Enter');
+    const medicine = section(page).getByRole('article', { name: 'syn-medicine-05' });
+    await expect(medicine).toBeVisible();
+    expect(await sideways(page)).toBe(false);
+    expect(await sectionViolations(page, 'main')).toEqual([]);
+    await page.screenshot({ path: `test-results/patient-page/medicine-${colorScheme}-${info.project.name}.png`, fullPage: true });
+    const back = section(page).getByRole('button', { name: 'All medications' });
+    if (page.viewportSize()!.width < 1024) {
+      // One view at a time: focus goes to the medicine, and back to its row.
+      await expect(medicine.getByRole('heading', { name: 'syn-medicine-05' })).toBeFocused();
+      await expect(list).toBeHidden();
+      await back.click();
+      await expect(row).toBeFocused();
+    } else {
+      await expect(list).toBeVisible();
+      await expect(back).toBeHidden();
+    }
+    expect(page.url()).not.toContain('syn-medicine');
+  });
+}

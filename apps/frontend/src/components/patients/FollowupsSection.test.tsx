@@ -10,7 +10,7 @@ const NOW = '2026-11-01T12:00:00.000Z';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 /** The patient page with an empty follow-up list; `availability` is what GET /followups/availability answers. */
-async function open(availability: Response | 'missing', path = `/patients/${ID}`) {
+async function open(availability: Response | 'missing', path = `/patients/${ID}?tab=history`) {
   const fetchImpl = vi.fn<typeof fetch>(async (url) => {
     const at = new URL(String(url), 'http://synthetic');
     if (at.pathname === '/api/v1/followups/availability') return availability === 'missing' ? json({ error: {} }, 404) : availability.clone();
@@ -61,11 +61,13 @@ describe('follow-up section, by whether this environment records follow-ups', ()
   it('names both refresh icons in a tooltip on keyboard focus, not in a native title (specs/042 D2)', async () => {
     const { region } = await open(json({ recording: 'paused' }));
     const followups = region.getByRole('button', { name: 'Refresh follow-ups' });
-    const medications = within(screen.getByRole('region', { name: 'Medications' })).getByRole('button', { name: 'Refresh medications' });
-    for (const button of [followups, medications]) expect(button).not.toHaveAttribute('title');
-    await waitFor(() => expect(medications).toBeEnabled());
     act(() => followups.focus());
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Refresh follow-ups');
+    await userEvent.click(screen.getByRole('tab', { name: 'Medications' }));
+    // No profile is served here, so "Manage medications" opens by itself.
+    const medications = within(await screen.findByRole('region', { name: 'Medications' })).getByRole('button', { name: 'Refresh medications' });
+    for (const button of [followups, medications]) expect(button).not.toHaveAttribute('title');
+    await waitFor(() => expect(medications).toBeEnabled());
     act(() => medications.focus());
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Refresh medications'));
   });

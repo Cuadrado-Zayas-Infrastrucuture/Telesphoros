@@ -1,5 +1,5 @@
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EvaluationSummaryDto, Paginated } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
@@ -12,10 +12,9 @@ import { SignedKnowledgeLabel } from '@/components/SignedKnowledgeLabel';
 import { DecisionsNeeded } from './DecisionsNeeded';
 import { StoredResult } from './StoredResult';
 
-/** The result opened when a page is first read: the one a link named if it is there, else the first result the API marks current. */
-function firstToOpen(evaluations: readonly EvaluationSummaryDto[], linked: string | null | undefined): string | null {
-  const listed = evaluations.flatMap((evaluation) => evaluation.results.map((result) => ({ evaluation, result })));
-  return listed.find(({ result }) => result.id === linked)?.result.id ?? listed.find(({ evaluation }) => !evaluationStanding(evaluation).fold)?.result.id ?? null;
+/** The result opened when a page is first read and no link named one: the first result the API marks current. */
+function firstToOpen(evaluations: readonly EvaluationSummaryDto[]): string | null {
+  return evaluations.find((evaluation) => !evaluationStanding(evaluation).fold && evaluation.results.length > 0)?.results[0]?.id ?? null;
 }
 
 export function ResultsList({
@@ -23,12 +22,15 @@ export function ResultsList({
   followupBusy,
   onFollowup,
   initialResultId,
+  followedLink = null,
 }: {
   patientId: string;
   followupBusy: boolean;
   onFollowup: (link: DecisionLink) => void;
   /** A result a link named (`?result=`): it opens first when it is on the page read. */
   initialResultId?: string | null;
+  /** New each time a link is followed here, so following a result's link again opens it again. Null when the address changed for another reason. */
+  followedLink?: string | null;
 }) {
   const { apiFetch } = useAuth();
   // The one result whose detail is open (specs/038 D7). It is settled when a page is first read: the result a link named, or the first
@@ -40,6 +42,11 @@ export function ResultsList({
   // not mounted in the synthetic staging.
   const renders = !syntheticStagingMode();
   const [page, setPage] = useState(1);
+  const [link, setLink] = useState({ resultId: initialResultId ?? null, visit: followedLink });
+  if (followedLink !== null && followedLink !== link.visit) setLink({ resultId: initialResultId ?? null, visit: followedLink });
+  // The link already answered: later reads leave open what the reader has open.
+  const answered = useRef<typeof link | null>(null);
+  const [linkMissing, setLinkMissing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // A correction can land while the page is open: re-read in place (no skeleton) on focus, when the tab is shown again, and after a decision
   // write the server refused because the result changed. The time of the last read is shown so a reader can tell how fresh the list is.
@@ -48,20 +55,37 @@ export function ResultsList({
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    readPatientResults(apiFetch, patientId, page, controller.signal).then(
+    // A linked result may be on a later page: the pages are read until it is found, so its link never opens another drug's result in its place.
+    const linked = answered.current === link ? null : link.resultId;
+    const has = (list: Paginated<EvaluationSummaryDto>) => list.data.some((evaluation) => evaluation.results.some((result) => result.id === linked));
+    const readPage = async (): Promise<Paginated<EvaluationSummaryDto>> => {
+      const first = await readPatientResults(apiFetch, patientId, page, controller.signal);
+      if (!linked) return first;
+      for (let list = first; ; list = await readPatientResults(apiFetch, patientId, list.meta.page + 1, controller.signal)) {
+        if (has(list)) return list;
+        if (list.meta.page >= list.meta.totalPages) return first;
+      }
+    };
+    readPage().then(
       (value) => {
         if (controller.signal.aborted) return;
         // A re-read on focus that now succeeds replaces an earlier error, such as processing having been off.
         setError('');
         setData({ list: value, readAt: new Date() });
-        setChosen((current) => (current === undefined ? firstToOpen(value.data, initialResultId) : current));
+        answered.current = link;
+        if (linked) {
+          // A result that is in no page opens nothing: another drug's result must never stand in for the one the link named.
+          setLinkMissing(!has(value));
+          setChosen(has(value) ? linked : null);
+          setPage(value.meta.page);
+        } else setChosen((current) => (current === undefined ? firstToOpen(value.data) : current));
       },
       (caught: unknown) => {
         if (!controller.signal.aborted) setError(caught instanceof SubmitError ? caught.message : 'Stored results could not be loaded. Please retry.');
       },
     );
     return () => controller.abort();
-  }, [apiFetch, patientId, page, attempt, refresh, initialResultId]);
+  }, [apiFetch, patientId, page, attempt, refresh, link]);
   useEffect(() => {
     const reread = () => {
       if (document.visibilityState === 'visible') setRefresh((value) => value + 1);
@@ -75,6 +99,7 @@ export function ResultsList({
   }, []);
   function reload(next = page) {
     if (next !== page) setChosen(undefined);
+    setLinkMissing(false);
     setData(null);
     setError('');
     setPage(next);
@@ -96,8 +121,13 @@ export function ResultsList({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">Stored synthetic results. Clinical use is not approved. Decisions below document intent only.</p>
-      <p className="text-sm text-muted-foreground">The stored results below are the records behind the medication check above.</p>
+      <p className="text-sm text-muted-foreground">The stored results below are the records behind the medication check in Medications.</p>
       <p className="text-sm text-muted-foreground">Updated {data.readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+      {linkMissing && (
+        <p role="status" className="text-sm text-warning">
+          The result this link names is not in this patient&apos;s stored results. None was opened in its place.
+        </p>
+      )}
       <DecisionsNeeded patientId={patientId} evaluations={data.list.data} />
       {data.list.data.length === 0 && <p>No stored evaluations for this patient.</p>}
       {data.list.data.map((evaluation) => {

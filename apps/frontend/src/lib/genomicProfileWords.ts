@@ -259,15 +259,36 @@ export function candidateSentence(notice: CandidateNotice, name: string): string
   return sentences.join(' ');
 }
 
-/**
- * Spec 056 Slice 2: View Switcher and Gene & Panel Coverage wording (**draft wording, awaiting founder G3 review**; zero reassurance terms).
- */
+/** Specs/066 5.1: what the class comparison and the sandbox are called where they open on the Medications tab, and the Genes tab's heading. */
 export const VIEW_WORDS = {
-  tablistLabel: 'Genomic profile views',
-  medicationsTab: 'Medications & checks',
-  classesTab: 'By clinical class',
-  genesTab: 'By gene & panel coverage',
-  whatIfTab: 'What-if sandbox (simulation)',
+  classes: 'By clinical class',
+  whatIf: 'What-if sandbox (simulation)',
+  genesHeading: 'Genes',
+} as const;
+
+/**
+ * Specs/066 5.2: the words of the medicine list. **Draft wording, awaiting the founders' signature.** Each line says something a person would
+ * otherwise learn only by opening the medicine (CW-4). None of it says "safe", "no interaction" or "not affected" (CW-2).
+ */
+export const LIST_WORDS = {
+  regionLabel: 'Medicine list',
+  noGuidelineGroup: (count: number) => `No guideline for ${count} drug${count === 1 ? '' : 's'}`,
+  alsoHeld: 'Another result for this drug is on hold',
+  canChange: 'A medication can change this',
+  disagree: 'Reports disagree',
+  changed: 'Guidelines changed',
+  decided: 'Decision recorded',
+  showMore: (count: number) => `Show ${count} more`,
+  showFewer: 'Show fewer',
+  back: 'All medications',
+  chooseResult: 'This drug has more than one recommendation. Read each one, then choose the one you are deciding on.',
+  resultOf: (index: number, count: number) => `(${index} of ${count})`,
+  othersHeading: 'Results for drugs not on the medication list',
+  othersIntro: "From this patient's confirmed reports. Results are matched to the list by drug code only, so compare the names too.",
+  othersCount: (count: number) => `${count} results`,
+  othersLoading: 'Reading the other results…',
+  othersFailed: 'The other results could not be read. Open History to see every stored result.',
+  heldReport: (date: string) => `Report checked ${date}`,
 } as const;
 
 export const GENE_COVERAGE_WORDS = {
