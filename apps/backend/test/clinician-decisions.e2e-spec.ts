@@ -7,6 +7,7 @@ import {
   CDR_REASON_CODES,
   clinicianDecisionDtoSchema,
   clinicianDecisionHistoryDtoSchema,
+  undecidedResultsResponseSchema,
 } from '@telesphoros/shared-types';
 import { BUNDLED_DRUG_LIST } from '@telesphoros/shared-types/drug-list-data';
 import { LedgerVerifier } from '../src/ledger/verifier';
@@ -395,6 +396,41 @@ import { bearer } from './helpers/tokens';
       const res = await t.send(t.clinician, t.body(null));
       expect([401, 403]).toContain(res.status);
       expect(await t.count()).toBe(0);
+    });
+  });
+
+  describe('GET /evaluation-results/undecided', () => {
+    const undecided = (who: Person, query = '') => lab.api().get(`/api/v1/evaluation-results/undecided${query}`).set(bearer(who.token));
+
+    it('lists the patient to a clinician until every shown result is decided, and again after a withdrawal', async () => {
+      const s = await evaluated();
+      const shown: Json[] = s.e.results.filter((r: Json) => r.outcome === 'shown');
+      const before = undecidedResultsResponseSchema.parse((await undecided(s.clinician).expect(200)).body);
+      expect(before.data).toHaveLength(1);
+      expect(before.data[0]).toMatchObject({ patientId: s.patientId, resultCount: shown.length });
+      expect(before.data[0]!.results.map((r) => [r.resultId, r.evaluationId, r.drug, r.knowledgeStatus])).toEqual(shown.slice(0, 3).map((r) => [r.id, s.e.id, r.drug, 'same']));
+      expect(before).toMatchObject({ meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 }, counts: { results: shown.length, disputedResults: 0 } });
+
+      let last: Json = {};
+      for (const r of shown) last = (await post(s.clinician, r.id, accept(s)).expect(201)).body;
+      expect((await undecided(s.clinician).expect(200)).body).toMatchObject({ data: [], meta: { total: 0 }, counts: { results: 0 } });
+      await post(s.clinician, last.resultId, { ...accept(s), entryKind: 'entered-in-error', previousEntryId: last.id, response: null }).expect(201);
+      expect((await undecided(s.clinician).expect(200)).body.data[0].results.map((r: Json) => r.resultId)).toEqual([last.resultId]);
+    });
+
+    it('is for clinicians only, and only their own organization', async () => {
+      const s = await evaluated();
+      expect((await undecided(s.clinician).expect(200)).body.meta.total).toBe(1); // control
+      for (const roles of [['reader'], ['reviewer'], ['admin'], []]) await undecided(await lab.person('other', roles)).expect(403);
+      await lab.api().get('/api/v1/evaluation-results/undecided').expect(401);
+      const outsider = await lab.person('x', ['clinician'], `${lab.tenant}-other`);
+      expect((await undecided(outsider).expect(200)).body).toMatchObject({ data: [], meta: { total: 0 }, counts: { results: 0, disputedResults: 0 } });
+    });
+
+    it('pages, and refuses a bad page or an unknown parameter (a tenant cannot be named)', async () => {
+      const s = await evaluated();
+      expect((await undecided(s.clinician, '?page=2&pageSize=1').expect(200)).body).toMatchObject({ data: [], meta: { page: 2, pageSize: 1, total: 1 } });
+      for (const query of ['?page=0', '?pageSize=101', '?tenantId=other', `?page=${Number.MAX_SAFE_INTEGER}`]) await undecided(s.clinician, query).expect(400);
     });
   });
 

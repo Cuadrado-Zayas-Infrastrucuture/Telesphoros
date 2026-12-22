@@ -8,7 +8,7 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 
 ## What is here
 
-- `scripts/breakages/catalogue.json`: 81 entries. Each has the rule in plain words, the file, the exact text to find (it must
+- `scripts/breakages/catalogue.json`: 82 entries. Each has the rule in plain words, the file, the exact text to find (it must
   occur once), what to put in its place, the command that runs the guarding tests, and the test title expected to go red.
 - `scripts/breakages/run.mjs`: applies one entry at a time, runs its command, and always puts the file back. Before the first entry of
   each command it runs that command unbroken (the control); an entry only counts when its control was green.
@@ -38,7 +38,7 @@ Exit code 0 means every entry was caught. Anything else is a finding to look at,
 
 | Tier | Entries | Needs |
 | --- | --- | --- |
-| `frontend-unit` | 43 | Nothing beyond the image |
+| `frontend-unit` | 44 | Nothing beyond the image |
 | `backend-memory` | 11 | `tele-services` running: the backend's Jest setup connects to PostgreSQL even for in-memory tests |
 | `package-unit` | 21 | Nothing beyond the image |
 | `backend-postgres` | 4 | `tele-services` running |
@@ -70,8 +70,8 @@ Removed: **B2-7** ("in the synthetic staging, 'Record a decision' is a disabled 
 
 ## Results
 
-The 14 entries repaired on 2026-12-22 and 10 others were run that day in sealed jobs, and all were caught. The entries with an empty last column
-have not been run yet: the founder runs them in a sandbox job and fills it in.
+The 14 entries repaired on 2026-12-22, C1-6 (added the same day) and 10 others were run that day in sealed jobs, and all were caught. The entries with
+an empty last column have not been run yet: the founder runs them in a sandbox job and fills it in.
 
 | Breakage | Slice | Tier | Rule | Outcome |
 | --- | --- | --- | --- | --- |
@@ -128,6 +128,7 @@ have not been run yet: the founder runs them in a sandbox job and fills it in.
 | C1-3 | C1 (spec 053) | frontend-unit | Only the last 20 exchanges are kept on screen (C1-D2). | caught, 2026-12-22 |
 | C1-4 | C1 (spec 053) | frontend-unit | A chosen article joins the conversation with no message from the person, who typed nothing (C1-D1). | caught, 2026-12-22 |
 | C1-5 | C1 (spec 053) | frontend-unit | A blank box sends nothing. | caught, 2026-12-22 |
+| C1-6 | C1b (spec 053) | frontend-unit | Signing out ends the conversation, so the next person to sign in finds nothing of it. | caught, 2026-12-22 |
 | C2-1 | C2b (spec 053) | package-unit | HC1: a cited passage must be a byte-exact span of the cited article. | caught, 2026-12-22 |
 | C2-2 | C2b (spec 053) | package-unit | HC2: a cited article must have been in the prompt. | caught, 2026-12-22 |
 | C2-3 | C2b (spec 053) | package-unit | HC3: every meaning-carrying word of a sentence must be in its cited passage (HC-D5). | |
