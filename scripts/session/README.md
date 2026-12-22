@@ -57,6 +57,8 @@ The API loads a gene modifier list only when it is signed by two known keys and 
 
 The copy keeps the fixture's source text, `SYNTHETIC TEST FIXTURE - not FDA content`, and the notice carries it. The committed fixture is never changed.
 
+**Before the first participant, open SYN-307** and confirm that the notice on the `GENEA` card shows `SYNTHETIC TEST FIXTURE - not FDA content` as its source. The test below reads the API's answer, not the screen. If the text is missing, do not run the session.
+
 ## Checking it
 
 `pnpm test:session` starts the stack, checks what a machine can of tasks 10, 11 and 12, stops it, and checks that nothing is left. CI's `browser-demo` job runs it. Build first: `pnpm --filter @telesphoros/backend build && pnpm --filter @telesphoros/fake-idp build`. It does not look at a screen. See the [verification record](../../docs/verification/usability-session-stack.md).

@@ -16,7 +16,9 @@ tests.
   participant signs in as alice. Ctrl+C deletes everything; start it again for each participant. Staging itself cannot be used for tasks
   7 and 8: it shows no decision controls and refuses follow-up writes.
 - **The medication notice (task 11)** comes from a gene-modifier list that the command signs with two throwaway keys, made for that run.
-  Never sign a list with the founders' keys for a session.
+  Never sign a list with the founders' keys for a session. **Before the first participant, the moderator opens `SYN-307`** and confirms
+  that the notice on the `GENEA` card shows "SYNTHETIC TEST FIXTURE - not FDA content" as its source. The automated check reads the
+  API's answer, not the screen. If the text is missing, do not run the session.
 - **Skip task 6** and write "skipped: no withdrawn result in this build" in the record. Only the lab-report pipeline can withdraw a
   result, and the API does not run it beside the synthetic assessment.
 - **Say before task 1** that every gene and every drug-gene pairing in the session is invented (plan SD-D2).
