@@ -13,7 +13,7 @@ Connects the clinician frontend directly to the tenant-scoped, RLS-enforced back
 
 ## 2. Non-Negotiable Safety & Role Boundaries
 
-1. **Strict `clinician`-only UI (`403` avoidance):** Only callers holding the `clinician` role render `PatientLabOrdersSection` or call `/api/v1/lab-orders*`. `reader`, `reviewer`, and `admin` roles render nothing and fire zero lab-order requests.
+1. **Strict `clinician`-only UI (`403` avoidance):** Only callers holding the `clinician` role render `PatientLabOrdersSection` or call `/api/v1/lab-orders*`. `reader`, `reviewer`, and `admin` roles render nothing and fire zero lab-order requests. *Amended by [spec 066](../066-clinician-workspace/spec.md) CW-D5 (founder, 2026-12-21): a `reviewer` also reads the organization's open orders on Home and `/lab-orders`. The patient page section stays `clinician`-only until spec 066 slice S6.*
 2. **Identity-unknown recording hold (`B-D3`):** When a patient's identity cannot be loaded (`RecordingHeldContext` / `canWrite === false`), order creation and ingestion controls are withheld while existing orders remain read-only.
 3. **Synthetic-only & no live dispatch disclosure:** Every ordering and ingestion surface clearly states: *"Synthetic data only. Not approved for clinical use. No live external lab dispatch."*
 4. **Fail-closed hold visibility:** Any ingestion receipt with `status: 'held'` displays every `holdReasons` entry verbatim in warning amber (`bg-warning-surface`) and never implies readiness or lifts a clinical hold.

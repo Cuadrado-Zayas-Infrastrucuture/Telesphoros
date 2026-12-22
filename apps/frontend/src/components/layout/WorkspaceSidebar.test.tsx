@@ -64,7 +64,7 @@ describe('one sidebar for every signed-in page (specs/018-unified-sidebar)', () 
   it('frames Settings with the sidebar, holding the feature panel for a clinician', async () => {
     open('/settings', ['clinician']);
     // Follow-ups is a link to its page now (specs/041 C2), not a button that opened a drawer; so is Help (spec 053 C1b).
-    expect(await linkNames()).toEqual(['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Help']);
+    expect(await linkNames()).toEqual(['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Help']);
     expect(sidebar()).not.toBeNull();
   });
 
@@ -239,17 +239,17 @@ describe('the feature panel (specs/034 D1, D3, D4; specs/024 D6)', () => {
   it('lists, in order, only the items the role may use', async () => {
     const cases: [Role[], string[]][] = [
       // Spec 049: Home (the worklist) for the clinical read roles. Spec 052 RC-6: no Chat for anyone; Help (spec 053 C1b) is not a panel item.
-      [['clinician'], ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
+      [['clinician'], ['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
       [['reader'], ['Home', 'Patients', 'Reports', 'Recents']],
-      [['reviewer'], ['Home', 'Patients', 'Reports', 'Follow-ups', 'Review', 'Recents']],
+      [['reviewer'], ['Home', 'Patients', 'Lab orders', 'Reports', 'Follow-ups', 'Review', 'Recents']],
       [['admin'], ['Usage', 'Operations']],
       [
         ['clinician', 'reviewer'],
-        ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Review', 'Recents'],
+        ['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Review', 'Recents'],
       ],
       [
         ['admin', 'clinician'],
-        ['Home', 'Patients', 'Reports', 'Attach a report', 'Follow-ups', 'Usage', 'Operations', 'Recents'],
+        ['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Usage', 'Operations', 'Recents'],
       ],
       [[], []],
     ];

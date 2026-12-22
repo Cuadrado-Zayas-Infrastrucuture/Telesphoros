@@ -17,37 +17,20 @@ import { PatientsRepository } from '../storage/patients.repository';
 import { followEarlierResults } from './later-results';
 import { LabOrdersRepository, type TatSweepResult } from './lab-orders.repository';
 import {
-  TAT_TIER_HOURS,
   type CreateLabOrderInput,
   type CreateLabOrderResponse,
   type IngestAssayBindingOptions,
   type IngestionReceiptRecord,
   type LabOrderDto,
   type LabOrderRecord,
-  type LabOrderSlaStatus,
   type ListLabOrdersQuery,
+  type OpenLabOrdersMeta,
 } from './lab-orders.schemas';
+import { turnaroundOf } from './turnaround';
 
 function toLabOrderDto(record: LabOrderRecord, nowMs = Date.now()): LabOrderDto {
-  const slaTargetHours = TAT_TIER_HOURS[record.tatTier];
-  const startMs = record.submittedAt ? Date.parse(record.submittedAt) : Date.parse(record.createdAt);
-  const endMs = record.resultedAt ? Date.parse(record.resultedAt) : nowMs;
-  const elapsedHours = Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, Math.round(((endMs - startMs) / 3_600_000) * 100) / 100) : null;
+  const { slaTargetHours, elapsedHours, slaStatus } = turnaroundOf(record, nowMs);
   const slaRemainingHours = elapsedHours !== null ? Math.round((slaTargetHours - elapsedHours) * 100) / 100 : null;
-
-  let slaStatus: LabOrderSlaStatus;
-  const isLate = record.tatBreachedAt !== null || (elapsedHours !== null && elapsedHours >= slaTargetHours);
-  if (record.status === 'resulted') {
-    slaStatus = isLate ? 'breached' : 'met';
-  } else if (record.status === 'cancelled' || record.status === 'failed') {
-    slaStatus = 'closed';
-  } else if (isLate) {
-    slaStatus = 'breached';
-  } else if (elapsedHours !== null && elapsedHours >= slaTargetHours * 0.75) {
-    slaStatus = 'at-risk';
-  } else {
-    slaStatus = 'on-track';
-  }
 
   return {
     ...record,
@@ -184,9 +167,17 @@ export class LabOrdersService {
     };
   }
 
-  async listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<{ data: LabOrderDto[] }> {
-    const rows = await this.repository.listOrders(tenantId, query);
-    return { data: rows.map((r) => toLabOrderDto(r)) };
+  /** `meta` is present only for `open`: a call without the parameters of spec 066 answers as it always did. One clock reading serves the whole answer. */
+  async listOrders(tenantId: string, query: ListLabOrdersQuery, actorId?: string, nowMs = Date.now()): Promise<{ data: LabOrderDto[]; meta?: OpenLabOrdersMeta }> {
+    if (query.mine && !actorId) throw new Error('listOrders: mine needs the caller');
+    const filter = { patientId: query.patientId, createdBy: query.mine ? actorId : undefined, limit: query.limit, offset: query.offset ?? 0 };
+    if (query.open) {
+      const { orders, counts } = await this.repository.listOpenOrders(tenantId, filter, nowMs);
+      const total = counts.attention + counts.lateOrAtRisk + counts.onTrack + counts.notSubmitted;
+      return { data: orders.map((r) => toLabOrderDto(r, nowMs)), meta: { total, limit: filter.limit, offset: filter.offset, counts } };
+    }
+    const rows = await this.repository.listOrders(tenantId, { ...filter, status: query.status });
+    return { data: rows.map((r) => toLabOrderDto(r, nowMs)) };
   }
 
   async getOrder(tenantId: string, orderId: string): Promise<{ order: LabOrderDto; receipts: IngestionReceiptRecord[] }> {

@@ -93,7 +93,7 @@ export async function readHeldResultsPage(apiFetch: ApiFetch, page: number, sign
 }
 
 /** The patient's synthetic label, or null when it cannot be read: the row then shows the identifier (WL-9). */
-async function labelOf(apiFetch: ApiFetch, id: string, signal: AbortSignal): Promise<string | null> {
+export async function labelOf(apiFetch: ApiFetch, id: string, signal: AbortSignal): Promise<string | null> {
   try {
     return (await getPatient(apiFetch, id, signal)).label;
   } catch {

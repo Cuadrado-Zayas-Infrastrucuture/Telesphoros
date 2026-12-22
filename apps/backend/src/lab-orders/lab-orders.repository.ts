@@ -1,11 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { Database } from '../db/database';
-import { TAT_TIER_HOURS, type IngestionReceiptRecord, type LabOrderRecord, type LabOrderStatus, type ListLabOrdersQuery } from './lab-orders.schemas';
+import {
+  OPEN_LAB_ORDER_GROUPS,
+  OPEN_LAB_ORDER_STATUSES,
+  TAT_TIER_HOURS,
+  type IngestionReceiptRecord,
+  type LabOrderRecord,
+  type LabOrdersFilter,
+  type LabOrderStatus,
+  type OpenLabOrderCounts,
+} from './lab-orders.schemas';
+import { AT_RISK_SHARE, deadlineMsOf, openGroupOf } from './turnaround';
 
 export interface TatSweepResult {
   breachedCount: number;
   breachedOrderIds: string[];
+}
+
+export interface OpenLabOrders {
+  /** One page, in the order of spec 066 section 8.1. */
+  orders: LabOrderRecord[];
+  /** Over every match, not the page. */
+  counts: OpenLabOrderCounts;
 }
 
 export type ReceiptDecision = (order: LabOrderRecord, receipts: readonly IngestionReceiptRecord[]) => IngestionReceiptRecord;
@@ -14,7 +31,10 @@ export abstract class LabOrdersRepository {
   abstract createOrder(record: LabOrderRecord): Promise<LabOrderRecord>;
   abstract findOrderById(tenantId: string, id: string): Promise<LabOrderRecord | null>;
   abstract findOrderByNumber(tenantId: string, orderNumber: string): Promise<LabOrderRecord | null>;
-  abstract listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<LabOrderRecord[]>;
+  /** Newest first. */
+  abstract listOrders(tenantId: string, query: LabOrdersFilter & { status?: LabOrderStatus | undefined }): Promise<LabOrderRecord[]>;
+  /** The open orders by group, then earliest deadline, then id. Grouped, counted and ordered before the page is cut, as of `nowMs`. */
+  abstract listOpenOrders(tenantId: string, filter: LabOrdersFilter, nowMs: number): Promise<OpenLabOrders>;
   abstract markOrderResulted(
     tenantId: string,
     orderId: string,
@@ -66,14 +86,36 @@ export class InMemoryLabOrdersRepository extends LabOrdersRepository {
     return null;
   }
 
-  async listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<LabOrderRecord[]> {
+  private matching(tenantId: string, filter: LabOrdersFilter): LabOrderRecord[] {
     return Array.from(this.orders.values())
       .filter((o) => o.tenantId === tenantId)
-      .filter((o) => (!query.patientId ? true : o.patientId === query.patientId))
+      .filter((o) => (!filter.patientId ? true : o.patientId === filter.patientId))
+      .filter((o) => (filter.createdBy === undefined ? true : o.createdBy === filter.createdBy));
+  }
+
+  async listOrders(tenantId: string, query: LabOrdersFilter & { status?: LabOrderStatus | undefined }): Promise<LabOrderRecord[]> {
+    const offset = query.offset ?? 0;
+    return this.matching(tenantId, query)
       .filter((o) => (!query.status ? true : o.status === query.status))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, query.limit)
+      .slice(offset, offset + query.limit)
       .map((o) => structuredClone(o));
+  }
+
+  async listOpenOrders(tenantId: string, filter: LabOrdersFilter, nowMs: number): Promise<OpenLabOrders> {
+    const offset = filter.offset ?? 0;
+    const open = this.matching(tenantId, filter)
+      .filter((o) => (OPEN_LAB_ORDER_STATUSES as readonly LabOrderStatus[]).includes(o.status))
+      .map((order) => ({ order, group: openGroupOf(order, nowMs), deadlineMs: deadlineMsOf(order) }));
+    const counts: OpenLabOrderCounts = { attention: 0, lateOrAtRisk: 0, onTrack: 0, notSubmitted: 0 };
+    for (const { group } of open) counts[group] += 1;
+    open.sort(
+      (a, b) =>
+        OPEN_LAB_ORDER_GROUPS.indexOf(a.group) - OPEN_LAB_ORDER_GROUPS.indexOf(b.group) ||
+        a.deadlineMs - b.deadlineMs ||
+        (a.order.id < b.order.id ? -1 : a.order.id > b.order.id ? 1 : 0),
+    );
+    return { orders: open.slice(offset, offset + filter.limit).map(({ order }) => structuredClone(order)), counts };
   }
 
   async markOrderResulted(tenantId: string, orderId: string, fillerOrderNumber: string | null, resultedAt: string, linkedReportId?: string | null): Promise<LabOrderRecord | null> {
@@ -296,18 +338,76 @@ export class PostgresLabOrdersRepository extends LabOrdersRepository {
     });
   }
 
-  async listOrders(tenantId: string, query: ListLabOrdersQuery): Promise<LabOrderRecord[]> {
+  async listOrders(tenantId: string, query: LabOrdersFilter & { status?: LabOrderStatus | undefined }): Promise<LabOrderRecord[]> {
     return this.db.withTenant(tenantId, async (c) => {
       const { rows } = await c.query<OrderRow>(
         `SELECT * FROM pgx_lab_orders
           WHERE tenant_id = $1
             AND ($2::uuid IS NULL OR patient_id = $2::uuid)
             AND ($3::text IS NULL OR status = $3::text)
+            AND ($5::text IS NULL OR created_by = $5::text)
           ORDER BY created_at DESC
-          LIMIT $4`,
-        [tenantId, query.patientId ?? null, query.status ?? null, query.limit],
+          LIMIT $4 OFFSET $6`,
+        [tenantId, query.patientId ?? null, query.status ?? null, query.limit, query.createdBy ?? null, query.offset ?? 0],
       );
       return rows.map(mapOrderRow);
+    });
+  }
+
+  async listOpenOrders(tenantId: string, filter: LabOrdersFilter, nowMs: number): Promise<OpenLabOrders> {
+    const tiers = Object.entries(TAT_TIER_HOURS);
+    return this.db.withTenant(tenantId, async (c) => {
+      // One statement, so the counts and the page are of the same moment. `totals` always has its one row: a page past the end still has its
+      // counts, with no order beside them. The elapsed hours are turnaroundOf's, step for step in the same double arithmetic: milliseconds
+      // (a stored microsecond is dropped, as the driver drops it), then hours rounded to 0.01.
+      const { rows } = await c.query<{ [K in keyof OrderRow]: OrderRow[K] | null } & Record<'n_attention' | 'n_late' | 'n_on_track' | 'n_not_submitted', number>>(
+        `WITH timed AS (
+           SELECT o.*, tier.hours,
+                  date_trunc('milliseconds', COALESCE(o.submitted_at, o.created_at)) AS started_at,
+                  floor(($5::bigint - floor(extract(epoch FROM COALESCE(o.submitted_at, o.created_at)) * 1000))::float8 / 3600000 * 100 + 0.5) / 100 AS elapsed_hours
+             FROM pgx_lab_orders o
+             JOIN unnest($6::text[], $7::float8[]) AS tier(name, hours) ON tier.name = o.tat_tier
+            WHERE o.tenant_id = $1
+              AND o.status = ANY ($2::text[])
+              AND ($3::uuid IS NULL OR o.patient_id = $3::uuid)
+              AND ($4::text IS NULL OR o.created_by = $4::text)
+         ), grouped AS MATERIALIZED (
+           SELECT timed.*,
+                  started_at + hours * interval '1 hour' AS deadline_at,
+                  CASE WHEN status = 'failed' THEN 1
+                       WHEN status = 'draft' THEN 4
+                       WHEN tat_breached_at IS NOT NULL OR elapsed_hours >= hours * $8::float8 THEN 2
+                       ELSE 3 END AS group_rank
+             FROM timed
+         ), totals AS (
+           SELECT count(*) FILTER (WHERE group_rank = 1)::int AS n_attention,
+                  count(*) FILTER (WHERE group_rank = 2)::int AS n_late,
+                  count(*) FILTER (WHERE group_rank = 3)::int AS n_on_track,
+                  count(*) FILTER (WHERE group_rank = 4)::int AS n_not_submitted
+             FROM grouped
+         ), page AS (
+           SELECT * FROM grouped ORDER BY group_rank, deadline_at, id LIMIT $9 OFFSET $10
+         )
+         SELECT totals.*, page.* FROM totals LEFT JOIN page ON true
+          ORDER BY page.group_rank, page.deadline_at, page.id`,
+        [
+          tenantId,
+          OPEN_LAB_ORDER_STATUSES,
+          filter.patientId ?? null,
+          filter.createdBy ?? null,
+          nowMs,
+          tiers.map(([name]) => name),
+          tiers.map(([, hours]) => hours),
+          AT_RISK_SHARE,
+          filter.limit,
+          filter.offset ?? 0,
+        ],
+      );
+      const totals = rows[0]!;
+      return {
+        orders: rows.filter((row): row is OrderRow & typeof row => row.id !== null).map(mapOrderRow),
+        counts: { attention: totals.n_attention, lateOrAtRisk: totals.n_late, onTrack: totals.n_on_track, notSubmitted: totals.n_not_submitted },
+      };
     });
   }
 

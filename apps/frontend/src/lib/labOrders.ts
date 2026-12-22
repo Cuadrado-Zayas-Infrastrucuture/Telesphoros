@@ -1,3 +1,4 @@
+import { ErrorCode } from '@telesphoros/shared-types';
 import { z } from 'zod';
 import { NotSignedInError, SessionEndedError } from '@/auth/AuthProvider';
 import { SubmitError, type ApiFetch } from '@/lib/api';
@@ -109,6 +110,32 @@ export type LabOrderDto = z.infer<typeof labOrderDtoSchema>;
 const listLabOrdersResponseSchema = z.strictObject({
   data: z.array(labOrderDtoSchema),
 });
+
+/** The groups of the open list, in the order they are shown (spec 066 section 8.1). */
+export const OPEN_LAB_ORDER_GROUPS = ['attention', 'lateOrAtRisk', 'onTrack', 'notSubmitted'] as const;
+export type OpenLabOrderGroup = (typeof OPEN_LAB_ORDER_GROUPS)[number];
+
+const count = z.number().int().nonnegative();
+const openLabOrdersResponseSchema = z.strictObject({
+  data: z.array(labOrderDtoSchema),
+  meta: z.strictObject({
+    total: count,
+    limit: count,
+    offset: count,
+    counts: z.strictObject({ attention: count, lateOrAtRisk: count, onTrack: count, notSubmitted: count }),
+  }),
+});
+
+/** `off`: the server says lab orders are switched off here, a state and not a failure (WL-7). */
+export type OpenLabOrdersRead = { state: 'off' } | { state: 'listed'; orders: LabOrderDto[]; total: number; counts: Record<OpenLabOrderGroup, number> };
+
+/** The group the server put an open order in, read from the order's own status and slaStatus. Null for an order that is not open. */
+export function openLabOrderGroup(order: LabOrderDto): OpenLabOrderGroup | null {
+  if (order.status === 'failed') return 'attention';
+  if (order.status === 'draft') return 'notSubmitted';
+  if (order.slaStatus === 'breached' || order.slaStatus === 'at-risk') return 'lateOrAtRisk';
+  return order.slaStatus === 'on-track' ? 'onTrack' : null;
+}
 
 export const createLabOrderResponseSchema = z.strictObject({
   order: labOrderDtoSchema,
@@ -242,13 +269,25 @@ export async function listLabOrders(apiFetch: ApiFetch, patientId: string, signa
   }
 }
 
-export async function listLabOrdersQueue(apiFetch: ApiFetch, limit = 25, signal?: AbortSignal): Promise<LabOrdersRead> {
+/**
+ * One page of the organization's open lab orders (spec 066 section 8.1), in the server's order, with the server's counts over all of them. It
+ * needs `open=true`: the plain list is the newest orders of any status, so a late order drops off it. An answer that is not what was asked for
+ * is a failure, never a list.
+ */
+export async function readOpenLabOrders(apiFetch: ApiFetch, ask: { limit: number; offset?: number; mine?: boolean }, signal?: AbortSignal): Promise<OpenLabOrdersRead> {
+  const { limit, offset = 0, mine = false } = ask;
   try {
-    const response = await apiFetch(`/api/v1/lab-orders?limit=${limit}`, { signal });
-    if (response.status === 503 || response.status === 404) return { kind: 'unavailable' };
-    if (!response.ok) throw new SubmitError(LIST_FAILED, response.status);
-    const parsed = listLabOrdersResponseSchema.parse(await response.json());
-    return { kind: 'loaded', orders: parsed.data };
+    const response = await apiFetch(`/api/v1/lab-orders?open=true&limit=${limit}&offset=${offset}${mine ? '&mine=true' : ''}`, { signal });
+    if (!response.ok) {
+      const failure = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+      if (response.status === 503 && failure?.error?.code === ErrorCode.PIPELINE_DISABLED) return { state: 'off' };
+      throw new SubmitError(LIST_FAILED, response.status);
+    }
+    const { data, meta } = openLabOrdersResponseSchema.parse(await response.json());
+    const counted = Object.values(meta.counts).reduce((sum, count) => sum + count, 0);
+    if (meta.limit !== limit || meta.offset !== offset || data.length > limit || counted !== meta.total || data.some((order) => openLabOrderGroup(order) === null))
+      throw new SubmitError(LIST_FAILED);
+    return { state: 'listed', orders: data, total: meta.total, counts: meta.counts };
   } catch (error) {
     if (signal?.aborted || error instanceof SubmitError || error instanceof SessionEndedError || error instanceof NotSignedInError) throw error;
     throw new SubmitError(LIST_FAILED);

@@ -17,6 +17,7 @@ export const SIDEBAR_WORDS = defineWords({
     primary: 'Primary',
     home: 'Home',
     patients: 'Patients',
+    labOrders: 'Lab orders',
     reports: 'Reports',
     followups: 'Follow-ups',
     followupsCount: (count: string) => `Follow-ups (${count})`,
