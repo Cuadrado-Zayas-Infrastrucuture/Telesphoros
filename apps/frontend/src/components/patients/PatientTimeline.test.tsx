@@ -248,6 +248,36 @@ describe('the patient timeline section (workflow item #11)', () => {
     expect(section.getByRole('button', { name: 'Retry timeline' })).toBeVisible();
   });
 
+  describe('when the report-link reads answer an error', () => {
+    const answerLinks = (status: number, code: string) => {
+      const others = auth.apiFetch.getMockImplementation()!;
+      auth.apiFetch.mockImplementation(async (input) => (String(input).includes('/patient-link') ? json({ error: { code, message: 'x' } }, status) : others(input)));
+    };
+
+    it('says nothing about the links while the pipeline is switched off, and keeps the other events', async () => {
+      answerLinks(503, 'PIPELINE_DISABLED');
+      show();
+      const section = await openSection();
+      expect(await section.findByText(`Report attached: structured · ${when('2026-11-03T00:00:00.000Z')}`)).toBeVisible();
+      expect(auth.apiFetch.mock.calls.some(([url]) => String(url).includes('/patient-link'))).toBe(true);
+      expect(section.queryByText(/Report confirmed/)).not.toBeInTheDocument();
+      expect(section.queryByRole('alert')).not.toBeInTheDocument();
+      expect(section.queryByRole('button', { name: 'Retry timeline' })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [503, 'SERVICE_UNAVAILABLE'],
+      [500, 'PIPELINE_DISABLED'],
+      [500, 'INTERNAL_ERROR'],
+    ])('still names the links as failed on %i %s', async (status, code) => {
+      answerLinks(status, code);
+      show();
+      const section = await openSection();
+      expect(await section.findByRole('alert')).toHaveTextContent('Timeline: report links could not be loaded.');
+      expect(section.getByRole('button', { name: 'Retry timeline' })).toBeVisible();
+    });
+  });
+
   it('pages twenty events at a time', async () => {
     const reports = Array.from({ length: 11 }, (_, index) =>
       report(`11111111-1111-4111-8111-1111111111${String(index).padStart(2, '0')}`, `2026-11-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`),
