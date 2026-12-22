@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { DrugResult } from '@telesphoros/cpic-schema';
 import type { Database } from '../../src/db/database';
 import { appendEvent, newId } from '../../src/ledger/ledger-writer';
 import { ClinicianDecisionBasisError, type ClinicianDecisionInput } from '../../src/storage/clinician-decisions';
@@ -6,12 +7,33 @@ import { assertDecisionBasis, insertDecisionRow } from '../../src/storage/postgr
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { Session, untilBlocked } from '../helpers/barrier';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
-import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
+import { acceptanceFor, captureFor, citation, evaluationFor, heldResult, noGuidelineResult, seedLabReport, shownResult } from '../helpers/ledger-fixtures';
 import type { PgError } from '../helpers/ledger-sql';
 import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 006 D01b at the database: what holds even for a writer that bypasses the API (direct SQL as the application role), and the commit-time
 // basis rule under real lock interleaving. Expected values are written by hand; the oracle is the database's own refusal or the stored rows.
+
+/** The two outcomes the shared fixture lacks, in the shapes the engine stores. Neither shows a recommendation to decide about. */
+const abstainedResult: DrugResult = {
+  outcome: 'abstained',
+  drug: 'syn-abstained',
+  genes: ['CYP2C19'],
+  geneStates: shownResult.geneStates,
+  reasonCode: 'association-abstained',
+};
+const noRecommendationResult: DrugResult = {
+  outcome: 'no-published-recommendation',
+  drug: 'syn-no-recommendation',
+  genes: ['CYP2C19'],
+  geneStates: shownResult.geneStates,
+  reasonCode: 'no-published-recommendation',
+  strength: 'No recommendation',
+  citation,
+  recommendationText: 'Synthetic: no recommendation.',
+  implication: null,
+};
+
 const usingPostgres = process.env.TEST_STORAGE === 'postgres';
 (usingPostgres ? describe : describe.skip)('clinician result decisions in the database', () => {
   let db: EphemeralDatabase;
@@ -28,13 +50,14 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
     await db.drop();
   });
 
-  /** A tenant with one verified report and one evaluation: results[0] is shown (it cites syn-guideline/recommendations/poor), results[1] is held. */
+  /** A tenant with one verified report and one evaluation with a result of every outcome; the shown one cites syn-guideline/recommendations/poor. */
   async function evaluated() {
     const tenant = `t-${randomUUID().slice(0, 8)}`;
     // A person is active in one organization at a time, so each tenant gets its own people.
     const clinician = `syn-clin-${tenant}`;
     const reader = `syn-read-${tenant}`;
     const report = await seedLabReport(db.adminUrl, tenant);
+    const results = [shownResult, heldResult, noGuidelineResult, abstainedResult, noRecommendationResult];
     const capture = captureFor(report);
     const stored = await repo.insertCapture(tenant, report.uploader, capture);
     const acceptance = await repo.insertAcceptance(tenant, 'syn-reviewer', acceptanceFor(stored.record.id, capture));
@@ -45,7 +68,7 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
       method: 'person-confirmed',
       basisCode: 'no-identifier-on-report',
     });
-    const evaluation = (await repo.insertEvaluation(tenant, 'syn-system', evaluationFor(report, stored.record.id, acceptance.record.id))).record;
+    const evaluation = (await repo.insertEvaluation(tenant, 'syn-system', evaluationFor(report, stored.record.id, acceptance.record.id, { results }))).record;
     await withAdmin(db.adminUrl, async (c) => {
       for (const [sub, roles] of [
         [clinician, ['clinician']],
@@ -54,13 +77,13 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
         await c.query(`INSERT INTO tenant_memberships (tenant_id, sub, status, roles, changed_by) VALUES ($1, $2, 'active', $3::text[], 'syn-test')`, [tenant, sub, roles]);
       }
     });
-    const results = await withAdmin(
+    const rows = await withAdmin(
       db.adminUrl,
       async (c) =>
         (await c.query<{ id: string; outcome: string }>('SELECT id::text AS id, outcome FROM evaluation_results WHERE evaluation_id = $1 ORDER BY ordinal', [evaluation.id])).rows,
     );
-    expect(results.map((r) => r.outcome)).toEqual(['shown', 'held', 'no-guideline']); // control: the fixture is what the tests below assume
-    return { tenant, clinician, reader, report, evaluationId: evaluation.id as string, patientId: report.patientId, shown: results[0]!.id, held: results[1]!.id };
+    expect(rows.map((r) => r.outcome)).toEqual(['shown', 'held', 'no-guideline', 'abstained', 'no-published-recommendation']); // control: the fixture is what the tests below assume
+    return { tenant, clinician, reader, report, evaluationId: evaluation.id as string, patientId: report.patientId, shown: rows[0]!.id, idOf: (outcome: string) => rows.find((r) => r.outcome === outcome)!.id };
   }
   type Setup = Awaited<ReturnType<typeof evaluated>>;
   const input = (s: Setup, resultId = s.shown, extra: Partial<ClinicianDecisionInput> = {}): ClinicianDecisionInput => ({
@@ -103,12 +126,17 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
     }
   }
 
-  it('the repository stores a decision on a shown result (control) and refuses one on a held result (T05d)', async () => {
-    const s = await evaluated();
-    expect((await repo.insertClinicianDecision(s.tenant, s.clinician, input(s))).created).toBe(true);
-    await expect(repo.insertClinicianDecision(s.tenant, s.clinician, input(s, s.held))).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
-    expect(await count(s.held)).toBe(0);
-  });
+  it.each(['held', 'no-guideline', 'abstained', 'no-published-recommendation'])(
+    'the repository stores a decision on a shown result (control) and refuses one on a %s result of the same evaluation (T05d, FR-006)',
+    async (outcome) => {
+      const s = await evaluated();
+      expect((await repo.insertClinicianDecision(s.tenant, s.clinician, input(s))).created).toBe(true);
+      const other = s.idOf(outcome);
+      expect((await repo.clinicianDecisionHistory(s.tenant, other))?.basis.basis).toEqual(['active']); // only the outcome stands in the way
+      await expect(repo.insertClinicianDecision(s.tenant, s.clinician, input(s, other))).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
+      expect(await count(other)).toBe(0);
+    },
+  );
 
   describe('a direct INSERT as the application role (T01, roles, rules)', () => {
     it('a correctly bound row by a clinician is accepted up to its missing ledger event (control)', async () => {
