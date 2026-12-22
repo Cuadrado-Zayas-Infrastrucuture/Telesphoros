@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Role } from '@telesphoros/shared-types';
@@ -85,4 +85,25 @@ it('opens at an article when one is asked for, from any page (requestOpenHelp, U
   expect(await screen.findByRole('article', { name: `${HELP_WORDS.from}: ${titleOf('held-results')}` })).toBeVisible();
   expect(at().pathname).toBe('/assistant');
   expect(screen.getByRole('link', { name: HELP_WORDS.backToHome })).toHaveAttribute('href', '/workspace');
+});
+
+// Planned in plan-slice-c1b.md section 6 ("gone after sign-out"). The real sign-out and sign-in, in one tab that is never reloaded: a reload would
+// empty the conversation by itself and prove nothing.
+it('ends the conversation at sign-out: the next person to sign in finds nothing of it', async () => {
+  const { router } = openApp('/workspace', ['clinician']);
+  await userEvent.click((await sidebarNav()).getByRole('link', { name: HELP_WORDS.button }));
+  await userEvent.type(await screen.findByRole('textbox', { name: HELP_WORDS.ask }), 'what is a held result{Enter}');
+  expect(within(screen.getByRole('log', { name: HELP_WORDS.conversation })).getByRole('listitem', { name: HELP_WORDS.you })).toHaveTextContent('what is a held result');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Account, clinician' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+
+  await act(async () => router.navigate('/auth/callback'));
+  await userEvent.click((await sidebarNav()).getByRole('link', { name: HELP_WORDS.button }));
+  expect(await screen.findByRole('textbox', { name: HELP_WORDS.ask })).toBeVisible();
+  expect(screen.queryByRole('log', { name: HELP_WORDS.conversation })).not.toBeInTheDocument();
+  expect(screen.queryByText('what is a held result')).not.toBeInTheDocument();
+  // As before anything was asked: the page's own questions are offered again.
+  expect(screen.getByRole('region', { name: HELP_WORDS.forThisPage })).toBeVisible();
 });
