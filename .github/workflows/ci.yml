@@ -1247,6 +1247,11 @@ jobs:
       - run: pnpm test:launcher-cors
       - name: Build the investor demo
         run: pnpm demo:product:build
+      # Before the investor suite: it uses the same screen, API and sign-in ports, and that suite's teardown may only warn.
+      - name: Usability session stack
+        env:
+          LOCAL_PG_BIN: /usr/lib/postgresql/16/bin
+        run: MOTO_SERVER="$(command -v moto_server)" pnpm test:session
       - name: Investor demo browser suite
         env:
           LOCAL_PG_BIN: /usr/lib/postgresql/16/bin

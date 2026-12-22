@@ -70,6 +70,10 @@ Not in the slice:
 - **The signed list is a copy in the run directory.** The committed fixture stays unsigned and unchanged.
 - **The edited list keeps its markers.** It still says `synthetic: true` and `SYNTHETIC TEST FIXTURE - not FDA content`, which the
   evidence panel shows.
+  - **Correction, 2026-12-22 (S1):** the copy says `synthetic: false`. The API refuses a modifier list marked synthetic, whoever signed it,
+    so the notice of task 11 could not show with `synthetic: true`. The founder approved the change on 2026-12-22, for this temporary copy
+    only. The source text stays, the API sends it with the notice, and the CI test checks it word for word. The committed fixture still
+    says `synthetic: true`.
 - **It is local only.** The launcher binds loopback and refuses `NODE_ENV=production`.
 
 ## 4. Decisions for the founder
