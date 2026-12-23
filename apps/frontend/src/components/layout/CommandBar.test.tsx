@@ -37,7 +37,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
   it('opens on Ctrl+K, searches patients for a clinician, and navigates directly to the chosen patient', async () => {
     const user = userEvent.setup();
     const { container } = openApp(['clinician']);
-    await screen.findByRole('button', { name: /Quick jump/ });
+    await screen.findByRole('button', { name: /^Account, / });
 
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
@@ -55,7 +55,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
   it('respects role isolation: an admin sees Usage and Settings, no clinical actions, and triggers zero patient API requests', async () => {
     const user = userEvent.setup();
     const { fetchImpl } = openApp(['admin'], '/usage');
-    await screen.findByRole('button', { name: /Quick jump/ });
+    await screen.findByRole('button', { name: /^Account, / });
 
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
@@ -72,7 +72,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
   it('refuses clinical patient questions and never answers them', async () => {
     const user = userEvent.setup();
     openApp(['clinician']);
-    await screen.findByRole('button', { name: /Quick jump/ });
+    await screen.findByRole('button', { name: /^Account, / });
 
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
@@ -90,7 +90,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
   it('jumps from a matching Help article directly to Help with that article open (spec 053 C1b)', async () => {
     const user = userEvent.setup();
     openApp(['clinician']);
-    await screen.findByRole('button', { name: /Quick jump/ });
+    await screen.findByRole('button', { name: /^Account, / });
 
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
@@ -174,7 +174,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
       return json({ roles: ['clinician'] });
     });
     renderApp('/settings', { signedInAs: ['clinician'], fetchImpl });
-    await screen.findByRole('button', { name: /Quick jump/ });
+    await screen.findByRole('button', { name: /^Account, / });
 
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
@@ -188,7 +188,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
   it('shows no open-work group once a query is typed, and an admin makes no open-work read at all', async () => {
     const user = userEvent.setup();
     const { fetchImpl } = openApp(['admin'], '/usage');
-    await screen.findByRole('button', { name: /Quick jump/ });
+    await screen.findByRole('button', { name: /^Account, / });
 
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
@@ -196,5 +196,20 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
     await waitFor(() => expect(within(dialog).getByText('No matching pages, patients, or Help articles.')).toBeVisible());
     expect(within(dialog).queryByText(/Your open work/)).toBeNull();
     expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('/api/v1/followups') || String(input).includes('/api/v1/evaluations'))).toBe(false);
+  });
+
+  // Spec 066 CW-D6: the side menu no longer lists Quick jump. A person without a keyboard still reaches it, from the account menu.
+  it('opens from the account menu by pointer, closes that menu, and returns focus to the account button', async () => {
+    const user = userEvent.setup();
+    openApp(['clinician']);
+    const account = await screen.findByRole('button', { name: 'Account, clinician' });
+    expect(screen.queryByRole('button', { name: /Quick jump/ })).not.toBeInTheDocument();
+    await user.click(account);
+    await user.click(screen.getByRole('button', { name: /Quick jump/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
+    expect(within(dialog).getByRole('combobox', { name: 'Quick jump' })).toHaveFocus();
+    expect(account).toHaveAttribute('aria-expanded', 'false');
+    await user.click(within(dialog).getByRole('button', { name: 'Close quick jump' }));
+    expect(account).toHaveFocus();
   });
 });

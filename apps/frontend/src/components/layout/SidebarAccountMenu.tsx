@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Check, CircleHelp, Globe, Info, LogOut, Palette, Settings } from 'lucide-react';
+import { Check, CircleHelp, Globe, Info, LogOut, Palette, Search, Settings } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { AccountMenuDisclosure } from '@/components/layout/AccountMenuDisclosure';
 import { AccountMenuLink } from '@/components/layout/AccountMenuLink';
@@ -33,11 +33,23 @@ function shown(element: HTMLElement): boolean {
 const visibleStops = (menu: HTMLElement | null) => [...(menu?.querySelectorAll<HTMLElement>(STOPS) ?? [])].filter(shown);
 
 /**
- * The account menu (specs/034 D9-D11): who is signed in; Settings, Language, Help (help, feedback, bug reports), the theme on one line, and
+ * The account menu (specs/034 D9-D11): who is signed in; Settings, Quick jump, Language, Help (help, feedback, bug reports), the theme on one line, and
  * Learn more (changelog, policies, cookie settings); Sign out. Language, Help and Learn more open in place, so the closed menu stays short.
  * Everything that is a setting is also on the Settings page. Opening the menu moves focus to its first item; ↑ and ↓ move between items.
  */
-export function SidebarAccountMenu({ open, name, onClose, onKeyDown }: { open: boolean; name: string; onClose: () => void; onKeyDown: KeyHandler }) {
+export function SidebarAccountMenu({
+  open,
+  name,
+  onClose,
+  onQuickJump,
+  onKeyDown,
+}: {
+  open: boolean;
+  name: string;
+  onClose: () => void;
+  onQuickJump: () => void;
+  onKeyDown: KeyHandler;
+}) {
   const { email, signOut } = useAuth();
   const { preference, setPreference } = useTheme();
   const { openPreferences, reopenLabel } = useStorageConsent();
@@ -79,6 +91,15 @@ export function SidebarAccountMenu({ open, name, onClose, onKeyDown }: { open: b
             <Settings aria-hidden="true" className={ICON} />
             {words.settings}
           </NavLink>
+        </li>
+        <li>
+          <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onKeyDown={onKeyDown} onClick={onQuickJump} className={ITEM}>
+            <Search aria-hidden="true" className={ICON} />
+            <span className="flex-1">{words.quickJump}</span>
+            <kbd aria-hidden="true" className="font-mono text-xs text-muted-foreground">
+              ⌘K
+            </kbd>
+          </button>
         </li>
         <AccountMenuDisclosure icon={Globe} label={words.language} value={words.english} onKeyDown={onKeyDown}>
           {/* The signed-in app is written in English only; the public landing alone has Spanish. Nothing here pretends otherwise. */}

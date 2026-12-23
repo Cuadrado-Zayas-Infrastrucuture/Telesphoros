@@ -290,9 +290,30 @@ Answered by the founder on 2026-12-21, one at a time.
 | CW-D3 | Fill in the decision from the reply, as in 6.4? | Yes | **Yes** |
 | CW-D4 | Store the note and message text, redactable, in `event_notes`? Without it there is no record of what was said. | Yes | **Yes**, stored and redactable |
 | CW-D5 | Let reviewers read lab orders and ask the lab? This amends spec 058 rule 2.1. The API already lets them read orders. | Yes | **Yes**, both. S1 opens `/lab-orders` to reviewers; asking the lab comes in S6 |
-| CW-D6 | Shorten the side menu to Home, Patients, Lab orders, Reports and Help, plus Review, Usage and Operations by role? "Attach a report" stays on Home; Follow-ups opens from Home. | Yes, in S3 | **Yes, in S3** |
-| CW-D7 | Run the first four clinician sessions before S2? | Yes. S1 does not wait | **Yes**, before S2 |
+| CW-D6 | Shorten the side menu to Home, Patients, Lab orders, Reports and Help, plus Review, Usage and Operations by role? "Attach a report" stays on Home; Follow-ups opens from Home. | Yes, in S3 | **Yes, in S3**. Changed on 2026-12-22: built before S2, with the simpler Home (section 9.1) |
+| CW-D7 | Run the first four clinician sessions before S2? | Yes. S1 does not wait | **Yes**, before S2. Changed on 2026-12-22: they run after the redesign (section 9.1) |
 | CW-D8 | Who signs the wording in 6.3, 6.4 and 7? | Both founders, before S5 and S6 merge | **One founder**, before S5 and S6 merge. Record the name and date with the signature |
+
+### 9.1 Changed on 2026-12-22
+
+The founder used the running app and found it overwhelming, with no clear place to start, and asked for a simple, guided one that works for a
+pharmacist or physician in a hurry. The founder approved three steps, each its own pull request, stopping for approval after each:
+
+1. Home, the side menu (CW-D6) and a patient search that always covers everyone.
+2. The patient page: tabs and the medicine list (S2).
+3. The decision beside the medicine (the rest of S3).
+
+The four clinician sessions of CW-D7 move to after step 3, so they test the new screens and not the ones being replaced. Only step 1 is
+approved to build.
+
+Step 1 changes the screens only: no clinical logic, permission, API or signed wording. Its rules:
+
+- Home reads top to bottom: find a patient, then what needs a person, each line one link that says who and what to do. A section with nothing
+  to act on takes one quiet line.
+- A whole patient code and Enter opens that patient. Part of a code never opens anything, even with one match.
+- What left the side menu stays reachable: Attach a report from Home and Reports, follow-ups from Home, recent reports on Reports (newest
+  first), Quick jump from the account menu and by its keys.
+- Home has no list of results that still need a decision, because no read defines one. Home says so. That list needs its own slice.
 
 ## 10. Acceptance
 

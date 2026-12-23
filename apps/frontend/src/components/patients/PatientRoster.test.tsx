@@ -5,11 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { preferenceStorage } from '@/lib/storageConsent';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
 
-// Spec 040 slice B: the roster searches the whole patient list only when asked, and says so only on a 200 (PS-10, PS-12, D4). Hand-written
+// Spec 040 slice B, D4 as amended by spec 066: typing searches the whole patient list, and only a 200 says so (PS-10, PS-12). Hand-written
 // expectations from the specification; `fetch` is replaced at the boundary, so the real client, hook and page run. Synthetic labels only.
 
 const FAILED = 'The whole list could not be searched. Showing the loaded patients only.';
-const LOADED_SCOPE = 'Typing looks through the 20 patients loaded so far. Search all patients looks through every one.';
+const IDLE_SCOPE = 'Typing searches every patient.';
+/** After an answer that is not a 200: what was looked through, never that everyone was. */
+const LOADED_SCOPE = 'Looked only through the 20 patients loaded so far.';
 
 const patient = (n: number): PatientDto => ({
   id: `0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, '0')}`,
@@ -51,15 +53,14 @@ afterEach(() => {
 });
 
 describe('searching all patients (spec 040 PS-10)', () => {
-  it('typing filters the loaded rows at once and sends nothing; Search all patients asks the server, and its 200 shows the matches', async () => {
+  it('typing alone finds a patient beyond the loaded page, with one request once the typing stops, and never says "no match" before the answer', async () => {
     const fetchImpl = api(() => json(pageOf([patient(42)], 1, 1)));
     const { roster, field } = await openRoster(fetchImpl);
+    expect(field).toHaveAccessibleDescription(IDLE_SCOPE);
     await userEvent.type(field, 'SYN-42');
-    expect(roster.getByText('No match among loaded patients. Search all patients to keep looking.')).toBeVisible();
-    expect(field).toHaveAccessibleDescription(LOADED_SCOPE);
-    expect(searches(fetchImpl)).toEqual([]);
+    expect(roster.queryByText(/No match/)).not.toBeInTheDocument();
+    expect(field).toHaveAccessibleDescription('Searching all patients…');
 
-    await userEvent.click(roster.getByRole('button', { name: 'Search all patients' }));
     expect(await roster.findByRole('link', { name: 'SYN-42' })).toHaveAttribute('href', `/patients/${patient(42).id}`);
     expect(field).toHaveAccessibleDescription('Searched all patients: 1 match.');
     expect(roster.queryByRole('link', { name: 'SYN-20' })).not.toBeInTheDocument();
@@ -78,7 +79,7 @@ describe('searching all patients (spec 040 PS-10)', () => {
     await userEvent.clear(field);
     expect(await roster.findByRole('link', { name: 'SYN-20' })).toBeVisible();
     expect(roster.queryByRole('link', { name: 'SYN-30' })).not.toBeInTheDocument();
-    expect(field).toHaveAccessibleDescription(LOADED_SCOPE);
+    expect(field).toHaveAccessibleDescription(IDLE_SCOPE);
   });
 
   it('says so when nothing matches anywhere', async () => {
@@ -149,7 +150,7 @@ describe('searching all patients (spec 040 PS-10)', () => {
   it('offers no server search when every page is loaded: the loaded filter already covers everyone', async () => {
     const fetchImpl = api(() => json(pageOf([], 1, 0)), true);
     const { roster, field } = await openRoster(fetchImpl);
-    expect(field).toHaveAccessibleDescription('Typing looks through all 20 patients.');
+    expect(field).toHaveAccessibleDescription('Typing searches all 20 patients.');
     expect(roster.queryByRole('button', { name: 'Search all patients' })).not.toBeInTheDocument();
     await userEvent.type(field, 'SYN-7{Enter}');
     expect(roster.getByRole('link', { name: 'SYN-7' })).toBeVisible();
@@ -247,7 +248,7 @@ describe('attention badges (workflow review #8)', () => {
       return json({}, 404);
     });
     const { roster, field } = await openRoster(fetchImpl);
-    expect(field).toHaveAttribute('placeholder', 'Search loaded patients…');
+    expect(field).toHaveAttribute('placeholder', 'Patient code');
     expect(await roster.findByText('Held (1)')).toBeVisible();
     expect(roster.getByText('Overdue follow-up (1)')).toBeVisible();
     expect(roster.queryByText('Held (2)')).not.toBeInTheDocument();

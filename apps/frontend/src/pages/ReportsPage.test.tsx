@@ -5,9 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@telesphoros/shared-types';
 import { API, RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
 import { downloadReport } from '@/lib/ownedStorageApi';
-// These tests are about the Reports page's own reads; the feature panel's lists (specs/024) would add reads of the same endpoints. The panel has its own tests.
-vi.mock('@/components/workspace/SidebarReports', () => ({ SidebarReports: () => null }));
-vi.mock('@/components/workspace/SidebarPatients', () => ({ SidebarPatients: () => null }));
 vi.mock('@/lib/storageMode', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/storageMode')>()), ownedStorageMode: () => true }));
 vi.mock('@/lib/ownedStorageApi', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/ownedStorageApi')>()), downloadReport: vi.fn(async () => undefined) }));
 beforeEach(() => vi.mocked(downloadReport).mockReset());
@@ -52,6 +49,53 @@ function fetcher(
 }
 const heading = () => screen.findByRole('heading', { level: 1, name: 'Reports' });
 describe('reports page with real auth and route guards', () => {
+  // Spec 066 CW-D6: the side menu's Recents list is gone, so this page does what it did.
+  it('lists the newest reports first', async () => {
+    const api = fetcher(['clinician']);
+    renderApp('/reports', { signedInAs: ['clinician'], fetchImpl: api });
+    await screen.findByRole('button', { name: 'Open synthetic.json' });
+    expect(api).toHaveBeenCalledWith(`${API}/api/v1/reports?page=1&pageSize=20&order=desc`, expect.anything());
+  });
+  it('removes a report whose file never arrived, after a second press, and reads the list again', async () => {
+    let removed = false;
+    const unfinished = row(p1, false);
+    const read = fetcher(['clinician'], async () =>
+      json({ data: removed ? [] : [unfinished], meta: { page: 1, pageSize: 20, total: removed ? 0 : 1, totalPages: removed ? 0 : 1 } }),
+    );
+    const api = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === `/api/v1/reports/${unfinished.id}`) {
+        if (init?.method !== 'DELETE') return json(unfinished);
+        removed = true;
+        return new Response(null, { status: 204 });
+      }
+      return read(input, init);
+    });
+    renderApp('/reports', { signedInAs: ['clinician'], fetchImpl: api });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Open synthetic.json' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove unfinished upload synthetic.json' }));
+    expect(removed).toBe(false);
+    await user.click(within(screen.getByRole('group', { name: 'Remove unfinished upload synthetic.json?' })).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('No reports found for this selection.')).toBeVisible();
+    expect(removed).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Report records' })).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Report details' })).not.toBeInTheDocument();
+  });
+  it('offers Remove for no stored report, and to no role that cannot remove one', async () => {
+    const stored = renderApp('/reports', { signedInAs: ['clinician'], fetchImpl: fetcher(['clinician']) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Open synthetic.json' }));
+    expect(await screen.findByRole('region', { name: 'Report details' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+    stored.unmount();
+    renderApp('/reports', {
+      signedInAs: ['reader'],
+      fetchImpl: fetcher(['reader'], async () => json({ data: [row(p1, false)], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } })),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Open synthetic.json' }));
+    expect(await screen.findByRole('region', { name: 'Report details' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+  });
   it('connects a stored fixture to an explicitly fixed synthetic result without processing requests', async () => {
     vi.stubEnv('VITE_SYNTHETIC_PGX_DEMO', 'true');
     vi.stubGlobal('location', { hostname: '127.0.0.1' });
@@ -152,7 +196,7 @@ describe('reports page with real auth and route guards', () => {
     await user.selectOptions(screen.getByLabelText('Filter by patient'), p2);
     await screen.findByRole('button', { name: 'Open synthetic.json' });
     finish(json({ data: [row(p1, false)], meta: { page: 2, pageSize: 20, total: 21, totalPages: 2 } }));
-    await waitFor(() => expect(api).toHaveBeenCalledWith(`${API}/api/v1/reports?page=1&pageSize=20&patientId=${p2}`, expect.anything()));
+    await waitFor(() => expect(api).toHaveBeenCalledWith(`${API}/api/v1/reports?page=1&pageSize=20&patientId=${p2}&order=desc`, expect.anything()));
     expect(screen.queryByText('Not complete')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Report details' })).not.toBeInTheDocument();
   });
@@ -285,7 +329,7 @@ describe('reports page with real auth and route guards', () => {
     await screen.findByRole('button', { name: 'Open synthetic.json' });
     expect(screen.getByRole('heading', { name: 'Report records' })).toHaveFocus();
     expect(screen.getByLabelText('Filter by patient')).toHaveValue(p2);
-    expect(api).toHaveBeenLastCalledWith(`${API}/api/v1/reports?page=1&pageSize=20&patientId=${p2}`, expect.anything());
+    expect(api).toHaveBeenLastCalledWith(`${API}/api/v1/reports?page=1&pageSize=20&patientId=${p2}&order=desc`, expect.anything());
   });
   it('keeps a download focused while busy, refuses duplicate activation and safely allows retry', async () => {
     let finish: (error: Error) => void = () => {};

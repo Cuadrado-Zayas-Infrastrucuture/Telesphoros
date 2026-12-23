@@ -7,7 +7,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { AttentionMarks } from '@/components/patients/AttentionMarks';
 import { IncompleteWord } from '@/components/patients/IncompleteWord';
 import { Button } from '@/components/ui/Button';
-import { usePatientSearch } from '@/hooks/usePatientSearch';
+import { useTypedPatientSearch } from '@/hooks/useTypedPatientSearch';
 import { useWorkspacePatients } from '@/hooks/useWorkspacePatients';
 import { Input } from '@/components/ui/Input';
 import { getCompleteness } from '@/lib/patientDemographics';
@@ -15,26 +15,28 @@ import { onPatientAdded } from '@/lib/workspaceEvents';
 import { onFollowupsChanged } from '@/lib/patientFollowups';
 import { readPatientAttention, type PatientAttention } from '@/lib/patientAttention';
 import { patientSummary } from '@/lib/patientSummary';
+import { SEARCHING_ALL, searchedAll } from '@/lib/patientSearchWords';
 
-/** The sentence under the field: how far the list below has been searched. Only a 200 from the server says "all" while pages remain. */
-function scopeSentence(loaded: number, hasMore: boolean, matches: number | null) {
-  if (matches !== null) return matches === 0 ? 'Searched all patients: no match.' : `Searched all patients: ${matches} ${matches === 1 ? 'match' : 'matches'}.`;
-  return hasMore ? `Typing looks through the ${loaded} patients loaded so far. Search all patients looks through every one.` : `Typing looks through all ${loaded} patients.`;
+/** The sentence under the field: how far the list below has been searched. Only a 200 from the server says it searched them all while pages remain. */
+function scopeSentence(loaded: number, hasMore: boolean, matches: number | null, progress: 'idle' | 'searching' | 'unanswered') {
+  if (matches !== null) return searchedAll(matches);
+  if (!hasMore) return `Typing searches all ${loaded} patients.`;
+  if (progress === 'searching') return SEARCHING_ALL;
+  return progress === 'unanswered' ? `Looked only through the ${loaded} patients loaded so far.` : 'Typing searches every patient.';
 }
 
 /**
  * The Patients page's roster (specs/034, from the panel's former list, specs/024 D2a): the synthetic labels, newest first, each a link to the
  * patient's page and marked "Incomplete" when its demographics are missing, under a line counting complete demographics.
  *
- * Finding a patient (spec 040 slice B, D4): typing filters the loaded rows at once. While more pages remain, "Search all patients" (or Enter)
- * asks the server, and only its 200 replaces the rows with the matches. Any other answer keeps the loaded rows and their filter, and says the
- * whole list was not searched, with Retry. Changing the text returns to the loaded rows.
+ * Finding a patient (spec 040 slice B, D4 as amended with spec 066): typing filters the loaded rows at once and, while more pages remain, asks
+ * the server once the typing stops ("Search all patients", or Enter, asks at once). Only its 200 replaces the rows with the matches. Any other
+ * answer keeps the loaded rows and their filter, and says the whole list was not searched, with Retry. Changing the text returns to the loaded rows.
  */
 export function PatientRoster() {
   const { apiFetch } = useAuth();
   const { patients, loading, error, hasMore, loadMore } = useWorkspacePatients();
-  const [filter, setFilter] = useState('');
-  const { state: search, search: searchAll, more: moreMatches, reset: resetSearch } = usePatientSearch();
+  const { typed: filter, text, state: search, waiting, type, submit, search: searchAll, more: moreMatches } = useTypedPatientSearch(hasMore);
   // undefined: not answered yet. null: no counts to show.
   const [counts, setCounts] = useState<DemographicsCompleteness | null | undefined>(undefined);
   // null: not answered yet, or the read failed (the badges are then left out, with no alert); a capped read also leaves them out.
@@ -79,7 +81,6 @@ export function PatientRoster() {
       stop();
     };
   }, [loadAttention]);
-  const text = filter.trim();
   const found = search.status === 'found' ? search : null;
   const visible = found ? found.patients : patients?.filter((patient) => patient.label.toLowerCase().includes(text.toLowerCase()));
   const describedBy = search.status === 'refused' ? 'patient-roster-refused patient-roster-scope' : 'patient-roster-scope';
@@ -106,7 +107,7 @@ export function PatientRoster() {
           className="flex max-w-lg flex-col gap-1 text-sm"
           onSubmit={(event) => {
             event.preventDefault();
-            if (hasMore) searchAll(text);
+            submit();
           }}
         >
           <label htmlFor="patient-roster-filter">Find a patient</label>
@@ -117,13 +118,10 @@ export function PatientRoster() {
               aria-describedby={describedBy}
               aria-invalid={search.status === 'refused' || undefined}
               value={filter}
-              onChange={(event) => {
-                setFilter(event.target.value);
-                resetSearch();
-              }}
+              onChange={(event) => type(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              placeholder="Search loaded patients…"
+              placeholder="Patient code"
             />
             {hasMore && (
               <Button type="submit" variant="outline" className="min-h-control" pending={search.status === 'searching'} pendingLabel="Searching all patients…">
@@ -137,7 +135,7 @@ export function PatientRoster() {
             </p>
           )}
           <p id="patient-roster-scope" aria-live="polite" className="text-xs text-muted-foreground">
-            {scopeSentence(patients.length, hasMore, found ? found.total : null)}
+            {scopeSentence(patients.length, hasMore, found ? found.total : null, waiting ? 'searching' : search.status === 'idle' ? 'idle' : 'unanswered')}
           </p>
           {search.status === 'failed' && (
             <div className="flex flex-wrap items-center gap-2">
@@ -188,9 +186,9 @@ export function PatientRoster() {
               </li>
             ))}
           </ul>
-          {visible?.length === 0 && !found && (
+          {visible?.length === 0 && !found && !waiting && (
             <p role="status" className="text-sm text-muted-foreground">
-              No match among loaded patients.{hasMore ? ' Search all patients to keep looking.' : ''}
+              No match among loaded patients.
             </p>
           )}
         </>

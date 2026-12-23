@@ -32,7 +32,7 @@ afterEach(() => {
 describe('the retired chat (spec 052)', () => {
   it('sends an old /chat link or bookmark to the home, never to an error (RC-5, RC-D2)', async () => {
     const { router } = open('/chat', ['clinician']);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
     expect(router.state.location.pathname).toBe('/workspace');
     expect(screen.queryByRole('heading', { name: /not found/i })).toBeNull();
   });
@@ -45,7 +45,7 @@ describe('the retired chat (spec 052)', () => {
 
   it('leaves no box for typed questions on the home or the upload page (RC-1)', async () => {
     const home = open('/workspace', ['clinician']);
-    await screen.findByRole('heading', { level: 1, name: 'Your worklist' });
+    await screen.findByRole('heading', { level: 1, name: 'What needs you today' });
     expect(screen.queryByRole('textbox', { name: 'Question' })).toBeNull();
     home.unmount();
     open('/reports/upload', ['clinician']);
@@ -55,7 +55,7 @@ describe('the retired chat (spec 052)', () => {
 
   it('keeps the one box for typed questions on the Help page, which is not the chat and does not use its address (RC-1, spec 053 C1b)', async () => {
     const home = open('/workspace', ['clinician']);
-    await screen.findByRole('heading', { level: 1, name: 'Your worklist' });
+    await screen.findByRole('heading', { level: 1, name: 'What needs you today' });
     expect(screen.queryByRole('textbox', { name: 'Ask for help' })).toBeNull();
     home.unmount();
     for (const roles of [['clinician'], ['reader'], ['reviewer'], ['admin'], []] as Role[][]) {
@@ -73,7 +73,7 @@ describe('the retired chat (spec 052)', () => {
   // Moved from the chat's own tests (WorkspacePage.test.tsx, removed): where signing in from the home page lands.
   it('signing in from the home page lands on /workspace for a clinical role, and an administrator stays on the home page (spec 049 W-D5)', async () => {
     const clinician = open('/', ['clinician']);
-    await screen.findByRole('heading', { level: 1, name: 'Your worklist' });
+    await screen.findByRole('heading', { level: 1, name: 'What needs you today' });
     expect(clinician.router.state.location.pathname).toBe('/workspace');
     clinician.unmount();
     const admin = open('/', ['admin']);

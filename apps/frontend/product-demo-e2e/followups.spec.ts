@@ -1,13 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { axeViolations, openPatients, openWorkspaceNavigation, signInAs } from '../e2e/helpers';
-
-/** The sidebar link opens the Follow-ups page (specs/041 C2); its content is the page's main area. */
-async function openFollowups(page: Page) {
-  await openWorkspaceNavigation(page);
-  await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: /^Follow-ups/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups', exact: true })).toBeVisible();
-  return page.getByRole('main');
-}
+import { expect, test } from '@playwright/test';
+import { axeViolations, openFollowups, openPatients, signInAs } from '../e2e/helpers';
 
 test('a treatment follow-up saves its reminder, opens from the Follow-ups page and survives retry and reload', async ({ page }) => {
   await signInAs(page, 'alice', '/workspace');

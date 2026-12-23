@@ -62,8 +62,8 @@ describe('the Patients page (specs/034 D2)', () => {
     expect(fetchImpl.mock.calls.some(([input]) => String(input).endsWith('/api/v1/patients?page=1&pageSize=20&order=desc'))).toBe(true);
   });
 
-  // Specs/038 D17 and spec 040 PS-10: typing filters what the page has loaded, and the page says how far that reaches.
-  it('says typing covers only the patients loaded so far while more remain, and all of them once every page is loaded', async () => {
+  // Spec 040 PS-10 as amended by spec 066: while pages remain, typing asks the server; once every page is loaded, the loaded filter covers everyone.
+  it('says typing searches every patient, before and after every page is loaded', async () => {
     const many = (from: number, count: number) =>
       Array.from({ length: count }, (_, index) => ({ ...PATIENT, id: `0f8fad5b-d9cb-469f-a165-7086772895${String(from + index).padStart(2, '0')}`, label: `SYN-${from + index}` }));
     const base = api(['clinician']);
@@ -76,12 +76,13 @@ describe('the Patients page (specs/034 D2)', () => {
     open('/patients', ['clinician'], fetchImpl);
     const records = await roster();
     const filter = await records.findByRole('textbox', { name: 'Find a patient' });
-    expect(filter).toHaveAccessibleDescription('Typing looks through the 20 patients loaded so far. Search all patients looks through every one.');
-    await userEvent.type(filter, 'SYN-27');
-    expect(records.getByText('No match among loaded patients. Search all patients to keep looking.')).toBeVisible();
+    expect(filter).toHaveAccessibleDescription('Typing searches every patient.');
     await userEvent.click(records.getByRole('button', { name: 'More patients' }));
     expect(await records.findByRole('link', { name: 'SYN-27' })).toBeVisible();
-    expect(filter).toHaveAccessibleDescription('Typing looks through all 22 patients.');
+    expect(filter).toHaveAccessibleDescription('Typing searches all 22 patients.');
+    await userEvent.type(filter, 'SYN-27');
+    expect(records.getByRole('link', { name: 'SYN-27' })).toBeVisible();
+    expect(records.queryByRole('link', { name: 'SYN-26' })).not.toBeInTheDocument();
   });
 
   it('shows a patient the chat adds while the page is open', async () => {

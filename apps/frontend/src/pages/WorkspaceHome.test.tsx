@@ -54,18 +54,18 @@ it('the fixture is a valid follow-up list', () => {
   expect(() => followupListSchema.parse(list([entry(0, 'overdue', '2026-11-01')]))).not.toThrow();
 });
 
-it('lists the follow-ups assigned to the clinician: patient, medication, when it is due and where, and the way to open each', async () => {
-  const items = [entry(0, 'overdue', '2026-11-01'), entry(1, 'today', '2026-11-12'), entry(2, 'upcoming', '2026-11-20'), entry(3, 'upcoming', '2026-11-30')];
+it('lists the follow-ups assigned to the clinician: patient, medication, when it is due, and the way to open each', async () => {
+  const items = [entry(0, 'overdue', '2026-11-01'), entry(1, 'today', '2026-11-12'), ...[2, 3, 4, 5].map((index) => entry(index, 'upcoming', `2026-11-2${index}`))];
   const { container, fetchImpl } = open(['clinician'], () => json(list(items)));
   const home = await section();
-  const first = await home.findByRole('link', { name: `Open follow-up for SYN-HOME-0, ${TALL.toLowerCase()}` });
+  const first = await home.findByRole('link', { name: `SYN-HOME-0 Follow up on ${TALL.toLowerCase()} Overdue, Nov 1, 2026` });
   expect(first).toHaveAttribute('href', `/patients/${items[0]!.patientId}?followup=${items[0]!.threadId}&fromFollowups=assignment%3Dmine%26status%3Dall#followups`);
-  expect(first).toHaveTextContent(`SYN-HOME-0 · ${TALL}`); // a look-alike name is shown in its Tall Man form
-  expect(home.getByText('Overdue · 2026-11-01 (America/Puerto_Rico)')).toHaveClass('text-warning');
-  expect(home.getByText('Due today · 2026-11-12 (America/Puerto_Rico)')).not.toHaveClass('text-warning');
-  // A starting point, not the list: three rows, and where the rest are.
-  expect(home.getAllByRole('link')).toHaveLength(3);
-  expect(home.getByText('More follow-ups are available. Open “Follow-ups” in the sidebar to view the full list and filters.')).toBeVisible();
+  expect(within(first).getByText(TALL)).toBeVisible(); // a look-alike name is shown in its Tall Man form
+  expect(home.getByText('Overdue, Nov 1, 2026')).toHaveClass('text-warning');
+  expect(home.getByText('Due today, Nov 12, 2026')).not.toHaveClass('text-warning');
+  // A starting point, not the list: five rows, and the way to the rest.
+  expect(home.getAllByRole('listitem')).toHaveLength(5);
+  expect(home.getByRole('link', { name: 'All follow-ups' })).toHaveAttribute('href', '/follow-ups');
   // An overdue reminder is a late task, and the section says it does not grade clinical urgency.
   expect(home.getByText('Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.')).toBeVisible();
   expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/v1/followups?') && String(url).includes('assignment=mine'))).toBe(true);
@@ -77,7 +77,9 @@ it('says so when nothing is assigned, and makes no claim about overdue', async (
   const home = await section();
   expect(await home.findByText('No open follow-ups are assigned to you.')).toBeVisible();
   expect(home.queryByText(/Overdue/)).not.toBeInTheDocument();
-  expect(home.queryByRole('link')).not.toBeInTheDocument();
+  expect(home.queryByRole('listitem')).not.toBeInTheDocument();
+  // The side menu no longer lists Follow-ups (spec 066 CW-D6), so the way there is here in every state.
+  expect(home.getByRole('link', { name: 'All follow-ups' })).toHaveAttribute('href', '/follow-ups');
 });
 
 it('a failed read lists nothing, says so, and can be retried', async () => {
@@ -86,9 +88,10 @@ it('a failed read lists nothing, says so, and can be retried', async () => {
   const home = await section();
   expect(await home.findByText('Follow-ups could not be loaded.')).toBeVisible();
   expect(home.queryByText('No open follow-ups are assigned to you.')).not.toBeInTheDocument();
+  expect(home.getByRole('link', { name: 'All follow-ups' })).toBeVisible();
   down = false;
   await userEvent.click(home.getByRole('button', { name: 'Retry follow-ups' }));
-  expect(await home.findByRole('link', { name: 'Open follow-up for SYN-HOME-1, drug1' })).toBeVisible();
+  expect(await home.findByRole('link', { name: /^SYN-HOME-1 Follow up on drug1 / })).toBeVisible();
 });
 
 it('a reviewer sees the same section; a reader and a member with no role do not, and no such read is made for them', async () => {
@@ -97,7 +100,7 @@ it('a reviewer sees the same section; a reader and a member with no role do not,
   reviewer.unmount();
   for (const roles of [['reader'], []] as Role[][]) {
     const view = open(roles, () => json(list([entry(0, 'overdue', '2026-11-01')])));
-    await screen.findByRole('heading', { level: 1, name: 'Your worklist' });
+    await screen.findByRole('heading', { level: 1, name: 'What needs you today' });
     expect(screen.queryByRole('region', { name: 'Follow-ups assigned to you' })).not.toBeInTheDocument();
     expect(view.fetchImpl.mock.calls.some(([url]) => String(url).includes('assignment=mine'))).toBe(false);
     view.unmount();
@@ -116,4 +119,14 @@ it('shows the first-patient checklist when the account has no patients yet, and 
   expect(screen.queryByRole('region', { name: 'Get started with your first patient' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Get started' }));
   expect(await screen.findByRole('region', { name: 'Get started with your first patient' })).toBeInTheDocument();
+});
+
+it('tells a clinician that results waiting for a decision are not listed here, so an empty list is not read as nothing to do', async () => {
+  const sentence = 'Results that still need a decision are not listed here. Open the patient to see them.';
+  const clinician = open(['clinician'], () => json(list([])));
+  expect(await screen.findByText(sentence)).toBeVisible();
+  clinician.unmount();
+  open(['reader'], () => json(list([])));
+  await screen.findByRole('heading', { level: 1, name: 'What needs you today' });
+  expect(screen.queryByText(sentence)).not.toBeInTheDocument();
 });

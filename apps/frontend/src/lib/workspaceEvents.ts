@@ -1,7 +1,7 @@
 import type { PatientDto } from '@telesphoros/shared-types';
 
 /**
- * The upload page, the patient forms, the sidebar's Recents and the patient lists show the same reports and patients from separate reads. Whichever
+ * The upload page, the patient forms, the Reports page and the patient lists show the same reports and patients from separate reads. Whichever
  * adds or removes one tells the others, in this tab only, so none keeps a stale list. Nothing leaves the page.
  */
 const target = new EventTarget();
