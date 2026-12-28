@@ -84,7 +84,8 @@ this is a separate switch, `SYNTHETIC_ASSESSMENT` (off by default), for **struct
    `/app/synthetic-knowledge`). The result is stored as an evaluation with a structured source (migration 0070) and the ledger. An incomplete,
    conflicting or unsupported finding holds; nothing is inferred.
 4. **Read** (`GET /evaluations`, `GET /evaluations/:id`): the patient page shows the stored result (outcome, reason code, citation), labelled
-   synthetic and not approved for clinical use. Clinician decisions, acknowledgements, corrections and disputes stay off (503).
+   synthetic and not approved for clinical use. Clinician decisions on a shown result are open here too; acknowledgements, corrections and
+   disputes stay off (503).
 
 Three switches must agree. The API refuses `SYNTHETIC_ASSESSMENT` beside the pipeline and in a disposable local run. Terraform sets it only through
 `synthetic_assessment_enabled`, which the synthetic profile alone accepts. The frontend shows the UI only when built with `VITE_SYNTHETIC_ASSESSMENT=true`,
