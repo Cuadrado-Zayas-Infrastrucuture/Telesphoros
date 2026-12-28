@@ -1,11 +1,12 @@
 import { evaluationSummaryDtoSchema, paginatedSchema } from '@telesphoros/shared-types';
 import type { ApiFetch } from '@/lib/api';
+import { holdsOf } from '@/lib/heldResults';
 import { readFollowups } from '@/lib/patientFollowups';
 
-/** Per-patient counts of work that needs a person: held results and overdue follow-ups. Counts only, never a summary of a patient. */
+/** Per-patient counts of work that needs a person: current reports with anything on hold, and overdue follow-ups. Counts only, never a summary of a patient. */
 export type PatientAttention = Readonly<Record<string, { held: number; overdue: number }>>;
 
-/** One bounded page of held evaluations; the evaluations list caps `pageSize` at 100. */
+/** One bounded page of evaluations with anything on hold; the evaluations list caps `pageSize` at 100. */
 const HELD_PAGE_SIZE = 100;
 /** The overdue inbox read is paged through, at most this many pages; more than that reads as capped. */
 const OVERDUE_MAX_PAGES = 5;
@@ -22,10 +23,10 @@ export async function readPatientAttention(apiFetch: ApiFetch, signal?: AbortSig
     entry[key] += 1;
     byPatient[patientId] = entry;
   };
-  const heldResponse = await apiFetch(`/api/v1/evaluations?current=true&disposition=held&page=1&pageSize=${HELD_PAGE_SIZE}`, { signal });
+  const heldResponse = await apiFetch(`/api/v1/evaluations?current=true&held=true&page=1&pageSize=${HELD_PAGE_SIZE}`, { signal });
   if (!heldResponse.ok) throw new Error('Held results could not be read.');
   const heldPage = paginatedSchema(evaluationSummaryDtoSchema).parse(await heldResponse.json());
-  if (heldPage.meta.page !== 1 || heldPage.data.some((row) => row.disposition !== 'held' || !row.current)) throw new Error('Held results were not as expected.');
+  if (heldPage.meta.page !== 1 || heldPage.data.some((row) => holdsOf(row).length === 0 || !row.current)) throw new Error('Held results were not as expected.');
   for (const row of heldPage.data) add(row.patientId, 'held');
   let capped = heldPage.meta.total > heldPage.data.length;
   for (let page = 1; page <= OVERDUE_MAX_PAGES; page++) {

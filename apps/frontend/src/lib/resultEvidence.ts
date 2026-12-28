@@ -61,7 +61,7 @@ const REASON_ABOUT: Readonly<Record<ReasonCode, 'report' | 'guideline'>> = {
 };
 
 /** The current code for a stored reason, following a retired name to its replacement. Null for a code this screen does not know. */
-function knownReason(code: string | null): ReasonCode | null {
+export function knownReason(code: string | null): ReasonCode | null {
   if (code === null) return null;
   if ((REASON_CODES as readonly string[]).includes(code)) return code as ReasonCode;
   return RETIRED_REASON_CODES[code] ?? null;

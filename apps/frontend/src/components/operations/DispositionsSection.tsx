@@ -19,6 +19,7 @@ export function DispositionsSection({ apiFetch }: { apiFetch: ApiFetch }) {
         ) : (
           <dl>
             <SettingsRow label="Held evaluations">{bucketText(data.held)}</SettingsRow>
+            {data.heldResults && <SettingsRow label="Held results">{bucketText(data.heldResults)}</SettingsRow>}
             <SettingsRow label="Abstained results">{bucketText(data.abstainedResults)}</SettingsRow>
             <SettingsRow label="Results with no guideline">{bucketText(data.noGuidelineResults)}</SettingsRow>
             <SettingsRow label="Evaluations under earlier guidelines">{bucketText(data.staleKnowledge)}</SettingsRow>
