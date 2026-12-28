@@ -70,12 +70,9 @@ Removed: **B2-7** ("in the synthetic staging, 'Record a decision' is a disabled 
 
 ## Results
 
-The 14 entries repaired on 2026-12-22, C1-6 (added the same day) and 10 others were run that day in sealed jobs, and all were caught. So were the
-8 entries of spec 066 S2, B2-8 where its text is now, and N3-3, whose replacement had been invalid code and now hides the line. HR-1 to HR-10
-were added and run on 2026-12-28, all caught. The entries with an empty last column have not been run yet: the founder runs them in a sandbox job and fills it in.
-All 88 entries that a sealed job can run have been run, and all were caught. Twenty-one were run again on 2026-12-28, because the home, the side menu,
+All 98 entries that a sealed job can run have been run, and all were caught. Twenty-one were run again on 2026-12-28, because the home, the side menu,
 the patient search and the patient page had changed. N3-3 first came back `red-elsewhere`: its replacement was invalid code. It was repaired and now hides
-the line. The two entries with an empty last column, B2-10 and W2-5, need a browser and have not been run.
+the line. HR-1 to HR-10 were added and run on 2026-12-28. The two entries with an empty last column, B2-10 and W2-5, need a browser and have not been run.
 
 | Breakage | Slice | Tier | Rule | Outcome |
 | --- | --- | --- | --- | --- |
@@ -126,12 +123,6 @@ the line. The two entries with an empty last column, B2-10 and W2-5, need a brow
 | HR-8 | Held results (spec 049) | frontend-unit | An answer with a report that holds nothing is a failure, not a list. | caught, 2026-12-28 |
 | HR-9 | Held results (spec 049) | frontend-unit | The patient list marks a patient whose report was evaluated with a drug held. | caught, 2026-12-28 |
 | HR-10 | Held results (spec 049) | frontend-unit | Operations still shows its other counts when the API does not send held results yet. | caught, 2026-12-28 |
-| H1-1 | H1 (spec 051) | package-unit | An article that says signed names at least one pharmacist, and a draft names none. | |
-| H1-2 | H1 (spec 051) | package-unit | The patient-question refusal sentence follows the same signing rule as an article. | |
-| H1-3 | H1 (spec 051) | package-unit | Article text is plain: no web address outside links. | |
-| H1-4 | H1 (spec 051) | package-unit | An article cannot link to a route that has a parameter, such as the patient page. | |
-| H1-5 | H1 (spec 051) | package-unit | No article reassures: none says safe, no interaction, not affected or none. | |
-| H2-1 | H2 (spec 051) | frontend-unit | Help checks for a patient question before it searches, and does not search one (spec 053 C1: in answerFor). | |
 | H1-1 | H1 (spec 051) | package-unit | An article that says signed names at least one pharmacist, and a draft names none. | caught, 2026-12-22 |
 | H1-2 | H1 (spec 051) | package-unit | The patient-question refusal sentence follows the same signing rule as an article. | caught, 2026-12-22 |
 | H1-3 | H1 (spec 051) | package-unit | Article text is plain: no web address outside links. | caught, 2026-12-22 |
