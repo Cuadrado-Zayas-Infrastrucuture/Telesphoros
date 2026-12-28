@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../../src/db/database';
+import type { EvaluationInput } from '../../src/storage/ledger-records';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { createEphemeralDatabase, type EphemeralDatabase } from '../helpers/database';
-import { acceptanceFor, captureFor, evaluationFor, seedLabReport, sha } from '../helpers/ledger-fixtures';
+import { acceptanceFor, captureFor, evaluationFor, heldResult, noGuidelineResult, seedLabReport, sha, shownResult } from '../helpers/ledger-fixtures';
 import { TestDatabase } from '../helpers/tenant-pass';
 
 // "Current" (specification 4.5) and note reads, at the repository, where the SQL is. The HTTP behaviour is in lab-reports-corrections.e2e-spec.
@@ -35,7 +36,8 @@ async function report(t: string) {
   const c = await repo.insertCapture(t, seeded.uploader, capture);
   const a = await repo.insertAcceptance(t, 'syn-reviewer', acceptanceFor(c.record.id, capture));
   let n = 0;
-  const evaluate = async () => (await repo.insertEvaluation(t, 'syn-system', evaluationFor(seeded, c.record.id, a.record.id, { knowledgeSetId: sha(`ks-${++n}`) }))).record.id;
+  const evaluate = async (over: Partial<EvaluationInput> = {}) =>
+    (await repo.insertEvaluation(t, 'syn-system', evaluationFor(seeded, c.record.id, a.record.id, { knowledgeSetId: sha(`ks-${++n}`), ...over }))).record.id;
   /** One more evaluation of it that is HELD (as evaluation-context.pg-spec stores one): no inputs, no results, a hold code. */
   const hold = async () =>
     (
@@ -224,6 +226,80 @@ describe('the disposition filter', () => {
     expect((await bypassing.listEvaluations(ta, { disposition: 'held' }, all)).items.map((e) => e.id)).toEqual([ha]);
     expect((await bypassing.listEvaluations(tb, { disposition: 'held', current: true }, all)).items.map((e) => e.id)).toEqual([hb]);
     expect((await bypassing.listEvaluations(ta, { disposition: 'evaluated' }, all)).total).toBe(0);
+  });
+});
+
+// A drug held inside an evaluated report is as much on hold as a whole report is (SYN-204 of the usability session). `disposition` cannot find it.
+describe('the held filter', () => {
+  const all = { offset: 0, limit: 100 };
+  const ids = async (t: string, filter: Parameters<typeof repo.listEvaluations>[1]) => (await repo.listEvaluations(t, filter, all)).items.map((e) => e.id);
+  const nothingHeld = { results: [shownResult, noGuidelineResult] };
+
+  it('keeps an evaluation held as a whole and one with a held result among others, once each, and nothing else', async () => {
+    const t = tenant();
+    const none = await (await report(t)).evaluate(nothingHeld);
+    const partly = await (await report(t)).evaluate({ results: [shownResult, heldResult] });
+    const whole = await (await report(t)).hold();
+    const twice = await (await report(t)).evaluate({ results: [heldResult, { ...heldResult, drug: 'drugy' }, shownResult] });
+
+    expect(await ids(t, { held: true })).toEqual([partly, whole, twice]); // two held results are still one evaluation
+    expect(await ids(t, {})).toEqual([none, partly, whole, twice]); // absent: all, as before
+    expect(await ids(t, { disposition: 'held' })).toEqual([whole]); // and `disposition` keeps its own meaning
+    expect(await ids(t, { disposition: 'evaluated', held: true })).toEqual([partly, twice]); // they compose
+
+    const first = await repo.evaluationPage(t, { held: true }, { offset: 0, limit: 1 });
+    expect(first.items.map((e) => e.id)).toEqual([partly]);
+    expect(first.total).toBe(3); // the filtered set's total, not the page's
+  });
+
+  it('composes with current: an older evaluation with a held result, and a retracted one, are not current', async () => {
+    const t = tenant();
+    const resolved = await report(t);
+    const before = await resolved.evaluate();
+    await resolved.evaluate(nothingHeld);
+    const withdrawn = await (await report(t)).evaluate();
+    await retract(t, withdrawn);
+    const still = await (await report(t)).evaluate();
+
+    expect(await ids(t, { held: true })).toEqual([before, withdrawn, still]);
+    expect(await ids(t, { held: true, current: true })).toEqual([still]);
+    expect(await ids(t, { held: true, reportId: resolved.reportId })).toEqual([before]);
+  });
+
+  it("never lists another tenant's held results (checked as a superuser, where only the query's own conditions protect)", async () => {
+    const ta = tenant();
+    const tb = tenant();
+    const ea = await (await report(ta)).evaluate();
+    const eb = await (await report(tb)).evaluate();
+    expect((await bypassing.listEvaluations(ta, { held: true }, all)).items.map((e) => e.id)).toEqual([ea]);
+    expect(await bypassing.listEvaluations(tb, { held: true, current: true }, all)).toMatchObject({ items: [{ id: eb }], total: 1 });
+  });
+});
+
+describe('the operations counts of what is held', () => {
+  const none = { labKnowledgeSetId: null, syntheticKnowledgeSetId: null };
+  const createdAt = async (t: string, id: string) => new Date((await repo.findEvaluation(t, id))!.createdAt as string | Date).toISOString();
+
+  it('counts evaluations held as a whole and held results apart, over current evaluations of this tenant only', async () => {
+    const t = tenant();
+    const first = await (await report(t)).evaluate({ results: [heldResult, { ...heldResult, drug: 'drugy' }, shownResult] });
+    await (await report(t)).evaluate({ results: [heldResult] });
+    const whole = await (await report(t)).hold();
+    const resolved = await report(t);
+    await resolved.evaluate(); // held then, and no longer current
+    await resolved.evaluate({ results: [shownResult, noGuidelineResult] });
+    await (await report(tenant())).evaluate(); // another tenant's
+
+    const counts = await bypassing.operationsDispositionCounts(t, none);
+    expect(counts.held).toEqual({ count: 1, oldestAt: await createdAt(t, whole) });
+    expect(counts.heldResults).toEqual({ count: 3, oldestAt: await createdAt(t, first) });
+    expect(counts.noGuidelineResults.count).toBe(1);
+  });
+
+  it('counts nothing, with no age, when nothing is held', async () => {
+    const t = tenant();
+    await (await report(t)).evaluate({ results: [shownResult] });
+    expect((await repo.operationsDispositionCounts(t, none)).heldResults).toEqual({ count: 0, oldestAt: null });
   });
 });
 

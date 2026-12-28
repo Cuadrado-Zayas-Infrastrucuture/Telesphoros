@@ -101,9 +101,11 @@ it('lists held results: the patient, the hold in its fixed words, the way to the
   expect(section.getAllByText('A needed gene result is missing.')).toHaveLength(2);
   expect(section.getAllByText('Ask the laboratory for it.')).toHaveLength(2);
   // 7 is the server's count, not the 2 rows shown.
-  expect(section.getByRole('link', { name: 'View all 7 held results' })).toHaveAttribute('href', '/held-results');
+  expect(section.getByRole('link', { name: 'View all 7 reports with held results' })).toHaveAttribute('href', '/held-results');
   const [url] = requested(fetchImpl, '/api/v1/evaluations').map(([call]) => new URL(String(call), 'http://synthetic'));
-  expect(url!.searchParams.get('disposition')).toBe('held');
+  // Not `disposition=held`, which misses a drug held inside an evaluated report.
+  expect(url!.searchParams.get('held')).toBe('true');
+  expect(url!.searchParams.has('disposition')).toBe(false);
   expect(url!.searchParams.get('current')).toBe('true');
   expect(url!.searchParams.get('pageSize')).toBe('5');
 });

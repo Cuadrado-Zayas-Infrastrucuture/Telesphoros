@@ -8,7 +8,7 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 
 ## What is here
 
-- `scripts/breakages/catalogue.json`: 90 entries. Each has the rule in plain words, the file, the exact text to find (it must
+- `scripts/breakages/catalogue.json`: 100 entries. Each has the rule in plain words, the file, the exact text to find (it must
   occur once), what to put in its place, the command that runs the guarding tests, and the test title expected to go red.
 - `scripts/breakages/run.mjs`: applies one entry at a time, runs its command, and always puts the file back. Before the first entry of
   each command it runs that command unbroken (the control); an entry only counts when its control was green.
@@ -18,7 +18,7 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 - `scripts/breakages/results.json`: written by the runner, never committed (it is in `.gitignore`).
 
 The entries come from: spec 045 slices N2, N3 and N4 (the phenoconversion notices); spec 044 slice B2; spec 049 W1 and W2 (the worklist
-home); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); spec 052 RC1a and RC1b (retiring the chat); and spec 066 S2 (the patient page). The `source`
+home) and its held results as amended on 2026-12-28 (HR); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); spec 052 RC1a and RC1b (retiring the chat); and spec 066 S2 (the patient page). The `source`
 field of each entry names the plan section it came from; "designed" means the plan named the rule but not the breakage, so the
 breakage was written for it. RC1a entries marked "adapted" test the rule as it stands after RC1b removed the drawer.
 
@@ -38,10 +38,10 @@ Exit code 0 means every entry was caught. Anything else is a finding to look at,
 
 | Tier | Entries | Needs |
 | --- | --- | --- |
-| `frontend-unit` | 52 | Nothing beyond the image |
+| `frontend-unit` | 59 | Nothing beyond the image |
 | `backend-memory` | 11 | `tele-services` running: the backend's Jest setup connects to PostgreSQL even for in-memory tests |
 | `package-unit` | 21 | Nothing beyond the image |
-| `backend-postgres` | 4 | `tele-services` running |
+| `backend-postgres` | 7 | `tele-services` running |
 | `browser` | 2 | Playwright and a browser; the job image may not have one. Run with `--tier browser` where a browser exists, or leave for CI on a branch |
 
 ## What each outcome means
@@ -70,6 +70,9 @@ Removed: **B2-7** ("in the synthetic staging, 'Record a decision' is a disabled 
 
 ## Results
 
+The 14 entries repaired on 2026-12-22, C1-6 (added the same day) and 10 others were run that day in sealed jobs, and all were caught. So were the
+8 entries of spec 066 S2, B2-8 where its text is now, and N3-3, whose replacement had been invalid code and now hides the line. HR-1 to HR-10
+were added and run on 2026-12-28, all caught. The entries with an empty last column have not been run yet: the founder runs them in a sandbox job and fills it in.
 All 88 entries that a sealed job can run have been run, and all were caught. Twenty-one were run again on 2026-12-28, because the home, the side menu,
 the patient search and the patient page had changed. N3-3 first came back `red-elsewhere`: its replacement was invalid code. It was repaired and now hides
 the line. The two entries with an empty last column, B2-10 and W2-5, need a browser and have not been run.
@@ -113,6 +116,22 @@ the line. The two entries with an empty last column, B2-10 and W2-5, need a brow
 | W2-3 | W2 (spec 049) | frontend-unit | An empty held-results section says so in its fixed sentence (WL-3). | caught, 2026-12-28 |
 | W2-4 | W2 (spec 049) | frontend-unit | If one section fails, the page and the other section stay up (WL-1). | caught, 2026-12-28 |
 | W2-5 | W2 (spec 049) | browser | Every control on the worklist, each held-result line included, is a 44 px target (WL-10). | |
+| HR-1 | Held results (spec 049) | backend-postgres | held=true finds a drug held inside an evaluated report, not only reports held as a whole. | caught, 2026-12-28 |
+| HR-2 | Held results (spec 049) | backend-postgres | The evaluations service passes held=true on to the ledger read. | caught, 2026-12-28 |
+| HR-3 | Held results (spec 049) | backend-postgres | Operations counts held results over current evaluations only. | caught, 2026-12-28 |
+| HR-4 | Held results (spec 049) | frontend-unit | Home asks for every report with anything on hold, not only the ones held as a whole. | caught, 2026-12-28 |
+| HR-5 | Held results (spec 049) | frontend-unit | The held results page asks for the same reports as Home. | caught, 2026-12-28 |
+| HR-6 | Held results (spec 049) | frontend-unit | A held line names only the held drugs, never one that is shown. | caught, 2026-12-28 |
+| HR-7 | Held results (spec 049) | frontend-unit | A held result whose reason this screen does not know is still listed as on hold. | caught, 2026-12-28 |
+| HR-8 | Held results (spec 049) | frontend-unit | An answer with a report that holds nothing is a failure, not a list. | caught, 2026-12-28 |
+| HR-9 | Held results (spec 049) | frontend-unit | The patient list marks a patient whose report was evaluated with a drug held. | caught, 2026-12-28 |
+| HR-10 | Held results (spec 049) | frontend-unit | Operations still shows its other counts when the API does not send held results yet. | caught, 2026-12-28 |
+| H1-1 | H1 (spec 051) | package-unit | An article that says signed names at least one pharmacist, and a draft names none. | |
+| H1-2 | H1 (spec 051) | package-unit | The patient-question refusal sentence follows the same signing rule as an article. | |
+| H1-3 | H1 (spec 051) | package-unit | Article text is plain: no web address outside links. | |
+| H1-4 | H1 (spec 051) | package-unit | An article cannot link to a route that has a parameter, such as the patient page. | |
+| H1-5 | H1 (spec 051) | package-unit | No article reassures: none says safe, no interaction, not affected or none. | |
+| H2-1 | H2 (spec 051) | frontend-unit | Help checks for a patient question before it searches, and does not search one (spec 053 C1: in answerFor). | |
 | H1-1 | H1 (spec 051) | package-unit | An article that says signed names at least one pharmacist, and a draft names none. | caught, 2026-12-22 |
 | H1-2 | H1 (spec 051) | package-unit | The patient-question refusal sentence follows the same signing rule as an article. | caught, 2026-12-22 |
 | H1-3 | H1 (spec 051) | package-unit | Article text is plain: no web address outside links. | caught, 2026-12-22 |

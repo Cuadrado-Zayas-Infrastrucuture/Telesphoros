@@ -378,7 +378,7 @@ export function CommandBar({ open, onClose, roles }: { open: boolean; onClose: (
                       {openWork.overdue
                         ? `${openWork.overdue.items.length}${openWork.overdue.hasMore ? '+' : ''} overdue follow-up${openWork.overdue.items.length === 1 && !openWork.overdue.hasMore ? '' : 's'} assigned to you`
                         : 'Overdue follow-ups unavailable'}{' '}
-                      · {`${openWork.heldTotal} held result${openWork.heldTotal === 1 ? '' : 's'}`}
+                      · {`${openWork.heldTotal} report${openWork.heldTotal === 1 ? '' : 's'} with held results`}
                     </p>
                   )}
                   {groupItems.map((item) => {

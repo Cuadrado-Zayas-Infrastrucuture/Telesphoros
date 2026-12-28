@@ -148,3 +148,18 @@ Home was made simpler with [spec 066](../066-clinician-workspace/spec.md) sectio
 you today"; the quick actions are now the patient search itself with Attach a report under it (Add a patient is on the Patients page); each line
 is one link; follow-ups show five, with a link to all of them, and without the time zone, which the follow-up itself shows; held results and lab
 orders link to their full lists only when there are more than Home shows.
+
+## Amended on 2026-12-28
+
+**Held results** missed a drug held inside an evaluated report, because `disposition=held` finds only reports held as a whole. This replaces the
+source in section 3 and adds to section 9; WL-1 to WL-10 hold, and so do the hold rules.
+
+- **Source:** `GET /evaluations?current=true&held=true`. `held=true` keeps an evaluation held as a whole or with at least one held result. Only the
+  value `true` is accepted. `disposition` keeps its meaning.
+- **One line per report**, however many drugs it holds. A report held as a whole reads as before. Otherwise the line names the held drugs, each
+  reason once, in the reason-code vocabulary's fixed words, and the next step.
+- **Counts are of reports,** and the wording says so: "View all 7 reports with held results". They are still the server's total (WL-4).
+- **The same rule** holds on the held results page, in quick jump and for the "Held" mark in the patient list. Operations keeps "Held evaluations"
+  (whole reports) and adds "Held results" (single drugs).
+- **To revisit before real guidelines are loaded:** the engine evaluates every drug its guidelines cover, not only the ones the patient takes, so a
+  panel that lacks one gene could put most reports on this list (rule MD-6).

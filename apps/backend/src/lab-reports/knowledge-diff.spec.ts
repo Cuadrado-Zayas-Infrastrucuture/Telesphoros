@@ -121,7 +121,7 @@ describe('EvaluationsService knowledge-diff & knowledgeStatus=changed (Spec 061 
     expect(res.data).toEqual([]);
     expect(evaluationPage).toHaveBeenCalledWith(
       TENANT,
-      { current: true, knowledgeChanged: { labKnowledgeSetId: LAB_KS, syntheticKnowledgeSetId: SYN_KS } },
+      { current: true, held: false, knowledgeChanged: { labKnowledgeSetId: LAB_KS, syntheticKnowledgeSetId: SYN_KS } },
       { offset: 0, limit: 5 },
     );
   });

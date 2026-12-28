@@ -244,6 +244,11 @@ describe('the evaluation list query', () => {
       expect(evaluationListQuerySchema.safeParse({ disposition }).success, String(disposition)).toBe(false);
   });
 
+  it('accepts held=true only, never false, composing with current', () => {
+    expect(evaluationListQuerySchema.parse({ held: 'true', current: 'true' })).toEqual({ page: 1, pageSize: 20, held: 'true', current: 'true' });
+    for (const held of ['false', 'TRUE', '1', '', ['true', 'true'], true]) expect(evaluationListQuerySchema.safeParse({ held }).success, String(held)).toBe(false);
+  });
+
   it('accepts knowledgeStatus=changed only, composing with current (Spec 061)', () => {
     expect(evaluationListQuerySchema.parse({ knowledgeStatus: 'changed', current: 'true' })).toEqual({
       page: 1,

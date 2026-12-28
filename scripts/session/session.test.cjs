@@ -117,13 +117,16 @@ test('a session has the protocol\'s data, and leaves nothing behind', async t =>
       assert.deepEqual(profile.medications.map(({ name, word }) => [name, word]), [['acetaminophen', 'no-guideline-loaded']]);
     });
 
-    await t.test('task 10: the home lists the overdue follow-up, the one due today and the held result', async () => {
+    await t.test('task 10: the home lists the overdue follow-up, the one due today and both reports with a held result', async () => {
       for (const [status, label] of [['overdue', 'SYN-611'], ['today', 'SYN-612']]) {
         const { items } = await get(`/followups?assignment=mine&status=${status}`);
         assert.deepEqual(items.map(item => [item.patientLabel, item.dueState]), [[label, status]]);
       }
-      const held = await get('/evaluations?current=true&disposition=held&page=1&pageSize=5');
-      assert.deepEqual(held.data.map(evaluation => [labelOf(evaluation.patientId), evaluation.holdCode]), [['SYN-613', 'findings-not-reviewed']]);
+      // Home's own request. SYN-204's report was evaluated with one drug held; SYN-613's is held as a whole.
+      const held = await get('/evaluations?current=true&held=true&page=1&pageSize=5');
+      const heldDrugs = evaluation => evaluation.results.filter(({ outcome }) => outcome === 'held').map(({ drug }) => drug);
+      assert.deepEqual(held.data.map(evaluation => [labelOf(evaluation.patientId), evaluation.holdCode, heldDrugs(evaluation)]).sort(), [['SYN-204', null, ['drugz']], ['SYN-613', 'findings-not-reviewed', []]]);
+      assert.equal(held.meta.total, 2);
     });
 
     await t.test('task 11: the GENEA card of SYN-307 carries the notice, with the fixture\'s own source text', async () => {
