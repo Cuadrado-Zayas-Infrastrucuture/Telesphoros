@@ -128,7 +128,7 @@ export function ResultsList({
           The result this link names is not in this patient&apos;s stored results. None was opened in its place.
         </p>
       )}
-      <DecisionsNeeded patientId={patientId} evaluations={data.list.data} />
+      <DecisionsNeeded evaluations={data.list.data} />
       {data.list.data.length === 0 && <p>No stored evaluations for this patient.</p>}
       {data.list.data.map((evaluation) => {
         const standing = evaluationStanding(evaluation);
@@ -152,7 +152,7 @@ export function ResultsList({
                 evaluation={evaluation}
                 result={result}
                 followupBusy={followupBusy}
-                onFollowup={onFollowup}
+                onFollowup={evaluation.patientId === patientId ? onFollowup : null}
                 onStale={() => setRefresh((value) => value + 1)}
                 renders={renders}
                 selected={selected === result.id}

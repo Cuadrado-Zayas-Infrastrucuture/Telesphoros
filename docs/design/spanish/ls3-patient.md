@@ -114,6 +114,7 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | `patient-results.followupWaiting` | Decision saved. Its follow-up step opens when the follow-up form that is open now is closed. Until then no reminder exists for it. |  |
 | `patient-results.decisionFollowupSaved` | Decision saved. Follow-up saved. |  |
 | `patient-results.decisionNoFollowup` | Decision saved. No follow-up was scheduled, so no reminder was created. |  |
+| `patient-results.followupNotLinkable` | This result belongs to another record merged with this one. A follow-up cannot be linked to its decision here. Use “Schedule follow-up” below to schedule one without the link. |  |
 
 ### `patient-timeline` (clinical — two pharmacist signers required)
 

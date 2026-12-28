@@ -12,6 +12,8 @@ import { DecisionForm } from './DecisionForm';
 import { DecisionNote, useDecisionNote } from './DecisionNote';
 import { clinicianLabel } from '@/lib/clinicianLabel';
 import { formatDecisionRecord, formatStoredResultBasis } from '@/lib/pgxBasisText';
+import { RESULTS_WORDS } from '@/lib/words/patient';
+import { useWords } from '@/lib/words/screens';
 
 const COPY_FEEDBACK_MS = 1800;
 
@@ -25,11 +27,13 @@ export function DecisionPanel({
   evaluation: EvaluationSummaryDto;
   result: EvaluationSummaryDto['results'][number];
   followupBusy: boolean;
-  onFollowup: (link: DecisionLink) => void;
+  /** Null where no follow-up can be linked: the decision is kept under another record of this patient, and the API links one only within a record. */
+  onFollowup: ((link: DecisionLink) => void) | null;
   /** A write was refused because the result changed (409): the list re-reads, so `evaluation.current` here is fresh again. */
   onStale: () => void;
 }) {
   const { apiFetch, roles } = useAuth();
+  const words = useWords(RESULTS_WORDS);
   const [read, setRead] = useState<{ history: ClinicianDecisionHistoryDto; actor: string } | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -66,7 +70,7 @@ export function DecisionPanel({
         setRead({ history, actor: people.currentActor });
         setError(false);
         const next = wanted.current;
-        if (!next) return;
+        if (!next || !onFollowup) return;
         wanted.current = null;
         const decided = currentDecisionEntry(history);
         if (history.currentDecisionId && decided?.response) {
@@ -131,7 +135,7 @@ export function DecisionPanel({
   // there is only ever one "Schedule linked follow-up" button on the page; where follow-ups cannot be recorded here there is none.
   const showChecklist = saved || stepMissed;
   const scheduleFollowup =
-    canWrite && history.currentDecisionId && current?.response ? (
+    onFollowup && canWrite && history.currentDecisionId && current?.response ? (
       <Button
         size="sm"
         variant="outline"
@@ -141,6 +145,8 @@ export function DecisionPanel({
         Schedule linked follow-up
       </Button>
     ) : null;
+  // Said once: in the checklist while it is shown, and on its own otherwise. Where nothing records follow-ups, that is said instead.
+  const notLinkable = !onFollowup && canWrite && recording !== 'paused';
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-3">
       <p className="text-sm text-muted-foreground">A decision records clinical intent. It does not record an order, dispensing or medication use.</p>
@@ -151,6 +157,8 @@ export function DecisionPanel({
             <li className="flex flex-wrap items-center gap-2">
               {recording === 'paused' ? (
                 <span>Follow-up: not available here. Follow-ups cannot be recorded in this environment.</span>
+              ) : notLinkable ? (
+                <span>{words.followupNotLinkable}</span>
               ) : stepMissed ? (
                 <span>Follow-up: not yet scheduled. Reopen this decision and try scheduling the follow-up again.</span>
               ) : guidedStarted ? (
@@ -178,6 +186,7 @@ export function DecisionPanel({
       {!eligible && (
         <p className="text-sm text-warning">{onlyDisputed ? EVIDENCE_DISPUTED : `New decisions are unavailable for this result. State: ${history.basis.join(', ')}.`}</p>
       )}
+      {notLinkable && !showChecklist && <p className="text-sm text-muted-foreground">{words.followupNotLinkable}</p>}
       {editing ? (
         <DecisionForm
           history={history}
@@ -193,7 +202,7 @@ export function DecisionPanel({
               .join('; ') || undefined
           }
           basisText={formatStoredResultBasis(evaluation, result)}
-          followup={editing !== 'decision' ? undefined : recording === 'paused' ? 'paused' : followupBusy ? undefined : 'offer'}
+          followup={notLinkable ? 'not-linkable' : editing !== 'decision' ? undefined : recording === 'paused' ? 'paused' : followupBusy ? undefined : 'offer'}
           onCancel={() => reload()}
           onSaved={(next) => {
             wanted.current = next.followup ? { due: next.due } : null;

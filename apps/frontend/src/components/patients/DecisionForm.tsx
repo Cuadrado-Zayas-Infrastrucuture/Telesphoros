@@ -39,9 +39,10 @@ export function DecisionForm({
   basisText?: string;
   /**
    * Whether a linked follow-up can be scheduled as a second step after a new decision (specs/038 D14): `offer` shows the optional choice,
-   * `paused` says this environment records no follow-ups. Absent where the caller schedules none.
+   * `paused` says this environment records no follow-ups, `not-linkable` that none can be linked to this result's decision (the caller says why).
+   * Absent where the caller schedules none.
    */
-  followup?: 'offer' | 'paused';
+  followup?: 'offer' | 'paused' | 'not-linkable';
   history: ClinicianDecisionHistoryDto;
   kind: ClinicianDecisionCreate['entryKind'];
   initial?: ClinicianDecisionDto;
@@ -174,7 +175,9 @@ export function DecisionForm({
               <label htmlFor={`${formId}-review-by`} className="flex flex-col gap-1 text-sm">
                 Review by (optional)
                 <Input id={`${formId}-review-by`} type="date" value={reviewBy} onChange={(event) => setReviewBy(event.target.value)} />
-                <span className="text-xs text-muted-foreground">Saving this review date does not create a reminder. Use “Schedule linked follow-up” to create one.</span>
+                <span className="text-xs text-muted-foreground">
+                  Saving this review date does not create a reminder.{followup !== 'not-linkable' && ' Use “Schedule linked follow-up” to create one.'}
+                </span>
               </label>
             )}
           </>

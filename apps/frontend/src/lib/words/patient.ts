@@ -109,6 +109,8 @@ export const RESULTS_WORDS = defineWords({
     followupWaiting: 'Decision saved. Its follow-up step opens when the follow-up form that is open now is closed. Until then no reminder exists for it.',
     decisionFollowupSaved: 'Decision saved. Follow-up saved.',
     decisionNoFollowup: 'Decision saved. No follow-up was scheduled, so no reminder was created.',
+    followupNotLinkable:
+      'This result belongs to another record merged with this one. A follow-up cannot be linked to its decision here. Use “Schedule follow-up” below to schedule one without the link.',
   },
 });
 
