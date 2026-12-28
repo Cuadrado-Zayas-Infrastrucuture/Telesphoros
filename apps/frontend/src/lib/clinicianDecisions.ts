@@ -94,10 +94,7 @@ export async function readPatientResults(apiFetch: ApiFetch, patient: string, pa
   const response = await apiFetch(`/api/v1/evaluations?patientId=${encodeURIComponent(patient)}&page=${page}&pageSize=10`, { signal });
   if (!response.ok) {
     const failure = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null;
-    throw new SubmitError(
-      response.status === 503 && failure?.error?.code === 'PIPELINE_DISABLED' ? RESULTS_PROCESSING_OFF : RESULTS_UNREAD,
-      response.status,
-    );
+    throw new SubmitError(response.status === 503 && failure?.error?.code === 'PIPELINE_DISABLED' ? RESULTS_PROCESSING_OFF : RESULTS_UNREAD, response.status);
   }
   const result = paginatedSchema(evaluationSummaryDtoSchema).parse(await response.json());
   const mismatch = () => new SubmitError('The stored results did not match this patient.');

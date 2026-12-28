@@ -110,7 +110,7 @@ const entry = (of: Evaluation, resultId: string, response = 'accepted') => ({
   resultId,
   evaluationId: of.id,
   patientId: of.patientId,
-  id: '99999999-9999-4999-8999-999999999999',
+  id: resultId.replace(/^.{8}/, '99999999'),
   entryKind: 'decision',
   previousEntryId: null,
   response,
@@ -228,7 +228,9 @@ const settled = async () => {
   await waitFor(() => expect(section.queryByText('Loading stored results…')).toBeNull());
   return section;
 };
-const listed = (section: Awaited<ReturnType<typeof settled>>) => section.queryAllByRole('region', { name: /^Stored result / });
+/** The results listed, by name: a failed check on the elements themselves would print the whole page, and hang. */
+const listed = (section: Awaited<ReturnType<typeof settled>>) =>
+  section.queryAllByRole('region', { name: /^Stored result / }).map((region) => region.getAttribute('aria-label'));
 /** The one result a link opened, once its decision history is read. */
 const openedResult = async () => {
   const section = await settled();
@@ -287,8 +289,9 @@ describe.each([
 
   it('says in the medicine list which recommendation has a decision, and lists the results no medicine accounts for', async () => {
     open(page);
+    // Newest evaluation first, whichever record it is kept under.
     const others = within(await screen.findByRole('list', { name: LIST_WORDS.othersHeading }));
-    expect(others.getAllByRole('link').map((link) => link.getAttribute('href')?.split('?result=')[1])).toEqual([KEPT_Q, GONE_R]);
+    expect(others.getAllByRole('link').map((link) => link.getAttribute('href')?.split('?result=')[1])).toEqual([GONE_R, KEPT_Q]);
     await waitFor(() => expect(screen.getByRole('button', { name: /^syn-medicine-gone/ })).toHaveTextContent(LIST_WORDS.decided));
     expect(screen.getByRole('button', { name: /^syn-medicine-kept/ })).not.toHaveTextContent(LIST_WORDS.decided);
   });
@@ -298,7 +301,7 @@ describe('a decision on a result the merged-away record keeps', () => {
   it('is saved under that record, which is the only id the API takes, and offers no linked follow-up', async () => {
     const { posted } = open(`${KEPT}?result=${GONE_R}`);
     const section = await openedResult();
-    expect(section.getAllByText(NOT_LINKABLE)).toHaveLength(1);
+    expect(section.getAllByText(NOT_LINKABLE).length).toBe(1);
     await userEvent.click(section.getByRole('button', { name: 'Record decision' }));
     const form = within(section.getByRole('form', { name: 'Record decision' }));
     expect(form.queryByRole('checkbox', { name: 'Then schedule a linked follow-up (optional)' })).toBeNull();
@@ -310,7 +313,7 @@ describe('a decision on a result the merged-away record keeps', () => {
     expect(await section.findByText('Current decision: Accepted')).toBeVisible();
     expect(posted).toEqual([expect.objectContaining({ patientId: GONE, evaluationId: goneEvaluation.id, response: 'accepted' })]);
     expect(section.getByText('Decision saved.')).toBeVisible();
-    expect(section.getAllByText(NOT_LINKABLE, { exact: false })).toHaveLength(1);
+    expect(section.getAllByText(NOT_LINKABLE).length).toBe(1);
     expect(linkButton(section)).toBeNull();
   });
 
@@ -324,7 +327,7 @@ describe('a decision on a result the merged-away record keeps', () => {
     const section = await openedResult();
     expect(section.getByText('Current decision: Accepted')).toBeVisible();
     expect(linkButton(section) !== null).toBe(linkable);
-    expect(section.queryAllByText(NOT_LINKABLE)).toHaveLength(linkable ? 0 : 1);
+    expect(section.queryAllByText(NOT_LINKABLE).length).toBe(linkable ? 0 : 1);
   });
 });
 

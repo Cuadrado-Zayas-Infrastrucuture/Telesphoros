@@ -41,7 +41,9 @@ import { bearer } from './helpers/tokens';
       return { patientId: s.patientId, evaluation, result: evaluation.results.find((r: Json) => r.outcome === 'shown') as Json };
     };
     const [kept, gone, other] = [await evaluated(), await evaluated(), await evaluated()];
-    const proposal = await post(c1, '/patient-merges', { kind: 'merge', sourcePatientId: gone.patientId, targetPatientId: kept.patientId, reasonCode: 'entered-twice' }).expect(201);
+    const proposal = await post(c1, '/patient-merges', { kind: 'merge', sourcePatientId: gone.patientId, targetPatientId: kept.patientId, reasonCode: 'entered-twice' }).expect(
+      201,
+    );
     await post(c2, `/patient-merges/${proposal.body.id}/decision`, { decision: 'approved' }).expect(201);
     return { c1, kept, gone, other };
   }

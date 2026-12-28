@@ -12,12 +12,7 @@ const NONE: ReadonlySet<string> = new Set();
  * The profile names an evaluation but not the record it is kept under, which after a merge need not be `patientId`. `evaluations`, the patient's
  * stored results, say it. Without them (they could not be read) each is taken as `patientId`'s own, and one that is not is left out.
  */
-export function useRecordedDecisions(
-  patientId: string,
-  checks: readonly GenomicCheck[],
-  evaluations: readonly EvaluationSummaryDto[],
-  enabled: boolean,
-): ReadonlySet<string> {
+export function useRecordedDecisions(patientId: string, checks: readonly GenomicCheck[], evaluations: readonly EvaluationSummaryDto[], enabled: boolean): ReadonlySet<string> {
   const { apiFetch } = useAuth();
   const [decided, setDecided] = useState<ReadonlySet<string>>(NONE);
   const owner = new Map(evaluations.map((evaluation) => [evaluation.id, evaluation.patientId]));
