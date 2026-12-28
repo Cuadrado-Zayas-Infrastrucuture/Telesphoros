@@ -15,6 +15,7 @@ const NONE: ReadonlySet<string> = new Set();
 export function useRecordedDecisions(patientId: string, checks: readonly GenomicCheck[], evaluations: readonly EvaluationSummaryDto[], enabled: boolean): ReadonlySet<string> {
   const { apiFetch } = useAuth();
   const [decided, setDecided] = useState<ReadonlySet<string>>(NONE);
+  const [refresh, setRefresh] = useState(0);
   const owner = new Map(evaluations.map((evaluation) => [evaluation.id, evaluation.patientId]));
   const wanted = checks
     .flatMap((check) => check.results.filter((result) => result.outcome === 'shown'))
@@ -37,6 +38,12 @@ export function useRecordedDecisions(patientId: string, checks: readonly Genomic
       if (!controller.signal.aborted) setDecided(new Set(found.filter((id): id is string => id !== null)));
     });
     return () => controller.abort();
-  }, [apiFetch, wanted, enabled]);
-  return decided;
+  }, [apiFetch, wanted, enabled, refresh]);
+  useEffect(() => {
+    if (!enabled) return;
+    const reread = () => setRefresh((value) => value + 1);
+    window.addEventListener('focus', reread);
+    return () => window.removeEventListener('focus', reread);
+  }, [enabled]);
+  return wanted ? decided : NONE;
 }

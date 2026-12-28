@@ -51,7 +51,9 @@ function tools(env) {
   if (!/\b16\./.test(execFileSync(postgres, ['--version'], { encoding: 'utf8' }))) throw new Refusal('PostgreSQL 16 is required. Set LOCAL_PG_BIN to the directory that holds its programs.');
   const moto = env.MOTO_SERVER || onPath('moto_server');
   if (!moto || !fs.existsSync(moto)) throw new Refusal('moto_server was not found. Install it as docs/start-here.md says and set MOTO_SERVER to its path.');
-  const python = path.join(path.dirname(fs.realpathSync(moto)), 'python');
+  const motoDir = path.dirname(fs.realpathSync(moto));
+  const python = ['python', 'python3'].map(name => path.join(motoDir, name)).find(file => fs.existsSync(file));
+  if (!python) throw new Refusal('Python was not found beside moto_server. Install .github/ci/requirements.in again.');
   const installed = execFileSync(python, ['-c', 'import importlib.metadata; print(importlib.metadata.version("moto"))'], { encoding: 'utf8' }).trim();
   if (installed !== motoVersion()) throw new Refusal(`Moto ${motoVersion()} is required and ${installed} is installed. Install .github/ci/requirements.in again.`);
   if (process.versions.node.split('.')[0] !== '22') throw new Refusal('Node 22 is required.');
@@ -83,16 +85,23 @@ async function main() {
   const children = [];
   let stopping = null;
 
+  const killGroup = (child, signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      child.kill(signal);
+    }
+  };
   // Stops every service, newest first and the database last, then removes the run's directory. Safe to call twice.
   function stop(code) {
     stopping ??= (async () => {
       const forced = [];
       for (const { name, child, gone } of [...children].reverse()) {
         if (child.exitCode !== null || child.signalCode !== null) continue;
-        child.kill(name === 'postgres' ? 'SIGINT' : 'SIGTERM');
+        killGroup(child, name === 'postgres' ? 'SIGINT' : 'SIGTERM');
         if ((await Promise.race([gone, new Promise(resolve => setTimeout(resolve, 15_000, 'late').unref())])) === 'late') {
           forced.push(name);
-          child.kill('SIGKILL');
+          killGroup(child, 'SIGKILL');
           await gone;
         }
       }
@@ -106,7 +115,7 @@ async function main() {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => void stop(0));
   // If this process ends any other way, nothing may outlive it.
   process.on('exit', () => {
-    for (const { child } of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    for (const { child } of children) if (child.exitCode === null && child.signalCode === null) killGroup(child, 'SIGKILL');
     fs.rmSync(run, { recursive: true, force: true });
   });
 

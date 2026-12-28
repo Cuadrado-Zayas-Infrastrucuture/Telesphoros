@@ -7,8 +7,8 @@ import { readPatientResults, RESULTS_PROCESSING_OFF } from '@/lib/clinicianDecis
 export type PatientEvaluations = { kind: 'loaded'; evaluations: EvaluationSummaryDto[] } | { kind: 'off' } | { kind: 'failed' };
 
 /**
- * Every stored evaluation of one patient, all pages. Read when `enabled` turns true and when the window is returned to, so a result decided or
- * withdrawn in another tab is not shown as it was. A failed read replaces the earlier answer: an old list is never left looking current.
+ * Every stored evaluation of one patient, all pages. Read when `enabled` turns true and when the window is returned to, so a new or corrected
+ * evaluation from another tab is not missed. A failed read replaces the earlier answer: an old list is never left looking current.
  */
 export function usePatientEvaluations(patientId: string, enabled: boolean): PatientEvaluations | null {
   const { apiFetch } = useAuth();
@@ -20,8 +20,9 @@ export function usePatientEvaluations(patientId: string, enabled: boolean): Pati
     void (async () => {
       try {
         const evaluations: EvaluationSummaryDto[] = [];
+        const verified = new Set<string>();
         for (let page = 1, pages = 1; page <= pages; page += 1) {
-          const list = await readPatientResults(apiFetch, patientId, page, controller.signal);
+          const list = await readPatientResults(apiFetch, patientId, page, controller.signal, verified);
           evaluations.push(...list.data);
           pages = list.meta.totalPages;
         }

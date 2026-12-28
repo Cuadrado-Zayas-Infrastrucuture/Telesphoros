@@ -46,6 +46,8 @@ export function ResultsList({
   if (followedLink !== null && followedLink !== link.visit) setLink({ resultId: initialResultId ?? null, visit: followedLink });
   // The link already answered: later reads leave open what the reader has open.
   const answered = useRef<typeof link | null>(null);
+  // The read just committed: updating `page` to the page a linked result was found on must not re-fetch that same page.
+  const loaded = useRef<{ patientId: string; page: number; attempt: number; refresh: number; link: typeof link } | null>(null);
   const [linkMissing, setLinkMissing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // A correction can land while the page is open: re-read in place (no skeleton) on focus, when the tab is shown again, and after a decision
@@ -54,14 +56,18 @@ export function ResultsList({
   const [data, setData] = useState<{ list: Paginated<EvaluationSummaryDto>; readAt: Date } | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    const prior = loaded.current;
+    if (prior && prior.patientId === patientId && prior.page === page && prior.attempt === attempt && prior.refresh === refresh && prior.link === link) return;
     const controller = new AbortController();
-    // A linked result may be on a later page: the pages are read until it is found, so its link never opens another drug's result in its place.
+    // A linked result may be on any page: start from page 1 and walk until it is found, so its link never opens another drug's result in its place.
     const linked = answered.current === link ? null : link.resultId;
     const has = (list: Paginated<EvaluationSummaryDto>) => list.data.some((evaluation) => evaluation.results.some((result) => result.id === linked));
     const readPage = async (): Promise<Paginated<EvaluationSummaryDto>> => {
-      const first = await readPatientResults(apiFetch, patientId, page, controller.signal);
+      const verified = new Set<string>();
+      const startPage = linked ? 1 : page;
+      const first = await readPatientResults(apiFetch, patientId, startPage, controller.signal, verified);
       if (!linked) return first;
-      for (let list = first; ; list = await readPatientResults(apiFetch, patientId, list.meta.page + 1, controller.signal)) {
+      for (let list = first; ; list = await readPatientResults(apiFetch, patientId, list.meta.page + 1, controller.signal, verified)) {
         if (has(list)) return list;
         if (list.meta.page >= list.meta.totalPages) return first;
       }
@@ -73,6 +79,7 @@ export function ResultsList({
         setError('');
         setData({ list: value, readAt: new Date() });
         answered.current = link;
+        loaded.current = { patientId, page: value.meta.page, attempt, refresh, link };
         if (linked) {
           // A result that is in no page opens nothing: another drug's result must never stand in for the one the link named.
           setLinkMissing(!has(value));

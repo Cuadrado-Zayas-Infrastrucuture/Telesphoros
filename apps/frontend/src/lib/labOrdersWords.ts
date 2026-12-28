@@ -118,7 +118,6 @@ export const INGESTION_WORDS = {
   receiptsEmpty: 'No ingestion receipts are recorded for this order.',
   receiptHeading: 'Ingestion receipt',
   holdBanner: 'Fail-closed hold active. Review every hold reason before taking further action.',
-  holdReasonsLabel: 'Hold reasons:',
   findingsLabel: 'Parsed canonical findings',
   findingsEmpty: 'No canonical findings were extracted from this payload.',
   placerLabel: 'Placer order:',

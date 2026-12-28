@@ -137,12 +137,22 @@ function normalizeOutcome(word: GenomicCheck['word'], result: GenomicCheckResult
   return 'held';
 }
 
+function citationField(citation: Record<string, unknown> | null, key: 'source' | 'guidelineVersion' | 'table' | 'row' | 'column'): string | null {
+  if (!citation) return null;
+  const nested =
+    (key === 'table' || key === 'row' || key === 'column') && citation.locator && typeof citation.locator === 'object'
+      ? (citation.locator as Record<string, unknown>)[key]
+      : undefined;
+  const value: unknown = nested ?? citation[key];
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
 function extractCitationLocator(citation: Record<string, unknown> | null): string {
   if (!citation) return 'Stored evaluation citation';
   const parts: string[] = [];
-  for (const key of ['source', 'guidelineVersion', 'table', 'row', 'column']) {
-    const val = citation[key];
-    if (typeof val === 'string' && val.trim().length > 0) parts.push(val.trim());
+  for (const key of ['source', 'guidelineVersion', 'table', 'row', 'column'] as const) {
+    const val = citationField(citation, key);
+    if (val) parts.push(val);
   }
   if (parts.length === 0) return 'Stored evaluation citation';
   return truncateText(parts.join(' '), 160);
@@ -200,7 +210,7 @@ function mapDrugAssessments(profile: GenomicProfileDto, knowledge: KnowledgeSet)
   return assessments;
 }
 
-export type MapDraftResult = { ok: true; result: DraftResult } | { ok: false; holdReason: string };
+type MapDraftResult = { ok: true; result: DraftResult } | { ok: false; holdReason: string };
 
 /**
  * The one shown result a draft for this drug may be checked against, with its wording exactly as stored. Anything else is a hold: a conflict,
@@ -230,17 +240,17 @@ export function mapDraftResult(profile: GenomicProfileDto, knowledge: KnowledgeS
     genes.push({ gene: symbol, phenotype });
   }
 
-  const text = (key: string): string | null => {
-    const value: unknown = result.citation?.[key];
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
-  };
   const parsed = draftResultSchema.safeParse({
     drug: (check.name ?? guideline.drug).trim().toLowerCase(),
     strength: normalizeStrength(result.strength),
     genes,
     guidelineId: guideline.id,
-    guidelineVersion: text('guidelineVersion') ?? guideline.guidelineVersion,
-    locator: { table: text('table') ?? 'not recorded', row: text('row') ?? 'not recorded', column: text('column') },
+    guidelineVersion: citationField(result.citation, 'guidelineVersion') ?? guideline.guidelineVersion,
+    locator: {
+      table: citationField(result.citation, 'table') ?? 'not recorded',
+      row: citationField(result.citation, 'row') ?? 'not recorded',
+      column: citationField(result.citation, 'column'),
+    },
     recommendationText: result.recommendationText,
     implication: result.implication,
   });

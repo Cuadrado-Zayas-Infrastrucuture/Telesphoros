@@ -39,7 +39,7 @@ export function HomePatientSearch() {
       onSubmit={(event) => {
         event.preventDefault();
         if (exact) void navigate(`/patients/${exact}`);
-        else {
+        else if (!found || found.text !== text) {
           entered.current = true;
           submit();
         }
@@ -119,6 +119,7 @@ export function HomePatientSearch() {
           pending={found.loadingMore}
           pendingLabel="Loading matches…"
           onClick={() => {
+            entered.current = false;
             setExpanded(true);
             if (found.hasMore) more();
           }}

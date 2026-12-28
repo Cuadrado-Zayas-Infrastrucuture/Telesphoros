@@ -70,6 +70,26 @@ it('Enter on part of a code never opens a patient, even when only one matches', 
   expect(router.state.location.pathname).toBe('/workspace');
 });
 
+it('Enter on an already-loaded partial search does not auto-open a patient later when More matches loads page 2', async () => {
+  const exactPatient = { ...patient(7), label: 'SYN-7' };
+  const { box, field, router } = await openHome((url) =>
+    url.searchParams.get('page') === '2'
+      ? pageOf([exactPatient], 2, 21)
+      : pageOf(
+          Array.from({ length: 20 }, (_, index) => ({ ...patient(700 + index), label: `SYN-7${String(index).padStart(2, '0')}` })),
+          1,
+          21,
+        ),
+  );
+  await userEvent.type(field, 'SYN-7');
+  expect(await box.findAllByRole('link')).toHaveLength(5);
+  await userEvent.type(field, '{Enter}');
+  expect(router.state.location.pathname).toBe('/workspace');
+  await userEvent.click(box.getByRole('button', { name: 'More matches' }));
+  expect(await box.findByRole('link', { name: 'SYN-7' })).toBeVisible();
+  expect(router.state.location.pathname).toBe('/workspace');
+});
+
 it('forgets an Enter once the text changes: a whole code typed afterwards waits for its own Enter', async () => {
   const { box, field, router, searches } = await openHome((url) =>
     url.searchParams.get('labelContains') === 'SYN-204' ? pageOf([patient(204)]) : new Promise<Response>(() => undefined),

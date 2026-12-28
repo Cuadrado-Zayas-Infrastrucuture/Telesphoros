@@ -3,7 +3,7 @@ import { LIST_OUTCOMES } from './medicineList';
 import { knownOutcome } from './resultStatus';
 
 /** One drug and outcome among the results that no listed medication accounts for. */
-export interface OtherResult {
+interface OtherResult {
   key: string;
   name: string;
   outcome: (typeof LIST_OUTCOMES)[number];
@@ -14,7 +14,7 @@ export interface OtherResult {
 }
 
 /** A report held as a whole: it has no drug results, so nothing else on the tab would mention it. */
-export interface HeldReport {
+interface HeldReport {
   evaluationId: string;
   createdAt: string;
   message: string | null;

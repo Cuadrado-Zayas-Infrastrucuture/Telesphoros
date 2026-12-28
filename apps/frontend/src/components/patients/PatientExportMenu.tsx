@@ -8,7 +8,15 @@ import { useWords } from '@/lib/words/screens';
 export type PatientExport = 'consult' | 'handover';
 
 /** The one "Export" button (specs/066 5.1). It opens the choices; the chosen summary opens on the page, and nothing is copied or sent by choosing. */
-export function PatientExportMenu({ buttonRef, onChoose }: { buttonRef: Ref<HTMLButtonElement>; onChoose: (choice: PatientExport) => void }) {
+export function PatientExportMenu({
+  buttonRef,
+  canHandover = true,
+  onChoose,
+}: {
+  buttonRef: Ref<HTMLButtonElement>;
+  canHandover?: boolean;
+  onChoose: (choice: PatientExport) => void;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const words = useWords(PATIENT_PAGE_WORDS);
@@ -37,7 +45,7 @@ export function PatientExportMenu({ buttonRef, onChoose }: { buttonRef: Ref<HTML
   }, [open]);
   const choices: ReadonlyArray<{ key: PatientExport; label: string }> = [
     { key: 'consult', label: PGX_EXPORT_WORDS.openButton },
-    { key: 'handover', label: handover.openButton },
+    ...(canHandover ? [{ key: 'handover' as const, label: handover.openButton }] : []),
   ];
   return (
     <div ref={root} className="relative ml-auto">
