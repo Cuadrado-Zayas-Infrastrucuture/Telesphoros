@@ -13,7 +13,7 @@ type Needed = { resultId: string; drug: string };
  * is left out rather than listed as undecided: the queue never claims a decision is missing on a read it did not get.
  * Nothing renders while the histories are being read, or when none is needed.
  */
-export function DecisionsNeeded({ patientId, evaluations }: { patientId: string; evaluations: readonly EvaluationSummaryDto[] }) {
+export function DecisionsNeeded({ evaluations }: { evaluations: readonly EvaluationSummaryDto[] }) {
   const { apiFetch } = useAuth();
   const [needed, setNeeded] = useState<Needed[] | null>(null);
   useEffect(() => {
@@ -27,7 +27,7 @@ export function DecisionsNeeded({ patientId, evaluations }: { patientId: string;
         await Promise.all(
           candidates.map(async ({ evaluation, result }) => {
             try {
-              const history = await readDecisionHistory(apiFetch, result.id, evaluation.id, patientId, controller.signal);
+              const history = await readDecisionHistory(apiFetch, result.id, evaluation.id, evaluation.patientId, controller.signal);
               if (currentDecisionEntry(history) !== null) return null;
               // The decision panel's own condition for offering a new decision: its basis must be the active one.
               if (!basisIsActive(history)) return null;
@@ -44,7 +44,7 @@ export function DecisionsNeeded({ patientId, evaluations }: { patientId: string;
       cancelled = true;
       controller.abort();
     };
-  }, [apiFetch, patientId, evaluations]);
+  }, [apiFetch, evaluations]);
   if (!needed || needed.length === 0) return null;
   return (
     <section aria-label="Decisions needed" className="rounded-lg border border-border bg-panel p-4">

@@ -95,7 +95,7 @@ async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: Abort
     const settled = await Promise.all(
       allowed.map(async ({ evaluation, result }) => {
         try {
-          return await readDecisionHistory(apiFetch, result.id, evaluation.id, patientId, signal);
+          return await readDecisionHistory(apiFetch, result.id, evaluation.id, evaluation.patientId, signal);
         } catch (error) {
           if (isEnding(error)) throw error;
           fail('decisions');

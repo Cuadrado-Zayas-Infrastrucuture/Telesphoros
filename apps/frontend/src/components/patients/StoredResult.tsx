@@ -32,7 +32,8 @@ export function StoredResult({
   evaluation: EvaluationSummaryDto;
   result: EvaluationSummaryDto['results'][number];
   followupBusy: boolean;
-  onFollowup: (link: DecisionLink) => void;
+  /** Null where no follow-up can be linked: the decision is kept under another record of this patient, and the API links one only within a record. */
+  onFollowup: ((link: DecisionLink) => void) | null;
   /** The server refused a decision because the result changed: re-read the list. */
   onStale: () => void;
   /** Whether this result's detail is open. The list keeps one result selected at a time. */

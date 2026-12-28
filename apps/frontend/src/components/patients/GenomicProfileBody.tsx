@@ -9,6 +9,7 @@ import { MedicineBrowser } from '@/components/patients/MedicineBrowser';
 import { OtherResults } from '@/components/patients/OtherResults';
 import { Disclosure } from '@/components/ui/Disclosure';
 import { InfoButton } from '@/components/ui/InfoButton';
+import { usePatientEvaluations } from '@/hooks/usePatientEvaluations';
 import { useRecordedDecisions } from '@/hooks/useRecordedDecisions';
 import { coverageLine, NOTICE_WORDS, PROFILE_WORDS, summaryLine, VIEW_WORDS } from '@/lib/genomicProfileWords';
 import { useRecordingHeld } from '@/lib/patientIdentity';
@@ -26,7 +27,10 @@ export function GenomicProfileBody({ profile, patientId, visible, showResults }:
   const [sandbox, setSandbox] = useState<{ key: number; stop: string[]; add: string[] }>({ key: 0, stop: [], add: [] });
   const sandboxButton = useRef<HTMLButtonElement>(null);
   const held = useRecordingHeld();
-  const decided = useRecordedDecisions(patientId, profile.medications, showResults && !held && visible);
+  const reading = showResults && !held && visible;
+  // One read, for the results on no row below and for which record keeps each decision.
+  const stored = usePatientEvaluations(patientId, reading);
+  const decided = useRecordedDecisions(patientId, profile.medications, stored?.kind === 'loaded' ? stored.evaluations : [], reading && stored !== null);
   const openSandbox = (seed: { stop: string[]; add: string[] }) => {
     setSandbox((current) => ({ key: current.key + 1, ...seed }));
     setSandboxOpen(true);
@@ -63,7 +67,7 @@ export function GenomicProfileBody({ profile, patientId, visible, showResults }:
           )}
         </div>
         <MedicineBrowser profile={profile} decided={decided} onSimulateStop={(rxcui) => openSandbox({ stop: [rxcui], add: [] })}>
-          {showResults && <OtherResults patientId={patientId} profile={profile} visible={visible} />}
+          {showResults && <OtherResults profile={profile} read={stored} />}
         </MedicineBrowser>
       </div>
       <GenomicDrugCheck patientId={patientId} onTryAdding={(rxcui) => openSandbox({ stop: [], add: [rxcui] })} />

@@ -28,7 +28,7 @@ async function loadHandover(apiFetch: ApiFetch, patientId: string, label: string
   await Promise.all(
     current.map(async ({ evaluation, result }) => {
       try {
-        const history = await readDecisionHistory(apiFetch, result.id, evaluation.id, patientId, signal);
+        const history = await readDecisionHistory(apiFetch, result.id, evaluation.id, evaluation.patientId, signal);
         const noteRef = currentDecisionEntry(history)?.note ?? null;
         let note: DecisionNoteLoad = { status: 'none' };
         if (noteRef) {

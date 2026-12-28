@@ -84,33 +84,40 @@ import { bearer } from './helpers/tokens';
     expect((await get(c1, path)).entries).toEqual([expect.objectContaining({ id: saved.body.id, patientId: gone.patientId })]);
   });
 
-  it('refuses a follow-up on the surviving patient that is linked to a decision kept under the merged-away one', async () => {
+  it('links a follow-up only to a decision kept under the same record, on either side of the merge', async () => {
     const { c1, kept, gone } = await mergedPair();
     const decide = async (of: typeof kept) =>
       (await post(c1, `/evaluation-results/${of.result.id}/clinician-decisions`, decision(of.evaluation.id, of.patientId)).expect(201)).body.id as string;
-    const medication = (
-      await post(c1, `/patients/${kept.patientId}/medications`, {
-        requestId: randomUUID(),
-        rxcui: BUNDLED_DRUG_LIST!.entries[0]!.rxcui,
-        listVersion: BUNDLED_DRUG_LIST!.version,
-        status: 'active',
-        source: 'patient-reported',
-        startMonth: '2026-01',
-      }).expect(201)
-    ).body.id as string;
-    const followup = (decisionId: string | null) =>
-      post(c1, `/patients/${kept.patientId}/followups`, {
-        requestId: randomUUID(),
-        action: 'schedule',
-        medicationId: medication,
-        decisionId,
-        assessment: null,
-        note: 'Synthetic follow-up',
-        next: { date: '2099-01-01', timezone: 'America/Puerto_Rico', assignee: c1.sub },
-      });
-    // Control: the same follow-up linked to the surviving patient's own decision is taken.
-    await followup(await decide(kept)).expect(201);
-    await followup(await decide(gone)).expect(400);
+    const decisions = { kept: await decide(kept), gone: await decide(gone) };
+    for (const [page, own, foreign] of [
+      [kept, decisions.kept, decisions.gone],
+      [gone, decisions.gone, decisions.kept],
+    ] as const) {
+      const medication = (
+        await post(c1, `/patients/${page.patientId}/medications`, {
+          requestId: randomUUID(),
+          rxcui: BUNDLED_DRUG_LIST!.entries[0]!.rxcui,
+          listVersion: BUNDLED_DRUG_LIST!.version,
+          status: 'active',
+          source: 'patient-reported',
+          startMonth: '2026-01',
+        }).expect(201)
+      ).body.id as string;
+      const followup = (decisionId: string | null) =>
+        post(c1, `/patients/${page.patientId}/followups`, {
+          requestId: randomUUID(),
+          action: 'schedule',
+          medicationId: medication,
+          decisionId,
+          assessment: null,
+          note: 'Synthetic follow-up',
+          next: { date: '2099-01-01', timezone: 'America/Puerto_Rico', assignee: c1.sub },
+        });
+      await followup(foreign).expect(400);
+      // Controls: the same follow-up is taken with the record's own decision, and with none, which is what the page says to do instead.
+      await followup(own).expect(201);
+      await followup(null).expect(201);
+    }
   });
 
   it('keeps a medication under the patient it was written for: the merged-away patient’s is not listed on the surviving one', async () => {

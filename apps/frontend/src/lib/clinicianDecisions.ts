@@ -11,6 +11,7 @@ import {
   type EvaluationSummaryDto,
 } from '@telesphoros/shared-types';
 import { SubmitError, type ApiFetch } from './api';
+import { getPatient } from './patientDemographics';
 
 export const decisionLabels: Record<CdrResponse, string> = {
   accepted: 'Accepted',
@@ -74,20 +75,44 @@ export const basisIsActive = (history: Pick<ClinicianDecisionHistoryDto, 'basis'
 const path = (result: string) => `/api/v1/evaluation-results/${encodeURIComponent(result)}/clinician-decisions`;
 /** Report processing is off in this environment: a state, not a failure, so nothing offers a retry (specs/041 D4). */
 export const RESULTS_PROCESSING_OFF = 'Stored results are unavailable while report processing is disabled.';
+const RESULTS_UNREAD = 'Stored results could not be loaded. Please retry.';
+/**
+ * Whether these patient ids are one patient today. A merge rewrites no record, so each keeps the id it was written for; the patient's own read says
+ * which record it was merged into, and a merged group is one level deep. Two ids are the same patient only when both lead to the same surviving
+ * record. A record that cannot be read proves nothing: this throws, and the caller shows no result.
+ */
+async function samePatient(apiFetch: ApiFetch, ids: readonly string[], signal: AbortSignal): Promise<boolean> {
+  const records = await Promise.all(ids.map((id) => getPatient(apiFetch, id, signal)));
+  if (records.some((record, index) => record.id !== ids[index])) return false;
+  return new Set(records.map((record) => record.mergedInto ?? record.id)).size === 1;
+}
+/**
+ * One page of a patient's stored results. After a merge the API answers with the results of every record of the patient, each under its own
+ * record's id, so a result under another id is accepted only once `samePatient` has shown it is the same patient. Otherwise nothing is returned.
+ */
 export async function readPatientResults(apiFetch: ApiFetch, patient: string, page: number, signal: AbortSignal) {
   const response = await apiFetch(`/api/v1/evaluations?patientId=${encodeURIComponent(patient)}&page=${page}&pageSize=10`, { signal });
   if (!response.ok) {
     const failure = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null;
     throw new SubmitError(
-      response.status === 503 && failure?.error?.code === 'PIPELINE_DISABLED' ? RESULTS_PROCESSING_OFF : 'Stored results could not be loaded. Please retry.',
+      response.status === 503 && failure?.error?.code === 'PIPELINE_DISABLED' ? RESULTS_PROCESSING_OFF : RESULTS_UNREAD,
       response.status,
     );
   }
   const result = paginatedSchema(evaluationSummaryDtoSchema).parse(await response.json());
-  if (result.meta.page !== page || result.meta.pageSize !== 10 || result.data.some((item) => item.patientId !== patient))
-    throw new SubmitError('The stored results did not match this patient.');
+  const mismatch = () => new SubmitError('The stored results did not match this patient.');
+  if (result.meta.page !== page || result.meta.pageSize !== 10) throw mismatch();
+  const others = [...new Set(result.data.map((item) => item.patientId))].filter((id) => id !== patient);
+  if (others.length > 0) {
+    const same = await samePatient(apiFetch, [patient, ...others], signal).catch((caught: unknown) => {
+      // An ended session and an aborted read keep their own meaning; a record that could not be read leaves the results unread.
+      throw caught instanceof SubmitError ? new SubmitError(RESULTS_UNREAD, caught.status) : caught;
+    });
+    if (!same) throw mismatch();
+  }
   return result;
 }
+/** One result's decision history. `patient` is the evaluation's own patient id, which after a merge need not be the id of the page it is shown on. */
 export async function readDecisionHistory(apiFetch: ApiFetch, result: string, evaluation: string, patient: string, signal: AbortSignal) {
   const response = await apiFetch(path(result), { signal });
   if (!response.ok) {

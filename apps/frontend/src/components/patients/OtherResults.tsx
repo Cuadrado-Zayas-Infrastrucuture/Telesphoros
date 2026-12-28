@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { GenomicProfileDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
-import { usePatientEvaluations } from '@/hooks/usePatientEvaluations';
+import type { PatientEvaluations } from '@/hooks/usePatientEvaluations';
 import { when } from '@/lib/formatWhen';
 import { LIST_WORDS } from '@/lib/genomicProfileWords';
 import { otherResults } from '@/lib/otherResults';
@@ -19,11 +19,10 @@ const link = 'inline-flex min-h-control items-center font-medium text-primary un
  * to its stored result. A read that fails says so, and never looks like there is nothing more. While the patient's identity is unknown these wait
  * with the results they lead to.
  */
-export function OtherResults({ patientId, profile, visible }: { patientId: string; profile: GenomicProfileDto; visible: boolean }) {
+export function OtherResults({ profile, read }: { profile: GenomicProfileDto; read: PatientEvaluations | null }) {
   const id = useId();
   const held = useRecordingHeld();
   const identityWords = useWords(IDENTITY_TABLE);
-  const read = usePatientEvaluations(patientId, visible && !held);
   const [all, setAll] = useState(false);
   if (held) return <p className="text-sm text-muted-foreground">{identityWords.held}</p>;
   if (read === null)
