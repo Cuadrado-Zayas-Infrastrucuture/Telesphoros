@@ -199,7 +199,7 @@ function server(options: Partial<Stub> = {}) {
 }
 
 async function openResult(stub: ReturnType<typeof server>) {
-  renderApp(`/patients/${PATIENT}`, { signedInAs: ['clinician'], fetchImpl: stub.fetchImpl });
+  renderApp(`/patients/${PATIENT}?tab=history`, { signedInAs: ['clinician'], fetchImpl: stub.fetchImpl });
   return within(await screen.findByRole('region', { name: 'Stored result drugz' }));
 }
 /** Fills a deferral with a review-by date, optionally asking for the follow-up step, and saves. */
@@ -407,7 +407,7 @@ it('the decision form names its patient and drug, and says the review-by date cr
 // reflow and a screen reader's reading are checked by a person in a browser (specs/038, "What a reviewer should check by hand").
 it('the patient page with an open result, its evidence and the decision form open has no violation an automated check can find', async () => {
   const stub = server();
-  const { container } = renderApp(`/patients/${PATIENT}`, { signedInAs: ['clinician'], fetchImpl: stub.fetchImpl });
+  const { container } = renderApp(`/patients/${PATIENT}?tab=history`, { signedInAs: ['clinician'], fetchImpl: stub.fetchImpl });
   const result = within(await screen.findByRole('region', { name: 'Stored result drugz' }));
   await userEvent.click(await result.findByRole('button', { name: 'Record decision' }));
   await result.findByRole('form', { name: 'Record decision' });
@@ -431,7 +431,7 @@ it('a result row opens and closes from the keyboard, and says which state it is 
 
 it('a reviewer reads the result, its evidence and the decision history, and is offered no way to record', async () => {
   const stub = server();
-  renderApp(`/patients/${PATIENT}`, {
+  renderApp(`/patients/${PATIENT}?tab=history`, {
     signedInAs: ['reviewer'],
     fetchImpl: vi.fn<typeof fetch>(async (url, init) => {
       const at = new URL(String(url), 'http://synthetic');

@@ -82,7 +82,7 @@ export function AuthProvider({ client, apiBaseUrl, children, fetchImpl }: AuthPr
     updatePreferredName(null);
   }, []);
 
-  const currentPath = () => `${window.location.pathname}${window.location.search}`;
+  const currentPath = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
   const signIn = useCallback((returnTo?: string) => client.signIn(returnTo ?? currentPath()), [client]);
 
