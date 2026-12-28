@@ -228,7 +228,7 @@ const settled = async () => {
   await waitFor(() => expect(section.queryByText('Loading stored results…')).toBeNull());
   return section;
 };
-/** The results listed, by name: a failed check on the elements themselves would print the whole page, and hang. */
+/** The names of the results listed. */
 const listed = (section: Awaited<ReturnType<typeof settled>>) =>
   section.queryAllByRole('region', { name: /^Stored result / }).map((region) => region.getAttribute('aria-label'));
 /** The one result a link opened, once its decision history is read. */
