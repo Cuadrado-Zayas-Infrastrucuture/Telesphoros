@@ -165,6 +165,7 @@ export const KNOWLEDGE_PROJECTION_TABLES = [
   'knowledge_alleles',
   'knowledge_guidelines',
   'knowledge_recommendation_cells',
+  'knowledge_modifier_sets',
   'knowledge_gene_modifiers',
 ] as const;
 

@@ -9,6 +9,7 @@ export interface ZoneKSqlClient {
 
 function highestSchemaVersion(maps: readonly GeneMapFile[], guidelines: readonly GuidelineFile[]): string {
   const versions = [...maps, ...guidelines].map((file) => file.schemaVersion);
+  if (versions.includes('1.5')) return '1.5';
   if (versions.includes('1.4')) return '1.4';
   if (versions.includes('1.3')) return '1.3';
   return '1.2';
@@ -97,16 +98,17 @@ export async function projectKnowledgeSetWithClient(client: ZoneKSqlClient, know
       const verified = row.verification.state === 'verified';
       await client.query(
         `INSERT INTO knowledge_recommendation_cells (
-           knowledge_set_id, guideline_id, cell_ordinal, when_phenotypes, strength, verification_state,
+           knowledge_set_id, guideline_id, cell_ordinal, when_phenotypes, when_predicates, strength, verification_state,
            origin, locator, recommendation_text, implication
          )
-         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8::jsonb, $9, $10)
+         VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11)
          ON CONFLICT (knowledge_set_id, guideline_id, cell_ordinal) DO NOTHING`,
         [
           knowledge.id,
           guideline.id,
           ordinal,
           JSON.stringify(row.when),
+          row.whenPredicates ? JSON.stringify(row.whenPredicates) : null,
           row.strength,
           row.verification.state,
           row.origin ?? null,
@@ -126,6 +128,13 @@ export async function projectKnowledgeSetWithClient(client: ZoneKSqlClient, know
 export async function projectGeneModifiersWithClient(client: ZoneKSqlClient, modifierSet: GeneModifierSet, lists: readonly GeneModifierListFile[]): Promise<void> {
   const listById = new Map(lists.map((list) => [list.id, list] as const));
   const infoById = new Map(modifierSet.files.map((info) => [info.id, info] as const));
+
+  await client.query(
+    `INSERT INTO knowledge_modifier_sets (id)
+     VALUES ($1)
+     ON CONFLICT (id) DO NOTHING`,
+    [modifierSet.id],
+  );
 
   for (const modifier of modifierSet.allModifiers()) {
     const sourceList = listById.get(modifier.listId);
