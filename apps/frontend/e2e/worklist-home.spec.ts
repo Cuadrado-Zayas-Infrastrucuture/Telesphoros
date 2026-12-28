@@ -107,21 +107,22 @@ async function openWorklist(page: Page, colorScheme: 'light' | 'dark') {
   await openWorkspaceNavigation(page);
   await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Home', exact: true }).click();
   await expect(page).toHaveURL(/\/workspace$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
   const held = page.getByRole('region', { name: 'Held results' });
-  await expect(held.getByRole('link', { name: `Open held result for ${patient.label}` })).toBeVisible();
+  await expect(held.getByRole('link', { name: new RegExp(`^${patient.label} `) })).toBeVisible();
   return { patient, held };
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the worklist reads at this width in the ${colorScheme} theme: both sections, no sideways scroll, no WCAG A/AA violation`, async ({ page }) => {
     const { patient, held } = await openWorklist(page, colorScheme);
-    await expect(held.getByText('A needed gene result is missing. Ask the laboratory for it.')).toBeVisible();
-    await expect(held.getByText('3 held results in all. Each patient’s page lists their own.')).toBeVisible();
+    await expect(held.getByText('A needed gene result is missing.', { exact: true })).toBeVisible();
+    await expect(held.getByText('Ask the laboratory for it.', { exact: true })).toBeVisible();
+    await expect(held.getByRole('link', { name: 'View all 3 held results' })).toBeVisible();
     const updates = page.getByRole('region', { name: 'Guidelines updated' });
-    await expect(updates.getByRole('link', { name: `Open guideline update for ${patient.label}` })).toBeVisible();
+    await expect(updates.getByRole('link', { name: new RegExp(`^${patient.label} `) })).toBeVisible();
     const followups = page.getByRole('region', { name: 'Follow-ups assigned to you' });
-    await expect(followups.getByRole('link', { name: `Open follow-up for ${patient.label}, drugone` })).toBeVisible();
+    await expect(followups.getByRole('link', { name: `${patient.label} Follow up on drugone Overdue, Nov 1, 2026` })).toBeVisible();
     await expect(followups.getByText('Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await axeViolations(page)).toEqual([]);
@@ -147,10 +148,10 @@ test('every control on the worklist is a 44 px target, and its headings start at
   for (let i = 1; i < levels.length; i++) expect(levels[i]! - levels[i - 1]!).toBeLessThanOrEqual(1);
 });
 
-test('by keyboard: from the quick actions to a held result, and Enter opens the patient', async ({ page }) => {
+test('by keyboard: from the patient search to a held result, and Enter opens the patient', async ({ page }) => {
   const { patient, held } = await openWorklist(page, 'light');
-  await page.getByRole('group', { name: 'Start here' }).getByRole('link', { name: 'Find a patient' }).focus();
-  const target = held.getByRole('link', { name: `Open held result for ${patient.label}` });
+  await page.getByRole('main').getByRole('textbox', { name: 'Find a patient' }).focus();
+  const target = held.getByRole('link', { name: new RegExp(`^${patient.label} `) });
   for (let step = 0; step < 20 && !(await target.evaluate((el) => el === document.activeElement)); step++) await page.keyboard.press('Tab');
   await expect(target).toBeFocused();
   await page.keyboard.press('Enter');

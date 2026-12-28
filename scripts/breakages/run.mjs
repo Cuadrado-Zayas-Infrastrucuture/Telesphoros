@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { outcomeOf } from './outcome.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -80,8 +81,8 @@ for (const entry of chosen) {
     writeFileSync(path, original);
   }
   if (readFileSync(path, 'utf8') !== original) throw new Error(`${entry.file} was not restored; stop and check the tree`);
-  // Caught: the command failed and its output names the guarding test. Red elsewhere: it failed, but not (visibly) on that test.
-  const outcome = broken.status === 0 ? 'SURVIVED' : broken.output.includes(entry.expectRed) ? 'caught' : 'red-elsewhere';
+  // Caught: the command failed and the guarding test is among the failures. Red elsewhere: it failed, but not (visibly) on that test.
+  const outcome = outcomeOf(broken, entry.expectRed);
   results.push({ id: entry.id, outcome, seconds: broken.seconds, tail: outcome === 'caught' ? undefined : broken.output.slice(-2000) });
   console.error(`${entry.id}: ${outcome} (${broken.seconds}s)`);
 }

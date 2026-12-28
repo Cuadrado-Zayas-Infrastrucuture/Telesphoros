@@ -59,6 +59,7 @@ describe('the lab-report pipeline routes', () => {
       'GET /api/v1/evaluation-requests/:id',
       'GET /api/v1/evaluation-results/:id/acknowledgements',
       'GET /api/v1/evaluation-results/:id/clinician-decisions',
+      'GET /api/v1/evaluation-results/undecided',
       'GET /api/v1/evaluations',
       'GET /api/v1/evaluations/:id',
       'GET /api/v1/evaluations/:id/knowledge-diff',

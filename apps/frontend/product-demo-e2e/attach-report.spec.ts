@@ -96,5 +96,5 @@ test('Settings opens as a page, with Back to home', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('settings-page.png') });
   await page.getByRole('link', { name: 'Back to home', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
 });

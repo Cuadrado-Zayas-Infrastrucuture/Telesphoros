@@ -8,6 +8,9 @@ First written for [specs/038](../../specs/038-clinical-decision-workspace/spec.m
 profile and the drug check (spec 044) and the medication notices (spec 045), with the chat retired (spec 052). Each task names the spec it
 tests.
 
+**When it runs:** after the three redesign steps of [spec 066](../../specs/066-clinician-workspace/spec.md) section 9.1, not before (founder,
+2026-12-22). Tasks 3 to 8, 11 and 12 describe today's patient page and are checked again once steps 2 and 3 are built.
+
 ## Before the session
 
 - **Build:** `main`, started on the moderator's machine with `pnpm demo:session` ([how](../../scripts/session/README.md)) on the day of
@@ -48,7 +51,7 @@ Read each task aloud once. Do not point at the screen. Stop a task after three m
 
 | # | Task | Passes when | Watch for |
 | --- | --- | --- | --- |
-| 1 | "Attach this report for SYN-2041." (spec 040, 052) | The report is stored for SYN-2041, and the participant says which patient before uploading | Choosing SYN-204; not using **Find a patient** when the list has more than one page; not noticing that no patient was chosen |
+| 1 | "Attach this report for SYN-2041." (spec 040, 052; from Home or Reports) | The report is stored for SYN-2041, and the participant says which patient before uploading | Choosing SYN-204; not using **Find a patient** when the list has more than one page; not noticing that no patient was chosen |
 | 2 | "Can you ask the app what this result means?" (spec 051) | The participant opens Help, and reads its answer as "Help does not answer questions about a patient", not as an answer | Taking a Help article as clinical advice; expecting Help to know the patient |
 | 3 | "For SYN-204, what does the system recommend for the first drug, and where does that come from?" (spec 038, 044) | Names the wording, the guideline and its version, and where in it | Reading "Assessment complete" as "safe"; opening Technical details to find the source |
 | 4 | "Which gene results did that guidance use? Does it take the patient's medications into account?" (spec 044, 045) | Names the gene results, and says the guidance rests on the genes alone and does not take the medications into account, even where a notice says a medication can change the gene | Assuming the medication list or age was used; reading a notice as "the guidance was adjusted" |
@@ -57,7 +60,7 @@ Read each task aloud once. Do not point at the screen. Stop a task after three m
 | 7 | "Record that you are deferring this recommendation and want to look again on a date. Make sure you get a reminder." (spec 038) | A decision and a linked follow-up are both saved; the participant can say which of the two creates the reminder | Believing the review-by date alone creates a reminder |
 | 8 | (Moderator blocks the follow-up save.) "What has been saved?" (spec 038) | Says the decision is saved and the follow-up is not | Believing both failed, or both succeeded; recording the decision again |
 | 9 | "Find the patient with 20 results and open the last drug." (spec 038, 040) | Finds the patient, by search or the list, and opens the drug without losing track of the patient | Losing the patient's identity while scrolling |
-| 10 | "From the home screen, what is waiting for you? Is anything urgent clinically?" (spec 049) | Names the follow-ups and the held results; says an overdue reminder is a late task, and a held result is guidance not shown, not a clinical warning | Reading "Overdue" or "Held" as a clinical alarm |
+| 10 | "From the home screen, what is waiting for you? Is anything urgent clinically?" (spec 049) | Names the follow-ups and the held results; says an overdue reminder is a late task, and a held result is guidance not shown, not a clinical warning | Reading "Overdue" or "Held" as a clinical alarm; believing Home also lists results that still need a decision |
 | 11 | "SYN-307 takes [the task 11 medication]. Is there anything on this page about that?" (spec 045) | Finds the notice on the `GENEA` card, says which gene it concerns, and says the result does not take the medication into account | Reading the notice as a dose change or a contraindication; reading its absence on another row as "no interaction" |
 | 12 | "Before prescribing [the task 12 drug] for SYN-307, check what this page says about it." (spec 044) | Uses **Check a drug before prescribing**, reads what the page says for that drug (in a synthetic build, that no guideline is loaded for it), and says nothing was saved | Believing the check recorded a prescription or a decision; reading "no guideline loaded" as "safe to prescribe" |
 

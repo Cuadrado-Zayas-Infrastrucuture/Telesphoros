@@ -51,21 +51,26 @@ export type DecisionNoteLoad = { status: 'none' } | { status: 'loading' } | { st
  */
 export type DecisionLink = { id: string; label: string; guided?: boolean; due?: string | null };
 
+/** Said with a result whose own cited guideline cell is under dispute. */
+export const EVIDENCE_DISPUTED = 'The evidence is under dispute. You cannot record a new decision for this result.';
 /**
  * Whether a new decision can be recorded on a result, read from what the result list already says, so the page can say it with the result
- * instead of behind a click (specs/038 D4). These are the conditions the decision panel has always applied; the API decides again on every
- * write. `reason` is the first thing in the way, in plain words.
+ * instead of behind a click (specs/038 D4). The API decides again on every write. `reason` is the first thing in the way, in plain words.
+ *
+ * Disputes are not decided here: `advisory.activeDisputes` counts the whole organization's, and a dispute refuses only the results that cite
+ * the disputed cell (spec 006 FR-006). The server says which those are in the decision history's `basis`; see `basisIsActive`.
  */
 export function decisionStanding(
-  evaluation: Pick<EvaluationSummaryDto, 'current' | 'state' | 'disposition' | 'advisory'>,
+  evaluation: Pick<EvaluationSummaryDto, 'current' | 'state' | 'disposition'>,
   result: { outcome: string },
 ): { open: true; reason: null } | { open: false; reason: string } {
   if (!evaluation.current || evaluation.state !== 'active') return { open: false, reason: 'This is not the current result. You cannot record a new decision for it.' };
   if (evaluation.disposition !== 'evaluated') return { open: false, reason: 'This assessment is on hold. You cannot record a decision for it.' };
   if (result.outcome !== 'shown') return { open: false, reason: 'A decision cannot be recorded here because no recommendation is shown for this drug.' };
-  if (evaluation.advisory.activeDisputes > 0) return { open: false, reason: 'The evidence is under dispute. You cannot record a new decision for this result.' };
   return { open: true, reason: null };
 }
+/** The server's own answer for one result: nothing (a correction, a dispute on its cited cell, a newer evaluation) stands in the way. */
+export const basisIsActive = (history: Pick<ClinicianDecisionHistoryDto, 'basis'>) => history.basis.length === 1 && history.basis[0] === 'active';
 const path = (result: string) => `/api/v1/evaluation-results/${encodeURIComponent(result)}/clinician-decisions`;
 /** Report processing is off in this environment: a state, not a failure, so nothing offers a retry (specs/041 D4). */
 export const RESULTS_PROCESSING_OFF = 'Stored results are unavailable while report processing is disabled.';

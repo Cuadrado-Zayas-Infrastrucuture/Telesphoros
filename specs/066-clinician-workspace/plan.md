@@ -23,8 +23,9 @@ Next migration at the time of writing: 0086. Check again when each slice starts.
 | Slice | Delivers | Touches | Waits for |
 | --- | --- | --- | --- |
 | **S1** | Lab order list fixed; `/lab-orders` page | Backend read, frontend | Approval |
-| **S2** | Patient tabs, medicine list and open medicine | Frontend only | CW-D1, CW-D7 |
-| **S3** | Decision beside the medicine, side menu | Frontend only | S2; CW-D6 |
+| **Step 1** | Simpler Home, side menu, search of every patient (spec 9.1) | Frontend only | Approved 2026-12-22 |
+| **S2** | Patient tabs, medicine list and open medicine | Frontend only | CW-D1; approval after step 1 |
+| **S3** | Decision beside the medicine | Frontend only | S2 |
 | **S4** | Request records | Migration, ledger, API | CW-D4, CW-D5 |
 | **S5** | Note to the prescriber, reply, filled-in decision, working view | Frontend | S3, S4; CW-D2, CW-D3; signed words |
 | **S6** | Asking the lab; Home lines | Frontend | S2, S4; signed words |

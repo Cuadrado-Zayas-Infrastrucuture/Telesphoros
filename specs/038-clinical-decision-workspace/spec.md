@@ -40,7 +40,8 @@ Findings F08 and F09 of the audit have no public contract and are not part of th
   can be done here.
 - **D4, a result's action is visible with the result (F03).** The stored results load with the patient page. Each result shows, without
   a click, either the way to record a decision or the reason none can be recorded. Decision history stays behind its disclosure, and so
-  does the wording of a result that is not current.
+  does the wording of a result that is not current. *Amended 2026-12-22 (founder):* a dispute is a reason only for the results that cite
+  the disputed guideline cell, as spec 006 FR-006 says, not for every result in the organization.
 - **D5, a citation is read, not dumped (F04).** The guideline, its version, the table, row and column, and the verification state are
   shown as labelled lines, each only when the stored citation carries it; a part it does not carry reads "not recorded", and nothing is
   taken from the knowledge loaded now. The link to the source is offered only when it is an `https` address. Codes, hashes and the stored
@@ -143,3 +144,8 @@ the local preview pages (`/local-*`), which keep their own behaviour; enabling d
 No browser can run in the session that built this, so rendered screens were not inspected: light and dark themes, 1280×800 and narrow
 widths, enlarged text, a 20-medicine patient, keyboard order and focus return. The Playwright specs that name the changed controls were
 updated by reading, not by running.
+
+## Amended on 2026-12-22
+
+D19's Home section now shows five follow-ups instead of three, always with a link to all of them, because the side menu no longer lists
+Follow-ups ([spec 066](../066-clinician-workspace/spec.md) CW-D6). The time zone shows on the follow-up, not on Home.
