@@ -21,7 +21,7 @@ async function signInAndMakePatients(page: Page, count: number) {
   return { prefix, labels };
 }
 
-test('finds the oldest of 25 patients, which is not on the loaded page, with Search all patients', async ({ page }) => {
+test('finds the oldest of 25 patients, which is not on the loaded page, by typing alone', async ({ page }) => {
   const { prefix, labels } = await signInAndMakePatients(page, 25);
   const oldest = labels[0]!;
   await openPatients(page);
@@ -30,8 +30,7 @@ test('finds the oldest of 25 patients, which is not on the loaded page, with Sea
 
   const field = roster.getByRole('textbox', { name: 'Find a patient' });
   await field.fill(oldest);
-  await expect(roster.getByText('No match among loaded patients. Search all patients to keep looking.')).toBeVisible();
-  await roster.getByRole('button', { name: 'Search all patients' }).click();
+  // Spec 040 D4 as amended: typing alone reaches the server, with nothing to press.
   await expect(roster.getByRole('link', { name: oldest, exact: true })).toBeVisible();
   await expect(roster.getByText('Searched all patients: 1 match.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -49,7 +48,7 @@ test('finds the oldest of 25 patients, which is not on the loaded page, with Sea
   // Clearing the text returns to the loaded list.
   await field.fill('');
   await expect(roster.getByRole('button', { name: 'More patients' })).toBeVisible();
-  await expect(roster.getByText(/^Typing looks through the \d+ patients loaded so far\./)).toBeVisible();
+  await expect(roster.getByText('Typing searches every patient.', { exact: true })).toBeVisible();
 });
 
 test('by keyboard: type a label, Enter searches, Tab reaches the match and Enter opens the patient', async ({ page }) => {
@@ -64,6 +63,23 @@ test('by keyboard: type a label, Enter searches, Tab reaches the match and Enter
   const match = roster.getByRole('link', { name: oldest, exact: true });
   await expect(match).toBeVisible();
   await match.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: oldest })).toBeVisible();
+});
+
+test('from Home: typing finds the oldest of 25 patients, and the match, or the whole code and Enter, opens it (spec 066)', async ({ page }) => {
+  const { labels } = await signInAndMakePatients(page, 25);
+  const oldest = labels[0]!;
+  const search = page.getByRole('main').getByRole('search');
+  await search.getByRole('textbox', { name: 'Find a patient' }).fill(oldest);
+  await expect(search.getByText('Searched all patients: 1 match.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await axeViolations(page)).toEqual([]);
+  await search.getByRole('link', { name: oldest, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: oldest })).toBeVisible();
+  // In a hurry: the whole code and Enter, nothing else.
+  await page.goBack();
+  await search.getByRole('textbox', { name: 'Find a patient' }).fill(oldest);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: oldest })).toBeVisible();
 });

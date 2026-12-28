@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
-import { Button } from '@/components/ui/Button';
+import { HomeFailure } from '@/components/workspace/HomeFailure';
+import { HomeRow } from '@/components/workspace/HomeRow';
+import { HomeSection } from '@/components/workspace/HomeSection';
 import { KNOWLEDGE_DIFF_WORDS } from '@/lib/knowledgeDiffWords';
 import { readKnowledgeUpdates, type KnowledgeUpdates } from '@/lib/knowledgeUpdates';
 import { KnowledgeUpdateHeadline } from './KnowledgeUpdateHeadline';
@@ -31,43 +32,36 @@ export function HomeKnowledgeUpdates() {
   const current = result?.attempt === attempt ? result : null;
   const updates = current?.updates;
 
+  const rows = updates?.state === 'listed' ? updates.rows : [];
+
   return (
-    <section aria-label={KNOWLEDGE_DIFF_WORDS.worklistHeading} className="flex w-full flex-col gap-2 text-sm">
-      <h2 className="font-medium">{KNOWLEDGE_DIFF_WORDS.worklistHeading}</h2>
+    <HomeSection name={KNOWLEDGE_DIFF_WORDS.worklistHeading} quiet={rows.length === 0}>
       {current?.failed ? (
-        <>
-          <p>{KNOWLEDGE_DIFF_WORDS.worklistFailed}</p>
-          <Button variant="outline" size="sm" className="self-start" onClick={() => setAttempt((value) => value + 1)}>
-            {KNOWLEDGE_DIFF_WORDS.worklistRetry}
-          </Button>
-        </>
+        <HomeFailure retry={KNOWLEDGE_DIFF_WORDS.worklistRetry} onRetry={() => setAttempt((value) => value + 1)}>
+          {KNOWLEDGE_DIFF_WORDS.worklistFailed}
+        </HomeFailure>
       ) : !updates ? (
         <p className="text-muted-foreground">{KNOWLEDGE_DIFF_WORDS.worklistLoading}</p>
       ) : updates.state === 'off' ? (
         <p className="text-muted-foreground">{KNOWLEDGE_DIFF_WORDS.worklistOff}</p>
-      ) : updates.rows.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="text-muted-foreground">{KNOWLEDGE_DIFF_WORDS.worklistEmpty}</p>
       ) : (
         <>
           <ul className="divide-y divide-divider">
-            {updates.rows.map((row) => (
-              <li key={row.evaluationId} className="flex flex-col py-1">
-                <Link
-                  className="inline-flex min-h-control items-center font-medium underline-offset-2 wrap-anywhere hover:underline"
-                  to={`/patients/${row.patientId}#patient-results`}
-                  aria-label={`Open guideline update for ${row.label ?? row.patientId}`}
-                >
-                  <span className={row.label ? 'slashed-zero' : 'font-mono text-xs'}>{row.label ?? row.patientId}</span>
-                </Link>
-                <KnowledgeUpdateHeadline evaluationId={row.evaluationId} />
-              </li>
+            {rows.map((row) => (
+              <HomeRow
+                key={row.evaluationId}
+                to={`/patients/${row.patientId}#patient-results`}
+                who={row.label ?? row.patientId}
+                isIdentifier={!row.label}
+                what={<KnowledgeUpdateHeadline evaluationId={row.evaluationId} />}
+              />
             ))}
           </ul>
-          {updates.total > updates.rows.length && (
-            <p className="text-muted-foreground">{updates.total} evaluations with updated guidelines in all. Each patient’s page lists their own.</p>
-          )}
+          {updates.total > rows.length && <p className="text-muted-foreground">{updates.total} evaluations with updated guidelines in all. Each patient’s page lists their own.</p>}
         </>
       )}
-    </section>
+    </HomeSection>
   );
 }

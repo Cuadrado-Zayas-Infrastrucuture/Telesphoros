@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowUpFromLine, RefreshCw } from 'lucide-react';
-import { reportDtoSchema, type PatientDto, type ReportDto } from '@telesphoros/shared-types';
+import type { PatientDto, ReportDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { WRITER_ROLES } from '@/auth/roles';
 import { Button } from '@/components/ui/Button';
@@ -12,12 +12,14 @@ import { PatientFilter } from '@/components/reports/PatientFilter';
 import { ReportRecordsTable } from '@/components/reports/ReportRecordsTable';
 import { ReportDetails } from '@/components/ReportDetails';
 import { ReportStages } from '@/components/ReportStages';
+import { RemoveUnfinishedReport } from '@/components/workspace/RemoveUnfinishedReport';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { usePatientOptions } from '@/hooks/usePatientOptions';
 import { BackToHomeLink } from '@/components/layout/BackToHomeLink';
 import { useReportDownload } from '@/hooks/useReportDownload';
 import { useReportList } from '@/hooks/useReportList';
 import { ownedStorageMode } from '@/lib/storageMode';
+import { onReportsChanged } from '@/lib/workspaceEvents';
 
 export default function ReportsPage() {
   usePageTitle('Reports');
@@ -38,23 +40,7 @@ export default function ReportsPage() {
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const pageSearch = useRef<HTMLInputElement>(null);
   const reportsHeading = useRef<HTMLHeadingElement>(null);
-  const selectionTrigger = useRef<HTMLButtonElement | null>(null);
-
-  // Specs/034: a Recents row in the sidebar opens its report here. The row hands over the report it already read, so nothing is fetched again.
-  // Read once per navigation, during render (react.dev "adjusting state when a prop changes"). The details open once the first page has loaded:
-  // on /workspace this page sits in a drawer that opens after it mounts, and a details panel opened sooner would stay behind that drawer.
-  const location = useLocation();
-  const [openedFrom, setOpenedFrom] = useState<string | null>(null);
-  const [handedOver, setHandedOver] = useState<ReportDto | null>(null);
-  if (openedFrom !== location.key) {
-    setOpenedFrom(location.key);
-    const opened = reportDtoSchema.safeParse((location.state as { report?: unknown } | null)?.report);
-    setHandedOver(opened.success ? opened.data : null);
-  }
-  if (handedOver && reports) {
-    setHandedOver(null);
-    setSelected(handedOver);
-  }
+  const selectionTrigger = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (selected) detailHeading.current?.focus();
@@ -95,6 +81,13 @@ export default function ReportsPage() {
     if (clearPatient) setFilterPatient(null);
     loadReports(page, clearPatient ? '' : request.patientId);
   }
+  // A report was removed here, or an upload left on another page has ended. The row that opened the details may be gone, so focus goes to the heading.
+  const reportsChanged = useEffectEvent(() => {
+    setStagesRefresh((current) => current + 1);
+    loadReports(request.page);
+    selectionTrigger.current = reportsHeading.current;
+  });
+  useEffect(() => onReportsChanged(() => reportsChanged()), []);
   function patientLabel(id: string) {
     return filterPatient?.id === id ? filterPatient.label : patients?.data.find((patient) => patient.id === id)?.label;
   }
@@ -228,6 +221,7 @@ export default function ReportsPage() {
                 downloadError={downloadError?.id === selected.id ? downloadError.message : undefined}
                 onDownload={download}
               />
+              {!selected.fileUploaded && <RemoveUnfinishedReport key={selected.id} reportId={selected.id} filename={selected.filename} />}
             </section>
           )}
         </ContextDrawer>

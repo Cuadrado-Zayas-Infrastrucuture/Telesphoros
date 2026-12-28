@@ -37,9 +37,11 @@ test('add a patient with demographics and a medication, then attach a synthetic 
   await page.screenshot({ path: test.info().outputPath('new-patient.png') });
   await page.getByRole('button', { name: 'Create patient', exact: true }).click();
   await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'History' }).click(); // specs/066 5.1: the demographics are on the History tab
   await expect(page.getByRole('region', { name: 'Demographics' }).getByText('Synthetic', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Demographics' }).getByText('Example', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Medications', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Medications' }).click();
+  await expect(page.getByRole('heading', { name: 'Medications', exact: true, level: 2 })).toBeVisible();
   const medications = page.getByRole('region', { name: 'Medications' });
   await medications.getByRole('button', { name: 'Add medication' }).click();
   await medications.getByRole('combobox', { name: 'Drug', exact: true }).fill('hydralaz');
@@ -96,5 +98,5 @@ test('Settings opens as a page, with Back to home', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('settings-page.png') });
   await page.getByRole('link', { name: 'Back to home', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
 });

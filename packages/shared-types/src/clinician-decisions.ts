@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paginatedSchema, paginationQuerySchema } from './pagination';
 
 /**
  * Clinician result decisions (specs/006-clinician-decision-records, slice D01b).
@@ -159,6 +160,44 @@ export const clinicianDecisionHistoryDtoSchema = z.strictObject({
   actionable: z.literal(false),
 });
 export type ClinicianDecisionHistoryDto = z.infer<typeof clinicianDecisionHistoryDtoSchema>;
+
+/** `GET /evaluation-results/undecided`. No filter by person: every clinician of the organization sees the same list. */
+export const undecidedResultsQuerySchema = paginationQuerySchema.refine((query) => Number.isSafeInteger((query.page - 1) * query.pageSize), {
+  path: ['page'],
+  message: 'Page offset is too large.',
+});
+export type UndecidedResultsQuery = z.infer<typeof undecidedResultsQuerySchema>;
+
+/**
+ * One patient with results that still need a decision. `results` names the first three in stored order, never by strength; `resultCount` counts all.
+ * `patientId` is the surviving record of a merged patient, so a result can belong to an evaluation stored under another patient id.
+ */
+export const undecidedPatientDtoSchema = z.strictObject({
+  patientId: z.uuid(),
+  label: z.string(),
+  resultCount: z.number().int().min(1),
+  results: z
+    .array(
+      z.strictObject({
+        resultId: z.uuid(),
+        evaluationId: z.uuid(),
+        drug: z.string(),
+        /** Whether the guidelines it was made with are still the loaded ones (as an evaluation's advisory says). */
+        knowledgeStatus: z.enum(['same', 'changed', 'unknown']),
+      }),
+    )
+    .min(1)
+    .max(3),
+});
+export type UndecidedPatientDto = z.infer<typeof undecidedPatientDtoSchema>;
+
+/** `meta.total` counts patients. `disputedResults` are not listed: no decision can be recorded while the cell they cite is under dispute. */
+export const undecidedResultsResponseSchema = paginatedSchema(undecidedPatientDtoSchema).extend({
+  counts: z.strictObject({ results: z.number().int().min(0), disputedResults: z.number().int().min(0) }),
+  clinicalUse: z.literal('not-approved'),
+  actionable: z.literal(false),
+});
+export type UndecidedResultsResponse = z.infer<typeof undecidedResultsResponseSchema>;
 
 /**
  * The current decision (data-model.md section 4): walk back from the head; an `entered-in-error` entry removes the entry it follows; the

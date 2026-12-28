@@ -24,7 +24,7 @@ import type {
   QuarantineEntry,
 } from './ledger-records';
 import type { DisputeStatusValue } from '@telesphoros/shared-types';
-import type { ClinicianDecisionInput, ResultBasis } from './clinician-decisions';
+import type { ClinicianDecisionInput, LoadedKnowledgeSetIds, ResultBasis, UndecidedResultsPage } from './clinician-decisions';
 import type { ResultAcknowledgementInput } from './result-acknowledgements';
 import type { Page, PageRequest } from './records';
 
@@ -180,6 +180,9 @@ export abstract class LedgerRecordsRepository {
   abstract insertClinicianDecision(tenantId: string, actor: string, input: ClinicianDecisionInput): Promise<InsertResult>;
   /** The result's whole history, oldest first, and its basis now; undefined when the tenant has no such result. */
   abstract clinicianDecisionHistory(tenantId: string, resultId: string): Promise<{ basis: ResultBasis; entries: Projected[] } | undefined>;
+
+  /** Results waiting for a decision, by patient, the longest waiting first. Read only; the rules are in postgres/undecided-results.ts. */
+  abstract undecidedResults(tenantId: string, loaded: LoadedKnowledgeSetIds, page: PageRequest): Promise<UndecidedResultsPage>;
 
   /** Spec 019 D02a. Raises the refusals in result-acknowledgements.ts; a replay of a stored request returns it with `created: false`. */
   abstract insertResultAcknowledgement(tenantId: string, actor: string, input: ResultAcknowledgementInput): Promise<InsertResult>;

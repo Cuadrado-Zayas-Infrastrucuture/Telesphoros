@@ -261,7 +261,6 @@ test('a different verified caller after a 401 never sees or replays the previous
   await page.getByRole('button', { name: /Sign in as hal\b/ }).click();
   await page.waitForURL('**/reports/upload');
   await expect(page.getByRole('heading', { level: 1, name: 'Attach a report' })).toBeVisible();
-  // The panel's Recents lists the newest reports, this one included: the recovery notice is what must not name it.
   await expect(page.getByRole('main').getByText('previous-caller.json', { exact: true })).toHaveCount(0);
   await expect(page.getByText('An upload was interrupted')).toHaveCount(0);
   expect(await page.evaluate(key => sessionStorage.getItem(key), RECOVERY_KEY)).toBeNull();
@@ -285,7 +284,6 @@ for (const invalid of ['legacy', 'expired'] as const) test(`${invalid} metadata 
     }
   }, { key: RECOVERY_KEY, invalid });
   await reloadAndSignIn(page, held.interrupt);
-  // The panel's Recents lists the newest reports, this one included: the recovery notice is what must not name it.
   await expect(page.getByRole('main').getByText('discard.json', { exact: true })).toHaveCount(0);
   await expect(page.getByText('An upload was interrupted')).toHaveCount(0);
   expect(await page.evaluate(key => sessionStorage.getItem(key), RECOVERY_KEY)).toBeNull();

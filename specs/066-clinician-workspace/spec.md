@@ -128,6 +128,21 @@ and `KnowledgeDiffPanel`. It does not restate their logic.
 - If one medicine has several shown results, the person chooses the result before deciding. None is chosen for them.
 - Below 1024 px, the list and the medicine are separate views, with "All medications" to go back. Focus moves to the medicine's heading, and back to its row.
 
+### 5.4 As built (S2, 2026-12-22)
+
+The founder approved the plan for this slice on 2026-12-22, with the second row below. The other rows are choices made while building, for the founder to confirm in the pull request.
+
+| Where | Difference | Why |
+| --- | --- | --- |
+| 5.2 | A fifth group, "Could not be evaluated", before "No guideline for N drugs" | The server's `no-recommendation` also covers an abstained result. "The guideline gives no recommendation" would be untrue for it |
+| 5.2 | "Results for drugs not on the medication list" ends the list, with reports held as a whole | A recommendation or a hold for a drug nobody recorded was visible only in the stored results |
+| 5.1 | The Genes tab shows `GenomicGeneCoverageView` only; `GenomicGeneCards` is removed | Everything on a gene card is on the coverage card. Both would list every gene twice |
+| 5.1 | The drug check comes after the list, not before it | The list is what the person came for |
+| 5.1 | An overdue follow-up, or follow-ups that could not be read, show above the tabs | They would otherwise wait unseen in History |
+| 5.1 | "Manage medications" opens by itself when no medicine is recorded or the profile cannot be read | There is no list to read, and what is recorded must stay in reach |
+| 5.1 | A `?result=` link finds its result on any page, or says that it is not there | It opened the first result of page 1: another drug's result |
+| 5.1 | Signing in returns to the section a link named, not only to its page | A follow-up link would have opened Medications after sign-in |
+
 ## 6. Deciding and telling the prescriber
 
 ### 6.1 Buttons
@@ -290,9 +305,30 @@ Answered by the founder on 2026-12-21, one at a time.
 | CW-D3 | Fill in the decision from the reply, as in 6.4? | Yes | **Yes** |
 | CW-D4 | Store the note and message text, redactable, in `event_notes`? Without it there is no record of what was said. | Yes | **Yes**, stored and redactable |
 | CW-D5 | Let reviewers read lab orders and ask the lab? This amends spec 058 rule 2.1. The API already lets them read orders. | Yes | **Yes**, both. S1 opens `/lab-orders` to reviewers; asking the lab comes in S6 |
-| CW-D6 | Shorten the side menu to Home, Patients, Lab orders, Reports and Help, plus Review, Usage and Operations by role? "Attach a report" stays on Home; Follow-ups opens from Home. | Yes, in S3 | **Yes, in S3** |
-| CW-D7 | Run the first four clinician sessions before S2? | Yes. S1 does not wait | **Yes**, before S2 |
+| CW-D6 | Shorten the side menu to Home, Patients, Lab orders, Reports and Help, plus Review, Usage and Operations by role? "Attach a report" stays on Home; Follow-ups opens from Home. | Yes, in S3 | **Yes, in S3**. Changed on 2026-12-22: built before S2, with the simpler Home (section 9.1) |
+| CW-D7 | Run the first four clinician sessions before S2? | Yes. S1 does not wait | **Yes**, before S2. Changed on 2026-12-22: they run after the redesign (section 9.1) |
 | CW-D8 | Who signs the wording in 6.3, 6.4 and 7? | Both founders, before S5 and S6 merge | **One founder**, before S5 and S6 merge. Record the name and date with the signature |
+
+### 9.1 Changed on 2026-12-22
+
+The founder used the running app and found it overwhelming, with no clear place to start, and asked for a simple, guided one that works for a
+pharmacist or physician in a hurry. The founder approved three steps, each its own pull request, stopping for approval after each:
+
+1. Home, the side menu (CW-D6) and a patient search that always covers everyone.
+2. The patient page: tabs and the medicine list (S2).
+3. The decision beside the medicine (the rest of S3).
+
+The four clinician sessions of CW-D7 move to after step 3, so they test the new screens and not the ones being replaced. Only step 1 is
+approved to build.
+
+Step 1 changes the screens only: no clinical logic, permission, API or signed wording. Its rules:
+
+- Home reads top to bottom: find a patient, then what needs a person, each line one link that says who and what to do. A section with nothing
+  to act on takes one quiet line.
+- A whole patient code and Enter opens that patient. Part of a code never opens anything, even with one match.
+- What left the side menu stays reachable: Attach a report from Home and Reports, follow-ups from Home, recent reports on Reports (newest
+  first), Quick jump from the account menu and by its keys.
+- Home has no list of results that still need a decision, because no read defines one. Home says so. That list needs its own slice.
 
 ## 10. Acceptance
 

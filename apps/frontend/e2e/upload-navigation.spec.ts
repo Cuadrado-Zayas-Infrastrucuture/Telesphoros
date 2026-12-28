@@ -32,7 +32,7 @@ async function navigateAwayAndBack(page: Page) {
   // otherwise both navigations can retain the submitting form instead of exercising recovery.
   const form = page.getByRole('heading', { level: 1, name: 'Attach a report', exact: true });
   await expect(form).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/reports\/upload$/);
   await expect(form).toBeVisible();

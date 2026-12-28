@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { RequestMethod } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { evaluationDtoSchema } from '@telesphoros/shared-types';
+import { evaluationDtoSchema, undecidedResultsResponseSchema } from '@telesphoros/shared-types';
 import { ROLES_KEY } from '../src/auth/decorators';
 import { GenomicProfileController } from '../src/genomic-profile/genomic-profile.controller';
 import { EvaluationsController } from '../src/lab-reports/evaluations.controller';
@@ -127,6 +127,9 @@ describe('what the switch opens (no database needed)', () => {
 
     const clinician = await lab.person('syn-decider', ['clinician']);
     const shown = dto.results.find((r) => r.outcome === 'shown')!;
+    // Only this assessment's knowledge is loaded here, not the pipeline's, so `same` shows that a structured evaluation is compared with its own set.
+    const waiting = undecidedResultsResponseSchema.parse((await lab.api().get('/api/v1/evaluation-results/undecided').set(bearer(clinician.token)).expect(200)).body);
+    expect(waiting.data.find((p) => p.patientId === s.patientId)!.results[0]).toEqual({ resultId: shown.id, evaluationId: dto.id, drug: shown.drug, knowledgeStatus: 'same' });
     const decision = await lab
       .api()
       .post(`/api/v1/evaluation-results/${shown.id}/clinician-decisions`)

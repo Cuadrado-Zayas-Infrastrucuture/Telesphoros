@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import {
   type ClinicianDecisionCreate,
   clinicianDecisionCreateSchema,
@@ -6,6 +6,10 @@ import {
   type ClinicianDecisionHistoryDto,
   type IdParam,
   idParamSchema,
+  type UndecidedResultsQuery,
+  undecidedResultsQuerySchema,
+  type UndecidedResultsResponse,
+  undecidedResultsResponseSchema,
 } from '@telesphoros/shared-types';
 import type { Response } from 'express';
 import { CLINICAL_READ_ROLES } from '../auth/clinical-read';
@@ -35,6 +39,16 @@ export class ClinicianDecisionsController {
     const { entry, created } = await this.decisions.record(principal, id.toLowerCase(), body);
     res.status(created ? 201 : 200);
     return entry;
+  }
+
+  /** Only those who can record a decision see what waits for one. */
+  @Get('undecided')
+  @Roles(...CAN_DECIDE)
+  async undecided(
+    @CurrentPrincipal() principal: Principal,
+    @Query(new ZodValidationPipe(undecidedResultsQuerySchema)) query: UndecidedResultsQuery,
+  ): Promise<UndecidedResultsResponse> {
+    return undecidedResultsResponseSchema.parse(await this.decisions.undecided(principal, query));
   }
 
   @Get(':id/clinician-decisions')

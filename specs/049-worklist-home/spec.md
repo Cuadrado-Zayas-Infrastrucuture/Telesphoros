@@ -141,3 +141,10 @@ specification is written to be the plan for both.
 
 As for N1 to N4: the code is written here and **not run here** (founder decision P2), and CI is the first run, including the new browser
 test in the `browser` job and W1's PostgreSQL tiers in `database-and-storage`. The defect injections join the open list.
+
+## Amended on 2026-12-22
+
+Home was made simpler with [spec 066](../066-clinician-workspace/spec.md) section 9.1. WL-1 to WL-10 hold. What changed: the title is "What needs
+you today"; the quick actions are now the patient search itself with Attach a report under it (Add a patient is on the Patients page); each line
+is one link; follow-ups show five, with a link to all of them, and without the time zone, which the follow-up itself shows; held results and lab
+orders link to their full lists only when there are more than Home shows.

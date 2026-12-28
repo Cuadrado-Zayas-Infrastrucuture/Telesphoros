@@ -63,7 +63,7 @@ it('the held fixture is a valid evaluation summary', () => {
   expect(() => evaluationSummaryDtoSchema.parse(held(0))).not.toThrow();
 });
 
-it('is the home: its heading, the quick actions a clinician may use, then follow-ups, held results, and guidelines updated, in that order', async () => {
+it('is the home: its heading, the patient search and Attach a report, then follow-ups, held results, and guidelines updated, in that order', async () => {
   const { container } = open(['clinician'], {
     knowledgeUpdates: () =>
       page(
@@ -79,14 +79,12 @@ it('is the home: its heading, the quick actions a clinician may use, then follow
         4,
       ),
   });
-  expect(await screen.findByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
-  const start = within(screen.getByRole('group', { name: 'Start here' }));
-  expect(start.getByRole('link', { name: 'Find a patient' })).toHaveAttribute('href', '/patients');
-  expect(start.getByRole('link', { name: 'Add a patient' })).toHaveAttribute('href', '/patients/new');
-  expect(start.getByRole('link', { name: 'Attach a report' })).toHaveAttribute('href', '/reports/upload');
+  expect(await screen.findByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
+  expect(within(screen.getByRole('search')).getByRole('textbox', { name: 'Find a patient' })).toBeVisible();
+  expect(screen.getAllByRole('link', { name: 'Attach a report' })[0]).toHaveAttribute('href', '/reports/upload');
   await heldSection();
   const updates = within(await screen.findByRole('region', { name: 'Guidelines updated' }));
-  expect(await updates.findByRole('link', { name: 'Open guideline update for SYN-HELD-2' })).toHaveAttribute('href', `/patients/${patient(2)}#patient-results`);
+  expect(await updates.findByRole('link', { name: /^SYN-HELD-2 / })).toHaveAttribute('href', `/patients/${patient(2)}#patient-results`);
   expect(updates.getByText('4 evaluations with updated guidelines in all. Each patient’s page lists their own.')).toBeVisible();
   const sections = screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
   expect(sections.indexOf('Follow-ups assigned to you')).toBeLessThan(sections.indexOf('Held results'));
@@ -97,13 +95,13 @@ it('is the home: its heading, the quick actions a clinician may use, then follow
 it('lists held results: the patient, the hold in its fixed words, the way to the patient’s results, and the server’s own total (WL-4)', async () => {
   const { fetchImpl } = open(['clinician'], { evaluations: () => page([held(0), held(1)], 7) });
   const section = await heldSection();
-  const first = await section.findByRole('link', { name: 'Open held result for SYN-HELD-0' });
+  const first = await section.findByRole('link', { name: /^SYN-HELD-0 / });
   expect(first).toHaveAttribute('href', `/patients/${patient(0)}#patient-results`);
-  expect(section.getByRole('link', { name: 'Open held result for SYN-HELD-1' })).toBeVisible();
-  expect(section.getAllByText('A needed gene result is missing. Ask the laboratory for it.')).toHaveLength(2);
+  expect(section.getByRole('link', { name: /^SYN-HELD-1 / })).toBeVisible();
+  expect(section.getAllByText('A needed gene result is missing.')).toHaveLength(2);
+  expect(section.getAllByText('Ask the laboratory for it.')).toHaveLength(2);
   // 7 is the server's count, not the 2 rows shown.
-  expect(section.getByText('7 held results in all. Each patient’s page lists their own.')).toBeVisible();
-  expect(section.getByRole('link', { name: 'View all held results' })).toHaveAttribute('href', '/held-results');
+  expect(section.getByRole('link', { name: 'View all 7 held results' })).toHaveAttribute('href', '/held-results');
   const [url] = requested(fetchImpl, '/api/v1/evaluations').map(([call]) => new URL(String(call), 'http://synthetic'));
   expect(url!.searchParams.get('disposition')).toBe('held');
   expect(url!.searchParams.get('current')).toBe('true');
@@ -113,14 +111,14 @@ it('lists held results: the patient, the hold in its fixed words, the way to the
 it('says no count line when every held result is shown', async () => {
   open(['reader'], { evaluations: () => page([held(0)]) });
   const section = await heldSection();
-  await section.findByRole('link', { name: 'Open held result for SYN-HELD-0' });
-  expect(section.queryByText(/held results in all/)).not.toBeInTheDocument();
+  await section.findByRole('link', { name: /^SYN-HELD-0 / });
+  expect(section.queryByRole('link', { name: /View all/ })).not.toBeInTheDocument();
 });
 
 it('shows the identifier when a patient’s label cannot be read, as the Reports list does (WL-9)', async () => {
   open(['clinician'], { evaluations: () => page([held(2)]), patient: () => json({ error: { code: 'NOT_FOUND' } }, 404) });
   const section = await heldSection();
-  expect(await section.findByRole('link', { name: `Open held result for ${patient(2)}` })).toHaveAttribute('href', `/patients/${patient(2)}#patient-results`);
+  expect(await section.findByRole('link', { name: new RegExp(`^${patient(2)} `) })).toHaveAttribute('href', `/patients/${patient(2)}#patient-results`);
 });
 
 it('an empty list says so in its fixed sentence (WL-3)', async () => {
@@ -139,7 +137,7 @@ it('a failed read says so, never looks empty, and its Retry reads held results o
   const before = requested(fetchImpl, '/api/v1/followups').length;
   down = false;
   await userEvent.click(section.getByRole('button', { name: 'Retry held results' }));
-  expect(await section.findByRole('link', { name: 'Open held result for SYN-HELD-0' })).toBeVisible();
+  expect(await section.findByRole('link', { name: /^SYN-HELD-0 / })).toBeVisible();
   expect(requested(fetchImpl, '/api/v1/followups')).toHaveLength(before);
 });
 
@@ -158,7 +156,7 @@ it('a route switched off in this environment is a state, with no retry and no em
 
 it('one section failing leaves the other standing (WL-1)', async () => {
   open(['clinician'], { followups: () => json({ error: { code: 'UNAVAILABLE' } }, 503), evaluations: () => page([held(0)]) });
-  expect(await (await heldSection()).findByRole('link', { name: 'Open held result for SYN-HELD-0' })).toBeVisible();
+  expect(await (await heldSection()).findByRole('link', { name: /^SYN-HELD-0 / })).toBeVisible();
   const followupSection = within(await screen.findByRole('region', { name: 'Follow-ups assigned to you' }));
   expect(await followupSection.findByText('Follow-ups could not be loaded.')).toBeVisible();
 });
@@ -168,14 +166,14 @@ it('shows each section only to the roles that read it, and asks nothing for the 
   await heldSection();
   expect(screen.queryByRole('region', { name: 'Follow-ups assigned to you' })).not.toBeInTheDocument();
   expect(requested(reader.fetchImpl, '/api/v1/followups')).toHaveLength(0);
-  const start = within(screen.getByRole('group', { name: 'Start here' }));
-  expect(start.getAllByRole('link').map((link) => link.textContent)).toEqual(['Find a patient']);
+  expect(screen.getByRole('textbox', { name: 'Find a patient' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Attach a report' })).not.toBeInTheDocument();
   reader.unmount();
 
   const nobody = open([]);
   expect(await screen.findByText('Your account has no clinical role, so there is no work to show here.')).toBeVisible();
   expect(screen.queryByRole('region', { name: 'Held results' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('group', { name: 'Start here' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Find a patient' })).not.toBeInTheDocument();
   expect(requested(nobody.fetchImpl, '/api/v1/evaluations')).toHaveLength(0);
   expect(requested(nobody.fetchImpl, '/api/v1/followups')).toHaveLength(0);
 });
@@ -192,14 +190,14 @@ it('never says "safe", "no interaction", "not affected" or "none" in any state (
     const section = await heldSection();
     await vi.waitFor(() => expect(section.queryByText('Loading held results…')).not.toBeInTheDocument());
     // The worklist alone: the chat stays mounted, hidden, beside it (WorkspacePage), and is not what this rule is about.
-    const worklist = screen.getByRole('heading', { level: 1, name: 'Your worklist' }).parentElement!.parentElement!;
+    const worklist = screen.getByRole('heading', { level: 1, name: 'What needs you today' }).parentElement!.parentElement!;
     const text = (worklist.textContent ?? '').toLowerCase();
     for (const word of ['safe', 'no interaction', 'not affected', 'none']) expect(text, word).not.toContain(word);
     view.unmount();
   }
 });
 
-it('shows the Lab turnaround queue to clinicians/reviewers with breached/at-risk orders prioritized and safe empty/failure states', async () => {
+it('shows the open lab orders to clinicians/reviewers with breached/at-risk orders prioritized and safe empty/failure states', async () => {
   const breachedOrder = {
     id: '77777777-7777-4777-8777-777777777771',
     tenantId: 'tenant-1',
@@ -246,22 +244,21 @@ it('shows the Lab turnaround queue to clinicians/reviewers with breached/at-risk
   });
 
   renderApp('/workspace', { signedInAs: ['clinician'], fetchImpl });
-  const tatRegion = within(await screen.findByRole('region', { name: 'Lab turnaround queue' }));
+  const tatRegion = within(await screen.findByRole('region', { name: 'Lab orders' }));
   const link = await tatRegion.findByRole('link', { name: /ORD-RAPID-99/i });
   expect(link).toHaveAttribute('href', `/patients/${patient(0)}#patient-lab-orders-heading`);
   expect(tatRegion.getByText('Late or at risk · 6 hours late')).toBeVisible();
-  expect(tatRegion.getByRole('link', { name: 'View all lab orders' })).toHaveAttribute('href', '/lab-orders');
 });
 
 it('held results are in place from the start and do not wait for follow-ups to settle (M2)', async () => {
   // A follow-ups read that never answers: the old page hid Held results until it settled, or 8 seconds passed.
   const hanging = () => new Promise<Response>(() => {}) as unknown as Response;
   open(['clinician'], { followups: hanging, evaluations: () => page([held(0)]) });
-  await screen.findByRole('heading', { level: 1, name: 'Your worklist' });
+  await screen.findByRole('heading', { level: 1, name: 'What needs you today' });
   // Held results are already there, with their loading line, while follow-ups are still loading.
   const section = within(screen.getByRole('region', { name: 'Held results' }));
   expect(screen.getByRole('region', { name: 'Follow-ups assigned to you' })).toBeVisible();
   expect(section.getByText('Loading held results…')).toBeVisible();
   // And the held rows land even though follow-ups never answer.
-  expect(await section.findByRole('link', { name: 'Open held result for SYN-HELD-0' })).toBeVisible();
+  expect(await section.findByRole('link', { name: /^SYN-HELD-0 / })).toBeVisible();
 });

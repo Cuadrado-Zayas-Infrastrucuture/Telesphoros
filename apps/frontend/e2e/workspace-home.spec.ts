@@ -25,7 +25,7 @@ test.describe('where signing in lands (CH-1)', () => {
       await signInFromHome(page, persona);
       expect(new URL(page.url()).pathname).toBe(path);
       // Spec 049 W-D5: the home is the worklist.
-      if (path === '/workspace') await expect(page.getByRole('heading', { level: 1, name: 'Your worklist' })).toBeVisible();
+      if (path === '/workspace') await expect(page.getByRole('heading', { level: 1, name: 'What needs you today' })).toBeVisible();
     });
   }
 
@@ -49,8 +49,8 @@ test.describe('where signing in lands (CH-1)', () => {
 test.describe('the feature panel (CH-2, specs/034 D1)', () => {
   // Spec 052 RC-6: no Chat for anyone.
   const cases = [
-    ['alice', ['Home', 'Patients', 'Lab orders', 'Reports', 'Attach a report', 'Follow-ups', 'Recents']],
-    ['bob', ['Home', 'Patients', 'Reports', 'Recents']],
+    ['alice', ['Home', 'Patients', 'Lab orders', 'Reports']],
+    ['bob', ['Home', 'Patients', 'Reports']],
     ['carol', ['Usage', 'Operations']],
   ] as const;
   for (const [persona, expected] of cases) {
@@ -63,10 +63,13 @@ test.describe('the feature panel (CH-2, specs/034 D1)', () => {
     });
   }
 
-  test('recent reports come from the API, and patients have their own page (specs/034 D2, D3)', async ({ page }) => {
+  test('what left the menu opens from Home, and patients have their own page (spec 066 CW-D6, specs/034 D2)', async ({ page }) => {
     await signInAs(page, 'alice', '/workspace');
-    await openWorkspaceNavigation(page);
-    await expect(primary(page).getByText('Recents', { exact: true })).toBeVisible();
+    await page.getByRole('main').getByRole('link', { name: 'All follow-ups', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to home', exact: true }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Attach a report', exact: true }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Attach a report' })).toBeVisible();
     await openPatients(page);
     await expect(page.getByRole('region', { name: 'Patient records' })).toBeVisible();
   });

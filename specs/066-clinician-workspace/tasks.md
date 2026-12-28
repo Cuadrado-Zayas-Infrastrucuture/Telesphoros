@@ -18,21 +18,21 @@ Every slice starts and ends the same way:
 
 ## S2: patient page
 
-- [ ] T201 List every section, action and inbound link on today's patient page. Put the table in the pull request.
-- [ ] T202 Write the link map and its test (A4).
-- [ ] T203 Build the tabs with keyboard support; keep visited tabs mounted (A6).
-- [ ] T204 Split `GenomicCheckRow` content from its card. Existing tests pass unchanged.
-- [ ] T205 Build the medicine list: four groups and the words of section 5.2 (A5). Break CW-4 and show the test failing.
-- [ ] T206 Build the open medicine, the several-results case and the small-screen view with focus.
-- [ ] T207 Move the remaining sections into their tabs. Tick off the T201 table.
-- [ ] T208 Remove the sticky bar and at-a-glance row. Browser tests: 20 medicines, identity unknown, each role (A7).
+- [x] T201 List every section, action and inbound link on today's patient page. Put the table in the pull request.
+- [x] T202 Write the link map and its test (A4).
+- [x] T203 Build the tabs with keyboard support; keep visited tabs mounted (A6).
+- [x] T204 Split `GenomicCheckRow` content from its card. Existing tests pass unchanged.
+- [x] T205 Build the medicine list: four groups and the words of section 5.2 (A5). Break CW-4 and show the test failing.
+- [x] T206 Build the open medicine, the several-results case and the small-screen view with focus.
+- [x] T207 Move the remaining sections into their tabs. Tick off the T201 table.
+- [x] T208 Remove the sticky bar and at-a-glance row. Browser tests: 20 medicines, identity unknown, each role (A7). *Results: [verification record](../../docs/verification/patient-page-tabs.md). The browser tests are written but run only in hosted CI.*
 
 ## S3: decision beside the medicine
 
 - [ ] T301 Share the follow-up hand-off between both places.
 - [ ] T302 Open `DecisionPanel` under the medicine. Test stale results, 409 and an unconfirmed save (A8).
 - [ ] T303 Add "Next: MEDICINE" and "Back to worklist".
-- [ ] T304 Shorten the side menu as CW-D6 decides. Every removed item is still reachable; test it.
+- [x] T304 Shorten the side menu as CW-D6 decides. Every removed item is still reachable; test it. Built early, with the simpler Home (spec 9.1).
 
 ## S4: request records
 

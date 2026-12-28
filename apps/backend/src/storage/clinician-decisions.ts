@@ -28,6 +28,37 @@ export interface ResultBasis {
   eligible: boolean;
 }
 
+/** The knowledge sets loaded now, one for each kind of evaluation; null when that kind is switched off. */
+export interface LoadedKnowledgeSetIds {
+  labKnowledgeSetId: string | null;
+  syntheticKnowledgeSetId: string | null;
+}
+
+/** One result with a published recommendation and no standing decision, that a decision can be recorded on now. */
+export interface UndecidedResult {
+  resultId: string;
+  evaluationId: string;
+  drug: string;
+  /** Whether the guidelines it was made with are still the loaded ones; `unknown` when that kind of evaluation is switched off. */
+  knowledgeStatus: 'same' | 'changed' | 'unknown';
+}
+
+export interface UndecidedPatient {
+  patientId: string;
+  label: string;
+  resultCount: number;
+  /** The first few in stored order, never by strength. */
+  results: UndecidedResult[];
+}
+
+export interface UndecidedResultsPage {
+  items: UndecidedPatient[];
+  /** Patients, results, and results left out because the cell they cite is under dispute: all from the page's own statement. */
+  total: number;
+  resultTotal: number;
+  disputedTotal: number;
+}
+
 export class ClinicianDecisionNotFoundError extends Error {}
 export class ClinicianDecisionRequestReusedError extends Error {}
 export class ClinicianDecisionBindingError extends Error {}
