@@ -84,7 +84,7 @@ async function open(roles: Role[] = ['clinician'], rows: PatientMedicationDto[] 
     if (path.pathname.includes('/patients') || path.pathname.includes('/reports')) return json({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
     return json({ roles });
   });
-  const view = renderApp(`/patients/${ID}`, { signedInAs: roles, fetchImpl });
+  const view = renderApp(`/patients/${ID}#medications-heading`, { signedInAs: roles, fetchImpl });
   const region = within(await screen.findByRole('region', { name: 'Medications' }));
   await region.findByText(rows.length ? 'Start: 2026-01 · Stop: Not recorded' : 'No medications recorded yet.');
   // Recording is gated on the list metadata, so wait for it before any test clicks Add, Correct or Stop.

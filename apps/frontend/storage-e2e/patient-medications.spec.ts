@@ -85,7 +85,7 @@ test('clinicians add, correct and stop coded medications; readers see prior vers
 
   for (const persona of ['gina', 'bob', 'carol', 'dave'] as const) {
     const reader = await browser.newPage();
-    await signInAs(reader, persona, path);
+    await signInAs(reader, persona, `${path}#medications-heading`); // with a medicine recorded, the list leads and managing it opens from the link
     const section = reader.getByRole('region', { name: 'Medications' });
     if (persona === 'gina') {
       await expect(section.getByRole('heading', { name: 'hydralazine' })).toBeVisible();
@@ -166,7 +166,7 @@ test('a lost save response replays one version; a concurrent correction stays a 
   await medications.getByRole('button', { name: 'Correct hydralazine' }).click();
   await medications.getByLabel('Start month (optional)').fill('2026-01');
   const other = await browser.newPage();
-  await signInAs(other, 'alice', path);
+  await signInAs(other, 'alice', `${path}#medications-heading`);
   const concurrent = other.getByRole('region', { name: 'Medications' });
   await reveal(concurrent);
   await concurrent.getByRole('button', { name: 'Correct hydralazine' }).click();
