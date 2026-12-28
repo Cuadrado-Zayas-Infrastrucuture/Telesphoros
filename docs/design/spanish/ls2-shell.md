@@ -23,17 +23,9 @@ its row here fails the test.
 | `shell-sidebar.patients` | Patients |  |
 | `shell-sidebar.labOrders` | Lab orders |  |
 | `shell-sidebar.reports` | Reports |  |
-| `shell-sidebar.followups` | Follow-ups |  |
-| `shell-sidebar.followupsCount` | Follow-ups ({1}) |  |
 | `shell-sidebar.review` | Review |  |
 | `shell-sidebar.usage` | Usage |  |
 | `shell-sidebar.operations` | Operations |  |
-| `shell-sidebar.recents` | Recents |  |
-| `shell-sidebar.recentReports` | Recent reports |  |
-| `shell-sidebar.reportsFailed` | Reports could not be loaded. |  |
-| `shell-sidebar.retry` | Retry |  |
-| `shell-sidebar.loadingReports` | Loading reports… |  |
-| `shell-sidebar.noReports` | No reports yet. |  |
 | `shell-sidebar.account` | Account, {1} |  |
 | `shell-sidebar.roleSynthetic` | {1} · Synthetic |  |
 | `shell-sidebar.syntheticEnvironment` | Synthetic environment |  |
@@ -51,6 +43,7 @@ its row here fails the test.
 | Key | English | Spanish |
 | --- | --- | --- |
 | `shell-account-menu.settings` | Settings |  |
+| `shell-account-menu.quickJump` | Quick jump |  |
 | `shell-account-menu.language` | Language |  |
 | `shell-account-menu.english` | English |  |
 | `shell-account-menu.currentLanguage` | Current language |  |

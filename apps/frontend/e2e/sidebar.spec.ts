@@ -32,8 +32,8 @@ test.describe('desktop collapse', () => {
       const sidebar = page.locator('header.workspace-navigation');
       await expect(sidebar).toHaveClass(/is-collapsed/);
       expect((await sidebar.boundingBox())!.width).toBeLessThanOrEqual(80);
-      // Recents stays a destination when collapsed: its list is still there, not hidden with the names.
-      await expect(primary(page).locator('[data-panel-item="Recents"]')).toBeVisible();
+      // Spec 066 CW-D6: the menu holds destinations only, collapsed or not.
+      expect(await primary(page).locator('[data-panel-item]').evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.panelItem))).toEqual(['Home', 'Patients', 'Lab orders', 'Reports']);
       // Specs/042 D6: collapsed, a destination shows its name in a tooltip on hover, not in a native title.
       const reports = primary(page).getByRole('link', { name: 'Reports', exact: true });
       await expect(reports).not.toHaveAttribute('title');
@@ -97,6 +97,19 @@ test('on a phone the sidebar stays a menu, and a desktop collapse never hides it
   await expect(page.getByRole('slider', { name: 'Sidebar width' })).toBeHidden();
   expect(await axeViolations(page)).toEqual([]);
   await page.screenshot({ path: `test-results/sidebar/phone-menu-${info.project.name}.png`, fullPage: true });
+});
+
+test('Quick jump opens from the account menu by pointer and closes back to a control that is on screen (spec 066 CW-D6)', async ({ page }) => {
+  await signInAs(page, 'alice', '/settings');
+  await openAccountMenu(page);
+  await page.locator('#workspace-account-menu').getByRole('button', { name: 'Quick jump', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quick jump' });
+  await expect(dialog.getByRole('option', { name: 'Follow-ups', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('option', { name: 'Attach a report', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  const phone = (page.viewportSize()?.width ?? 0) < 1024;
+  await expect(phone ? page.getByRole('button', { name: 'Workspace navigation', exact: true }) : page.getByRole('button', { name: /^Account, / })).toBeFocused();
 });
 
 test('signed in, the landing header offers the way back into the workspace and no Sign out', async ({ page }) => {

@@ -31,9 +31,15 @@ Each rule was broken, the test seen to fail, and the code restored.
 | "Guidelines changed" and "Reports disagree" on the list | 2 | green at first in `medicineList.test.ts`. A test was added, and both are now red |
 | Old links, the section after signing in, "Manage medications" opening by itself, the overdue line, "Decision recorded", the fifth group, focus on a small screen | 7 | red |
 
+## First hosted browser run
+
+Run 51144976062 on `c6ae005b` passed `browser-mobile` and `browser-demo`, and failed `browser-desktop`: 134 passed, 1 failed. The failing test looked for the button "What-if sandbox (simulation)" by part of its name. On a wide screen a medicine is open from the start, and its "Simulate stopping this" button also names the sandbox, so two buttons matched. The test now asks for the exact name; the page did not change. Its later steps (sandbox, exports, Genes, Lab) had not run on desktop.
+
+On 2026-12-28 `main` at `b6bee061` was merged in (pull requests 690, 694, 695 and 697), and the checks were run again in a sealed job: build with typecheck, lint and formatting passed; 1,487 frontend tests in 129 files passed; the repository scripts passed (100); the 278 browser tests load; the eight CW2 breakages, B2-8 and N3-3 were caught. CI-config passed 266 of 267 while the other checks ran beside it, then 267 of 267 twice on its own. The one failure was in `.github/ci/service-isolation.test.mjs`, which this branch does not change; its cause was not proven.
+
 ## Not run
 
-- The browser tests, in this slice's own suites and in the nightly ones (`storage-e2e`, `product-demo-e2e`). The sandbox has no browser, and hosted CI skips them while the pull request is a draft.
-- No person has seen the page yet. Layout, wrapping and color are unconfirmed until the browser tests run and someone looks.
+- The storage browser tests (`storage-e2e`) changed in this slice: no run of them is recorded here.
+- No person has seen the page yet. The browser tests check scrolling, target size and accessibility rules, not how it looks.
 - The backend tiers: no backend file changed.
 - Nothing was tried on staging or in AWS.

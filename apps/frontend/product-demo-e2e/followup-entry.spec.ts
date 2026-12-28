@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { DrugList } from '@telesphoros/shared-types';
 const BUNDLED_DRUG_LIST: DrugList = JSON.parse(readFileSync(new URL('../../../packages/shared-types/src/drug-list/bundled.json', import.meta.url), 'utf8'));
-import { axeViolations, openWorkspaceNavigation, signInAs } from '../e2e/helpers';
+import { axeViolations, openFollowups, signInAs } from '../e2e/helpers';
 
 async function fixture(page: Page, count = 1) {
   const me = page.waitForResponse((response) => response.url().endsWith('/api/v1/me'));
@@ -55,10 +55,7 @@ async function fixture(page: Page, count = 1) {
   return { api, headers, patient, target, payload, medication, label };
 }
 async function openTarget(page: Page, patient: string, thread: string, label: string) {
-  await openWorkspaceNavigation(page);
-  await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: /^Follow-ups/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups', exact: true })).toBeVisible();
-  const panel = page.getByRole('main');
+  const panel = await openFollowups(page);
   await expect(panel.getByText('Loading follow-ups…', { exact: true })).toHaveCount(0);
   const target = panel.getByRole('link', { name: `Open follow-up for ${label}`, exact: true }).and(page.locator(`[href^="/patients/${patient}?followup=${thread}&"]`));
   for (let index = 0; index < 10 && !(await target.count()); index++) {

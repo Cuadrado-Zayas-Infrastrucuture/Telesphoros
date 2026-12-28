@@ -273,7 +273,8 @@ test('the class comparison, the sandbox, the exports, Genes and Lab open with no
   expect(await sideways(page)).toBe(false);
   expect(await sectionViolations(page)).toEqual([]);
 
-  await profile.getByRole('button', { name: 'What-if sandbox (simulation)' }).click();
+  // Exact: the open medicine's "Simulate stopping this" button also names the sandbox, and on a wide screen a medicine is open from the start.
+  await profile.getByRole('button', { name: 'What-if sandbox (simulation)', exact: true }).click();
   await expect(profile.getByRole('heading', { name: 'Phenoconversion what-if sandbox' })).toBeVisible();
   expect(await sideways(page)).toBe(false);
   expect(await sectionViolations(page)).toEqual([]);

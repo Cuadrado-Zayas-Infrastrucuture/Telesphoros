@@ -69,7 +69,7 @@ const en = {
       },
       {
         title: 'Find a file. Check its status.',
-        text: 'Recent reports sit in the sidebar with their status. The Reports page lists every report you can see, with its format and upload status.',
+        text: 'The Reports page lists every report you can see, newest first, with its format and upload status.',
         note: 'File verification confirms storage, not clinical review.',
       },
       {

@@ -144,3 +144,8 @@ the local preview pages (`/local-*`), which keep their own behaviour; enabling d
 No browser can run in the session that built this, so rendered screens were not inspected: light and dark themes, 1280×800 and narrow
 widths, enlarged text, a 20-medicine patient, keyboard order and focus return. The Playwright specs that name the changed controls were
 updated by reading, not by running.
+
+## Amended on 2026-12-22
+
+D19's Home section now shows five follow-ups instead of three, always with a link to all of them, because the side menu no longer lists
+Follow-ups ([spec 066](../066-clinician-workspace/spec.md) CW-D6). The time zone shows on the follow-up, not on Home.

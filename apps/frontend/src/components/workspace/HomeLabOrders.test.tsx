@@ -22,9 +22,9 @@ function openHome(labOrders: (url: URL) => Response, roles: Role[] = ['clinician
   renderApp('/workspace', { signedInAs: roles, fetchImpl });
   return fetchImpl;
 }
-const section = async () => within(await screen.findByRole('region', { name: 'Lab turnaround queue' }));
+const section = async () => within(await screen.findByRole('region', { name: 'Lab orders' }));
 
-it('A1: shows a late open order that 30 newer resulted orders came after, and the right total', async () => {
+it('A1: shows a late open order that 30 newer resulted orders came after, and no others', async () => {
   const late = labOrder(1, { createdAt: '2026-11-01T00:00:00.000Z', elapsedHours: 30, slaRemainingHours: -6, slaStatus: 'breached' });
   const newer = Array.from({ length: 30 }, (_, i) =>
     labOrder(100 + i, { status: 'resulted', slaStatus: 'met', createdAt: new Date(Date.UTC(2026, 10, 2, i)).toISOString(), resultedAt: '2026-11-04T00:00:00.000Z' }),
@@ -32,21 +32,21 @@ it('A1: shows a late open order that 30 newer resulted orders came after, and th
   openHome(labOrdersServer([late, ...newer]));
   const queue = await section();
   expect(await queue.findByRole('link', { name: new RegExp(late.orderNumber) })).toBeVisible();
-  expect(queue.getByText('1 open lab order in all.')).toBeVisible();
+  expect(queue.getAllByRole('listitem')).toHaveLength(1);
+  expect(queue.queryByRole('link', { name: /View all/ })).not.toBeInTheDocument();
   expect(queue.queryByText('No open lab orders awaiting results.')).not.toBeInTheDocument();
 });
 
 it('shows five of the open orders, the server’s total for the rest, and the way to all of them', async () => {
   openHome(labOrdersServer(Array.from({ length: 7 }, (_, i) => labOrder(i + 1))));
   const queue = await section();
-  expect(await queue.findByText('7 open lab orders in all.')).toBeVisible();
+  expect(await queue.findByRole('link', { name: 'View all 7 open lab orders' })).toHaveAttribute('href', '/lab-orders');
   expect(queue.getAllByRole('listitem')).toHaveLength(5);
-  expect(queue.getByRole('link', { name: 'View all lab orders' })).toHaveAttribute('href', '/lab-orders');
 });
 
 it('lists a failed order first, and shows no time for it or for a draft', async () => {
   openHome(labOrdersServer([labOrder(1, { status: 'draft', submittedAt: null }), labOrder(2), labOrder(3, { status: 'failed', slaStatus: 'closed' })]));
-  const lines = (await (await section()).findAllByRole('listitem')).map((line) => line.querySelector('p')!.textContent);
+  const lines = (await (await section()).findAllByRole('listitem')).map((line) => line.querySelector('[data-row-detail]')!.textContent);
   expect(lines).toEqual(['Needs attention', 'On track · 18 hours left', 'Not submitted']);
 });
 
@@ -65,7 +65,7 @@ it('a failed read never looks empty or switched off, and Retry reads it again', 
   const server = labOrdersServer([labOrder(1)]);
   openHome((url) => (down ? json({ error: { code: 'INTERNAL' } }, 503) : server(url)));
   const queue = await section();
-  expect(await queue.findByText('Lab turnaround queue could not be loaded.')).toBeVisible();
+  expect(await queue.findByText('Lab orders could not be loaded.')).toBeVisible();
   expect(queue.queryByText(/No open lab orders|switched off/)).not.toBeInTheDocument();
   down = false;
   await userEvent.click(queue.getByRole('button', { name: 'Retry lab orders' }));
