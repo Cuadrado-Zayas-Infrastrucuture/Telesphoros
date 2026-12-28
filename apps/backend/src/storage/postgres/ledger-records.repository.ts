@@ -994,7 +994,7 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
         if ('replayOf' in row) return this.existing(client, tenantId, 'clinician_result_decisions', row.replayOf);
         const stored = await this.finish(client, tenantId, 'clinician_result_decisions', row.inserted);
         // The append above holds the tenant's head lock until COMMIT; this separate statement sees every basis change committed before it.
-        await assertDecisionBasis(client, tenantId, input.resultId);
+        await assertDecisionBasis(client, tenantId, input.resultId, input.entryKind);
         return stored;
       });
     } catch (error) {

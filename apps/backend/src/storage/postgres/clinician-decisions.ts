@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { CDR_ELIGIBILITY_POLICY, CDR_VOCABULARY_VERSION } from '@telesphoros/shared-types';
+import { CDR_ELIGIBILITY_POLICY, CDR_VOCABULARY_VERSION, type CdrEntryKind } from '@telesphoros/shared-types';
 import { newId } from '../../ledger/ledger-writer';
 import {
   type CdrBasis,
@@ -88,13 +88,15 @@ function toBasis(row: BasisRow): ResultBasis {
   if (row.quarantined) basis.push('quarantined');
   if (row.disputed) basis.push('disputed');
   if (row.not_newest) basis.push('not-current');
-  if (basis.length === 0) basis.push('active');
+  const active = basis.length === 0;
+  if (active) basis.push('active');
   return {
     resultId: row.result_id,
     evaluationId: row.evaluation_id,
     patientId: row.patient_id,
     basis,
-    eligible: basis.length === 1 && basis[0] === 'active' && row.outcome !== 'held',
+    eligible: active && row.outcome === 'shown',
+    withdrawable: active && row.outcome !== 'held',
   };
 }
 
@@ -104,8 +106,9 @@ export async function resultBasis(client: PoolClient, tenantId: string, resultId
 }
 
 /** Step 5: after the ledger lock, in its own statement. */
-export async function assertDecisionBasis(client: PoolClient, tenantId: string, resultId: string): Promise<void> {
-  if (!(await resultBasis(client, tenantId, resultId))?.eligible) throw new ClinicianDecisionBasisError();
+export async function assertDecisionBasis(client: PoolClient, tenantId: string, resultId: string, entryKind: CdrEntryKind): Promise<void> {
+  const now = await resultBasis(client, tenantId, resultId);
+  if (!(entryKind === 'entered-in-error' ? now?.withdrawable : now?.eligible)) throw new ClinicianDecisionBasisError();
 }
 
 /** Steps 1 to 4. Returns the stored entry of a replay, or the id of the row just inserted (its event not yet appended). */

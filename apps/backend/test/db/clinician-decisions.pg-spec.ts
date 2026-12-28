@@ -1,17 +1,39 @@
 import { randomUUID } from 'node:crypto';
+import type { DrugResult } from '@telesphoros/cpic-schema';
 import type { Database } from '../../src/db/database';
 import { appendEvent, newId } from '../../src/ledger/ledger-writer';
-import { ClinicianDecisionBasisError, type ClinicianDecisionInput } from '../../src/storage/clinician-decisions';
+import { ClinicianDecisionBasisError, type ClinicianDecisionInput, ClinicianDecisionNotAuthorError } from '../../src/storage/clinician-decisions';
 import { assertDecisionBasis, insertDecisionRow } from '../../src/storage/postgres/clinician-decisions';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { Session, untilBlocked } from '../helpers/barrier';
 import { createEphemeralDatabase, type EphemeralDatabase, withAdmin } from '../helpers/database';
-import { acceptanceFor, captureFor, evaluationFor, seedLabReport } from '../helpers/ledger-fixtures';
+import { acceptanceFor, captureFor, citation, evaluationFor, heldResult, noGuidelineResult, seedLabReport, shownResult } from '../helpers/ledger-fixtures';
 import type { PgError } from '../helpers/ledger-sql';
 import { TestDatabase } from '../helpers/tenant-pass';
 
 // Spec 006 D01b at the database: what holds even for a writer that bypasses the API (direct SQL as the application role), and the commit-time
 // basis rule under real lock interleaving. Expected values are written by hand; the oracle is the database's own refusal or the stored rows.
+
+/** The two outcomes the shared fixture lacks, in the shapes the engine stores. Neither shows a recommendation to decide about. */
+const abstainedResult: DrugResult = {
+  outcome: 'abstained',
+  drug: 'syn-abstained',
+  genes: ['CYP2C19'],
+  geneStates: shownResult.geneStates,
+  reasonCode: 'association-abstained',
+};
+const noRecommendationResult: DrugResult = {
+  outcome: 'no-published-recommendation',
+  drug: 'syn-no-recommendation',
+  genes: ['CYP2C19'],
+  geneStates: shownResult.geneStates,
+  reasonCode: 'no-published-recommendation',
+  strength: 'No recommendation',
+  citation,
+  recommendationText: 'Synthetic: no recommendation.',
+  implication: null,
+};
+
 const usingPostgres = process.env.TEST_STORAGE === 'postgres';
 (usingPostgres ? describe : describe.skip)('clinician result decisions in the database', () => {
   let db: EphemeralDatabase;
@@ -28,13 +50,14 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
     await db.drop();
   });
 
-  /** A tenant with one verified report and one evaluation: results[0] is shown (it cites syn-guideline/recommendations/poor), results[1] is held. */
+  /** A tenant with one verified report and one evaluation with a result of every outcome; the shown one cites syn-guideline/recommendations/poor. */
   async function evaluated() {
     const tenant = `t-${randomUUID().slice(0, 8)}`;
     // A person is active in one organization at a time, so each tenant gets its own people.
     const clinician = `syn-clin-${tenant}`;
     const reader = `syn-read-${tenant}`;
     const report = await seedLabReport(db.adminUrl, tenant);
+    const results = [shownResult, heldResult, noGuidelineResult, abstainedResult, noRecommendationResult];
     const capture = captureFor(report);
     const stored = await repo.insertCapture(tenant, report.uploader, capture);
     const acceptance = await repo.insertAcceptance(tenant, 'syn-reviewer', acceptanceFor(stored.record.id, capture));
@@ -45,7 +68,7 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
       method: 'person-confirmed',
       basisCode: 'no-identifier-on-report',
     });
-    const evaluation = (await repo.insertEvaluation(tenant, 'syn-system', evaluationFor(report, stored.record.id, acceptance.record.id))).record;
+    const evaluation = (await repo.insertEvaluation(tenant, 'syn-system', evaluationFor(report, stored.record.id, acceptance.record.id, { results }))).record;
     await withAdmin(db.adminUrl, async (c) => {
       for (const [sub, roles] of [
         [clinician, ['clinician']],
@@ -54,13 +77,22 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
         await c.query(`INSERT INTO tenant_memberships (tenant_id, sub, status, roles, changed_by) VALUES ($1, $2, 'active', $3::text[], 'syn-test')`, [tenant, sub, roles]);
       }
     });
-    const results = await withAdmin(
+    const rows = await withAdmin(
       db.adminUrl,
       async (c) =>
         (await c.query<{ id: string; outcome: string }>('SELECT id::text AS id, outcome FROM evaluation_results WHERE evaluation_id = $1 ORDER BY ordinal', [evaluation.id])).rows,
     );
-    expect(results.map((r) => r.outcome)).toEqual(['shown', 'held', 'no-guideline']); // control: the fixture is what the tests below assume
-    return { tenant, clinician, reader, report, evaluationId: evaluation.id as string, patientId: report.patientId, shown: results[0]!.id, held: results[1]!.id };
+    expect(rows.map((r) => r.outcome)).toEqual(['shown', 'held', 'no-guideline', 'abstained', 'no-published-recommendation']); // control: the fixture is what the tests below assume
+    return {
+      tenant,
+      clinician,
+      reader,
+      report,
+      evaluationId: evaluation.id as string,
+      patientId: report.patientId,
+      shown: rows[0]!.id,
+      idOf: (outcome: string) => rows.find((r) => r.outcome === outcome)!.id,
+    };
   }
   type Setup = Awaited<ReturnType<typeof evaluated>>;
   const input = (s: Setup, resultId = s.shown, extra: Partial<ClinicianDecisionInput> = {}): ClinicianDecisionInput => ({
@@ -103,11 +135,105 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
     }
   }
 
-  it('the repository stores a decision on a shown result (control) and refuses one on a held result (T05d)', async () => {
-    const s = await evaluated();
-    expect((await repo.insertClinicianDecision(s.tenant, s.clinician, input(s))).created).toBe(true);
-    await expect(repo.insertClinicianDecision(s.tenant, s.clinician, input(s, s.held))).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
-    expect(await count(s.held)).toBe(0);
+  it.each(['held', 'no-guideline', 'abstained', 'no-published-recommendation'])(
+    'the repository stores a decision on a shown result (control) and refuses one on a %s result of the same evaluation (T05d, FR-006)',
+    async (outcome) => {
+      const s = await evaluated();
+      expect((await repo.insertClinicianDecision(s.tenant, s.clinician, input(s))).created).toBe(true);
+      const other = s.idOf(outcome);
+      expect((await repo.clinicianDecisionHistory(s.tenant, other))?.basis.basis).toEqual(['active']); // only the outcome stands in the way
+      await expect(repo.insertClinicianDecision(s.tenant, s.clinician, input(s, other))).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
+      expect(await count(other)).toBe(0);
+    },
+  );
+
+  describe('an entry stored on a result that is not shown, from before the rule covered it', () => {
+    /** What the repository did before the outcome was checked: the row and its event, without the basis check. */
+    async function storeUnchecked(s: Setup, first: ClinicianDecisionInput): Promise<string> {
+      const session = await Session.open(db.appUrl, `cdr-old-${randomUUID().slice(0, 6)}`, s.tenant, s.clinician);
+      try {
+        const row = await insertDecisionRow(session.client as never, s.tenant, s.clinician, first, async () => {
+          throw new Error('no note in this test');
+        });
+        if (!('inserted' in row)) throw new Error('expected a new row');
+        const { rows } = await session.client.query<{ e: string }>('SELECT ledger_event_id::text AS e FROM clinician_result_decisions WHERE id = $1', [row.inserted]);
+        await appendEvent(OPEN_GATE, s.tenant, session.client, 'clinician_result_decisions', row.inserted, rows[0]!.e);
+        await session.commit();
+        return row.inserted;
+      } finally {
+        await session.close();
+      }
+    }
+    const decision = (s: Setup, resultId: string, previousEntryId: string) => input(s, resultId, { previousEntryId });
+    const amendment = (s: Setup, resultId: string, previousEntryId: string) => input(s, resultId, { entryKind: 'amendment', previousEntryId });
+    const withdrawal = (s: Setup, resultId: string, previousEntryId: string) => input(s, resultId, { entryKind: 'entered-in-error', previousEntryId, response: null });
+    const refused = (s: Setup, entry: ClinicianDecisionInput) =>
+      expect(repo.insertClinicianDecision(s.tenant, s.clinician, entry)).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
+
+    it.each(['no-guideline', 'abstained', 'no-published-recommendation'])(
+      'on a %s result: a new decision and an amendment are refused, a retry finds it, and its author may withdraw it',
+      async (outcome) => {
+        const s = await evaluated();
+        const result = s.idOf(outcome);
+        const first = input(s, result);
+        const id = await storeUnchecked(s, first);
+        await refused(s, decision(s, result, id));
+        await refused(s, amendment(s, result, id));
+        const replay = await repo.insertClinicianDecision(s.tenant, s.clinician, first);
+        expect([replay.created, replay.record.id]).toEqual([false, id]);
+        const withdrawn = await repo.insertClinicianDecision(s.tenant, s.clinician, withdrawal(s, result, id));
+        expect([withdrawn.created, withdrawn.record.entryKind]).toEqual([true, 'entered-in-error']);
+        await refused(s, decision(s, result, withdrawn.record.id as string)); // withdrawing does not reopen the result
+        const history = await repo.clinicianDecisionHistory(s.tenant, result);
+        expect(history?.entries.map((e) => e.entryKind)).toEqual(['decision', 'entered-in-error']);
+      },
+    );
+
+    it('on a held result nothing is accepted, a withdrawal included', async () => {
+      const s = await evaluated();
+      const held = s.idOf('held');
+      const id = await storeUnchecked(s, input(s, held));
+      for (const entry of [decision, amendment, withdrawal]) await refused(s, entry(s, held, id));
+      expect(await count(held)).toBe(1);
+    });
+
+    it('a withdrawal is still refused while the cell the result cites is under dispute', async () => {
+      const s = await evaluated();
+      const result = s.idOf('no-published-recommendation'); // it cites the cell the dispute names
+      const id = await storeUnchecked(s, input(s, result));
+      const reviewer = await Session.open(db.appUrl, 'cdr-old-dispute', s.tenant, 'syn-reviewer');
+      try {
+        await reviewer.raiseDispute(s.tenant);
+        await reviewer.commit();
+      } finally {
+        await reviewer.close();
+      }
+      expect((await repo.clinicianDecisionHistory(s.tenant, result))?.basis.basis).toEqual(['disputed']);
+      await refused(s, withdrawal(s, result, id));
+      expect(await count(result)).toBe(1);
+    });
+
+    it('another clinician may not withdraw it', async () => {
+      const s = await evaluated();
+      const result = s.idOf('no-guideline');
+      const id = await storeUnchecked(s, input(s, result));
+      const other = `syn-clin2-${s.tenant}`;
+      await withAdmin(db.adminUrl, (c) =>
+        c.query(`INSERT INTO tenant_memberships (tenant_id, sub, status, roles, changed_by) VALUES ($1, $2, 'active', ARRAY['clinician'], 'syn-test')`, [s.tenant, other]),
+      );
+      await expect(repo.insertClinicianDecision(s.tenant, other, withdrawal(s, result, id))).rejects.toBeInstanceOf(ClinicianDecisionNotAuthorError);
+      expect(await count(result)).toBe(1);
+    });
+
+    it('on a shown result all three are accepted (control)', async () => {
+      const s = await evaluated();
+      let head = await storeUnchecked(s, input(s));
+      for (const entry of [amendment, withdrawal, decision]) {
+        const stored = await repo.insertClinicianDecision(s.tenant, s.clinician, entry(s, s.shown, head));
+        expect(stored.created).toBe(true);
+        head = stored.record.id as string;
+      }
+    });
   });
 
   describe('a direct INSERT as the application role (T01, roles, rules)', () => {
@@ -231,7 +357,7 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
         const prepared = await b.prepareDispute(s.tenant); // the dispute names the shown result's cited cell
         const queued = b.appendPrepared(prepared);
         await untilBlocked(db.adminUrl, 'cdr-b');
-        await assertDecisionBasis(a.client as never, s.tenant, s.shown); // the dispute is not committed: the basis is still eligible
+        await assertDecisionBasis(a.client as never, s.tenant, s.shown, 'decision'); // the dispute is not committed: the basis is still eligible
         await a.commit();
         await queued;
         await b.commit();

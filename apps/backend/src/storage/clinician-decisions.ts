@@ -24,8 +24,10 @@ export interface ResultBasis {
   evaluationId: string;
   patientId: string;
   basis: CdrBasis[];
-  /** The basis rule (`cdr-eligibility-v1`) allows a new entry: the basis is `active` and the result is not held. */
+  /** The basis rule (`cdr-eligibility-v1`) allows a decision or an amendment: the basis is `active` and the result is `shown`. */
   eligible: boolean;
+  /** The author may withdraw an entry (`entered-in-error`): the basis is `active` and the result is not held. An entry on a result that is not `shown` can still be undone. */
+  withdrawable: boolean;
 }
 
 /** The knowledge sets loaded now, one for each kind of evaluation; null when that kind is switched off. */
