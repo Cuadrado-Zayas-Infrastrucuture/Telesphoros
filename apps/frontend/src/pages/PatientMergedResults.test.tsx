@@ -2,6 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clinicianDecisionHistoryDtoSchema, evaluationSummaryDtoSchema, genomicProfileDtoSchema, paginatedSchema } from '@telesphoros/shared-types';
+import { LIST_WORDS } from '@/lib/genomicProfileWords';
+import { RESULTS_WORDS } from '@/lib/words/patient';
 import { RECOVERY_SCOPE, renderApp } from '@/test/authTestUtils';
 
 /**
@@ -13,6 +15,7 @@ const KEPT = '21e654a6-db74-4bc0-85bf-7229f104257a';
 const GONE = 'b401004c-e0bd-4c0b-92c4-58727e47797d';
 const STRANGER = 'd8695938-9937-450d-9732-0b5b2647e9f0';
 const KNOWLEDGE = 'cbdc30f4f45b6da6fc80ede4a441df5a35478aee1a35686a7500a74cc09f1ace';
+const NOT_LINKABLE = RESULTS_WORDS.en.followupNotLinkable;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const canonical = (gene: string, phenotype: string) => ({ gene, state: 'canonical', phenotype, reasonCode: null });
@@ -102,71 +105,140 @@ type Evaluation = typeof keptEvaluation;
 const answer = (data: Evaluation[]) => ({ data, meta: { page: 1, pageSize: 10, total: data.length, totalPages: 1 } });
 const EVALUATIONS = answer([keptEvaluation, goneEvaluation]);
 
-/** A decision history as the API gives it: every patient id is the evaluation's own. The merged-away record's first result has one decision. */
-function history(of: Evaluation, resultId: string) {
-  const ids = { resultId, evaluationId: of.id, patientId: of.patientId };
-  const decided = resultId === goneEvaluation.results[0]!.id;
-  const entry = {
-    ...ids,
-    id: '99999999-9999-4999-8999-999999999999',
-    entryKind: 'decision',
-    previousEntryId: null,
-    response: 'accepted',
-    detailCodes: [],
-    reviewBy: null,
-    vocabularyVersion: 'cdr-v1',
-    eligibilityPolicy: 'cdr-eligibility-v1',
-    note: null,
-    occurredAt: '2026-12-22T19:10:00.000Z',
-    occurredAtSource: 'recorded',
-    createdAt: '2026-12-22T19:10:00.000Z',
-    createdBy: 'person-1',
-    authorRoles: ['clinician'],
-  };
-  return {
-    ...ids,
-    basis: ['active'],
-    headEntryId: decided ? entry.id : null,
-    currentDecisionId: decided ? entry.id : null,
-    entries: decided ? [entry] : [],
-    clinicalUse: 'not-approved',
-    actionable: false,
-  };
-}
-const profile = { patientId: KEPT, clinicalUse: 'not-approved', capped: false, genes: [], awaitingLinkReview: [], medications: [], check: null };
+/** One decision, under the evaluation's own patient, as the API stores it. */
+const entry = (of: Evaluation, resultId: string, response = 'accepted') => ({
+  resultId,
+  evaluationId: of.id,
+  patientId: of.patientId,
+  id: '99999999-9999-4999-8999-999999999999',
+  entryKind: 'decision',
+  previousEntryId: null,
+  response,
+  detailCodes: [],
+  reviewBy: null,
+  vocabularyVersion: 'cdr-v1',
+  eligibilityPolicy: 'cdr-eligibility-v1',
+  note: null,
+  occurredAt: '2026-12-22T19:10:00.000Z',
+  occurredAtSource: 'recorded',
+  createdAt: '2026-12-22T19:10:00.000Z',
+  createdBy: 'person-1',
+  authorRoles: ['clinician'],
+});
+/** A decision history as the API gives it: every patient id is the evaluation's own. */
+const history = (of: Evaluation, resultId: string, decided: boolean) => ({
+  resultId,
+  evaluationId: of.id,
+  patientId: of.patientId,
+  basis: ['active'],
+  headEntryId: decided ? entry(of, resultId).id : null,
+  currentDecisionId: decided ? entry(of, resultId).id : null,
+  entries: decided ? [entry(of, resultId)] : [],
+  clinicalUse: 'not-approved',
+  actionable: false,
+});
+const [KEPT_Q, KEPT_R] = [keptEvaluation.results[0]!.id, keptEvaluation.results[1]!.id];
+const [GONE_Q, GONE_R] = [goneEvaluation.results[0]!.id, goneEvaluation.results[1]!.id];
 
-function open(evaluations: Evaluation[] = EVALUATIONS.data) {
-  const impl = vi.fn<typeof fetch>(async (input) => {
+/** The profile is built from both records' evaluations and names no patient but the one asked for. */
+const medicine = (name: string, rxcui: string, of: Evaluation, resultId: string) => ({
+  rxcui,
+  name,
+  word: 'review',
+  knowledgeChanged: false,
+  conflict: false,
+  results: [
+    {
+      evaluationId: of.id,
+      resultId,
+      outcome: 'shown',
+      reasonCode: null,
+      strength: 'Moderate',
+      recommendationText: '[Synthetic recommendation text]',
+      implication: null,
+      citation: null,
+      genes: ['CYP2C19'],
+    },
+  ],
+});
+const profileOf = (patientId: string) => ({
+  patientId,
+  clinicalUse: 'not-approved',
+  capped: false,
+  genes: [],
+  awaitingLinkReview: [],
+  medications: [medicine('syn-medicine-gone', '50001', goneEvaluation, GONE_Q), medicine('syn-medicine-kept', '50002', keptEvaluation, KEPT_R)],
+  check: null,
+});
+
+/** Which record each patient was merged into, or the status its read fails with. */
+type Records = Record<string, string | null | number>;
+interface Stub {
+  evaluations: Evaluation[];
+  records: Records;
+  /** The results a decision is recorded on already. */
+  decided: string[];
+}
+const MERGED: Records = { [KEPT]: null, [GONE]: KEPT, [STRANGER]: null };
+function open(at: string, options: Partial<Stub> = {}) {
+  const stub: Stub = { evaluations: EVALUATIONS.data, records: MERGED, decided: [GONE_Q], ...options };
+  const decided = new Set(stub.decided);
+  const posted: Array<Record<string, unknown>> = [];
+  const impl = vi.fn<typeof fetch>(async (input, init) => {
     const { pathname } = new URL(String(input), 'http://synthetic');
     const decision = /^\/api\/v1\/evaluation-results\/([^/]+)\/clinician-decisions$/.exec(pathname);
     if (decision) {
-      const of = evaluations.find((item) => item.results.some((result) => result.id === decision[1]));
-      return of ? json(history(of, decision[1]!)) : json({}, 404);
+      const resultId = decision[1]!;
+      const of = stub.evaluations.find((item) => item.results.some((result) => result.id === resultId));
+      if (!of) return json({}, 404);
+      if (init?.method !== 'POST') return json(history(of, resultId, decided.has(resultId)));
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      posted.push(body);
+      // The API's own rule: a decision carries the evaluation's patient, never the surviving one.
+      if (body.patientId !== of.patientId) return json({ error: { details: [{ reason: 'decision-binding-mismatch' }] } }, 409);
+      decided.add(resultId);
+      return json(entry(of, resultId, String(body.response)), 201);
     }
-    if (pathname === '/api/v1/evaluations') return json(answer(evaluations));
+    if (pathname === '/api/v1/evaluations') return json(answer(stub.evaluations));
     if (pathname === '/api/v1/result-renders') return json({ stored: 0, duplicates: 0 });
     if (pathname === '/api/v1/followups/availability') return json({ recording: 'enabled' });
     if (pathname === '/api/v1/followups/assignees') return json({ currentActor: 'person-1', items: ['person-1'] });
     if (pathname.endsWith('/followups'))
       return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
     if (pathname.endsWith('/medications')) return json({ items: [] });
-    if (pathname.endsWith('/genomic-profile')) return json(profile);
+    if (pathname.endsWith('/genomic-profile')) return json(profileOf(pathname.split('/')[4]!));
     if (pathname.endsWith('/demographics')) return json({ error: { details: [{ reason: 'no-demographics' }] } }, 404);
-    if (pathname === `/api/v1/patients/${KEPT}`)
-      return json({ id: KEPT, label: 'SYN-KEPT', createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z', mergedInto: null });
+    const patient = /^\/api\/v1\/patients\/([^/]+)$/.exec(pathname)?.[1];
+    if (patient && patient in stub.records) {
+      const mergedInto = stub.records[patient]!;
+      if (typeof mergedInto === 'number') return json({}, mergedInto);
+      return json({ id: patient, label: `SYN-${patient.slice(0, 4)}`, createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z', mergedInto });
+    }
     if (pathname.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
     if (pathname.includes('/patients') || pathname.includes('/reports')) return json({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
     return json({ roles: ['clinician'] });
   });
-  renderApp(`/patients/${KEPT}`, { signedInAs: ['clinician'], fetchImpl: impl });
-  return impl;
+  renderApp(`/patients/${at}`, { signedInAs: ['clinician'], fetchImpl: impl });
+  const reads = (path: string) => impl.mock.calls.filter(([input]) => new URL(String(input), 'http://synthetic').pathname === path).length;
+  return { posted, reads };
 }
-const results = async () => within(await screen.findByRole('region', { name: 'Recorded results' }));
-/** Both the results read and its decision histories have settled once the list, or its error, is on the page. */
+/** The results section once its read has settled: the list, or its error, is on the page. */
 const settled = async () => {
-  const section = await results();
+  const section = within(await screen.findByRole('region', { name: 'Recorded results' }));
   await waitFor(() => expect(section.queryByText('Loading stored results…')).toBeNull());
   return section;
+};
+const listed = (section: Awaited<ReturnType<typeof settled>>) => section.queryAllByRole('region', { name: /^Stored result / });
+/** The one result a link opened, once its decision history is read. */
+const openedResult = async () => {
+  const section = await settled();
+  await section.findByRole('button', { name: 'Record decision' });
+  return section;
+};
+const linkButton = (section: Awaited<ReturnType<typeof settled>>) => section.queryByRole('button', { name: 'Schedule linked follow-up' });
+const handover = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: 'Export' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Patient summary for handover' }));
 };
 
 beforeEach(() => {
@@ -175,64 +247,121 @@ beforeEach(() => {
 
 it('the stand-in answers are valid API answers, so the cases below test the page', () => {
   expect(() => paginatedSchema(evaluationSummaryDtoSchema).parse(EVALUATIONS)).not.toThrow();
-  for (const of of EVALUATIONS.data) for (const result of of.results) expect(() => clinicianDecisionHistoryDtoSchema.parse(history(of, result.id))).not.toThrow();
-  expect(() => genomicProfileDtoSchema.parse(profile)).not.toThrow();
+  for (const of of EVALUATIONS.data)
+    for (const result of of.results) for (const decided of [true, false]) expect(() => clinicianDecisionHistoryDtoSchema.parse(history(of, result.id, decided))).not.toThrow();
+  expect(() => genomicProfileDtoSchema.parse(profileOf(KEPT))).not.toThrow();
 });
 
-describe('a patient another record was merged into', () => {
+describe.each([
+  ['the surviving record', KEPT],
+  ['the merged-away record', GONE],
+])('the page of %s', (_name, page) => {
   it('lists the results of both records', async () => {
-    open();
+    open(`${page}?tab=history`);
     const section = await settled();
     expect(section.queryByRole('alert')).toBeNull();
-    expect(section.getAllByRole('region', { name: /^Stored result / })).toHaveLength(4);
-  });
-
-  it('counts both records at a glance, with the decision kept under the merged-away one', async () => {
-    open();
-    const glance = await screen.findByRole('navigation', { name: 'Patient at a glance' });
-    expect(glance).toHaveTextContent('4 current results');
-    expect(glance).toHaveTextContent('1 decision recorded');
+    expect(listed(section)).toHaveLength(4);
   });
 
   it('names every undecided result, whichever record it belongs to', async () => {
-    open();
+    open(`${page}?tab=history`);
     const needed = within(await screen.findByRole('region', { name: 'Decisions needed' }));
-    expect(needed.getAllByRole('link').map((link) => link.getAttribute('href')?.split('?result=')[1])).toEqual([
-      keptEvaluation.results[0]!.id,
-      keptEvaluation.results[1]!.id,
-      goneEvaluation.results[1]!.id,
-    ]);
+    expect(needed.getAllByRole('link').map((link) => link.getAttribute('href')?.split('?result=')[1])).toEqual([KEPT_Q, KEPT_R, GONE_R]);
   });
 
   it('tells the results and the decision of both records in the timeline', async () => {
-    open();
+    open(`${page}?tab=history`);
     const timeline = within(await screen.findByRole('region', { name: 'Timeline' }));
-    await timeline.findAllByRole('listitem');
+    expect(await timeline.findByText(/Decision recorded: Accepted/)).toBeVisible();
     expect(timeline.queryAllByRole('alert').map((line) => line.textContent)).toEqual([]);
-    expect(timeline.getAllByRole('link').filter((link) => link.getAttribute('href')?.includes('result=')).length).toBeGreaterThanOrEqual(3);
   });
 
   it('builds the handover summary from both records', async () => {
-    open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Patient summary for handover' }));
+    open(page);
+    await handover();
     const text = await screen.findByText(/Current results/, { selector: 'pre' });
     expect(text.textContent!.match(/Q intermediate\./g)).toHaveLength(2);
+    expect(text).toHaveTextContent('Accepted');
     expect(text).not.toHaveTextContent('Current decision could not be loaded.');
+  });
+
+  it('says in the medicine list which recommendation has a decision, and lists the results no medicine accounts for', async () => {
+    open(page);
+    const others = within(await screen.findByRole('list', { name: LIST_WORDS.othersHeading }));
+    expect(others.getAllByRole('link').map((link) => link.getAttribute('href')?.split('?result=')[1])).toEqual([KEPT_Q, GONE_R]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /^syn-medicine-gone/ })).toHaveTextContent(LIST_WORDS.decided));
+    expect(screen.getByRole('button', { name: /^syn-medicine-kept/ })).not.toHaveTextContent(LIST_WORDS.decided);
+  });
+});
+
+describe('a decision on a result the merged-away record keeps', () => {
+  it('is saved under that record, which is the only id the API takes, and offers no linked follow-up', async () => {
+    const { posted } = open(`${KEPT}?result=${GONE_R}`);
+    const section = await openedResult();
+    expect(section.getAllByText(NOT_LINKABLE)).toHaveLength(1);
+    await userEvent.click(section.getByRole('button', { name: 'Record decision' }));
+    const form = within(section.getByRole('form', { name: 'Record decision' }));
+    expect(form.queryByRole('checkbox', { name: 'Then schedule a linked follow-up (optional)' })).toBeNull();
+    // The review date's hint must not send the clinician to a button this result does not have.
+    await userEvent.selectOptions(form.getByRole('combobox', { name: 'Decision' }), 'deferred');
+    expect(form.getByText(/^Saving this review date does not create a reminder\./)).not.toHaveTextContent('Schedule linked follow-up');
+    await userEvent.selectOptions(form.getByRole('combobox', { name: 'Decision' }), 'accepted');
+    await userEvent.click(form.getByRole('button', { name: 'Save decision' }));
+    expect(await section.findByText('Current decision: Accepted')).toBeVisible();
+    expect(posted).toEqual([expect.objectContaining({ patientId: GONE, evaluationId: goneEvaluation.id, response: 'accepted' })]);
+    expect(section.getByText('Decision saved.')).toBeVisible();
+    expect(section.getAllByText(NOT_LINKABLE, { exact: false })).toHaveLength(1);
+    expect(linkButton(section)).toBeNull();
+  });
+
+  it.each([
+    ['the surviving page, a decision the merged-away record keeps', KEPT, GONE_Q, false],
+    ['the surviving page, its own decision', KEPT, KEPT_Q, true],
+    ['the merged-away page, a decision the surviving record keeps', GONE, KEPT_Q, false],
+    ['the merged-away page, its own decision', GONE, GONE_Q, true],
+  ])('a follow-up can be linked only on the page of the record that keeps the decision: %s', async (_name, page, result, linkable) => {
+    open(`${page}?result=${result}`, { decided: [KEPT_Q, GONE_Q] });
+    const section = await openedResult();
+    expect(section.getByText('Current decision: Accepted')).toBeVisible();
+    expect(linkButton(section) !== null).toBe(linkable);
+    expect(section.queryAllByText(NOT_LINKABLE)).toHaveLength(linkable ? 0 : 1);
   });
 });
 
 describe('controls', () => {
-  it('a patient nothing was merged into loads', async () => {
-    open([keptEvaluation]);
+  it('a patient nothing was merged into loads, with no read beyond the page’s own', async () => {
+    const { reads } = open(`${KEPT}?tab=history`, { evaluations: [keptEvaluation] });
     const section = await settled();
     expect(section.queryByRole('alert')).toBeNull();
-    expect(section.getAllByRole('region', { name: /^Stored result / })).toHaveLength(2);
+    expect(listed(section)).toHaveLength(2);
+    expect(reads(`/api/v1/patients/${KEPT}`)).toBe(1);
   });
 
-  it('safety: the results of a patient outside the group are refused, and none is shown', async () => {
-    open([keptEvaluation, { ...goneEvaluation, patientId: STRANGER }]);
+  const strangers = [keptEvaluation, { ...goneEvaluation, patientId: STRANGER }];
+  const REFUSED = 'The stored results did not match this patient.';
+  const UNREAD = 'Stored results could not be loaded. Please retry.';
+  it.each<[string, Evaluation[], Records, string]>([
+    ['of a patient who was never merged', strangers, MERGED, REFUSED],
+    ['of a patient merged into someone else', strangers, { ...MERGED, [STRANGER]: 'c0a8f7de-6a0f-4a51-8f43-0d7f3b1f7a11' }, REFUSED],
+    ['of a merged record once the merge is undone', EVALUATIONS.data, { ...MERGED, [GONE]: null }, REFUSED],
+    ['of a stranger beside a merged record', [...EVALUATIONS.data, { ...goneEvaluation, id: STRANGER, patientId: STRANGER }], MERGED, REFUSED],
+    ['of a record that cannot be read', EVALUATIONS.data, { ...MERGED, [GONE]: 500 }, UNREAD],
+    ['of a record that does not exist', EVALUATIONS.data, { ...MERGED, [GONE]: 404 }, UNREAD],
+  ])('safety: the results %s are refused, and none is shown', async (_name, evaluations, records, message) => {
+    open(`${KEPT}?tab=history`, { evaluations, records });
     const section = await settled();
-    expect(await section.findByRole('alert')).toHaveTextContent('The stored results did not match this patient.');
-    expect(section.queryByRole('region', { name: /^Stored result / })).toBeNull();
+    expect(await section.findByRole('alert')).toHaveTextContent(message);
+    expect(listed(section)).toEqual([]);
+    const timeline = within(await screen.findByRole('region', { name: 'Timeline' }));
+    await timeline.findAllByRole('listitem');
+    expect(timeline.queryByText(/Evaluation recorded/)).toBeNull();
+  });
+
+  it('safety: a stranger’s results reach neither the medicine list nor the handover summary', async () => {
+    open(KEPT, { evaluations: strangers });
+    expect(await screen.findByText(LIST_WORDS.othersFailed)).toBeVisible();
+    await handover();
+    expect(await screen.findByText(REFUSED)).toBeVisible();
+    expect(screen.queryByText(/Current results/, { selector: 'pre' })).toBeNull();
   });
 });
