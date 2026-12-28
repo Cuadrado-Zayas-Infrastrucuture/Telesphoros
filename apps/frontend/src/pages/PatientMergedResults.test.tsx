@@ -229,8 +229,7 @@ const settled = async () => {
   return section;
 };
 /** The names of the results listed. */
-const listed = (section: Awaited<ReturnType<typeof settled>>) =>
-  section.queryAllByRole('region', { name: /^Stored result / }).map((region) => region.getAttribute('aria-label'));
+const listed = (section: Awaited<ReturnType<typeof settled>>) => section.queryAllByRole('region', { name: /^Stored result / }).map((region) => region.getAttribute('aria-label'));
 /** The one result a link opened, once its decision history is read. */
 const openedResult = async () => {
   const section = await settled();
