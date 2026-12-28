@@ -51,16 +51,31 @@ const heldFor = (patientId: string) => ({
       patientId,
       captureId: null,
       acceptance: null,
-      disposition: 'held',
-      holdCode: 'gene-absent',
-      hold: { message: 'A needed gene result is missing.', reviewerAction: 'Ask the laboratory for it.' },
+      // Evaluated, with one drug held: the held result is inside the report, and its line carries the longest wording Home shows.
+      disposition: 'evaluated',
+      holdCode: null,
+      hold: null,
       knowledgeSetId: 'a'.repeat(64),
       engineVersion: 'sha256-abcdef012345',
       scope: 'synthetic-structured-assessment',
       clinicalUse: 'not-approved',
       state: 'active',
       supersededBy: null,
-      results: [],
+      results: [
+        {
+          id: '77777777-7777-4777-8777-777777777770',
+          ordinal: 0,
+          drug: 'drugz',
+          genes: ['GENEA'],
+          outcome: 'held',
+          reasonCode: 'gene-absent',
+          strength: null,
+          citation: null,
+          recommendationText: null,
+          implication: null,
+          geneEvidence: null,
+        },
+      ],
       geneStates: [],
       corrections: [],
       current: true,
@@ -92,16 +107,15 @@ async function openWorklist(page: Page, colorScheme: 'light' | 'dark') {
             {
               ...base.data[0],
               id: '66666666-6666-4666-8666-666666666661',
-              disposition: 'evaluated',
-              holdCode: null,
-              hold: null,
+              results: [],
               advisory: { activeDisputes: 0, patientLink: 'verified', knowledge: { evaluatedWith: 'a'.repeat(64), loadedNow: 'b'.repeat(64), status: 'changed' } },
             },
           ],
           meta: { page: 1, pageSize: 5, total: 1, totalPages: 1 },
         });
       }
-      return fulfil(route, 200, heldFor(patient.id));
+      // Only the request that finds both kinds of hold is answered; `disposition=held` would miss this one.
+      return url.searchParams.get('held') === 'true' ? fulfil(route, 200, heldFor(patient.id)) : fulfil(route, 400, { error: { code: 'VALIDATION_FAILED' } });
     },
   );
   await openWorkspaceNavigation(page);
@@ -116,9 +130,9 @@ async function openWorklist(page: Page, colorScheme: 'light' | 'dark') {
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the worklist reads at this width in the ${colorScheme} theme: both sections, no sideways scroll, no WCAG A/AA violation`, async ({ page }) => {
     const { patient, held } = await openWorklist(page, colorScheme);
-    await expect(held.getByText('A needed gene result is missing.', { exact: true })).toBeVisible();
-    await expect(held.getByText('Ask the laboratory for it.', { exact: true })).toBeVisible();
-    await expect(held.getByRole('link', { name: 'View all 3 held results' })).toBeVisible();
+    await expect(held.getByText('drugz: A gene result required by this guideline is missing from the report.', { exact: true })).toBeVisible();
+    await expect(held.getByText('Request the missing gene result from the lab.', { exact: true })).toBeVisible();
+    await expect(held.getByRole('link', { name: 'View all 3 reports with held results' })).toBeVisible();
     const updates = page.getByRole('region', { name: 'Guidelines updated' });
     await expect(updates.getByRole('link', { name: new RegExp(`^${patient.label} `) })).toBeVisible();
     const followups = page.getByRole('region', { name: 'Follow-ups assigned to you' });

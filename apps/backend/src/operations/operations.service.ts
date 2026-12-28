@@ -89,6 +89,7 @@ export class OperationsService {
     return {
       state: 'ready',
       held: bucket(counts.held.count, counts.held.oldestAt),
+      heldResults: bucket(counts.heldResults.count, counts.heldResults.oldestAt),
       abstainedResults: bucket(counts.abstainedResults.count, counts.abstainedResults.oldestAt),
       noGuidelineResults: bucket(counts.noGuidelineResults.count, counts.noGuidelineResults.oldestAt),
       staleKnowledge: bucket(counts.staleKnowledge.count, counts.staleKnowledge.oldestAt),

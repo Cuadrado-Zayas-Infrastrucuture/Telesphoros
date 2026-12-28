@@ -25,7 +25,7 @@ At first Ctrl+C took 20 s, because a leftover timer kept the launcher alive afte
 
 `pnpm test:session` passed, 11 of 11. As alice, it checks:
 
-- **Task 10:** the home lists' own requests give the follow-up overdue (SYN-611), the one due today (SYN-612) and the held result (SYN-613).
+- **Task 10:** the home lists' own requests give the follow-up overdue (SYN-611), the one due today (SYN-612) and the held result (SYN-613). Since 2026-12-28 it also expects SYN-204, whose report was evaluated with one drug held ([record](held-results-inside-reports.md)).
 - **Task 11:** the `GENEA` card of SYN-307 carries one notice, for hydralazine, whose source is exactly `SYNTHETIC TEST FIXTURE - not FDA content`.
 - **Task 12:** checking lisinopril answers `no-guideline-loaded`, and no table gains a row, except the three that record access on every request, reads included.
 - **The rest of the data list:** 25 patients on more than one page, one with 20 results, and SYN-204's recommendation, held result and medication with no guideline.
