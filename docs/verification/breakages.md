@@ -38,10 +38,10 @@ Exit code 0 means every entry was caught. Anything else is a finding to look at,
 
 | Tier | Entries | Needs |
 | --- | --- | --- |
-| `frontend-unit` | 44 | Nothing beyond the image |
+| `frontend-unit` | 51 | Nothing beyond the image |
 | `backend-memory` | 11 | `tele-services` running: the backend's Jest setup connects to PostgreSQL even for in-memory tests |
 | `package-unit` | 21 | Nothing beyond the image |
-| `backend-postgres` | 4 | `tele-services` running |
+| `backend-postgres` | 7 | `tele-services` running |
 | `browser` | 2 | Playwright and a browser; the job image may not have one. Run with `--tier browser` where a browser exists, or leave for CI on a branch |
 
 ## What each outcome means
@@ -70,7 +70,8 @@ Removed: **B2-7** ("in the synthetic staging, 'Record a decision' is a disabled 
 
 ## Results
 
-The 14 entries repaired on 2026-12-22, C1-6 (added the same day) and 10 others were run that day in sealed jobs, and all were caught. The entries with
+The 14 entries repaired on 2026-12-22, C1-6 (added the same day) and 10 others were run that day in sealed jobs, and all were caught. HR-1 to HR-10 were added and run on
+2026-12-28, all caught. The entries with
 an empty last column have not been run yet: the founder runs them in a sandbox job and fills it in.
 
 | Breakage | Slice | Tier | Rule | Outcome |
@@ -112,16 +113,16 @@ an empty last column have not been run yet: the founder runs them in a sandbox j
 | W2-3 | W2 (spec 049) | frontend-unit | An empty held-results section says so in its fixed sentence (WL-3). | |
 | W2-4 | W2 (spec 049) | frontend-unit | If one section fails, the page and the other section stay up (WL-1). | |
 | W2-5 | W2 (spec 049) | browser | Every control on the worklist, each held-result line included, is a 44 px target (WL-10). | |
-| HR-1 | Held results (spec 049) | backend-postgres | held=true finds a drug held inside an evaluated report, not only reports held as a whole. | OUTCOME |
-| HR-2 | Held results (spec 049) | backend-postgres | The evaluations service passes held=true on to the ledger read. | OUTCOME |
-| HR-3 | Held results (spec 049) | backend-postgres | Operations counts held results over current evaluations only. | OUTCOME |
-| HR-4 | Held results (spec 049) | frontend-unit | Home asks for every report with anything on hold, not only the ones held as a whole. | OUTCOME |
-| HR-5 | Held results (spec 049) | frontend-unit | The held results page asks for the same reports as Home. | OUTCOME |
-| HR-6 | Held results (spec 049) | frontend-unit | A held line names only the held drugs, never one that is shown. | OUTCOME |
-| HR-7 | Held results (spec 049) | frontend-unit | A held result whose reason this screen does not know is still listed as on hold. | OUTCOME |
-| HR-8 | Held results (spec 049) | frontend-unit | An answer with a report that holds nothing is a failure, not a list. | OUTCOME |
-| HR-9 | Held results (spec 049) | frontend-unit | The patient list marks a patient whose report was evaluated with a drug held. | OUTCOME |
-| HR-10 | Held results (spec 049) | frontend-unit | Operations still shows its other counts when the API does not send held results yet. | OUTCOME |
+| HR-1 | Held results (spec 049) | backend-postgres | held=true finds a drug held inside an evaluated report, not only reports held as a whole. | caught, 2026-12-28 |
+| HR-2 | Held results (spec 049) | backend-postgres | The evaluations service passes held=true on to the ledger read. | caught, 2026-12-28 |
+| HR-3 | Held results (spec 049) | backend-postgres | Operations counts held results over current evaluations only. | caught, 2026-12-28 |
+| HR-4 | Held results (spec 049) | frontend-unit | Home asks for every report with anything on hold, not only the ones held as a whole. | caught, 2026-12-28 |
+| HR-5 | Held results (spec 049) | frontend-unit | The held results page asks for the same reports as Home. | caught, 2026-12-28 |
+| HR-6 | Held results (spec 049) | frontend-unit | A held line names only the held drugs, never one that is shown. | caught, 2026-12-28 |
+| HR-7 | Held results (spec 049) | frontend-unit | A held result whose reason this screen does not know is still listed as on hold. | caught, 2026-12-28 |
+| HR-8 | Held results (spec 049) | frontend-unit | An answer with a report that holds nothing is a failure, not a list. | caught, 2026-12-28 |
+| HR-9 | Held results (spec 049) | frontend-unit | The patient list marks a patient whose report was evaluated with a drug held. | caught, 2026-12-28 |
+| HR-10 | Held results (spec 049) | frontend-unit | Operations still shows its other counts when the API does not send held results yet. | caught, 2026-12-28 |
 | H1-1 | H1 (spec 051) | package-unit | An article that says signed names at least one pharmacist, and a draft names none. | |
 | H1-2 | H1 (spec 051) | package-unit | The patient-question refusal sentence follows the same signing rule as an article. | |
 | H1-3 | H1 (spec 051) | package-unit | Article text is plain: no web address outside links. | |
