@@ -264,10 +264,13 @@ describe('PostgreSQL Zone K knowledge projection (migration 0079, spec 054)', ()
     await withAdmin(pg.adminUrl, async (c) => {
       await projectKnowledgeSetWithClient(c, knowledge15);
       // Seed an older modifier set with a lexicographically LARGER hash, then a newer set with a smaller hash.
-      await c.query(`INSERT INTO knowledge_modifier_sets (id, projected_at) VALUES ($1, '2026-12-01T00:00:00Z'), ($2, '2026-12-28T00:00:00Z') ON CONFLICT (id) DO NOTHING`, [
-        olderHash,
-        newerHash,
-      ]);
+      // Use now()-relative timestamps so both rows sort strictly after any earlier test's DEFAULT now() rows.
+      await c.query(
+        `INSERT INTO knowledge_modifier_sets (id, projected_at)
+         VALUES ($1, now() + interval '1 hour'), ($2, now() + interval '2 hours')
+         ON CONFLICT (id) DO NOTHING`,
+        [olderHash, newerHash],
+      );
       await c.query(
         `INSERT INTO knowledge_gene_modifiers (modifier_set_id, list_id, ingredient, rxcui, gene, hgnc_id, effect, strength, origin, locator, provenance, signed_by)
          VALUES
