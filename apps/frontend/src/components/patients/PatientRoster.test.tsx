@@ -208,6 +208,16 @@ describe('attention badges (workflow review #8)', () => {
     actionable: false,
     createdAt: '2026-11-01T12:00:00.000Z',
   };
+  const HELD_RESULT = {
+    genes: ['GENEA'],
+    outcome: 'held',
+    reasonCode: 'gene-absent',
+    strength: null,
+    citation: null,
+    recommendationText: null,
+    implication: null,
+    geneEvidence: null,
+  };
   const overdueFollowup = {
     id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
     threadId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
@@ -228,6 +238,22 @@ describe('attention badges (workflow review #8)', () => {
     dueState: 'overdue',
     needsReassignment: false,
   };
+
+  it('marks a patient whose report was evaluated with one drug held, as one report', async () => {
+    const partly = { ...heldEvaluation, disposition: 'evaluated', hold: null, results: ['drugy', 'drugz'].map((drug, ordinal) => ({ ...HELD_RESULT, id: `99999999-9999-4999-8999-99999999999${ordinal}`, ordinal, drug })) };
+    expect(() => evaluationSummaryDtoSchema.parse(partly)).not.toThrow();
+    const base = api(() => json(pageOf([], 1, 0)));
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/api/v1/evaluations' && url.searchParams.get('held') === 'true' && !url.searchParams.has('disposition'))
+        return json({ data: [partly], meta: { page: 1, pageSize: 100, total: 1, totalPages: 1 } });
+      if (url.pathname === '/api/v1/followups')
+        return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
+      return base(input, init);
+    });
+    const { roster } = await openRoster(fetchImpl);
+    expect(await roster.findByText('Held (1)')).toBeVisible();
+  });
 
   it('marks each row with its held results and overdue follow-ups, and the field says what it searches', async () => {
     expect(() => evaluationSummaryDtoSchema.parse(heldEvaluation)).not.toThrow();

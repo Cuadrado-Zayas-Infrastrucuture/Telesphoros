@@ -131,16 +131,31 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
       patientId: PATIENT.id,
       captureId: null,
       acceptance: null,
-      disposition: 'held',
+      // Evaluated, with one drug held: the case that `disposition=held` misses.
+      disposition: 'evaluated',
       holdCode: null,
-      hold: { message: 'On hold.', reviewerAction: 'Review the report.' },
+      hold: null,
       knowledgeSetId: 'ks-1',
       engineVersion: '1',
       scope: null,
       clinicalUse: 'not-approved',
       state: 'active',
       supersededBy: null,
-      results: [],
+      results: [
+        {
+          id: '99999999-9999-4999-8999-999999999990',
+          ordinal: 0,
+          drug: 'drugz',
+          genes: ['GENEA'],
+          outcome: 'held',
+          reasonCode: 'gene-absent',
+          strength: null,
+          citation: null,
+          recommendationText: null,
+          implication: null,
+          geneEvidence: null,
+        },
+      ],
       geneStates: [],
       corrections: [],
       current: true,
@@ -170,7 +185,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
       if (url.pathname.endsWith('/api/v1/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
       if (url.pathname === '/api/v1/followups')
         return json({ currentActor: 'person-1', items: [overdue], page: 1, hasMore: false, counts: { overdue: 1, today: 0, upcoming: 0, unassigned: 0 } });
-      if (url.pathname === '/api/v1/evaluations') return json({ data: [held], meta: { page: 1, pageSize: 5, total: 1, totalPages: 1 } });
+      if (url.pathname === '/api/v1/evaluations' && url.searchParams.get('held') === 'true') return json({ data: [held], meta: { page: 1, pageSize: 5, total: 1, totalPages: 1 } });
       return json({ roles: ['clinician'] });
     });
     renderApp('/settings', { signedInAs: ['clinician'], fetchImpl });
@@ -178,7 +193,7 @@ describe('CommandBar (⌘K / Ctrl+K, Slice 2)', () => {
 
     await user.keyboard('{Control>}k{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Quick jump' });
-    expect(await within(dialog).findByText('1 overdue follow-up assigned to you · 1 held result')).toBeVisible();
+    expect(await within(dialog).findByText('1 overdue follow-up assigned to you · 1 report with held results')).toBeVisible();
     expect(within(dialog).getByRole('option', { name: 'Held result: SYN-404' })).toBeVisible();
     const item = await within(dialog).findByRole('option', { name: 'Overdue follow-up: SYN-404 · drug0' });
     await user.click(item);

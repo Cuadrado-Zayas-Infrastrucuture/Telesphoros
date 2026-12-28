@@ -16,6 +16,7 @@ const REVIEW_QUEUE = {
 const DISPOSITIONS = {
   state: 'ready',
   held: { count: 4, oldestAt: '2026-11-20T12:00:00.000Z' },
+  heldResults: { count: 7, oldestAt: '2026-11-21T12:00:00.000Z' },
   abstainedResults: { count: 1, oldestAt: '2026-12-09T12:00:00.000Z' },
   noGuidelineResults: { count: 5, oldestAt: '2026-12-02T12:00:00.000Z' },
   staleKnowledge: { count: 2, oldestAt: '2026-11-25T12:00:00.000Z' },
@@ -63,6 +64,8 @@ describe('Operations', () => {
     expect(within(queue).getByText(/3 · oldest waiting/)).toBeInTheDocument();
     const dispositions = await screen.findByRole('region', { name: 'Evaluation dispositions' });
     expect(await within(dispositions).findByText(/Held evaluations/)).toBeInTheDocument();
+    expect(within(dispositions).getByText('Held results')).toBeInTheDocument();
+    expect(within(dispositions).getByText(/^7 · oldest waiting/)).toBeInTheDocument();
     const knowledge = await screen.findByRole('region', { name: 'Live knowledge set' });
     expect(await within(knowledge).findByText('synthetic-set-1')).toBeInTheDocument();
     expect(within(knowledge).getByText('Non-production')).toBeInTheDocument();
@@ -71,6 +74,20 @@ describe('Operations', () => {
     const review = await screen.findByRole('region', { name: 'Medication-list review' });
     expect(await within(review).findByText('No medication-list review recorded.')).toBeInTheDocument();
     expect(within(review).getByText(/Yes — no run recorded/)).toBeInTheDocument();
+  });
+
+  it('leaves the held-results row out when the API does not send that count yet, and the rest still shows', async () => {
+    const { heldResults, ...earlier } = DISPOSITIONS;
+    expect(heldResults.count).toBe(7);
+    const base = api(['admin']);
+    open(
+      '/operations',
+      ['admin'],
+      vi.fn<typeof fetch>(async (input, init) => (new URL(String(input)).pathname === '/api/v1/operations/dispositions' ? json(earlier) : base(input, init))),
+    );
+    const dispositions = await screen.findByRole('region', { name: 'Evaluation dispositions' });
+    expect(await within(dispositions).findByText('Held evaluations')).toBeInTheDocument();
+    expect(within(dispositions).queryByText('Held results')).not.toBeInTheDocument();
   });
 
   it('records a medication-list review run and shows it', async () => {
