@@ -43,9 +43,10 @@ function api(roles: Role[], demographics: Demographics = 'found') {
   });
   return { impl, posts };
 }
-async function openPage(roles: Role[], demographics: Demographics = 'found') {
+/** Opens the page on History, where the demographics are, unless the test names another place. */
+async function openPage(roles: Role[], demographics: Demographics = 'found', at = '?tab=history') {
   const { impl, posts } = api(roles, demographics);
-  const view = renderApp(`/patients/${ID}`, { signedInAs: roles, fetchImpl: impl as unknown as typeof fetch });
+  const view = renderApp(`/patients/${ID}${at}`, { signedInAs: roles, fetchImpl: impl as unknown as typeof fetch });
   await screen.findByRole('heading', { level: 1, name: 'SYN-004' });
   return { impl, posts, view };
 }
@@ -254,9 +255,9 @@ function twoPatients(roles: Role[], hold: { demographics?: boolean; results?: bo
   const called = (path: string) => impl.mock.calls.some(([input]) => String(input).includes(path));
   return { impl, release, called };
 }
-async function openSecondPatient(view: ReturnType<typeof renderApp>) {
+async function openSecondPatient(view: ReturnType<typeof renderApp>, at = '') {
   await act(async () => {
-    await view.router.navigate(`/patients/${B_ID}`);
+    await view.router.navigate(`/patients/${B_ID}${at}`);
   });
   await screen.findByRole('heading', { level: 1, name: 'SYN-005' });
 }
@@ -264,7 +265,7 @@ async function openSecondPatient(view: ReturnType<typeof renderApp>) {
 describe('moving to another patient', () => {
   it('opens the next patient at their current record with their identity banner, even if an earlier version of the first was open', async () => {
     const { impl, called } = twoPatients(['reader']);
-    const view = renderApp(`/patients/${ID}`, { signedInAs: ['reader'], fetchImpl: impl as unknown as typeof fetch });
+    const view = renderApp(`/patients/${ID}?tab=history`, { signedInAs: ['reader'], fetchImpl: impl as unknown as typeof fetch });
     const section = within(await screen.findByRole('region', { name: 'Demographics' }));
     await section.findByText(NAME);
     await userEvent.click(section.getByRole('button', { name: 'View' }));
@@ -280,7 +281,7 @@ describe('moving to another patient', () => {
 
   it("does not carry the first patient's load error onto the next patient", async () => {
     const { impl } = twoPatients(['reader'], { failPatient: true });
-    const view = renderApp(`/patients/${ID}`, { signedInAs: ['reader'], fetchImpl: impl as unknown as typeof fetch });
+    const view = renderApp(`/patients/${ID}?tab=history`, { signedInAs: ['reader'], fetchImpl: impl as unknown as typeof fetch });
     const failure = (await screen.findByRole('alert')).textContent ?? '';
     expect(failure).toMatch(/could not be loaded/i);
     await act(async () => {
@@ -293,7 +294,7 @@ describe('moving to another patient', () => {
 
   it('control: the held first-patient reads do show on that patient once they answer', async () => {
     const { impl, release, called } = twoPatients(['clinician'], { results: true });
-    renderApp(`/patients/${ID}`, { signedInAs: ['clinician'], fetchImpl: impl as unknown as typeof fetch });
+    renderApp(`/patients/${ID}?tab=history`, { signedInAs: ['clinician'], fetchImpl: impl as unknown as typeof fetch });
     await screen.findByRole('heading', { level: 1, name: 'SYN-004' });
     expect(screen.queryByText(A_ONLY)).not.toBeInTheDocument();
     // release() frees only the reads already held; the heading can render before the results read is sent.
@@ -305,11 +306,11 @@ describe('moving to another patient', () => {
 
   it("never shows a late answer about the first patient's results on the next patient's page", async () => {
     const { impl, release, called } = twoPatients(['clinician'], { results: true });
-    const view = renderApp(`/patients/${ID}`, { signedInAs: ['clinician'], fetchImpl: impl as unknown as typeof fetch });
+    const view = renderApp(`/patients/${ID}?tab=history`, { signedInAs: ['clinician'], fetchImpl: impl as unknown as typeof fetch });
     await screen.findByRole('heading', { level: 1, name: 'SYN-004' });
     // The first patient's results read must be held before the switch, or there is no late answer to release.
     await vi.waitFor(() => expect(called(`/api/v1/evaluations?patientId=${ID}`)).toBe(true));
-    await openSecondPatient(view);
+    await openSecondPatient(view, '?tab=history');
     await vi.waitFor(() => expect(called(`/api/v1/evaluations?patientId=${B_ID}`)).toBe(true));
     await release();
     expect(screen.getByRole('heading', { level: 1, name: 'SYN-005' })).toBeVisible();
@@ -320,7 +321,7 @@ describe('moving to another patient', () => {
 
   it("never shows a late answer about the first patient's identity on the next patient's page", async () => {
     const { impl, release } = twoPatients(['reader'], { demographics: true });
-    const view = renderApp(`/patients/${ID}`, { signedInAs: ['reader'], fetchImpl: impl as unknown as typeof fetch });
+    const view = renderApp(`/patients/${ID}?tab=history`, { signedInAs: ['reader'], fetchImpl: impl as unknown as typeof fetch });
     await vi.waitFor(() => expect(impl.mock.calls.some(([input]) => String(input).includes(`/patients/${ID}/demographics`))).toBe(true));
     await act(async () => {
       await view.router.navigate(`/patients/${B_ID}`);
@@ -414,9 +415,9 @@ function identityApi(roles: Role[], answer: IdentityAnswer, withProfile = false)
   });
   return impl;
 }
-function renderIdentity(roles: Role[], answer: IdentityAnswer, withProfile = false) {
+function renderIdentity(roles: Role[], answer: IdentityAnswer, withProfile = false, at = '') {
   const impl = identityApi(roles, answer, withProfile);
-  const view = renderApp(`/patients/${ID}`, { signedInAs: roles, fetchImpl: impl as unknown as typeof fetch });
+  const view = renderApp(`/patients/${ID}${at}`, { signedInAs: roles, fetchImpl: impl as unknown as typeof fetch });
   return { impl, view };
 }
 const WARNING = /The patient's identity could not be loaded, so their name and date of birth are not shown\. Make sure this is patient SYN-004 before you act/;
@@ -424,7 +425,7 @@ const HELD = "Results, decisions and follow-ups open once the patient's identity
 
 describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
   it('on a 503, keeps the page up and puts a warning naming the label where the banner goes', async () => {
-    renderIdentity(['clinician'], 'unavailable');
+    renderIdentity(['clinician'], 'unavailable', false, '#medications-heading');
     expect(await screen.findByRole('heading', { level: 1, name: 'SYN-004' })).toBeVisible();
     expect(screen.getByText(WARNING)).toHaveAttribute('role', 'alert');
     expect(screen.queryByRole('group', { name: 'Patient identity' })).not.toBeInTheDocument();
@@ -433,7 +434,7 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
   });
 
   it('never looks like "none recorded": no such line, no Incomplete, no Record demographics', async () => {
-    renderIdentity(['clinician'], 'unavailable');
+    renderIdentity(['clinician'], 'unavailable', false, '?tab=history');
     const section = within(await screen.findByRole('region', { name: 'Demographics' }));
     expect(section.getByText('The demographics could not be loaded. Use Retry above.')).toBeVisible();
     expect(section.queryByText('No demographics recorded yet.')).not.toBeInTheDocument();
@@ -442,15 +443,16 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
   });
 
   it('holds everything that records something: no Add medication, and the results, decisions and follow-ups wait', async () => {
-    renderIdentity(['clinician'], 'unavailable');
+    renderIdentity(['clinician'], 'unavailable', false, '#medications-heading');
     expect(await screen.findByText('No medications recorded yet.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Add medication' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'History' }));
     expect(screen.getByText(HELD)).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Recorded results' })).not.toBeInTheDocument();
   });
 
   it('control: with the identity read, the same clinician gets Add medication and the results, and no warning or held line', async () => {
-    renderIdentity(['clinician'], 'found');
+    renderIdentity(['clinician'], 'found', false, '#medications-heading');
     expect(await screen.findByRole('group', { name: 'Patient identity' })).toHaveTextContent(NAME);
     expect(await screen.findByRole('button', { name: 'Add medication' })).toBeInTheDocument();
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
@@ -479,7 +481,7 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
   });
 
   it('control: with none recorded, the page says so and offers the first version, and shows no warning', async () => {
-    renderIdentity(['clinician'], 'none');
+    renderIdentity(['clinician'], 'none', false, '?tab=history');
     const section = within(await screen.findByRole('region', { name: 'Demographics' }));
     expect(await section.findByText('No demographics recorded yet.')).toBeVisible();
     expect(section.getByRole('button', { name: 'Record demographics' })).toBeVisible();
@@ -488,7 +490,7 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
   });
 
   it('Retry reads the identity again, and only it; once it answers, the banner shows and the holds lift', async () => {
-    const { impl } = renderIdentity(['clinician'], 'unavailable-once');
+    const { impl } = renderIdentity(['clinician'], 'unavailable-once', false, '#medications-heading');
     await screen.findByText(WARNING);
     const patientReads = () => impl.mock.calls.filter(([input]) => new URL(String(input), 'http://x').pathname === `/api/v1/patients/${ID}`).length;
     const before = patientReads();
@@ -520,7 +522,7 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
   });
 
   it('a missing earlier version still stands for the whole page', async () => {
-    renderIdentity(['reader'], 'version-missing');
+    renderIdentity(['reader'], 'version-missing', false, '?tab=history');
     const section = within(await screen.findByRole('region', { name: 'Demographics' }));
     await section.findByText(NAME);
     await userEvent.click(section.getByRole('button', { name: 'View' }));
@@ -529,32 +531,9 @@ describe('when the identity cannot be read now (B-D1 to B-D3)', () => {
   });
 
   it('has no accessibility violations while the identity is unknown', async () => {
-    const { view } = renderIdentity(['clinician'], 'unavailable');
+    const { view } = renderIdentity(['clinician'], 'unavailable', false, '#medications-heading');
     await screen.findByText(WARNING);
     await screen.findByText('No medications recorded yet.');
     expect(await axe(view.container)).toHaveNoViolations();
-  });
-});
-
-describe('sticky patient orientation bar (Slice 2)', () => {
-  it('shows the synthetic label and section jump links tailored to the caller role', async () => {
-    const { view } = await openPage(['clinician']);
-    const nav = within(screen.getByRole('navigation', { name: 'Patient sections' }));
-    expect(nav.getByText('SYN-004')).toBeVisible();
-    expect(nav.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '#genomic-profile-heading');
-    expect(nav.getByRole('link', { name: 'Check drug' })).toHaveAttribute('href', '#genomic-check-heading');
-    expect(nav.getByRole('link', { name: 'Demographics' })).toHaveAttribute('href', '#demographics-heading');
-    expect(nav.getByRole('link', { name: 'Medications' })).toHaveAttribute('href', '#medications-heading');
-    expect(nav.getByRole('link', { name: 'Results' })).toHaveAttribute('href', '#patient-results');
-    expect(nav.getByRole('link', { name: 'Follow-ups' })).toHaveAttribute('href', '#followups');
-    expect(await axe(view.container)).toHaveNoViolations();
-  });
-
-  it('omits Results and Follow-ups jump links for a reader who does not view those sections', async () => {
-    await openPage(['reader']);
-    const nav = within(screen.getByRole('navigation', { name: 'Patient sections' }));
-    expect(nav.getByRole('link', { name: 'Profile' })).toBeVisible();
-    expect(nav.queryByRole('link', { name: 'Results' })).toBeNull();
-    expect(nav.queryByRole('link', { name: 'Follow-ups' })).toBeNull();
   });
 });

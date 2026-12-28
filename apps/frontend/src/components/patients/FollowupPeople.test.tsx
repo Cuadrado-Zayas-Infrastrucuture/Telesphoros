@@ -43,7 +43,7 @@ describe('who a follow-up names', () => {
       if (at.pathname.includes('/patients') || at.pathname.includes('/reports')) return json({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
       return json({ roles: ['clinician'] });
     });
-    renderApp(`/patients/${ID}`, { signedInAs: ['clinician'], fetchImpl });
+    renderApp(`/patients/${ID}?tab=history`, { signedInAs: ['clinician'], fetchImpl });
     const region = within(await screen.findByRole('region', { name: 'Follow-up' }));
     expect(await region.findByText('Responsible clinician: Clinician AB9F')).toBeInTheDocument();
     expect(region.getByText('Responsible clinician: Me')).toBeInTheDocument();

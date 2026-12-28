@@ -12,7 +12,7 @@ import { FollowupsSection } from './FollowupsSection';
  * its follow-up is saved, cancelled or still waiting to start.
  */
 export function PatientClinicalSections({ patientId }: { patientId: string }) {
-  const { search } = useLocation();
+  const { search, key } = useLocation();
   const words = useWords(RESULTS_WORDS);
   const [decision, setDecision] = useState<DecisionLink | null>(null);
   const [editing, setEditing] = useState(false);
@@ -41,6 +41,7 @@ export function PatientClinicalSections({ patientId }: { patientId: string }) {
         followupBusy={otherFormOpen || !!decision}
         onFollowup={startFollowup}
         initialResultId={params.get('result')}
+        followedLink={params.has('tab') ? null : key}
       />
       <div className="flex max-w-3xl flex-col gap-2">
         {waiting && (

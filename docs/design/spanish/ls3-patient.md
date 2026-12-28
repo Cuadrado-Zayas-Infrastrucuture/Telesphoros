@@ -44,6 +44,16 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | `patient-page.syntheticAdded` | Synthetic patient · Added {1} |  |
 | `patient-page.syntheticBannerLead` | Synthetic data only. |  |
 | `patient-page.syntheticBannerRest` | Clinical use not approved. |  |
+| `patient-page.tabsLabel` | Patient record |  |
+| `patient-page.tabMedications` | Medications |  |
+| `patient-page.tabGenes` | Genes |  |
+| `patient-page.tabLab` | Lab |  |
+| `patient-page.tabHistory` | History |  |
+| `patient-page.exportMenu` | Export |  |
+| `patient-page.manageMedications` | Manage medications |  |
+| `patient-page.followupsOverdue` | {1} follow-ups are overdue. |  |
+| `patient-page.followupsUnread` | The follow-ups could not be read. |  |
+| `patient-page.openFollowups` | Open follow-ups |  |
 
 ### `patient-banner` (interface — one founder check)
 

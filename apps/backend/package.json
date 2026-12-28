@@ -27,14 +27,14 @@
     "knowledge:verify-modifiers": "node dist/services/knowledge/cli.js verify-modifiers"
   },
   "dependencies": {
-    "@aws-sdk/client-kms": "^3.1190.0",
-    "@aws-sdk/client-s3": "^3.1190.0",
-    "@aws-sdk/client-secrets-manager": "^3.1190.0",
-    "@aws-sdk/s3-request-presigner": "^3.1190.0",
-    "@nestjs/common": "^12.7.0",
-    "@nestjs/core": "^12.7.0",
-    "@nestjs/platform-express": "^12.7.0",
-    "@noble/post-quantum": "0.8.0",
+    "@aws-sdk/client-kms": "^3.1195.0",
+    "@aws-sdk/client-s3": "^3.1195.0",
+    "@aws-sdk/client-secrets-manager": "^3.1195.0",
+    "@aws-sdk/s3-request-presigner": "^3.1195.0",
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@noble/post-quantum": "0.8.1",
     "@telesphoros/ai-service": "workspace:*",
     "@telesphoros/cpic-schema": "workspace:*",
     "@telesphoros/fhir-utils": "workspace:*",
@@ -51,8 +51,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@nestjs/testing": "^12.7.0",
-    "@swc/core": "^1.16.31",
+    "@nestjs/testing": "^12.7.6",
+    "@swc/core": "^1.16.32",
     "@swc/jest": "^0.2.39",
     "@telesphoros/fake-idp": "workspace:*",
     "@types/express": "^5.0.6",
@@ -61,10 +61,10 @@
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "jest": "^30.5.2",
     "supertest": "^7.3.2",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.76.0"
+    "typescript-eslint": "^8.77.0"
   }
 }
