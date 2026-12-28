@@ -33,8 +33,9 @@ export const operationsReviewQueueDtoSchema = z.discriminatedUnion('state', [
 export type OperationsReviewQueueDto = z.infer<typeof operationsReviewQueueDtoSchema>;
 
 /**
- * `GET /operations/dispositions` (admin only): current evaluations by work state. Held is a per-evaluation disposition;
- * abstained and no-guideline are per-result outcomes, counted over the results of current evaluations. `staleKnowledge`
+ * `GET /operations/dispositions` (admin only): current evaluations by work state. `held` counts evaluations held as a whole;
+ * held, abstained and no-guideline results are per-result outcomes, counted over the results of current evaluations.
+ * `heldResults` is always sent; it is optional because the frontend is published separately and can run ahead of the API. `staleKnowledge`
  * counts current evaluations made under an earlier knowledge set than the one now loaded. `off` when neither the pipeline
  * nor the synthetic assessment is on, or the ledger store is not available.
  */
@@ -43,6 +44,7 @@ export const operationsDispositionsDtoSchema = z.discriminatedUnion('state', [
   z.strictObject({
     state: z.literal('ready'),
     held: operationsBucketSchema,
+    heldResults: operationsBucketSchema.optional(),
     abstainedResults: operationsBucketSchema,
     noGuidelineResults: operationsBucketSchema,
     staleKnowledge: operationsBucketSchema,

@@ -4,12 +4,19 @@ import { useAuth } from '@/auth/AuthProvider';
 import { HomeFailure } from '@/components/workspace/HomeFailure';
 import { HomeRow } from '@/components/workspace/HomeRow';
 import { HomeSection } from '@/components/workspace/HomeSection';
-import { readHeldResults, type HeldResults } from '@/lib/heldResults';
+import { holdLine, readHeldResults, type HeldResults, type HeldRow } from '@/lib/heldResults';
+
+/** The reviewer's next steps for a row, each said once; null when none is specified. */
+const nextSteps = (row: HeldRow) => [...new Set(row.holds.flatMap((hold) => hold.action ?? []))].join(' ') || null;
+
+/** The link's name for a row that names drugs, whose visible letters are Tall Man. */
+const plainName = (row: HeldRow) => [row.label ?? row.patientId, ...row.holds.map((hold) => holdLine(hold, 'ariaLabel')), nextSteps(row) ?? ''].join(' ').trim();
 
 /**
- * The worklist's held results (spec 049 section 3): current results that show no guidance yet, each with the reason and the next step
- * in their fixed words, opening the patient's page, where the result is. It reads its own route and fails on its own (WL-1, WL-2); an empty list says so in
- * a fixed sentence (WL-3); a count is the server's (WL-4); and a route switched off here is a state, with no retry (WL-7).
+ * The worklist's held results (spec 049 section 3): one line per current report with anything on hold, naming the held drugs unless the whole
+ * report is held, with the reason and the next step in their fixed words, opening the patient's page, where the result is. It reads its own
+ * route and fails on its own (WL-1, WL-2); an empty list says so in a fixed sentence (WL-3); a count is the server's (WL-4); and a route
+ * switched off here is a state, with no retry (WL-7).
  */
 export function HomeHeldResults() {
   const { apiFetch } = useAuth();
@@ -52,14 +59,19 @@ export function HomeHeldResults() {
                 to={`/patients/${row.patientId}#patient-results`}
                 who={row.label ?? row.patientId}
                 isIdentifier={!row.label}
-                what={row.holdMessage}
-                detail={row.holdAction}
+                label={row.holds.some((hold) => hold.drugs.length > 0) ? plainName(row) : undefined}
+                what={row.holds.map((hold) => (
+                  <span key={hold.message} className="block">
+                    {holdLine(hold)}
+                  </span>
+                ))}
+                detail={nextSteps(row)}
               />
             ))}
           </ul>
           {total > rows.length && (
             <Link className="inline-flex min-h-control items-center self-start text-primary underline-offset-2 hover:underline" to="/held-results">
-              View all {total} held results
+              View all {total} reports with held results
             </Link>
           )}
           <p className="text-xs text-muted-foreground">A held result shows no guidance yet. Each line says why.</p>

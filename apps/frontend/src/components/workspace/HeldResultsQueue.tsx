@@ -4,11 +4,11 @@ import { useAuth } from '@/auth/AuthProvider';
 import { OutcomeBadge } from '@/components/OutcomeBadge';
 import { Button } from '@/components/ui/Button';
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
-import { HELD_QUEUE_PAGE_SIZE, readHeldResultsPage, type HeldQueuePage } from '@/lib/heldResults';
+import { HELD_QUEUE_PAGE_SIZE, holdLine, readHeldResultsPage, type HeldQueuePage } from '@/lib/heldResults';
 
 /**
- * The clinic's held results as a queue, like the follow-ups inbox: one line per held result, oldest first, with a filter by
- * hold reason. The filter names the hold's own fixed message and covers the page read; a reason with no rows on this page says so.
+ * The clinic's held results as a queue, like the follow-ups inbox: one line per report with anything on hold, oldest first, with a filter
+ * by hold reason. The filter names the hold's own fixed message and covers the page read; a reason with no rows on this page says so.
  * Each row opens where the held result is, the patient's results.
  */
 export function HeldResultsQueue() {
@@ -33,8 +33,8 @@ export function HeldResultsQueue() {
   const current = result?.key === key ? result : null;
   const queue = current?.queue;
   const rows = queue?.state === 'listed' ? queue.rows : [];
-  const reasons = [...new Set(rows.map((row) => row.holdMessage))];
-  const visible = reason === 'all' ? rows : rows.filter((row) => row.holdMessage === reason);
+  const reasons = [...new Set(rows.flatMap((row) => row.holds.map((hold) => hold.message)))];
+  const visible = reason === 'all' ? rows : rows.filter((row) => row.holds.some((hold) => hold.message === reason));
   const filtered = reason !== 'all';
   function select(next: string) {
     setPage(1);
@@ -42,7 +42,7 @@ export function HeldResultsQueue() {
   }
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">Held results, oldest first. A held result shows no guidance yet. Each line says why.</p>
+      <p className="text-sm text-muted-foreground">Reports with held results, oldest first. A held result shows no guidance yet. Each line says why.</p>
       {current?.failed ? (
         <>
           <p role="alert">Held results could not be loaded.</p>
@@ -77,7 +77,7 @@ export function HeldResultsQueue() {
             </Button>
           )}
           <p>
-            {queue.total} held {queue.total === 1 ? 'result' : 'results'} in all.
+            {queue.total} {queue.total === 1 ? 'report' : 'reports'} with held results in all.
           </p>
           {visible.length === 0 ? (
             <p role="status">{filtered ? 'No held results with this reason on this page. Try another reason or clear the filter.' : 'No results are held.'}</p>
@@ -93,7 +93,11 @@ export function HeldResultsQueue() {
                     <span className={row.label ? 'slashed-zero' : 'font-mono text-xs'}>{row.label ?? row.patientId}</span>
                   </Link>
                   <OutcomeBadge outcome="held" />
-                  <p className="text-sm text-muted-foreground">{row.hold}</p>
+                  {row.holds.map((hold) => (
+                    <p key={hold.message} className="text-sm text-muted-foreground">
+                      {`${holdLine(hold)} ${hold.action ?? ''}`.trim()}
+                    </p>
+                  ))}
                   <p className="text-xs text-muted-foreground">Held since {new Date(row.createdAt).toLocaleDateString()}</p>
                 </li>
               ))}

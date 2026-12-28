@@ -32,6 +32,28 @@ const held = (index: number, createdAt: string, holdCode: string, message: strin
   actionable: false,
   createdAt,
 });
+/** A current report that was evaluated, with one drug shown and the given drugs held: nothing about it is held as a whole. */
+const partlyHeld = (index: number, holds: readonly (readonly [drug: string, reasonCode: string])[]) => ({
+  ...held(index, '2026-11-03T00:00:00Z', '', '', ''),
+  disposition: 'evaluated',
+  holdCode: null,
+  hold: null,
+  results: [['drugq', 'shown', null] as const, ...holds.map(([drug, reasonCode]) => [drug, 'held', reasonCode] as const)].map(([drug, outcome, reasonCode], ordinal) => ({
+    id: `77777777-7777-4777-8777-7777777777${index}${ordinal}`,
+    ordinal,
+    drug,
+    genes: ['GENEA'],
+    outcome,
+    reasonCode,
+    strength: null,
+    citation: null,
+    recommendationText: null,
+    implication: null,
+    geneEvidence: null,
+  })),
+});
+const GENE_ABSENT = 'A gene result required by this guideline is missing from the report.';
+const GENE_ABSENT_STEP = 'Request the missing gene result from the lab.';
 const geneAbsent = held(0, '2026-11-04T00:00:00Z', 'gene-absent', 'A needed gene result is missing.', 'Ask the laboratory for it.');
 const unsupported = held(
   1,
@@ -62,6 +84,7 @@ function open(roles: Role[], answers: { evaluations?: () => Response; patient?: 
 it('the held fixtures are valid evaluation summaries', () => {
   expect(() => evaluationSummaryDtoSchema.parse(geneAbsent)).not.toThrow();
   expect(() => evaluationSummaryDtoSchema.parse(unsupported)).not.toThrow();
+  expect(() => evaluationSummaryDtoSchema.parse(partlyHeld(2, [['drugz', 'gene-absent']]))).not.toThrow();
 });
 
 it('lists held results oldest first, each with the hold in its fixed words and the way to the patient’s results', async () => {
@@ -76,8 +99,28 @@ it('lists held results oldest first, each with the hold in its fixed words and t
   const unsupportedRow = screen.getByRole('link', { name: 'Open held result for SYN-HELD-1' }).closest('li');
   expect(unsupportedRow).not.toBeNull();
   expect(within(unsupportedRow as HTMLElement).getByText(/This stored laboratory report is not a kind this assessment can read\./)).toBeVisible();
-  expect(screen.getByText('2 held results in all.')).toBeVisible();
+  expect(screen.getByText('2 reports with held results in all.')).toBeVisible();
   expect(await axe(container)).toHaveNoViolations();
+});
+
+it('lists a drug held inside an evaluated report among the reports held as a whole, and its reason can be filtered by', async () => {
+  const { fetchImpl } = open(['clinician'], { evaluations: () => page([geneAbsent, partlyHeld(2, [['drugz', 'gene-absent']]), unsupported]) });
+  const links = await screen.findAllByRole('link', { name: /Open held result for/ });
+  expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(['SYN-HELD-1', 'SYN-HELD-2', 'SYN-HELD-0'].map((label) => `Open held result for ${label}`));
+  expect(within(links[1]!.closest('li')!).getByText(`drugz: ${GENE_ABSENT} ${GENE_ABSENT_STEP}`)).toBeVisible();
+  expect(screen.getByText('3 reports with held results in all.')).toBeVisible();
+  await userEvent.selectOptions(screen.getByLabelText('Hold reason'), GENE_ABSENT);
+  expect(screen.getAllByRole('link', { name: /Open held result for/ }).map((link) => link.getAttribute('aria-label'))).toEqual(['Open held result for SYN-HELD-2']);
+  const [url] = fetchImpl.mock.calls.map(([call]) => new URL(String(call), 'http://synthetic')).filter((at) => at.pathname === '/api/v1/evaluations');
+  expect(url!.searchParams.get('held')).toBe('true');
+  expect(url!.searchParams.get('current')).toBe('true');
+  expect(url!.searchParams.has('disposition')).toBe(false);
+});
+
+it('an answer with a report that holds nothing is a failure, not a list', async () => {
+  open(['clinician'], { evaluations: () => page([geneAbsent, partlyHeld(2, [])]) });
+  expect(await screen.findByText('Held results could not be loaded.')).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Open held result for/ })).not.toBeInTheDocument();
 });
 
 it('filters by hold reason, and clearing the filter shows every row again', async () => {

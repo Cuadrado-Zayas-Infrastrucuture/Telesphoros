@@ -30,7 +30,8 @@ tests.
     recommendation, a result on hold for a missing gene result, and a recorded medication with no guideline. The withdrawn result that
     task 6 needs is not there (see above);
   - one patient with 20 results (`SYN-520`), and enough patients that the list has more than one page;
-  - one follow-up overdue and one due today, assigned to the participant, and one held result;
+  - one follow-up overdue and one due today, assigned to the participant, and two reports with held results: `SYN-613`, held as a
+    whole, and `SYN-204`, evaluated with one drug held;
   - for task 11, `SYN-307`, with a `GENEA` result, who takes hydralazine, which the session's test-signed list names as a
     `GENEA` inhibitor;
   - for task 12, any drug that `SYN-307` does not take, for example lisinopril.

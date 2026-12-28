@@ -55,6 +55,8 @@ export interface EvaluationListFilter {
   patientId?: string;
   current?: boolean;
   disposition?: 'held' | 'evaluated';
+  /** True keeps evaluations with anything on hold: held as a whole, or with at least one held result. */
+  held?: boolean;
   /** Spec 061: keep only evaluations whose base knowledgeSetId differs from the currently loaded set for its kind. */
   knowledgeChanged?: { labKnowledgeSetId: string | null; syntheticKnowledgeSetId: string | null };
 }
@@ -68,6 +70,7 @@ export interface OperationsCountBucket {
 /** Current evaluations by work state, for the operations overview (workflow item #12). Counts and ages only, never a value. */
 export interface OperationsDispositionCounts {
   held: OperationsCountBucket;
+  heldResults: OperationsCountBucket;
   abstainedResults: OperationsCountBucket;
   noGuidelineResults: OperationsCountBucket;
   staleKnowledge: OperationsCountBucket;
@@ -137,14 +140,15 @@ export abstract class LedgerRecordsRepository {
   abstract findEvaluation(tenantId: string, id: string): Promise<Projected | undefined>;
   /**
    * `current` keeps only the current evaluation of each report: its newest, if active (specification 4.5, amended in section 22); the other filters narrow the
-   * result further. `disposition` keeps only held or only evaluated ones (spec 049 W1).
+   * result further. `disposition` keeps only held or only evaluated ones (spec 049 W1), so it misses a drug
+   * held inside an evaluated report; `held` finds both.
    */
   abstract listEvaluations(tenantId: string, filter: EvaluationListFilter, page: PageRequest): Promise<Page<Projected>>;
   /** `listEvaluations` and everything the list shows beside the page (contexts, current ids, link states, the dispute count), in ONE transaction. */
   abstract evaluationPage(tenantId: string, filter: EvaluationListFilter, page: PageRequest): Promise<EvaluationPageView>;
   /**
    * The operations overview's disposition aggregate (workflow item #12): current evaluations counted by work state, with the
-   * oldest one's age. Held is the per-evaluation disposition; abstained and no-guideline are per-result outcomes over current
+   * oldest one's age. Held is the per-evaluation disposition; held, abstained and no-guideline results are per-result outcomes over current
    * evaluations' results; stale knowledge uses the list's own `knowledgeChanged` rule. No rows leave the store.
    */
   abstract operationsDispositionCounts(

@@ -33,6 +33,28 @@ const held = (index: number) => ({
   actionable: false,
   createdAt: '2026-11-04T00:00:00Z',
 });
+/** A current report that was evaluated, with one drug shown and the given drugs held: nothing about it is held as a whole. */
+const partlyHeld = (index: number, holds: readonly (readonly [drug: string, reasonCode: string])[]) => ({
+  ...held(index),
+  disposition: 'evaluated',
+  holdCode: null,
+  hold: null,
+  results: [['drugq', 'shown', null] as const, ...holds.map(([drug, reasonCode]) => [drug, 'held', reasonCode] as const)].map(([drug, outcome, reasonCode], ordinal) => ({
+    id: `77777777-7777-4777-8777-7777777777${index}${ordinal}`,
+    ordinal,
+    drug,
+    genes: ['GENEA'],
+    outcome,
+    reasonCode,
+    strength: null,
+    citation: null,
+    recommendationText: null,
+    implication: null,
+    geneEvidence: null,
+  })),
+});
+const GENE_ABSENT = 'A gene result required by this guideline is missing from the report.';
+const GENE_ABSENT_STEP = 'Request the missing gene result from the lab.';
 const page = (data: unknown[], total = data.length) => json({ data, meta: { page: 1, pageSize: 5, total, totalPages: Math.ceil(total / 5) } });
 const followups = () => json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
 
@@ -61,6 +83,7 @@ const heldSection = async () => within(await screen.findByRole('region', { name:
 
 it('the held fixture is a valid evaluation summary', () => {
   expect(() => evaluationSummaryDtoSchema.parse(held(0))).not.toThrow();
+  expect(() => evaluationSummaryDtoSchema.parse(partlyHeld(1, [['drugz', 'gene-absent']]))).not.toThrow();
 });
 
 it('is the home: its heading, the patient search and Attach a report, then follow-ups, held results, and guidelines updated, in that order', async () => {
@@ -101,11 +124,44 @@ it('lists held results: the patient, the hold in its fixed words, the way to the
   expect(section.getAllByText('A needed gene result is missing.')).toHaveLength(2);
   expect(section.getAllByText('Ask the laboratory for it.')).toHaveLength(2);
   // 7 is the server's count, not the 2 rows shown.
-  expect(section.getByRole('link', { name: 'View all 7 held results' })).toHaveAttribute('href', '/held-results');
+  expect(section.getByRole('link', { name: 'View all 7 reports with held results' })).toHaveAttribute('href', '/held-results');
   const [url] = requested(fetchImpl, '/api/v1/evaluations').map(([call]) => new URL(String(call), 'http://synthetic'));
-  expect(url!.searchParams.get('disposition')).toBe('held');
+  // Not `disposition=held`, which misses a drug held inside an evaluated report.
+  expect(url!.searchParams.get('held')).toBe('true');
+  expect(url!.searchParams.has('disposition')).toBe(false);
   expect(url!.searchParams.get('current')).toBe('true');
   expect(url!.searchParams.get('pageSize')).toBe('5');
+});
+
+it('lists a drug held inside an evaluated report, by name, with its reason and next step in their fixed words', async () => {
+  open(['clinician'], { evaluations: () => page([partlyHeld(1, [['drugz', 'gene-absent']])]) });
+  const section = await heldSection();
+  const row = await section.findByRole('link', { name: `SYN-HELD-1 drugz: ${GENE_ABSENT} ${GENE_ABSENT_STEP}` });
+  expect(row).toHaveAttribute('href', `/patients/${patient(1)}#patient-results`);
+  expect(section.getByText(`drugz: ${GENE_ABSENT}`)).toBeVisible();
+  expect(section.getByText(GENE_ABSENT_STEP)).toBeVisible();
+  // The drug that is shown is not on hold, so the line does not name it.
+  expect(section.queryByText(/drugq/)).not.toBeInTheDocument();
+  expect(section.queryByText('No results are held.')).not.toBeInTheDocument();
+});
+
+it('gives a report one line however many drugs it holds: drugs with one reason share it, and another reason is said too', async () => {
+  open(['clinician'], {
+    evaluations: () =>
+      page([
+        partlyHeld(1, [
+          ['drugz', 'gene-absent'],
+          ['hydralazine', 'gene-absent'],
+          ['drugy', 'a-code-this-screen-does-not-know'],
+        ]),
+      ]),
+  });
+  const section = await heldSection();
+  // The link's name is in plain letters; the line shows the drug as the rest of the app does.
+  await section.findByRole('link', { name: `SYN-HELD-1 drugz, hydralazine: ${GENE_ABSENT} drugy: On hold. ${GENE_ABSENT_STEP}` });
+  expect(section.getAllByRole('link')).toHaveLength(1);
+  expect(section.getByText(`drugz, hydrALAZINE: ${GENE_ABSENT}`)).toBeVisible();
+  expect(section.getByText('drugy: On hold.')).toBeVisible();
 });
 
 it('says no count line when every held result is shown', async () => {

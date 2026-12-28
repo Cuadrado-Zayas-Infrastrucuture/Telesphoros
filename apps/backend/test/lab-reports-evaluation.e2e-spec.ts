@@ -258,4 +258,34 @@ const golden = (JSON.parse(readFileSync(join(REPO_ROOT, 'tests/report_adapter/go
     const adminOnly = await lab.person('disposition-admin', ['admin']);
     await get(adminOnly, 'disposition=held').expect(403); // the route's roles, unchanged
   });
+
+  // The same hand-written oracle: a report is on hold as a whole (D08, D12), or for at least one drug. An abstained drug (D10, D11) is not held.
+  it('held=true: exactly the reports the hand-written expectations hold, as a whole or for a drug, with exact totals, for this tenant only', async () => {
+    const who = await lab.person('held-reader', ['reader']);
+    const rows = await lab.row<{ id: string }>('SELECT id FROM evaluations WHERE tenant_id = $1 ORDER BY seq', [lab.tenant]);
+    const onHold = golden.map((c) => c.disposition === 'held' || Object.values(c.engine ?? {}).some((drug) => drug.outcome === 'held'));
+    const expected = rows.filter((_, i) => onHold[i]).map((r) => r.id);
+    expect(golden.filter((_, i) => onHold[i]).map((c) => c.id)).toEqual(['D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'D12']);
+    const get = (person: { token: string }, query: string) => lab.api().get(`/api/v1/evaluations?${query}`).set(bearer(person.token));
+    for (const query of ['held=true', 'held=true&current=true']) {
+      const res = await get(who, query).expect(200);
+      expect(res.body.data.map((e: { id: string }) => e.id)).toEqual(expected);
+      expect(res.body.meta.total).toBe(expected.length);
+    }
+    const paged = await get(who, 'held=true&current=true&page=2&pageSize=3').expect(200);
+    expect(paged.body.data.map((e: { id: string }) => e.id)).toEqual(expected.slice(3, 6));
+    expect(paged.body.meta).toEqual({ page: 2, pageSize: 3, total: 8, totalPages: 3 });
+    const stranger = await lab.person('held-stranger', ['clinician'], 'tenant-two');
+    expect((await get(stranger, 'held=true&current=true').expect(200)).body.meta.total).toBe(0);
+    for (const bad of ['held=false', 'held=TRUE', 'held=1', 'held=', 'held=true&held=true']) await get(who, bad).expect(400);
+    const adminOnly = await lab.person('held-admin', ['admin']);
+    await get(adminOnly, 'held=true').expect(403);
+  });
+
+  // Six reports hold both test drugs (D02 to D07); D08 and D12 are held as a whole and have no results; D10 and D11 abstain on both.
+  it('the operations overview counts evaluations held as a whole and held results apart, as the hand-written expectations say', async () => {
+    const admin = await lab.person('operations-admin', ['admin']);
+    const res = await lab.api().get('/api/v1/operations/dispositions').set(bearer(admin.token)).expect(200);
+    expect(res.body).toMatchObject({ state: 'ready', held: { count: 2 }, heldResults: { count: 12 }, abstainedResults: { count: 4 }, noGuidelineResults: { count: 0 } });
+  });
 });
