@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DrugResult } from '@telesphoros/cpic-schema';
 import type { Database } from '../../src/db/database';
 import { appendEvent, newId } from '../../src/ledger/ledger-writer';
-import { ClinicianDecisionBasisError, type ClinicianDecisionInput } from '../../src/storage/clinician-decisions';
+import { ClinicianDecisionBasisError, type ClinicianDecisionInput, ClinicianDecisionNotAuthorError } from '../../src/storage/clinician-decisions';
 import { assertDecisionBasis, insertDecisionRow } from '../../src/storage/postgres/clinician-decisions';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { Session, untilBlocked } from '../helpers/barrier';
@@ -147,10 +147,9 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
     },
   );
 
-  it('an entry stored on a no-guideline result before the rule covered it stays readable, but cannot be amended, withdrawn or replaced; on a shown result it can (control)', async () => {
-    const s = await evaluated();
-    // What the repository did before the outcome was checked: the row and its event, without the basis check.
-    const storeUnchecked = async (first: ClinicianDecisionInput) => {
+  describe('an entry stored on a result that is not shown, from before the rule covered it', () => {
+    /** What the repository did before the outcome was checked: the row and its event, without the basis check. */
+    async function storeUnchecked(s: Setup, first: ClinicianDecisionInput): Promise<string> {
       const session = await Session.open(db.appUrl, `cdr-old-${randomUUID().slice(0, 6)}`, s.tenant, s.clinician);
       try {
         const row = await insertDecisionRow(session.client as never, s.tenant, s.clinician, first, async () => {
@@ -164,28 +163,77 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
       } finally {
         await session.close();
       }
-    };
-    const next = (resultId: string, previousEntryId: string): ClinicianDecisionInput[] => [
-      input(s, resultId, { entryKind: 'amendment', previousEntryId }),
-      input(s, resultId, { entryKind: 'entered-in-error', previousEntryId, response: null }),
-      input(s, resultId, { previousEntryId }),
-    ];
-
-    const old = s.idOf('no-guideline');
-    const first = input(s, old);
-    const id = await storeUnchecked(first);
-    for (const entry of next(old, id)) await expect(repo.insertClinicianDecision(s.tenant, s.clinician, entry)).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
-    const history = await repo.clinicianDecisionHistory(s.tenant, old);
-    expect(history?.entries.map((e) => [e.id, e.entryKind, e.response])).toEqual([[id, 'decision', 'accepted']]);
-    const replay = await repo.insertClinicianDecision(s.tenant, s.clinician, first); // a retry of the stored request still finds it
-    expect([replay.created, replay.record.id]).toEqual([false, id]);
-
-    let head = await storeUnchecked(input(s));
-    for (const [index, kind] of ['amendment', 'entered-in-error', 'decision'].entries()) {
-      const stored = await repo.insertClinicianDecision(s.tenant, s.clinician, next(s.shown, head)[index]!);
-      expect([stored.created, stored.record.entryKind]).toEqual([true, kind]);
-      head = stored.record.id as string;
     }
+    const decision = (s: Setup, resultId: string, previousEntryId: string) => input(s, resultId, { previousEntryId });
+    const amendment = (s: Setup, resultId: string, previousEntryId: string) => input(s, resultId, { entryKind: 'amendment', previousEntryId });
+    const withdrawal = (s: Setup, resultId: string, previousEntryId: string) => input(s, resultId, { entryKind: 'entered-in-error', previousEntryId, response: null });
+    const refused = (s: Setup, entry: ClinicianDecisionInput) =>
+      expect(repo.insertClinicianDecision(s.tenant, s.clinician, entry)).rejects.toBeInstanceOf(ClinicianDecisionBasisError);
+
+    it.each(['no-guideline', 'abstained', 'no-published-recommendation'])(
+      'on a %s result: a new decision and an amendment are refused, a retry finds it, and its author may withdraw it',
+      async (outcome) => {
+        const s = await evaluated();
+        const result = s.idOf(outcome);
+        const first = input(s, result);
+        const id = await storeUnchecked(s, first);
+        await refused(s, decision(s, result, id));
+        await refused(s, amendment(s, result, id));
+        const replay = await repo.insertClinicianDecision(s.tenant, s.clinician, first);
+        expect([replay.created, replay.record.id]).toEqual([false, id]);
+        const withdrawn = await repo.insertClinicianDecision(s.tenant, s.clinician, withdrawal(s, result, id));
+        expect([withdrawn.created, withdrawn.record.entryKind]).toEqual([true, 'entered-in-error']);
+        await refused(s, decision(s, result, withdrawn.record.id as string)); // withdrawing does not reopen the result
+        const history = await repo.clinicianDecisionHistory(s.tenant, result);
+        expect(history?.entries.map((e) => e.entryKind)).toEqual(['decision', 'entered-in-error']);
+      },
+    );
+
+    it('on a held result nothing is accepted, a withdrawal included', async () => {
+      const s = await evaluated();
+      const held = s.idOf('held');
+      const id = await storeUnchecked(s, input(s, held));
+      for (const entry of [decision, amendment, withdrawal]) await refused(s, entry(s, held, id));
+      expect(await count(held)).toBe(1);
+    });
+
+    it('a withdrawal is still refused while the cell the result cites is under dispute', async () => {
+      const s = await evaluated();
+      const result = s.idOf('no-published-recommendation'); // it cites the cell the dispute names
+      const id = await storeUnchecked(s, input(s, result));
+      const reviewer = await Session.open(db.appUrl, 'cdr-old-dispute', s.tenant, 'syn-reviewer');
+      try {
+        await reviewer.raiseDispute(s.tenant);
+        await reviewer.commit();
+      } finally {
+        await reviewer.close();
+      }
+      expect((await repo.clinicianDecisionHistory(s.tenant, result))?.basis.basis).toEqual(['disputed']);
+      await refused(s, withdrawal(s, result, id));
+      expect(await count(result)).toBe(1);
+    });
+
+    it('another clinician may not withdraw it', async () => {
+      const s = await evaluated();
+      const result = s.idOf('no-guideline');
+      const id = await storeUnchecked(s, input(s, result));
+      const other = `syn-clin2-${s.tenant}`;
+      await withAdmin(db.adminUrl, (c) =>
+        c.query(`INSERT INTO tenant_memberships (tenant_id, sub, status, roles, changed_by) VALUES ($1, $2, 'active', ARRAY['clinician'], 'syn-test')`, [s.tenant, other]),
+      );
+      await expect(repo.insertClinicianDecision(s.tenant, other, withdrawal(s, result, id))).rejects.toBeInstanceOf(ClinicianDecisionNotAuthorError);
+      expect(await count(result)).toBe(1);
+    });
+
+    it('on a shown result all three are accepted (control)', async () => {
+      const s = await evaluated();
+      let head = await storeUnchecked(s, input(s));
+      for (const entry of [amendment, withdrawal, decision]) {
+        const stored = await repo.insertClinicianDecision(s.tenant, s.clinician, entry(s, s.shown, head));
+        expect(stored.created).toBe(true);
+        head = stored.record.id as string;
+      }
+    });
   });
 
   describe('a direct INSERT as the application role (T01, roles, rules)', () => {
@@ -309,7 +357,7 @@ const usingPostgres = process.env.TEST_STORAGE === 'postgres';
         const prepared = await b.prepareDispute(s.tenant); // the dispute names the shown result's cited cell
         const queued = b.appendPrepared(prepared);
         await untilBlocked(db.adminUrl, 'cdr-b');
-        await assertDecisionBasis(a.client as never, s.tenant, s.shown); // the dispute is not committed: the basis is still eligible
+        await assertDecisionBasis(a.client as never, s.tenant, s.shown, 'decision'); // the dispute is not committed: the basis is still eligible
         await a.commit();
         await queued;
         await b.commit();
