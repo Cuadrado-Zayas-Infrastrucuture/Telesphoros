@@ -8,8 +8,7 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 
 ## What is here
 
-- `scripts/breakages/catalogue.json`: 92 entries. Each has the rule in plain words, the file, the exact text to find (it must
-- `scripts/breakages/catalogue.json`: 90 entries. Each has the rule in plain words, the file, the exact text to find (it must
+- `scripts/breakages/catalogue.json`: 100 entries. Each has the rule in plain words, the file, the exact text to find (it must
   occur once), what to put in its place, the command that runs the guarding tests, and the test title expected to go red.
 - `scripts/breakages/run.mjs`: applies one entry at a time, runs its command, and always puts the file back. Before the first entry of
   each command it runs that command unbroken (the control); an entry only counts when its control was green.
@@ -19,8 +18,7 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 - `scripts/breakages/results.json`: written by the runner, never committed (it is in `.gitignore`).
 
 The entries come from: spec 045 slices N2, N3 and N4 (the phenoconversion notices); spec 044 slice B2; spec 049 W1 and W2 (the worklist
-home) and its held results as amended on 2026-12-28 (HR); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); and spec 052 RC1a and RC1b (retiring the chat). The `source`
-home); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); spec 052 RC1a and RC1b (retiring the chat); and spec 066 S2 (the patient page). The `source`
+home) and its held results as amended on 2026-12-28 (HR); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); spec 052 RC1a and RC1b (retiring the chat); and spec 066 S2 (the patient page). The `source`
 field of each entry names the plan section it came from; "designed" means the plan named the rule but not the breakage, so the
 breakage was written for it. RC1a entries marked "adapted" test the rule as it stands after RC1b removed the drawer.
 
@@ -40,8 +38,7 @@ Exit code 0 means every entry was caught. Anything else is a finding to look at,
 
 | Tier | Entries | Needs |
 | --- | --- | --- |
-| `frontend-unit` | 51 | Nothing beyond the image |
-| `frontend-unit` | 52 | Nothing beyond the image |
+| `frontend-unit` | 59 | Nothing beyond the image |
 | `backend-memory` | 11 | `tele-services` running: the backend's Jest setup connects to PostgreSQL even for in-memory tests |
 | `package-unit` | 21 | Nothing beyond the image |
 | `backend-postgres` | 7 | `tele-services` running |
@@ -73,12 +70,9 @@ Removed: **B2-7** ("in the synthetic staging, 'Record a decision' is a disabled 
 
 ## Results
 
-The 14 entries repaired on 2026-12-22, C1-6 (added the same day) and 10 others were run that day in sealed jobs, and all were caught. HR-1 to HR-10 were added and run on
-2026-12-28, all caught. The entries with
-an empty last column have not been run yet: the founder runs them in a sandbox job and fills it in.
 The 14 entries repaired on 2026-12-22, C1-6 (added the same day) and 10 others were run that day in sealed jobs, and all were caught. So were the
-8 entries of spec 066 S2, B2-8 where its text is now, and N3-3, whose replacement had been invalid code and now hides the line. The entries with an
-empty last column have not been run yet: the founder runs them in a sandbox job and fills it in.
+8 entries of spec 066 S2, B2-8 where its text is now, and N3-3, whose replacement had been invalid code and now hides the line. HR-1 to HR-10
+were added and run on 2026-12-28, all caught. The entries with an empty last column have not been run yet: the founder runs them in a sandbox job and fills it in.
 
 | Breakage | Slice | Tier | Rule | Outcome |
 | --- | --- | --- | --- | --- |
