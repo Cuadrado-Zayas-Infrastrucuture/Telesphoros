@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { CopyNumberSupportConfig, CpicStrength, ExternalRef, GuidelineContext } from '@telesphoros/cpic-schema';
+import type { CopyNumberSupportConfig, CpicStrength, ExternalRef, GuidelineContext, RowPredicates } from '@telesphoros/cpic-schema';
 import { Database } from '../db/database';
 
 export interface PgxOntologyZoneKCell {
   readonly when: Readonly<Record<string, string>>;
+  readonly whenPredicates?: RowPredicates | null;
   readonly locator: { readonly table: string; readonly row: string; readonly column?: string };
   readonly verificationState: 'verified' | 'unverified' | 'disputed';
   readonly verifiedBy: string | null;
@@ -54,6 +55,7 @@ export interface PgxOntologyGeneModifier {
 
 export interface PgxOntologyZoneKSnapshot {
   readonly knowledgeSetId: string;
+  readonly modifierSetId?: string | null;
   readonly mode: 'production' | 'non-production';
   readonly containsSynthetic: boolean;
   readonly projectedAt: string;
@@ -106,6 +108,7 @@ interface KnowledgeGuidelineRow extends Record<string, unknown> {
 interface KnowledgeCellRow extends Record<string, unknown> {
   guideline_id: string;
   when_phenotypes: Record<string, string>;
+  when_predicates: RowPredicates | null;
   strength: string;
   verification_state: 'verified' | 'unverified' | 'disputed';
   origin: string | null;
@@ -125,22 +128,47 @@ interface KnowledgeModifierRow extends Record<string, unknown> {
   provenance: { source?: string; sourceUrl?: string; sourceVersion?: string };
 }
 
+interface SnapshotHeadRow extends Record<string, unknown> {
+  knowledge_set_id: string | null;
+  modifier_set_id: string | null;
+}
+
 @Injectable()
 export class PostgresPgxOntologyRepository extends PgxOntologyRepository {
+  private cached: { readonly knowledgeSetId: string; readonly modifierSetId: string | null; readonly snapshot: PgxOntologyZoneKSnapshot } | null = null;
+
   constructor(private readonly db: Database) {
     super();
   }
 
   async getActiveSnapshot(): Promise<PgxOntologyZoneKSnapshot | null> {
     return this.db.withCatalog(async (client) => {
+      const headRes = await client.query<SnapshotHeadRow>(
+        `SELECT
+           (SELECT id FROM knowledge_sets ORDER BY projected_at DESC, id DESC LIMIT 1) AS knowledge_set_id,
+           (SELECT id FROM knowledge_modifier_sets ORDER BY projected_at DESC, id DESC LIMIT 1) AS modifier_set_id`,
+      );
+      const head = headRes.rows[0];
+      if (!head?.knowledge_set_id) {
+        this.cached = null;
+        return null;
+      }
+      const activeModifierSetId = head.modifier_set_id ?? null;
+      if (this.cached && this.cached.knowledgeSetId === head.knowledge_set_id && this.cached.modifierSetId === activeModifierSetId) {
+        return this.cached.snapshot;
+      }
+
       const setRes = await client.query<KnowledgeSetRow>(
         `SELECT id, mode, contains_synthetic, projected_at
            FROM knowledge_sets
-          ORDER BY projected_at DESC, id DESC
-          LIMIT 1`,
+          WHERE id = $1`,
+        [head.knowledge_set_id],
       );
       const setRow = setRes.rows[0];
-      if (!setRow) return null;
+      if (!setRow) {
+        this.cached = null;
+        return null;
+      }
 
       const geneRes = await client.query<KnowledgeGeneRow>(
         `SELECT g.gene,
@@ -152,12 +180,12 @@ export class PostgresPgxOntologyRepository extends PgxOntologyRepository {
                 COALESCE(a.allele_count, 0)::int AS allele_count
            FROM knowledge_genes g
            LEFT JOIN (
-             SELECT knowledge_set_id, gene, COUNT(*)::int AS allele_count
+             SELECT gene, COUNT(*)::int AS allele_count
                FROM knowledge_alleles
-              GROUP BY knowledge_set_id, gene
+              WHERE knowledge_set_id = $1
+              GROUP BY gene
            ) a
-             ON a.knowledge_set_id = g.knowledge_set_id
-            AND a.gene = g.gene
+             ON a.gene = g.gene
           WHERE g.knowledge_set_id = $1
           ORDER BY g.gene ASC`,
         [setRow.id],
@@ -183,6 +211,7 @@ export class PostgresPgxOntologyRepository extends PgxOntologyRepository {
       const cellRes = await client.query<KnowledgeCellRow>(
         `SELECT guideline_id,
                 when_phenotypes,
+                when_predicates,
                 strength,
                 verification_state,
                 origin,
@@ -200,6 +229,7 @@ export class PostgresPgxOntologyRepository extends PgxOntologyRepository {
         const verified = row.verification_state === 'verified';
         const cell: PgxOntologyZoneKCell = {
           when: row.when_phenotypes,
+          whenPredicates: row.when_predicates ?? null,
           locator: row.locator,
           verificationState: row.verification_state,
           verifiedBy: null,
@@ -215,22 +245,14 @@ export class PostgresPgxOntologyRepository extends PgxOntologyRepository {
         cellsByGuideline.set(row.guideline_id, list);
       }
 
-      const modSetRes = await client.query<{ modifier_set_id: string }>(
-        `SELECT modifier_set_id
-           FROM knowledge_gene_modifiers
-          GROUP BY modifier_set_id
-          ORDER BY modifier_set_id DESC
-          LIMIT 1`,
-      );
-      const modifierSetId = modSetRes.rows[0]?.modifier_set_id;
       const modifiers: PgxOntologyGeneModifier[] = [];
-      if (modifierSetId) {
+      if (activeModifierSetId) {
         const modRes = await client.query<KnowledgeModifierRow>(
           `SELECT list_id, ingredient, rxcui, gene, hgnc_id, effect, strength, provenance
              FROM knowledge_gene_modifiers
             WHERE modifier_set_id = $1
             ORDER BY rxcui ASC, gene ASC`,
-          [modifierSetId],
+          [activeModifierSetId],
         );
         for (const mod of modRes.rows) {
           modifiers.push({
@@ -248,8 +270,9 @@ export class PostgresPgxOntologyRepository extends PgxOntologyRepository {
         }
       }
 
-      return {
+      const snapshot: PgxOntologyZoneKSnapshot = {
         knowledgeSetId: setRow.id,
+        modifierSetId: activeModifierSetId,
         mode: setRow.mode,
         containsSynthetic: setRow.contains_synthetic,
         projectedAt: setRow.projected_at instanceof Date ? setRow.projected_at.toISOString() : String(setRow.projected_at),
@@ -277,6 +300,8 @@ export class PostgresPgxOntologyRepository extends PgxOntologyRepository {
         })),
         modifiers,
       };
+      this.cached = { knowledgeSetId: setRow.id, modifierSetId: activeModifierSetId, snapshot };
+      return snapshot;
     });
   }
 }

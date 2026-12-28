@@ -110,11 +110,12 @@ const relationships: [string, string, string, string][] = [
   ['agentic_synthetic_invocations_tenant_id_run_id_fkey', 'agentic_synthetic_invocations', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
   ['agentic_synthetic_outcomes_tenant_id_run_id_fkey', 'agentic_synthetic_outcomes', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
   ['agentic_synthetic_audit_tenant_id_run_id_fkey', 'agentic_synthetic_audit', 'tenant_id,run_id', 'agentic_synthetic_runs:tenant_id,run_id'],
-  // Spec 054 (0079): Zone K read-only relational projection.
+  // Spec 054 (0079/0086): Zone K read-only relational projection.
   ['knowledge_genes_set_fk', 'knowledge_genes', 'knowledge_set_id', 'knowledge_sets:id'],
   ['knowledge_alleles_gene_fk', 'knowledge_alleles', 'knowledge_set_id,gene', 'knowledge_genes:knowledge_set_id,gene'],
   ['knowledge_guidelines_set_fk', 'knowledge_guidelines', 'knowledge_set_id', 'knowledge_sets:id'],
   ['knowledge_recommendation_cells_guideline_fk', 'knowledge_recommendation_cells', 'knowledge_set_id,guideline_id', 'knowledge_guidelines:knowledge_set_id,guideline_id'],
+  ['knowledge_gene_modifiers_set_fk', 'knowledge_gene_modifiers', 'modifier_set_id', 'knowledge_modifier_sets:id'],
   // Spec 057 (0080/0081): PGx lab orders, assay manifests, and ingestion receipts.
   ['pgx_lab_orders_patient_fk', 'pgx_lab_orders', 'patient_id,tenant_id', 'patients:id,tenant_id'],
   ['pgx_lab_orders_manifest_fk', 'pgx_lab_orders', 'assay_manifest_id', 'assay_manifests:id'],
@@ -131,6 +132,7 @@ const primaryKeys: Record<string, string> = {
   knowledge_alleles: 'knowledge_set_id, gene, allele',
   knowledge_guidelines: 'knowledge_set_id, guideline_id',
   knowledge_recommendation_cells: 'knowledge_set_id, guideline_id, cell_ordinal',
+  knowledge_modifier_sets: 'id',
   knowledge_gene_modifiers: 'modifier_set_id, list_id, rxcui, gene',
   structured_report_revisions: 'id',
   structured_finding_reviews: 'id',
@@ -383,7 +385,8 @@ const checkNames: Record<string, string> = {
   knowledge_genes: 'gene_format schema_version origin method_type phenotypes_array copy_number_obj provenance_obj',
   knowledge_alleles: 'activity_nonneg',
   knowledge_guidelines: 'schema_version genes_nonempty cpic_level context_obj refs_arr provenance_obj',
-  knowledge_recommendation_cells: 'ordinal when_obj strength verification origin locator_obj verified_text',
+  knowledge_recommendation_cells: 'ordinal when_obj strength verification origin locator_obj verified_text predicates_obj',
+  knowledge_modifier_sets: 'id_format',
   knowledge_gene_modifiers: 'set_id_format effect strength origin locator_obj provenance_obj',
   assay_manifests: 'id_len lab_len specimen_nonempty target_genes_arr limitations_nonempty',
   pgx_lab_orders: 'tenant_id_len created_by_len order_number_len channel_valid status_valid genes_nonempty specimen_valid priority_valid tat_tier_valid sha256_format',
@@ -486,9 +489,11 @@ const queryIndexes: Record<string, string> = {
   tenant_capabilities_expiry_idx: 'INDEX tenant_capabilities_expiry_idx ON public.tenant_capabilities USING btree (expires_at)',
   capability_issuance_rate_idx: "INDEX capability_issuance_rate_idx ON public.capability_issuance_log USING btree (sub, purpose, occurred_at) WHERE (outcome = 'issued'::text)",
   issuer_request_nonces_seen_idx: 'INDEX issuer_request_nonces_seen_idx ON public.issuer_request_nonces USING btree (seen_at)',
+  knowledge_sets_projected_idx: 'INDEX knowledge_sets_projected_idx ON public.knowledge_sets USING btree (projected_at DESC, id DESC)',
   knowledge_genes_hgnc_idx: 'INDEX knowledge_genes_hgnc_idx ON public.knowledge_genes USING btree (knowledge_set_id, hgnc_id) WHERE (hgnc_id IS NOT NULL)',
   knowledge_guidelines_rxcui_idx: 'INDEX knowledge_guidelines_rxcui_idx ON public.knowledge_guidelines USING btree (knowledge_set_id, rxcui) WHERE (rxcui IS NOT NULL)',
   knowledge_guidelines_drug_idx: 'INDEX knowledge_guidelines_drug_idx ON public.knowledge_guidelines USING btree (knowledge_set_id, drug)',
+  knowledge_modifier_sets_projected_idx: 'INDEX knowledge_modifier_sets_projected_idx ON public.knowledge_modifier_sets USING btree (projected_at DESC, id DESC)',
   knowledge_gene_modifiers_rxcui_idx: 'INDEX knowledge_gene_modifiers_rxcui_idx ON public.knowledge_gene_modifiers USING btree (modifier_set_id, rxcui)',
   medication_list_reviews_tenant_recorded_idx: 'INDEX medication_list_reviews_tenant_recorded_idx ON public.medication_list_reviews USING btree (tenant_id, recorded_at DESC)',
 };

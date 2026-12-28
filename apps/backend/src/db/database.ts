@@ -221,17 +221,26 @@ export class Database {
   async withCatalog<T>(
     fn: (client: { query<R extends Record<string, unknown> = Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<{ rows: R[] }> }) => Promise<T>,
   ): Promise<T> {
-    const client = await this.pool.connect();
+    const client = await this.pool.connect().catch((error) => {
+      this.logger.warn({ event: 'database-connection-unavailable', code: (error as { code?: unknown })?.code }, 'No database connection could be had.');
+      throw AppException.databaseBusy();
+    });
+    let discard = false;
     try {
       await client.query('BEGIN READ ONLY');
       const result = await fn(client);
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // intentional: the connection is already broken; release(true) below throws it away
+        discard = true;
+      }
       throw error;
     } finally {
-      client.release();
+      client.release(discard);
     }
   }
 

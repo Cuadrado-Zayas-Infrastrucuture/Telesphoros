@@ -1,6 +1,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { GeneModifierListFile } from '@telesphoros/cpic-schema';
+import { Database } from '../../src/db/database';
+import { PostgresPgxOntologyRepository } from '../../src/pgx-ontology/pgx-ontology.repository';
 import { loadGeneModifiers } from '../../src/services/knowledge/gene-modifier-loader';
 import { contentSha256 } from '../../src/services/knowledge/content-hash';
 import { loadKnowledge } from '../../src/services/knowledge/knowledge-loader';
@@ -191,5 +193,103 @@ describe('PostgreSQL Zone K knowledge projection (migration 0079, spec 054)', ()
         ),
       ).rejects.toThrow();
     });
+  });
+
+  it('projects schema 1.5 cells with when_predicates and selects the newest modifier set by projected_at rather than SHA-256 order (0086)', async () => {
+    const dir = await tempDir();
+    await mkdir(join(dir, 'phenotypes'));
+    await mkdir(join(dir, 'guidelines'));
+    await mkdir(join(dir, 'gene-drug-pairs'));
+
+    await writeJson(
+      join(dir, 'phenotypes/g15.json'),
+      signFile({
+        schemaVersion: '1.5',
+        id: 'g15',
+        kind: 'gene-phenotype-map',
+        synthetic: false,
+        provenance,
+        gene: 'G15',
+        hgncId: 'HGNC:900150',
+        origin: 'cpic',
+        pharmvarVersion: '1.5.0',
+        alleles: [{ name: '*1', function: 'Normal function', activityValue: 1 }],
+        phenotypes: ['Normal'],
+        method: { type: 'activity-score', ranges: [{ min: 0, minInclusive: true, max: 2, maxInclusive: true, phenotype: 'Normal' }] },
+      }),
+    );
+
+    await writeJson(
+      join(dir, 'guidelines/drug15.json'),
+      signFile({
+        schemaVersion: '1.5',
+        id: 'drug15',
+        kind: 'guideline',
+        synthetic: false,
+        provenance,
+        guidelineVersion: '2026.5',
+        title: 'Drug15 Schema 1.5',
+        drug: 'drug15',
+        rxcui: '990000150',
+        cpicLevel: 'A',
+        genes: ['G15'],
+        supersedes: [],
+        recommendations: [
+          {
+            when: { G15: 'Normal' },
+            whenPredicates: { ageYears: { min: 18, minInclusive: true } },
+            locator: { table: 'T1', row: 'Normal-adult' },
+            verification: { state: 'verified', verifiedBy: 'Test Pharmacist', verifiedAt: '2026-12-28' },
+            strength: 'Strong',
+            recommendationText: 'Adult schema 1.5 guidance.',
+            origin: 'cpic',
+          },
+          {
+            when: { G15: 'Normal' },
+            whenPredicates: { ageYears: { max: 18, maxInclusive: false } },
+            locator: { table: 'T1', row: 'Normal-ped' },
+            verification: { state: 'unverified' },
+            strength: 'Optional',
+            recommendationText: 'UNVERIFIED_PED_TEXT',
+            origin: 'cpic',
+          },
+        ],
+      }),
+    );
+
+    const knowledge15 = await loadKnowledge({ directory: dir, mode: 'production', signerKeys: TEST_SIGNER_KEYS });
+    const olderHash = 'f'.repeat(64);
+    const newerHash = '0'.repeat(64);
+
+    await withAdmin(pg.adminUrl, async (c) => {
+      await projectKnowledgeSetWithClient(c, knowledge15);
+      // Seed an older modifier set with a lexicographically LARGER hash, then a newer set with a smaller hash.
+      await c.query(`INSERT INTO knowledge_modifier_sets (id, projected_at) VALUES ($1, '2026-12-01T00:00:00Z'), ($2, '2026-12-28T00:00:00Z') ON CONFLICT (id) DO NOTHING`, [
+        olderHash,
+        newerHash,
+      ]);
+      await c.query(
+        `INSERT INTO knowledge_gene_modifiers (modifier_set_id, list_id, ingredient, rxcui, gene, hgnc_id, effect, strength, origin, locator, provenance, signed_by)
+         VALUES
+           ($1, 'list-old', 'olddrug', '990001', 'G15', 'HGNC:900150', 'inhibitor', 'strong', 'fda', '{}'::jsonb, '{}'::jsonb, ARRAY['signer-a']),
+           ($2, 'list-new', 'newdrug', '990002', 'G15', 'HGNC:900150', 'inhibitor', 'moderate', 'fda', '{}'::jsonb, '{}'::jsonb, ARRAY['signer-a'])`,
+        [olderHash, newerHash],
+      );
+    });
+
+    const db = new Database({ url: pg.appUrl, ssl: 'disable', max: 2 });
+    try {
+      const repo = new PostgresPgxOntologyRepository(db);
+      const snapshot = await repo.getActiveSnapshot();
+      expect(snapshot?.knowledgeSetId).toBe(knowledge15.id);
+      expect(snapshot?.modifierSetId).toBe(newerHash);
+      expect(snapshot?.modifiers.map((m) => m.ingredient)).toEqual(['newdrug']);
+      const cells = snapshot?.guidelines[0]?.recommendations ?? [];
+      expect(cells[0]?.whenPredicates).toEqual({ ageYears: { min: 18, minInclusive: true } });
+      expect(cells[1]?.whenPredicates).toEqual({ ageYears: { max: 18, maxInclusive: false } });
+      expect(cells[1]?.recommendationText).toBeNull();
+    } finally {
+      await db.onModuleDestroy();
+    }
   });
 });

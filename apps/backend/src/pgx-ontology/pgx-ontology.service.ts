@@ -99,6 +99,7 @@ function sanitizeCell(cell: PgxOntologyZoneKCell): PgxOntologyZoneKCell {
   const verified = cell.verificationState === 'verified';
   return {
     when: { ...cell.when },
+    ...(cell.whenPredicates !== undefined ? { whenPredicates: cell.whenPredicates } : {}),
     locator: { ...cell.locator },
     verificationState: cell.verificationState,
     verifiedBy: cell.verifiedBy,
@@ -163,6 +164,7 @@ function mapKnowledgeSetToResolved(knowledge: KnowledgeSet, geneModifiers: GeneM
         const verification = row.verification;
         return {
           when: row.when,
+          whenPredicates: row.whenPredicates ?? null,
           locator: row.locator,
           verificationState: verification.state,
           verifiedBy: verification.state === 'verified' ? verification.verifiedBy : null,
@@ -329,7 +331,7 @@ export class PgxOntologyService {
         loadedGenes: snapshot.genes,
         guidelines: snapshot.guidelines.map(decorateGuideline),
         modifiers,
-        modifierSetId: snapshot.modifiers.length > 0 ? 'zone-k' : (this.geneModifiers?.id ?? null),
+        modifierSetId: snapshot.modifiers.length > 0 ? (snapshot.modifierSetId ?? 'zone-k') : (this.geneModifiers?.id ?? null),
       };
     }
 
