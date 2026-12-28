@@ -5,7 +5,7 @@ import { getPatient } from './patientDemographics';
 import { knownReason } from './resultEvidence';
 
 /** How many reports with held results the home lists; the rest are counted (spec 049 section 3). */
-export const HELD_SHOWN = 5;
+const HELD_SHOWN = 5;
 
 /** How many reports with held results one page of the held queue lists. */
 export const HELD_QUEUE_PAGE_SIZE = 20;
@@ -30,7 +30,7 @@ export interface HeldRow {
 }
 
 /** One row of the held queue: the worklist row plus what the queue filters and sorts by. */
-export interface HeldQueueRow extends HeldRow {
+interface HeldQueueRow extends HeldRow {
   /** When the evaluation was recorded, so the queue can sort oldest first. */
   createdAt: string;
 }

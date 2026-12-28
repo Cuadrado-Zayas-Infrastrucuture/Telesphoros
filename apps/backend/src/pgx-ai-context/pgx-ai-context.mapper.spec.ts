@@ -2,7 +2,7 @@ import { CLINICAL_USE, type GenomicProfileDto } from '@telesphoros/shared-types'
 import type { GeneMapFile, GuidelineFile } from '@telesphoros/cpic-schema';
 import { GeneModifierSet } from '../gene-modifiers/gene-modifier-set';
 import { KnowledgeSet } from '../services/knowledge/knowledge-set';
-import { buildZoneKGroundingChunks, mapGenomicProfileToAiPgxInput } from './pgx-ai-context.mapper';
+import { buildZoneKGroundingChunks, mapDraftResult, mapGenomicProfileToAiPgxInput } from './pgx-ai-context.mapper';
 
 const PATIENT_ID = '11111111-1111-4111-8111-111111111111';
 const EVAL_ID = '22222222-2222-4222-8222-222222222222';
@@ -275,5 +275,42 @@ describe('pgx-ai-context.mapper', () => {
     expect(chunks[0]!.text).toContain('Avoid clopidogrel');
     expect(chunks.some((c) => c.text.includes('UNVERIFIED'))).toBe(false);
     expect(chunks.some((c) => c.text.includes('DISPUTED'))).toBe(false);
+  });
+
+  it('reads table, row and column from the stored nested citation.locator shape in mapDraftResult and context projection', () => {
+    const base = makeSyntheticProfile();
+    const profile = makeSyntheticProfile({
+      medications: [
+        {
+          ...base.medications[0]!,
+          results: [
+            {
+              ...base.medications[0]!.results[0]!,
+              citation: {
+                guidelineId: 'syn-cpic-clopidogrel',
+                guidelineVersion: 'syn-2026.1',
+                sourceUrl: 'https://synthetic.example/clopidogrel',
+                locator: { table: 'Table 2', row: 'Poor Metabolizer', column: 'Adults' },
+                verification: 'verified',
+              },
+            },
+          ],
+        },
+        base.medications[1]!,
+      ],
+    });
+    const knowledge = makeSyntheticKnowledge();
+    const draft = mapDraftResult(profile, knowledge, '32968');
+    expect(draft.ok).toBe(true);
+    if (draft.ok) {
+      expect(draft.result.locator).toEqual({ table: 'Table 2', row: 'Poor Metabolizer', column: 'Adults' });
+    }
+    const projected = mapGenomicProfileToAiPgxInput(profile, knowledge, { now: '2026-12-02T10:00:00.000Z' });
+    expect(projected.ok).toBe(true);
+    if (projected.ok) {
+      expect(projected.input.deterministicDrugAssessments[0]!.citationLocator).toContain('Table 2');
+      expect(projected.input.deterministicDrugAssessments[0]!.citationLocator).toContain('Poor Metabolizer');
+      expect(projected.input.deterministicDrugAssessments[0]!.citationLocator).toContain('Adults');
+    }
   });
 });

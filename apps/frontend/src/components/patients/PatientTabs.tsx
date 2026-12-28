@@ -163,10 +163,10 @@ export function PatientTabs({
               );
             })}
           </div>
-          {profile.read?.kind === 'loaded' && !profile.failed && <PatientExportMenu buttonRef={exportButton} onChoose={setExporting} />}
+          {profile.read?.kind === 'loaded' && !profile.failed && <PatientExportMenu buttonRef={exportButton} canHandover={canReadResults && !held} onChoose={setExporting} />}
         </div>
         {exporting === 'consult' && profile.read?.kind === 'loaded' && <GenomicConsultExportPanel profile={profile.read.profile} onClose={closeExport} />}
-        {exporting === 'handover' && <HandoverExportPanel patientId={patient.id} onClose={closeExport} />}
+        {exporting === 'handover' && canReadResults && !held && <HandoverExportPanel patientId={patient.id} onClose={closeExport} />}
         {tabs.map((tab) => (
           <div key={tab} role="tabpanel" id={`${id}-panel-${tab}`} aria-labelledby={`${id}-tab-${tab}`} hidden={tab !== target.tab} className="flex flex-col gap-6">
             {visited.includes(tab) && panels[tab]()}

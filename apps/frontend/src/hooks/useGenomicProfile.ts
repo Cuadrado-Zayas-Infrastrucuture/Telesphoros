@@ -23,7 +23,10 @@ export function useGenomicProfile(patientId: string, enabled = true): GenomicPro
     const controller = new AbortController();
     readGenomicProfile(apiFetch, patientId, undefined, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setRead(result);
+        if (!controller.signal.aborted) {
+          setFailed(false);
+          setRead(result);
+        }
       })
       .catch((caught: unknown) => {
         if (controller.signal.aborted || caught instanceof SessionEndedError) return;

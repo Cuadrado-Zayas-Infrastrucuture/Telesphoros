@@ -302,6 +302,79 @@ describe('above the tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Close/ }));
     expect(button).toHaveFocus();
   });
+
+  it('does not offer the handover summary to a reader or while the patient identity is unknown', async () => {
+    for (const options of [{ roles: ['reader'] as Role[] }, { identity: 'unavailable' as const }]) {
+      const { unmount } = await open('', options);
+      const button = await screen.findByRole('button', { name: words.exportMenu });
+      await userEvent.click(button);
+      const choices = within(document.getElementById(button.getAttribute('aria-controls')!)!).getAllByRole('button');
+      expect(choices.map((item) => item.textContent)).not.toContain(expect.stringMatching(/handover/i));
+      expect(choices).toHaveLength(1);
+      unmount();
+    }
+  });
+
+  it('refreshes recorded decisions on the medicine list when the browser window regains focus', async () => {
+    let decided = false;
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input), 'http://synthetic');
+      const path = url.pathname;
+      if (path.endsWith('/genomic-profile')) return json({ ...profile, medications: [profile.medications[0]!] });
+      if (path.endsWith('/demographics')) return json(DEMOGRAPHICS);
+      if (path === `/api/v1/patients/${ID}`) return json({ id: ID, label: 'SYN-TABS', createdAt: NOW, updatedAt: NOW, mergedInto: null });
+      if (path.endsWith('/me/recovery-scope')) return json({ recoveryScope: RECOVERY_SCOPE });
+      if (path === '/api/v1/evaluations') return json({ data: [], meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 } });
+      if (path.endsWith('/followups')) return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
+      if (path.endsWith('/clinician-decisions')) {
+        const entryId = id(9, 1);
+        return json({
+          resultId: id(5, 1),
+          evaluationId: id(6, 1),
+          patientId: ID,
+          basis: ['active'],
+          headEntryId: decided ? entryId : null,
+          currentDecisionId: decided ? entryId : null,
+          entries: decided
+            ? [
+                {
+                  id: entryId,
+                  resultId: id(5, 1),
+                  evaluationId: id(6, 1),
+                  patientId: ID,
+                  createdBy: 'person-1',
+                  authorRoles: ['clinician'],
+                  entryKind: 'decision',
+                  previousEntryId: null,
+                  response: 'accepted',
+                  detailCodes: [],
+                  reviewBy: null,
+                  note: null,
+                  vocabularyVersion: 'cdr-v1',
+                  eligibilityPolicy: 'cdr-eligibility-v1',
+                  occurredAt: NOW,
+                  occurredAtSource: 'recorded',
+                  createdAt: NOW,
+                },
+              ]
+            : [],
+          clinicalUse: 'not-approved',
+          actionable: false,
+        });
+      }
+      if (path.endsWith('/medications')) return json({ items: [] });
+      return json({ roles: ['clinician'] });
+    });
+    renderApp(`/patients/${ID}`, { signedInAs: ['clinician'], fetchImpl });
+    const row = await screen.findByRole('button', { name: /^syn-medicine-01/ });
+    await waitFor(() => expect(fetchImpl.mock.calls.some(([input]) => String(input).includes('/clinician-decisions'))).toBe(true));
+    expect(row).not.toHaveTextContent(LIST_WORDS.decided);
+    decided = true;
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(row).toHaveTextContent(LIST_WORDS.decided));
+  });
 });
 
 describe('results for drugs not on the medication list', () => {

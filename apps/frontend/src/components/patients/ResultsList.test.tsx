@@ -348,6 +348,27 @@ describe('a linked result that is not on the first page', () => {
     view.rerender(link(second.results[0]!.id, 'two'));
     expect(await screen.findByText('Second text.')).toBeVisible();
   });
+
+  it('does not re-fetch the page it just found a linked result on', async () => {
+    paged();
+    render(link(second.results[0]!.id, 'one'));
+    expect(await screen.findByText('Second text.')).toBeVisible();
+    const evalCalls = () => auth.apiFetch.mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith('/api/v1/evaluations?'));
+    await waitFor(() =>
+      expect(evalCalls()).toEqual([`/api/v1/evaluations?patientId=${patientId}&page=1&pageSize=10`, `/api/v1/evaluations?patientId=${patientId}&page=2&pageSize=10`]),
+    );
+  });
+
+  it('finds a page-1 result again when its link is re-followed from page 2', async () => {
+    paged();
+    const view = render(link(first.results[0]!.id, 'one'));
+    expect(await screen.findByText('First text.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'More results' }));
+    expect(await screen.findByRole('button', { name: /^drugsecond/ })).toBeVisible();
+    view.rerender(link(first.results[0]!.id, 'two'));
+    expect(await screen.findByText('First text.')).toBeVisible();
+    expect(screen.queryByText(/None was opened in its place/)).not.toBeInTheDocument();
+  });
 });
 
 it('an assessment on hold says so with each result, and its decision history stays one click away', async () => {

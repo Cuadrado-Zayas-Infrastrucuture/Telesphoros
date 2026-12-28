@@ -25,7 +25,7 @@ export function tabsFor(roles: readonly Role[]): PatientTab[] {
   return PATIENT_TABS.filter((tab) => (tab === 'genes' ? clinical : tab === 'lab' ? roles.includes('clinician') : true));
 }
 
-export interface PatientTarget {
+interface PatientTarget {
   tab: PatientTab;
   /** The element to bring into view and focus, when the address named one. Null when a tab was simply chosen. */
   section: string | null;

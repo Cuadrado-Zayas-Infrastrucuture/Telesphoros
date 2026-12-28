@@ -89,8 +89,9 @@ async function samePatient(apiFetch: ApiFetch, ids: readonly string[], signal: A
 /**
  * One page of a patient's stored results. After a merge the API answers with the results of every record of the patient, each under its own
  * record's id, so a result under another id is accepted only once `samePatient` has shown it is the same patient. Otherwise nothing is returned.
+ * `verified` may hold other ids already proved in the same multi-page read, so later pages do not re-read the same patient records.
  */
-export async function readPatientResults(apiFetch: ApiFetch, patient: string, page: number, signal: AbortSignal) {
+export async function readPatientResults(apiFetch: ApiFetch, patient: string, page: number, signal: AbortSignal, verified?: Set<string>) {
   const response = await apiFetch(`/api/v1/evaluations?patientId=${encodeURIComponent(patient)}&page=${page}&pageSize=10`, { signal });
   if (!response.ok) {
     const failure = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null;
@@ -99,13 +100,14 @@ export async function readPatientResults(apiFetch: ApiFetch, patient: string, pa
   const result = paginatedSchema(evaluationSummaryDtoSchema).parse(await response.json());
   const mismatch = () => new SubmitError('The stored results did not match this patient.');
   if (result.meta.page !== page || result.meta.pageSize !== 10) throw mismatch();
-  const others = [...new Set(result.data.map((item) => item.patientId))].filter((id) => id !== patient);
+  const others = [...new Set(result.data.map((item) => item.patientId))].filter((id) => id !== patient && !verified?.has(id));
   if (others.length > 0) {
     const same = await samePatient(apiFetch, [patient, ...others], signal).catch((caught: unknown) => {
       // An ended session and an aborted read keep their own meaning; a record that could not be read leaves the results unread.
       throw caught instanceof SubmitError ? new SubmitError(RESULTS_UNREAD, caught.status) : caught;
     });
     if (!same) throw mismatch();
+    for (const id of others) verified?.add(id);
   }
   return result;
 }
