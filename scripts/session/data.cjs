@@ -15,7 +15,7 @@ const MODIFIER = { ingredient: 'hydralazine', rxcui: DRUGS.hydralazine, gene: 'G
 const CHECKED_DRUG = { name: 'lisinopril', rxcui: DRUGS.lisinopril };
 
 // One report. `genes` are the reported calls. GENEA alone gives a recommendation for drugq and holds drugz for the missing GENEB; with both genes, both
-// drugs have one. A report whose findings nobody has reviewed gives a held result, which is what Home lists.
+// drugs have one. A report whose findings nobody has reviewed is held as a whole. Home lists it, and SYN-204, where one drug is held.
 const GENEA_ONLY = { genes: { GENEA: '*1/*1' }, reviewed: true };
 const BOTH_GENES = { genes: { GENEA: '*1/*1', GENEB: '*3/*3' }, reviewed: true };
 const NOT_REVIEWED = { genes: { GENEA: '*1/*1' }, reviewed: false };

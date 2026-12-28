@@ -240,7 +240,12 @@ describe('attention badges (workflow review #8)', () => {
   };
 
   it('marks a patient whose report was evaluated with one drug held, as one report', async () => {
-    const partly = { ...heldEvaluation, disposition: 'evaluated', hold: null, results: ['drugy', 'drugz'].map((drug, ordinal) => ({ ...HELD_RESULT, id: `99999999-9999-4999-8999-99999999999${ordinal}`, ordinal, drug })) };
+    const partly = {
+      ...heldEvaluation,
+      disposition: 'evaluated',
+      hold: null,
+      results: ['drugy', 'drugz'].map((drug, ordinal) => ({ ...HELD_RESULT, id: `99999999-9999-4999-8999-99999999999${ordinal}`, ordinal, drug })),
+    };
     expect(() => evaluationSummaryDtoSchema.parse(partly)).not.toThrow();
     const base = api(() => json(pageOf([], 1, 0)));
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
