@@ -26,6 +26,16 @@ export const PATIENT_PAGE_WORDS = defineWords({
     syntheticAdded: (addedAt: string) => `Synthetic patient · Added ${addedAt}`,
     syntheticBannerLead: 'Synthetic data only.',
     syntheticBannerRest: 'Clinical use not approved.',
+    tabsLabel: 'Patient record',
+    tabMedications: 'Medications',
+    tabGenes: 'Genes',
+    tabLab: 'Lab',
+    tabHistory: 'History',
+    exportMenu: 'Export',
+    manageMedications: 'Manage medications',
+    followupsOverdue: (count: number) => (count === 1 ? '1 follow-up is overdue.' : `${count} follow-ups are overdue.`),
+    followupsUnread: 'The follow-ups could not be read.',
+    openFollowups: 'Open follow-ups',
   },
 });
 

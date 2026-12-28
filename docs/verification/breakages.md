@@ -8,7 +8,7 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 
 ## What is here
 
-- `scripts/breakages/catalogue.json`: 82 entries. Each has the rule in plain words, the file, the exact text to find (it must
+- `scripts/breakages/catalogue.json`: 90 entries. Each has the rule in plain words, the file, the exact text to find (it must
   occur once), what to put in its place, the command that runs the guarding tests, and the test title expected to go red.
 - `scripts/breakages/run.mjs`: applies one entry at a time, runs its command, and always puts the file back. Before the first entry of
   each command it runs that command unbroken (the control); an entry only counts when its control was green.
@@ -18,7 +18,7 @@ breakages were never done. This page and `scripts/breakages/` turn them into one
 - `scripts/breakages/results.json`: written by the runner, never committed (it is in `.gitignore`).
 
 The entries come from: spec 045 slices N2, N3 and N4 (the phenoconversion notices); spec 044 slice B2; spec 049 W1 and W2 (the worklist
-home); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); and spec 052 RC1a and RC1b (retiring the chat). The `source`
+home); spec 051 H1 and H2 and spec 053 C1 and C2b (Help and its model lane); spec 040 slices B and C (patient search); spec 052 RC1a and RC1b (retiring the chat); and spec 066 S2 (the patient page). The `source`
 field of each entry names the plan section it came from; "designed" means the plan named the rule but not the breakage, so the
 breakage was written for it. RC1a entries marked "adapted" test the rule as it stands after RC1b removed the drawer.
 
@@ -38,7 +38,7 @@ Exit code 0 means every entry was caught. Anything else is a finding to look at,
 
 | Tier | Entries | Needs |
 | --- | --- | --- |
-| `frontend-unit` | 44 | Nothing beyond the image |
+| `frontend-unit` | 52 | Nothing beyond the image |
 | `backend-memory` | 11 | `tele-services` running: the backend's Jest setup connects to PostgreSQL even for in-memory tests |
 | `package-unit` | 21 | Nothing beyond the image |
 | `backend-postgres` | 4 | `tele-services` running |
@@ -70,12 +70,9 @@ Removed: **B2-7** ("in the synthetic staging, 'Record a decision' is a disabled 
 
 ## Results
 
-All 80 entries that a sealed job can run have been run: 79 were caught and none survived. Fourteen were run again on 2026-12-28, because the home, the
-side menu and the patient search had changed. The two with an empty last column, B2-10 and W2-5, need a browser and have not been run.
-
-**N3-3 says nothing yet.** Its replacement is no longer valid code, so the test file did not load and no test ran. Since `8829b8c6` (2026-12-13) the
-coverage line has two forms, one for a loaded list and one for a list that is not loaded. The entry's text still occurs once, inside the first, so
-`catalogue.test.mjs` did not notice. The entry needs a new breakage; whether a test guards the rule is not known.
+All 88 entries that a sealed job can run have been run, and all were caught. Twenty-one were run again on 2026-12-28, because the home, the side menu,
+the patient search and the patient page had changed. N3-3 first came back `red-elsewhere`: its replacement was invalid code. It was repaired and now hides
+the line. The two entries with an empty last column, B2-10 and W2-5, need a browser and have not been run.
 
 | Breakage | Slice | Tier | Rule | Outcome |
 | --- | --- | --- | --- | --- |
@@ -86,23 +83,23 @@ coverage line has two forms, one for a loaded list and one for a list that is no
 | N2-5 | N2 (spec 045) | backend-memory | With no modifier list loaded the profile says so and carries no notices (rule 7, PN-6). | caught, 2026-12-22 |
 | N2-6 | N2 (spec 045) | backend-memory | Each notice carries the list's source locator (table and row) exactly as loaded (PN-7). | caught, 2026-12-22 |
 | N3-1 | N3 (spec 045) | frontend-unit | The row says an inhibitor 'lowers' and an inducer 'raises' gene activity (N3-D3). | caught, 2026-12-22 |
-| N3-2 | N3 (spec 045) | frontend-unit | Every notice the server sends is shown on the row, in the order sent; none is dropped. | caught, 2026-12-22 |
-| N3-3 | N3 (spec 045) | frontend-unit | The coverage line under the medications heading is always shown, 'not checked yet' included (N3-D2, PN-6). | red-elsewhere, 2026-12-22 (see above) |
-| N3-4 | N3 (spec 045) | frontend-unit | The gene's card gives each notice's source on the line under it (PN-7). | caught, 2026-12-22 |
-| N3-5 | N3 (spec 045) | frontend-unit | A null source row is left out of the evidence's source line, never printed as 'row null' (PN-7). | caught, 2026-12-22 |
-| N3-6 | N3 (spec 045) | frontend-unit | The evidence links a notice's source only over https; any other scheme is named but not linked. | caught, 2026-12-22 |
+| N3-2 | N3 (spec 045) | frontend-unit | Every notice the server sends is shown on the row, in the order sent; none is dropped. | caught, 2026-12-28 |
+| N3-3 | N3 (spec 045) | frontend-unit | The coverage line under the medications heading is always shown, 'not checked yet' included (N3-D2, PN-6). | caught, 2026-12-22 |
+| N3-4 | N3 (spec 045) | frontend-unit | The gene's card gives each notice's source on the line under it (PN-7). | caught, 2026-12-28 |
+| N3-5 | N3 (spec 045) | frontend-unit | A null source row is left out of the evidence's source line, never printed as 'row null' (PN-7). | caught, 2026-12-28 |
+| N3-6 | N3 (spec 045) | frontend-unit | The evidence links a notice's source only over https; any other scheme is named but not linked. | caught, 2026-12-28 |
 | N4-1 | N4 (spec 045) | backend-memory | A candidate notice with nothing affected is left out (N4-D1, rule 3). | caught, 2026-12-22 |
 | N4-2 | N4 (spec 045) | backend-memory | A checked drug the patient already takes gets no candidate notice (rule 8). | caught, 2026-12-22 |
 | N4-3 | N4 (spec 045) | backend-memory | A current medication's row never carries candidateNotices; they belong to the ?rxcui= check and, since spec 056, to class peers (rule 1, N4-D2). | caught, 2026-12-22 |
 | N4-4 | N4 (spec 045) | backend-memory | The checked drug itself is listed as affected (self: true) when its own results rest on the gene (rule 2). | caught, 2026-12-22 |
-| N4-5 | N4 (spec 045) | frontend-unit | When only the checked drug is affected, the screen speaks of its own guidance alone. | caught, 2026-12-22 |
-| N4-6 | N4 (spec 045) | frontend-unit | The checked drug's candidate notice puts its source terms and locator under the row's opened evidence (PN-7). | caught, 2026-12-22 |
+| N4-5 | N4 (spec 045) | frontend-unit | When only the checked drug is affected, the screen speaks of its own guidance alone. | caught, 2026-12-28 |
+| N4-6 | N4 (spec 045) | frontend-unit | The checked drug's candidate notice puts its source terms and locator under the row's opened evidence (PN-7). | caught, 2026-12-28 |
 | B2-1 | B2 (spec 044) | package-unit | A signed glossary entry names at least one pharmacist (single-pharmacist governance, 2026-12-14). | caught, 2026-12-22 |
 | B2-2 | B2 (spec 044) | package-unit | A draft glossary entry may not name any signers. | caught, 2026-12-22 |
 | B2-3 | B2 (spec 044) | package-unit | Every glossary signature carries a real ISO date. | caught, 2026-12-22 |
 | B2-4 | B2 (spec 044) | package-unit | An alias belongs to one entry only, compared ignoring letter case and repeated spaces. | caught, 2026-12-22 |
 | B2-5 | B2 (spec 044) | package-unit | A screen string opens a glossary entry only on a whole-alias match; nothing is guessed. | caught, 2026-12-22 |
-| B2-6 | B2 (spec 044) | frontend-unit | The glossary drawer says 'Draft: not yet reviewed by a pharmacist.' on an unsigned entry. | caught, 2026-12-22 |
+| B2-6 | B2 (spec 044) | frontend-unit | The glossary drawer says 'Draft: not yet reviewed by a pharmacist.' on an unsigned entry. | caught, 2026-12-28 |
 | B2-8 | B2 (spec 044) | frontend-unit | The signed-knowledge label shows only on a row with a result made with the signed knowledge scope. | caught, 2026-12-22 |
 | B2-9 | B2 (spec 044) | backend-memory | Each profile result carries its evaluation's stored scope, copied unchanged (B2-D5). | caught, 2026-12-22 |
 | B2-10 | B2 (spec 044) | browser | A glossary word on the screen is a 44 px target. | |
@@ -161,6 +158,14 @@ coverage line has two forms, one for a loaded list and one for a list that is no
 | RC1B-1 | RC1b (spec 052) | frontend-unit | The sidebar has no Chat entry for any role (RC-6). | caught, 2026-12-28 |
 | RC1B-2 | RC1b (spec 052) | frontend-unit | An old /chat link or bookmark lands on the home, never on an error (RC-5, RC-D2). | caught, 2026-12-22 |
 | RC1B-3 | RC1b (spec 052) | frontend-unit | The home holds no box for typed questions (RC-1). | caught, 2026-12-28 |
+| CW2-1 | CW S2 (spec 066) | frontend-unit | A medicine another medicine can change says so on the list, before it is opened (CW-4). | caught, 2026-12-22 |
+| CW2-2 | CW S2 (spec 066) | frontend-unit | A recommended medicine that also has a held result says so on the list and when open (CW-4). | caught, 2026-12-22 |
+| CW2-3 | CW S2 (spec 066) | frontend-unit | The medicines without a guideline always carry 'This does not mean it is safe.' (CW-2). | caught, 2026-12-22 |
+| CW2-4 | CW S2 (spec 066) | frontend-unit | A medicine with something to say is never among those behind 'Show more' (CW-4). | caught, 2026-12-22 |
+| CW2-5 | CW S2 (spec 066) | frontend-unit | When the results for drugs off the list cannot be read, the page says so and never looks as if there are none. | caught, 2026-12-22 |
+| CW2-6 | CW S2 (spec 066) | frontend-unit | A link to a result that is not stored opens nothing, never another drug's result. | caught, 2026-12-22 |
+| CW2-7 | CW S2 (spec 066) | frontend-unit | Changing tab keeps an unsaved form (A6). | caught, 2026-12-22 |
+| CW2-8 | CW S2 (spec 066) | frontend-unit | Only results a second person confirmed as this patient's are listed for drugs off the medication list. | caught, 2026-12-22 |
 
 ## How this was checked
 

@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clinicianDecisionHistoryDtoSchema, evaluationSummaryDtoSchema, type ClinicianDecisionHistoryDto } from '@telesphoros/shared-types';
 import { ResultsList } from './ResultsList';
 
@@ -311,6 +311,43 @@ it('opens the result a link named, when it is on the page read', async () => {
   // The first result is closed, so its text shows only as its row's one-line recommendation; exactly one detail is open.
   expect(screen.getByText('First text. · Strong')).toBeVisible();
   expect(screen.getAllByText('Technical details (audit provenance)')).toHaveLength(1);
+});
+
+// A link names one result. It opens that one wherever it is, or says it is not there: never another drug's result in its place.
+describe('a linked result that is not on the first page', () => {
+  const first = { ...evaluation, id: 'a1111111-1111-4111-8111-111111111111', results: [other(0, 'drugfirst', 'shown', null, 'First text.')] };
+  const second = { ...evaluation, id: 'a2222222-2222-4222-8222-222222222222', results: [other(1, 'drugsecond', 'shown', null, 'Second text.')] };
+  const paged = () =>
+    auth.apiFetch.mockImplementation(async (path: string) => {
+      const at = Number(new URL(path, 'http://synthetic').searchParams.get('page') ?? 1);
+      return new Response(JSON.stringify({ data: [at === 2 ? second : first], meta: { page: at, pageSize: 10, total: 11, totalPages: 2 } }));
+    });
+  const link = (resultId: string, followedLink: string) => (
+    <ResultsList patientId={patientId} followupBusy={false} onFollowup={() => undefined} initialResultId={resultId} followedLink={followedLink} />
+  );
+
+  it('is found on a later page and opened', async () => {
+    paged();
+    render(link(second.results[0]!.id, 'one'));
+    expect(await screen.findByText('Second text.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^drugfirst/ })).not.toBeInTheDocument();
+  });
+
+  it('that is nowhere opens nothing, and says so', async () => {
+    paged();
+    render(link('55555555-5555-4555-8555-555555555999', 'one'));
+    expect(await screen.findByText(/None was opened in its place/)).toBeVisible();
+    expect(screen.queryByText('Technical details (audit provenance)')).not.toBeInTheDocument();
+  });
+
+  it('opens again when its link is followed again after the reader opened another', async () => {
+    paged();
+    const view = render(link(second.results[0]!.id, 'one'));
+    fireEvent.click(await screen.findByRole('button', { name: /^drugsecond/ }));
+    await waitFor(() => expect(screen.queryByText('Second text.')).not.toBeInTheDocument());
+    view.rerender(link(second.results[0]!.id, 'two'));
+    expect(await screen.findByText('Second text.')).toBeVisible();
+  });
 });
 
 it('an assessment on hold says so with each result, and its decision history stays one click away', async () => {
