@@ -93,6 +93,8 @@ jobs:
         # The script appends E2E_DATABASE_URL and E2E_ISSUER_DATABASE_URL to the file named here: the next step reads them, and the log never shows it.
         run: E2E_ENV_FILE="$GITHUB_ENV" scripts/e2e-storage/provision.sh
       - name: Browser tests on PostgreSQL
+        env:
+          E2E_OWNER_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
         run: pnpm --filter @telesphoros/frontend e2e:storage
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

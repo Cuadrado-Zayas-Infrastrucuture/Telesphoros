@@ -14,11 +14,35 @@ const name = 'SYN-retired-ingredient';
 // Its old synthetic catalog/code is intentionally absent from the current bundle; no row is updated or tampered with.
 const seed = `
 const {randomUUID} = require('node:crypto');
+const {createHash, randomBytes} = require('node:crypto');
+const {Pool} = require('pg');
 const {Database} = require('./dist/db/database');
 const {PostgresLedgerRecordsRepository} = require('./dist/storage/postgres/ledger-records.repository');
 const {PostgresPatientMedicationsRepository} = require('./dist/storage/postgres/patient-medications.repository');
 (async () => {
-  const db = new Database({url:process.env.E2E_DATABASE_URL,ssl:'disable'});
+  class SeedDatabase extends Database {
+    constructor(options, ownerUrl) {
+      super(options);
+      this.owner = new Pool({connectionString: ownerUrl, max: 2, allowExitOnIdle: true, application_name: 'storage-e2e-seed'});
+      this.owner.on('error', () => undefined);
+    }
+    async capabilityFor(tenantId, actor) {
+      const token = randomBytes(32).toString('base64url');
+      const {rows} = await this.owner.query(
+        \`INSERT INTO tenant_capabilities (token_hash, tenant_id, sub, membership_version, purpose, issued_at, expires_at)
+         VALUES ($1, $2, $3, coalesce((SELECT m.version FROM tenant_memberships m WHERE m.tenant_id = $2 AND m.sub = $3), 1), 'request', now(), now() + interval '60 seconds')
+         RETURNING membership_version\`,
+        [createHash('sha256').update(token, 'utf8').digest(), tenantId, actor]
+      );
+      return {token, expiresAt: new Date(Date.now() + 60_000), membershipVersion: Number(rows[0].membership_version)};
+    }
+    async onModuleDestroy() {
+      try { await this.owner.end(); } finally { await super.onModuleDestroy(); }
+    }
+  }
+  const ownerUrl = process.env.E2E_OWNER_URL ? Object.assign(new URL(process.env.E2E_OWNER_URL), { pathname: new URL(process.env.E2E_DATABASE_URL).pathname }).toString() : process.env.E2E_ISSUER_DATABASE_URL;
+  if (!ownerUrl) throw new Error('Missing E2E_OWNER_URL or E2E_ISSUER_DATABASE_URL for tenant capability seed');
+  const db = new SeedDatabase({url:process.env.E2E_DATABASE_URL,ssl:'disable'}, ownerUrl);
   try {
     const repo = new PostgresPatientMedicationsRepository(db,new PostgresLedgerRecordsRepository(db));
     await repo.insertVersion('alpha','11111111-1111-4111-8111-111111111111',{
