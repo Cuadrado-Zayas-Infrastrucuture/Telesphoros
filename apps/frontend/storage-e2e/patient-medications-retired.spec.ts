@@ -40,7 +40,7 @@ const {PostgresPatientMedicationsRepository} = require('./dist/storage/postgres/
       try { await this.owner.end(); } finally { await super.onModuleDestroy(); }
     }
   }
-  const ownerUrl = process.env.E2E_OWNER_URL || process.env.E2E_ISSUER_DATABASE_URL;
+  const ownerUrl = process.env.E2E_OWNER_URL ? Object.assign(new URL(process.env.E2E_OWNER_URL), { pathname: new URL(process.env.E2E_DATABASE_URL).pathname }).toString() : process.env.E2E_ISSUER_DATABASE_URL;
   if (!ownerUrl) throw new Error('Missing E2E_OWNER_URL or E2E_ISSUER_DATABASE_URL for tenant capability seed');
   const db = new SeedDatabase({url:process.env.E2E_DATABASE_URL,ssl:'disable'}, ownerUrl);
   try {
