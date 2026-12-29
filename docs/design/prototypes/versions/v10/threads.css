@@ -1,0 +1,60 @@
+#switchPatient{padding:0;font:inherit;letter-spacing:inherit;color:inherit;gap:8px;text-align:left}
+#switchPatient svg{color:var(--primary)}
+#patient:has(#switchPatient){padding-block:12px}
+.selectPatient{width:100%;padding:12px 4px;text-align:left;justify-content:space-between;border-top:var(--line);border-radius:0;font-size:16px}
+.selectPatient small,.threadRow small{display:block;color:var(--sub);font-weight:400;font-size:13px}
+#aid:not(:has(.aDraft)) .aScope{padding-bottom:4px;border-bottom:none}
+.threadTools,.historyIntro,.threadRow{display:flex;align-items:center;justify-content:space-between}
+.threadTools{border-bottom:var(--line);padding:0 10px}
+.threadTools button{padding-inline:8px;font-size:14px;gap:7px}
+.pastNotice{border-top:var(--line);padding-top:12px;font-size:13px;color:var(--sub)}
+.historyIntro{font-size:17px}
+.historyIntro button{font-size:14px;padding-inline:7px}
+.historySearch{position:relative;margin:10px 0}
+.historySearch svg{position:absolute;left:10px;top:12px;color:var(--sub)}
+#findChat{padding-left:40px;font-size:16px}
+#historyResults{max-height:48dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px 0}
+#historyResults>h3{margin-top:16px}
+#historyResults>p,#historyResults>strong{overflow-wrap:anywhere;white-space:pre-line}
+#historyResults>strong{display:block;margin-top:14px}
+.threadRow{border-top:var(--line);gap:4px}
+.threadRow button:focus-visible,#historyResults:focus-visible{outline-offset:-3px;outline:2px solid var(--ring)}
+.resumeThread{display:block;min-width:0;flex:1;text-align:left;padding:13px 7px;line-height:1.45}
+.resumeThread strong{display:block;font-size:16px;color:var(--foreground);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:2px 0;font-weight:550}
+.threadTopic{font-size:13px;color:var(--primary)}
+.deleteThread{color:var(--sub)}
+.deleteThread svg{width:17px}
+.confirmErase{padding:12px 4px;overflow-wrap:anywhere}
+.confirmErase p{margin:6px 0}
+.confirmErase button{padding:0 8px}
+#historyInfo{font-size:13px;color:var(--sub);margin:12px 0 0;border-top:var(--line);padding-top:12px}
+@media(max-width:600px){#patient:has(#switchPatient){padding-block:8px;gap:7px}.historyIntro{font-size:15px}}
+@container (min-width:440px){
+  .pkSuggestions:has(:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
+#dialog:has(#historyResults){width:min(610px,94%)}
+#historyResults{max-height:min(54dvh,570px)}
+#historyResults section h3{font:600 14px/1.4 var(--font-family-sans);letter-spacing:normal;color:var(--foreground);padding:9px 7px}
+#historyResults section+section{margin-top:10px}
+.threadActions{display:flex;align-items:center}
+.threadActions button{color:var(--sub)}
+.threadActions button:hover,.threadActions .pinThread[aria-pressed=true]{color:var(--primary)}
+.threadActions .pinThread[aria-pressed=true] svg{fill:currentColor}
+.threadActions svg{width:17px;height:17px}
+.threadRow:has(.renameForm){padding:12px 4px}
+.renameForm,.confirmErase{width:100%;min-width:0}
+.renameForm label{font-size:14px;font-weight:550}
+#threadTitle{margin:7px 0 8px;font-size:16px}
+.nameActions{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.nameActions button{padding-inline:12px}
+#originalName{margin-right:auto;padding-inline:3px}
+@media(max-width:520px){
+  .threadRow:not(:has(.renameForm,.confirmErase)){display:grid;grid-template-columns:minmax(0,1fr);gap:0;position:relative}
+  .resumeThread{padding:10px 4px 7px}
+  .resumeThread small{max-width:calc(100% - 128px);font-size:12px;line-height:1.4;min-height:37px;display:block}
+  .resumeThread small time{display:block}
+  .resumeThread .timeSep{display:none}
+  .threadActions{position:absolute;bottom:4px;right:0}
+  .resumeThread strong{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  .nameActions button{padding-inline:9px;font-size:13px}
+}

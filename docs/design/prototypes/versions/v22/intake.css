@@ -1,0 +1,143 @@
+#desk:has(.intakeUI){max-width:1096px;padding-top:14px}
+.intakeUI{--in-gap:24px;font-size:var(--type-small);color:var(--foreground);overflow-wrap:anywhere}
+.intakeUI :is(h1,h2,h3,strong){color:var(--foreground)}
+.intakeUI small,.intakeUI .inHint{display:block;color:var(--sub);font-size:var(--type-small)}
+.intakeUI :is(button,label,input,select,textarea){min-width:0}
+.intakeUI :is(button,label,select){font-weight:500}
+.intakeUI :is(input,textarea,select){margin:0;font-weight:400;min-height:44px;font-size:var(--type-body);padding:9px 12px}
+.intakeUI textarea{min-height:91px}
+.intakeUI label{display:grid;gap:6px}
+.inLine,.inNav,.inSteps,.inModes,.inActions,.inPrompt,.intakeShortcut,.intakeUI .inCheck,.inSamples{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.inLine,.inSteps{justify-content:space-between}
+.inNav{margin-bottom:9px}
+.inNav button,.inTitle button,.inLine button:not(.primary){padding-inline:2px}
+.inNav button:disabled{background:none}
+.inTitle #deskTitle{margin:0}
+.inModes{gap:30px;border-bottom:var(--line);margin:12px 0 24px}
+#desk .inModes button{border-radius:0;min-height:51px;padding:0 2px;color:var(--sub);font-size:var(--type-body)}
+#desk .inModes [aria-pressed=true]{color:var(--primary);box-shadow:inset 0 -3px var(--primary);font-weight:600}
+.inGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(272px,30%);gap:22px;align-items:start}
+.inPane{padding:var(--in-gap)}
+.inTitle+.inGrid,.inTitle+#intakeList{margin-top:20px}
+#desk .inPane h2{font-size:1.25rem;line-height:1.3}
+#desk .inAside h2{font-size:var(--type-item)}
+.inPane h3{font-size:var(--type-body)}
+.inSteps{gap:8px;border-bottom:var(--line);margin:-9px 0 19px;padding-bottom:9px}
+.inSteps button{justify-content:start;padding:0 2px;gap:5px;border-radius:0}
+.inSteps button:disabled{background:none;color:var(--sub)}
+.inSteps [aria-current]{font-weight:600;color:var(--primary)}
+.inSteps svg{color:var(--primary)}
+.inSearch,.inSelect{position:relative}
+.inSearch{margin:13px 0 6px}
+.inSearch svg,.inSelect svg{position:absolute;top:13px;left:13px;color:var(--sub);pointer-events:none}
+.inSelect{display:block;min-width:0}
+.inSelect svg{left:auto;right:13px}
+.intakeUI #patientLookup{padding-left:42px}
+.inChoices{max-height:339px;overflow-y:auto;padding:2px}
+#desk .intakeRow{width:100%;text-align:left;justify-content:space-between;border-top:var(--line);border-radius:0;padding:12px 6px;min-height:60px;gap:12px}
+#desk .intakeRow span:first-of-type{margin-right:auto;min-width:0}
+#desk .intakeRow strong,.inPerson strong,.inIdentity strong{font-size:var(--type-body);font-weight:550}
+#desk .intakeRow:first-child{border:0}
+#desk .intakeRow:focus-visible{outline-offset:-3px}
+.inActions{border-top:var(--line);padding-top:16px;margin-top:18px;justify-content:space-between}
+.inActions .primary{margin-left:auto}
+.inSide,.inAside,.inIdentity,.inPerson,.inWarning,.inStatus,.dropReport{display:grid;gap:14px}
+.inSide,.inFields>*{min-width:0}
+.inAside{background:linear-gradient(var(--band),var(--panel) 90%)}
+.inPerson,.inIdentity{gap:4px}
+.inIdentity{margin-top:18px}
+.inIdentity button{justify-self:start;padding:0}
+.inAside .inDestination{display:grid;gap:3px;border-top:var(--line);padding-top:14px}
+.inDestination span,.inFacts dt{color:var(--sub);font-weight:400}
+.inHint{padding:5px 14px;line-height:1.55}
+.inHint strong{display:block;font-weight:550;margin-bottom:4px}
+.inFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.inFull{grid-column:1/-1}
+.inWarning,.inStatus,.inPrompt{gap:8px;background:var(--surface);border-left:3px solid var(--primary);padding:14px 16px;margin-block:16px}
+.inWarning,.inPrompt{border-color:var(--warning)}
+.inWarning strong{color:var(--warning)}
+.inWarning button{justify-self:start;padding-left:0}
+.inPrompt strong{margin-right:auto}
+.intakeUI .inCheck{display:flex;align-items:center;flex-wrap:nowrap;min-height:44px;cursor:pointer;gap:12px;margin-top:8px}
+.intakeUI input[type=checkbox]{width:19px;min-width:19px;min-height:19px;height:19px;flex:none;accent-color:var(--primary);margin:0;padding:0}
+.fileField{margin-block:12px}
+.supportButton{padding-left:0}
+.dropReport{width:100%;min-height:194px;justify-items:center;align-content:center;gap:8px;border:1.5px dashed var(--sub);border-radius:var(--radius-3);background:var(--background);padding:20px}
+.dropReport strong{font-size:var(--type-body)}
+.dropReport span{text-decoration:underline;text-underline-offset:3px}
+.dropReport[data-drag=true],.supportButton[data-drag=true]{background:var(--band);outline:3px solid var(--primary)}
+.inSamples{margin:16px 0 10px;gap:8px}
+.inSamples strong{margin-right:auto}
+.inReview{padding-top:6px;padding-bottom:12px;border-bottom:var(--line)}
+.inFacts{margin:0;display:grid;gap:6px}
+.inFacts>div{display:grid;grid-template-columns:minmax(120px,30%) 1fr;gap:15px}
+.inFacts dd{margin:0;font-weight:500}
+.inEmpty{display:grid;justify-items:center;gap:8px;padding:28px 0;color:var(--sub)}
+.intakeShortcut{padding:8px 18px;margin-bottom:16px;font-size:var(--type-small)}
+.intakeShortcut span{color:var(--sub);margin-right:auto}
+#intakeList>.inLine{margin-bottom:16px}
+@media(max-width:920px){
+ .inGrid{grid-template-columns:minmax(0,1fr) 252px;gap:14px}
+ .intakeUI{--in-gap:18px}
+ .inModes{gap:18px}
+ #desk .inModes button{font-size:var(--type-small);gap:6px}
+ .inSamples strong{flex-basis:100%}
+}
+@media(max-width:800px){
+ .inGrid{grid-template-columns:minmax(0,1fr)}
+ .inSide:has(.inPerson){grid-row:1}
+ .inSide:has(.inPerson) .inHint,.inSide:has(.inPerson) .inDestination,.inSide:has(.inPerson) h2,.inSide:has(.inPerson) .inAside>small{display:none}
+ .inSide:has(.inPerson) .inPane{padding:12px 16px}
+ .inPerson{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between;align-items:center}
+ .inModes{gap:8px;justify-content:space-between}
+}
+@media(max-width:650px){
+ .intakeUI{--in-gap:14px}
+ .inModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:6px 0 14px;gap:0}
+ #desk .inModes button{min-height:46px;font-size:var(--type-small);line-height:1.25}
+ .inTitle #deskTitle{font-size:1.3rem}
+ .inLine{gap:4px 8px}
+ #desk .inPane h2{font-size:var(--type-item)}
+ .inSteps{gap:2px;margin:0 0 10px;padding-bottom:8px;align-items:stretch}
+ .inSteps button{flex:1;padding:0 1px;justify-content:center;line-height:1.3;flex-direction:column;gap:2px}
+ .inSteps button:not([aria-current]):disabled{font-weight:400}
+ .inFields{grid-template-columns:minmax(0,1fr)}
+ .inFacts>div{grid-template-columns:minmax(0,1fr);gap:1px}
+ .inFacts{gap:8px}
+ #desk .intakeRow{gap:7px;padding:10px 4px}
+ #intakeList .intakeRow{display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:5px}
+ #intakeList .intakeRow>svg:first-child{display:none}
+ #intakeList .intakeRow>svg:last-child{grid-row:1/3;grid-column:2}
+ .inActions{gap:6px;justify-content:end}
+ .inActions button{padding-inline:8px}
+ .inActions button:first-child:not(.primary){padding:0}
+ .inActions .primary{gap:4px}
+ .inSamples button{padding-inline:5px}
+ .intakeShortcut{padding:12px;gap:5px 8px}
+ .inNav{margin-bottom:0}
+}
+@media(max-width:420px){
+ #desk .inModes button svg,.inActions button svg,.inTitle button svg{display:none}
+ .inSteps button{flex:auto;max-width:30%}
+ .inSteps button svg{display:none}
+ .inTitle{gap:0 6px}
+ .inLine h2{max-width:100%}
+}
+#referCurrent{margin-left:auto}
+.inChoices{max-height:none}
+@media(min-width:961px),(min-width:674px) and (max-width:800px){
+ .inChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
+ #desk .inChoices .intakeRow:nth-child(2){border:0}
+ .inChoices .inEmpty{grid-column:1/-1}
+}
+@media(max-width:800px){
+ #desk .inSide:has(.inPerson) .inAside>small{display:none}
+ .inReview .inFacts>div{grid-template-columns:minmax(88px,32%) minmax(0,1fr);gap:9px}
+ .inReview .inFacts{gap:9px}
+}
+@media(max-width:420px){
+ #desk .inReview h3{font-size:var(--type-small)}
+ .inSteps button{font-size:var(--type-small);letter-spacing:-.02em}
+ .inReview .inFacts>div{grid-template-columns:88px minmax(0,1fr)}
+}
+.dayActions button{min-height:46px}

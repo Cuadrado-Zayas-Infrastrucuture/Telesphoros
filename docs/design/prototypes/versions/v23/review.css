@@ -1,0 +1,148 @@
+#desk:has(#review23){max-width:1120px;padding:15px 0 42px}
+#review23{--rpad:24px;color:var(--foreground);font-size:var(--type-body);overflow-wrap:anywhere}
+#review23 :is(button,select,input,textarea,summary){min-width:0;font-size:var(--type-small);min-height:44px}
+#review23 button.outline{min-height:46px}
+#review23 small,.rFooter,#review23 label,#review23 dt,.rPatient,.labPatient,.labRow,.rSelect{font-size:var(--type-small);color:var(--sub)}
+#review23 small{margin:0}
+#review23 h2{font-size:1.28rem;line-height:1.35;display:flex;align-items:center;gap:10px}
+#review23 h3{font-size:1.1rem;line-height:1.4}
+.rLine,.rModes,.rActions,.rPatient,.labTop,.labPatient,.labRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;justify-content:space-between}
+.rNav button,.rLine button:not(.primary){padding-inline:2px}
+.rSelect{display:block;position:relative;min-width:0}
+.rSelect select{width:100%;padding-block:8px}
+.rSelect svg{position:absolute;right:12px;top:13px;pointer-events:none}
+.rHead{margin:14px 0}
+#review23 #deskTitle{margin:0}
+.rModes{gap:18px;flex-wrap:nowrap}
+#review23 .rModes button{border-radius:0;color:var(--sub);font-size:var(--type-body)}
+#review23 .rModes [aria-pressed=true]{font-weight:600;color:var(--primary);box-shadow:inset 0 -3px var(--primary)}
+.rPatient{justify-content:flex-start;border-block:var(--line);padding-block:13px;margin-bottom:22px}
+.rPatient strong:first-child{font-size:var(--type-body);color:var(--foreground)}
+.rPatient strong:last-child{margin-left:auto}
+.rPatient>span{padding-left:16px;border-left:var(--line)}
+.rFooter{margin-top:18px}
+.checkGrid,.medGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+.medGrid{grid-template-columns:minmax(270px,30%) minmax(0,1fr)}
+.reviewBox,.labPaper{display:grid;gap:16px;padding:var(--rpad);min-width:0}
+.reviewBox>*{min-width:0}
+.reviewBox>button{justify-self:start}
+.reviewBox label{font-weight:550;display:grid;gap:6px;min-width:0}
+.reviewBox>p,.reviewBox .rLine>small{color:var(--sub)}
+#review23 label :is(textarea,input,select){font-size:var(--type-body);font-weight:400;color:var(--foreground);padding:10px 12px}
+.rMeter{display:flex;gap:6px}
+.rMeter i{height:4px;flex:1;background:var(--border)}
+.rMeter [data-state=now]{background:var(--primary)}
+.rMeter [data-state=done]{background:var(--success)}
+#review23 .rFields{display:grid;margin:0;font-size:var(--type-body)}
+#review23 .rFields div{display:grid;grid-template-columns:36% minmax(0,1fr);gap:14px;padding-block:11px;border-bottom:var(--line);align-items:baseline}
+.rFields dd{margin:0;font-weight:500}
+#review23 .rFields dt{font-weight:400}
+.rActions{justify-content:flex-start;gap:8px 12px}
+#check23>.rActions{justify-content:space-between}
+#check23>.rActions>button:first-child{padding-inline:0}
+.labPaper{background:var(--band);box-shadow:none}
+#review23 .labPaper h2{font-size:var(--type-item)}
+.paperBody{padding:22px;background:var(--panel);border:var(--line);border-radius:var(--radius-2)}
+.labTop{align-items:baseline;border-bottom:2px solid var(--primary);padding-bottom:15px}
+.labPatient,.labRow{padding:12px;gap:4px 12px;border-left:3px solid transparent;margin-block:6px}
+.labPatient strong,.labRow strong{color:var(--foreground)}
+#review23 .paperBody h3{font-size:var(--type-small);font-weight:550;margin-top:18px;border-bottom:var(--line);padding-block:8px}
+.labRow{justify-content:flex-start}
+.labRow strong{min-width:84px}
+.labRow span:last-child{margin-left:auto}
+.labPaper [data-highlight=true]{border-color:var(--primary);background:var(--muted);color:var(--foreground)}
+.rWarn{padding:12px 16px;font-size:var(--type-small);border-left:3px solid var(--warning);background:var(--warning-surface)}
+.medRail{overflow:hidden}
+.medRail .rLine{padding:19px 20px;display:grid;gap:4px}
+#review23 .medRail h2{font-size:var(--type-item)}
+#review23 .medRail button{display:flex;border-top:var(--line);border-radius:0;justify-content:space-between;width:100%;padding:16px 20px;text-align:left}
+.medRail button strong{display:block;font-size:var(--type-body);font-weight:550;color:var(--foreground);margin-bottom:3px}
+#review23 .medRail button[aria-pressed=true]{background:var(--muted);box-shadow:inset 3px 0 var(--primary)}
+.medRail button:focus-visible{outline-offset:-3px}
+#summary23 svg:last-child{margin-left:auto}
+#review23 #med23 h2{font-size:1.5rem}
+.rMeaning{background:var(--band);padding:18px 20px;border-radius:var(--radius-2)}
+.rMeaning p,#guidance23 p{margin-top:8px;line-height:1.55}
+#guidance23 .rLine{margin-top:-6px}
+#guidance23 .rWarn{margin:15px 0}
+#evidence23,.explainBox{border-top:var(--line);padding-top:5px}
+#evidence23 summary,#explain23{justify-content:flex-start;gap:10px;padding-inline:0;width:100%}
+#evidence23 summary svg:last-child,#explain23 svg:last-child{margin-left:auto}
+#evidence23[open] summary svg:last-child,#explain23[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+#evidence23 a{font-size:var(--type-small);display:inline-flex;align-items:center;min-height:44px}
+#med23:has(#evidence23){padding-bottom:12px}
+#med23 .explainBox{margin-top:-12px}
+.answerBox{padding:10px 0 13px}
+.answerBox .rActions{margin:5px 0 14px;gap:3px 18px}
+.answerBox button{padding:0;border-radius:0;text-align:left}
+.answerBox button[aria-pressed=true]{box-shadow:inset 0 -2px var(--primary)}
+.planOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:8px}
+#review23 .planOptions button{border:var(--line);min-height:54px}
+.planOptions button[aria-pressed=true]{background:var(--band);outline:2px solid var(--primary);outline-offset:-2px}
+.planSaved{display:grid;gap:7px}
+.planItem{border-top:var(--line);padding-top:8px}
+.planItem .planSaved,.planItem>span{font-size:var(--type-small);color:var(--sub)}
+@media(max-width:960px){
+ #review23{--rpad:18px}
+ .medGrid{grid-template-columns:245px minmax(0,1fr);gap:14px}
+ .checkGrid{gap:12px}
+ .labRow span:last-child{width:100%}
+ .paperBody{padding:12px}
+ .dayTop .dayActions{flex-wrap:wrap}
+}
+@media(max-width:760px){
+ .checkGrid,.medGrid{grid-template-columns:minmax(0,1fr)}
+ .rHead{flex-direction:column;align-items:stretch;gap:12px}
+ .rModes button{flex:1}
+ .rModes{gap:8px}
+ .rPatient{font-size:var(--type-small);gap:5px 12px;padding-block:10px;margin-bottom:14px}
+ .rPatient>span{padding-left:0;border:none}
+ .labPaper{grid-row:1;padding:12px;gap:8px}
+ .labPaper .paperBody{padding:8px 12px}
+ .labPatient,.labRow{padding:7px 8px}
+ .labTop{padding-bottom:6px}
+ .labPaper [data-highlight=false],.labPaper .paperBody:has([data-highlight=true]) h3{display:none}
+ .labRow span:last-child{width:auto}
+ .labPaper:has(.paperBody:not(:has([data-highlight=true]))) .labRow,.labPaper:has(.paperBody:not(:has([data-highlight=true]))) .labPatient{display:flex}
+ .medRail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .medRail .rLine{grid-column:1/3;align-self:center;padding:10px 12px}
+ #review23 .medRail h2{font-size:var(--type-body)}
+ #review23 .medRail button{padding:10px;justify-content:center;text-align:center;line-height:1.35}
+ #review23 .medRail button[aria-pressed=true]{box-shadow:inset 0 -3px var(--primary)}
+ #review23 .medRail button svg,.medRail button small{display:none}
+ #review23 .medRail button strong{font-size:var(--type-small);margin:0}
+ #review23 .medRail #summary23{grid-column:3;grid-row:1;border:0}
+}
+@media(max-width:510px){
+ #review23{--rpad:15px}
+ #review23 #deskTitle{font-size:1.45rem}
+ #review23 .rNav{gap:4px}
+ .rNav .rSelect{max-width:57%}
+ .rNav select{padding-left:6px}
+ .rNav button{gap:4px}
+ .rLine{gap:6px 10px}
+ .rPatient strong:last-child{margin-left:0}
+ .rPatient strong:first-child{width:100%}
+ .rPatient{gap:4px 10px}
+ #review23 .rFields div{grid-template-columns:minmax(0,1fr);gap:3px;padding-block:8px}
+ #review23 .medRail button{padding:8px 2px;letter-spacing:-.03em}
+ #review23 .medRail button strong{font-size:.835rem}
+ #check23>.rActions{align-items:stretch;flex-direction:column-reverse}
+ #review23 .rActions button{width:100%}
+ .rMeaning{padding:13px}
+ .reviewBox{gap:12px}
+}
+.rRecap summary{justify-content:space-between;padding-inline:0}
+.rRecap p{font-size:var(--type-small);margin-block:10px}
+#review23 .reviewBox:focus{outline:none}
+#review23 .rPatient{scroll-margin-top:8px}
+@media(max-width:510px){
+ #review23 .planOptions{grid-template-columns:1fr;gap:6px}
+ #review23 .planOptions button{min-height:46px;justify-content:space-between}
+ #review23 .planButtons,#review23 .contextOptions{flex-wrap:nowrap;gap:6px}
+ #review23 .planButtons button{width:auto}
+ #review23 .planButtons{justify-content:space-between}
+ #review23 .contextOptions button{padding-inline:6px;gap:3px}
+ #review23 .contextOptions button svg{display:none}
+ #review23 .medRail button small:not(.amber){display:none}
+}

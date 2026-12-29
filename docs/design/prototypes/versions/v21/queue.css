@@ -1,0 +1,113 @@
+#desk{padding-block:32px 52px}
+#desk button,#route button,.reportLine{font-size:var(--type-small)}
+#deskTitle{font-size:1.75rem;color:var(--foreground);margin:0 0 5px;outline:0}
+.dayTop,.dayActions,.queueTop,.dayViews,.queueFoot,.rowWhat,.rowAction,.dayNotice,.reportLine,.routeInner,.routeBtns{display:flex;align-items:center;gap:12px}
+.dayTop,.queueTop,.queueFoot,.reportLine,.dayNotice{justify-content:space-between}
+.dayTop{color:var(--sub);font-size:var(--type-small);margin-bottom:24px}
+.dayGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,30%);gap:24px;align-items:start}
+.daySide{display:grid;gap:18px;min-width:0}
+#desk h2,#desk #briefToggle{font:500 var(--type-item)/1.35 var(--font-family-ui-heading);letter-spacing:-.02em;color:var(--foreground)}
+.queueTop{padding:16px 22px 4px}
+.queueTop label{position:relative;width:min(270px,58%);color:var(--sub)}
+.queueTop label svg{position:absolute;left:12px;top:12px}
+#queueSearch{padding-left:40px;font-size:var(--type-small);height:44px}
+.dayViews{border-bottom:var(--line);padding:0 22px;gap:25px}
+.dayViews button{gap:7px;color:var(--sub);border-radius:0;position:relative;padding:0 1px;min-height:50px}
+.dayViews span{font-variant-numeric:tabular-nums}
+.dayViews button[aria-pressed=true]{color:var(--primary);font-weight:600;box-shadow:inset 0 -3px var(--primary)}
+#cases .caseRow{width:100%;border-radius:0;display:grid;grid-template-columns:32% minmax(0,1fr) auto;gap:14px;text-align:left;align-items:center;color:var(--foreground);padding:15px 22px;border-bottom:var(--line);font-weight:450}
+.caseRow strong,#recentCases button{font-weight:550}
+.caseRow strong,.rowWhat,#recentCases button span{font-size:var(--type-body)}
+#desk small{display:block;color:var(--sub);font-size:var(--type-small);line-height:1.45;font-weight:400;margin-top:3px}
+#desk small.red{color:var(--destructive);font-weight:550}
+#desk small.amber{color:var(--warning);font-weight:550}
+#desk .rowWhat svg{color:var(--sub)}
+.rowAction{color:var(--primary);gap:6px;font-weight:550}
+.rowAction svg,#recentCases svg,#briefBody svg:last-child{width:17px}
+.queueFoot{padding:4px 22px;color:var(--sub);font-size:var(--type-small)}
+.queueFoot button{padding:0}
+.queueFoot svg{width:17px}
+.dayNotice{background:var(--surface);padding:3px 16px;margin-bottom:14px}
+.briefing{background:linear-gradient(var(--band),var(--panel) 72%)}
+#briefToggle{width:100%;justify-content:start;gap:10px;padding:17px 20px}
+#briefToggle svg,#briefBody button>svg:first-child{color:var(--primary)}
+#briefToggle svg:last-child{margin-left:auto}
+#briefToggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.briefMeta{font-size:var(--type-small);color:var(--sub);padding:0 20px 12px;margin-top:-5px}
+#briefBody button,#recentCases button{width:100%;display:flex;justify-content:start;gap:12px;border-top:var(--line);border-radius:0;text-align:left;line-height:1.45;padding:15px 20px}
+#briefBody button>svg:first-child{align-self:start}
+#briefBody button>svg:last-child,#recentCases button>svg{margin-left:auto}
+#briefBody strong,#recentCases span{color:var(--foreground)}
+.resumePanel h2{padding:17px 20px}
+.emptyDay{text-align:center;padding:40px 12px;border-bottom:var(--line)}
+.queueInfo{display:grid;gap:12px;margin-block:15px}
+#route{border-bottom:var(--line);background:var(--panel)}
+.routeInner{padding:6px 0;gap:20px}
+#toQueue{padding:0 5px}
+.stepCount{border-left:var(--line);padding-left:22px;font-size:var(--type-small)}
+.stepCount>div{height:3px;background:var(--muted);margin-top:5px}
+.stepCount i{display:block;background:var(--primary);height:100%}
+.routeBtns{gap:8px;margin-left:auto}
+.caseAim,.reportLine{color:var(--sub);font-size:var(--type-small)}
+.reportLine{border-top:var(--line);padding-top:16px;margin-top:16px;flex-wrap:wrap}
+@media(max-width:1110px){
+ .dayGrid{gap:16px;grid-template-columns:minmax(0,1fr) 292px}
+ .dayViews{gap:16px;padding-inline:16px}
+ #cases .caseRow,.queueFoot,.queueTop{padding-inline:16px}
+ .rowWhat{gap:8px}
+ #briefBody button,#recentCases button{padding-inline:15px;gap:8px}
+}
+@media(max-width:960px){
+ .dayGrid{grid-template-columns:minmax(0,1fr)}
+ .daySide{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .routeInner{flex-wrap:wrap;gap:5px 12px}
+ .stepCount{padding-left:12px}
+ #desk{padding-block:21px}
+}
+@media(max-width:760px){
+ .caseAim{order:3;width:100%;text-align:center}
+ .caseAim button{width:100%}
+ .caseAim span{display:block;padding:5px 0}
+ .routeInner:has(.stepCount) .caseAim{border-top:var(--line)}
+ .dayActions{flex-wrap:wrap;justify-content:end;gap:6px}
+}
+@media(max-width:620px){
+ .daySide{grid-template-columns:minmax(0,1fr)}
+ .dayTop{flex-wrap:wrap;margin-bottom:14px;gap:14px}
+ .dayActions{width:100%;justify-content:start}
+ .dayActions button{flex:auto}
+ #deskTitle{font-size:1.5rem}
+ .queueTop{display:block;padding:12px 14px 6px}
+ .queueTop h2{display:none}
+ .queueTop label{display:block;width:100%}
+ .dayViews{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;padding-inline:12px}
+ .dayViews button{min-height:44px;gap:5px}
+ #cases .caseRow{grid-template-columns:minmax(0,1fr) auto;gap:5px 6px;padding:13px 14px}
+ .rowWho{grid-column:1/-1;display:flex;gap:8px;justify-content:space-between;align-items:center}
+ #desk .rowWho small{margin:0}
+ .rowWhat{font-size:var(--type-small)}
+ .rowWhat svg{display:none}
+ .rowAction{gap:1px}
+ .queueFoot{padding-inline:12px;gap:4px;flex-wrap:wrap}
+ .routeInner{gap:4px;justify-content:space-between}
+ .routeBtns{width:100%;margin:auto;gap:6px}
+ #forward{flex:1}
+ .caseAim:has(span){display:none}
+ .stepCount{padding:0;border:0}
+}
+@media(max-width:370px){
+ .dayViews{padding-inline:5px;gap:0}
+ .dayViews button{letter-spacing:-.03em}
+ #cases .caseRow{padding-inline:10px}
+ .queueFoot{justify-content:center}
+}
+
+#briefBody #allBrief{min-height:48px;padding-block:10px;font-weight:550}
+#briefBody #allBrief svg{align-self:center}
+.briefTask{display:flex;justify-content:space-between;width:100%;text-align:left;padding:10px;border-top:var(--line);border-radius:0}
+.briefTask small{display:block;font-size:var(--type-small);color:var(--sub);font-weight:400}
+@media(max-width:960px){
+ .daySide{display:contents}
+ .briefing{grid-row:1}
+ #briefToggle{padding-block:12px}
+}
