@@ -13,3 +13,11 @@ Search current medications by name or filter by review status. The medication li
 **Review next** moves through pending medications in the filtered list and wraps to the first. Viewing a medication leaves it pending. A recommendation needs a matching current evaluation, an active basis and a verified history with no current decision. An unreadable history cannot establish that a decision is missing. A drug with both a recommendation and a held result remains in the hold filter. Readers without access to decision history can filter by guidance instead.
 
 Search and selection stay in the chart component. Nothing is added to the address or saved by navigation. Only the existing decision form can record a decision. The interface wording remains subject to clinical review.
+
+## Prescribing review
+
+From a medication, **Compare alternatives** opens its confirmed findings alongside the available drugs in the same curated classes. The clinician chooses which option to inspect. Already listed medications stay in the existing class matrix. Without a matching alternative, **Prescribing checklist** opens the same review. Evidence for a comparison drug is read-only.
+
+Four advisory prompts cover indication, genetic evidence, medication history and monitoring. They use the current medication, selected alternative, medication count and available gene findings. Missing evidence stays visible. The clinician must check allergies, organ function and other history separately. The checklist records no clinical decision and never gates or authorizes recording. Its answers clear on a change of option, exit, patient change or profile refresh.
+
+The existing result link still opens the original decision workflow. Multiple recommendations retain their separate actions. Identity holds, access restrictions, stale-result checks and linked follow-up are unchanged. There is no prescribing transmission or EHR integration in this change. Wording is pending clinical review.

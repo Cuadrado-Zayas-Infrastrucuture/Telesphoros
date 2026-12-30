@@ -1,4 +1,4 @@
-import { type Ref, useId } from 'react';
+import { type ReactNode, type Ref, useId } from 'react';
 import type { GenomicGene } from '@telesphoros/shared-types';
 import { GenomicCheckContent } from '@/components/patients/GenomicCheckContent';
 import { Button } from '@/components/ui/Button';
@@ -7,11 +7,13 @@ import { checkAccent, type Medicine } from '@/lib/medicineList';
 /** The open medicine (specs/066 5.3): everything its row says when it stands alone. */
 export function MedicineDetail({
   medicine,
+  beforeActions,
   genes,
   headingRef,
   onSimulateStop,
 }: {
   medicine: Medicine;
+  beforeActions: ReactNode;
   genes: readonly GenomicGene[];
   headingRef: Ref<HTMLHeadingElement>;
   onSimulateStop: (rxcui: string) => void;
@@ -23,7 +25,7 @@ export function MedicineDetail({
       <h4 ref={headingRef} tabIndex={-1} id={`${id}-name`} className="scroll-mt-20 text-xl font-semibold wrap-anywhere">
         {name}
       </h4>
-      <GenomicCheckContent review check={check} name={name} genes={genes} combination={check.combination ?? false} />
+      <GenomicCheckContent beforeActions={beforeActions} review check={check} name={name} genes={genes} combination={check.combination ?? false} />
       <Button
         type="button"
         size="sm"

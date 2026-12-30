@@ -9,7 +9,17 @@ import { PROFILE_WORDS } from '@/lib/genomicProfileWords';
  * Layers 2 and 3 for one matching result. Every matching result is listed, so a held result beside a shown one is visible (P1). Under the
  * evidence, "Record a decision" (spec 044 D9, B2-D4).
  */
-export function GenomicResultLayers({ result, genes, knowledgeChanged }: { result: GenomicCheckResult; genes: readonly GenomicGene[]; knowledgeChanged: boolean }) {
+export function GenomicResultLayers({
+  result,
+  genes,
+  knowledgeChanged,
+  evidenceOnly = false,
+}: {
+  result: GenomicCheckResult;
+  genes: readonly GenomicGene[];
+  knowledgeChanged: boolean;
+  evidenceOnly?: boolean;
+}) {
   const citation = citationView(result.citation);
   const guideline = citation?.guideline ? `${citation.guideline}${citation.version ? `, version ${citation.version}` : ''}` : null;
   const location = citation?.location ? [citation.location.table, citation.location.row, citation.location.column].filter(Boolean).join(', ') : null;
@@ -47,7 +57,7 @@ export function GenomicResultLayers({ result, genes, knowledgeChanged }: { resul
           </a>
         )}
       </section>
-      <GenomicDecisionControl resultId={result.resultId} />
+      {!evidenceOnly && <GenomicDecisionControl resultId={result.resultId} />}
     </div>
   );
 }

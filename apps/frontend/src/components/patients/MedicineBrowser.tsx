@@ -1,7 +1,8 @@
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Columns2, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { GenomicProfileDto } from '@telesphoros/shared-types';
 import { MedicineDetail } from '@/components/patients/MedicineDetail';
+import { comparisonGroups, PrescribingReview } from '@/components/patients/PrescribingReview';
 import { MedicineList } from '@/components/patients/MedicineList';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -16,16 +17,20 @@ export function MedicineBrowser({
   profile,
   decisions,
   canReview,
+  visible: chartVisible,
   onSimulateStop,
   children,
 }: {
   profile: GenomicProfileDto;
   decisions: MedicineDecisions;
   canReview: boolean;
+  visible: boolean;
   onSimulateStop: (rxcui: string) => void;
   children?: ReactNode;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
+  const [review, setReview] = useState<{ key: string; profile: GenomicProfileDto } | null>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MedicineFilter>('all');
@@ -34,7 +39,7 @@ export function MedicineBrowser({
   const rows = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const hint = useId();
-  const moveFocus = useRef<'medicine' | 'row' | null>(null);
+  const moveFocus = useRef<'medicine' | 'row' | 'review' | null>(null);
   const medicines = medicinesOf(profile.medications);
   const options: MedicineFilter[] = canReview ? ['all', 'pending', 'held', 'noGuidance', 'recorded'] : ['all', 'guidance', 'held', 'noGuidance'];
   const active = options.includes(filter) ? filter : 'all';
@@ -66,8 +71,9 @@ export function MedicineBrowser({
       heading.current?.focus({ preventScroll: true });
       if (!wide || (heading.current && heading.current.getBoundingClientRect().top < 0)) heading.current?.scrollIntoView?.({ block: 'start' });
     }
+    if (target === 'review') reviewButton.current?.focus();
     if (target === 'row') rows.current?.querySelector<HTMLElement>('button[aria-current]')?.focus();
-  }, [showMedicine, chosen, wide]);
+  }, [showMedicine, chosen, wide, review]);
   function clear() {
     setQuery('');
     setFilter('all');
@@ -76,8 +82,12 @@ export function MedicineBrowser({
     search.current?.focus();
   }
   const detailOnly = !wide && showMedicine;
+  // A checklist belongs to one visible chart and one response, even if the next patient takes the same drug.
+  const comparing = chartVisible && review?.profile === profile && review.key === open?.key;
+  if (review && !comparing) setReview(null);
+  const groupsToCompare = open ? comparisonGroups(profile, open) : [];
   const target = detailOnly || wide ? next : pending[0]?.medicine;
-  return (
+  const browser = (
     <div className="flex min-w-0 flex-col gap-2">
       {medicines.length > 0 && (
         <>
@@ -183,10 +193,48 @@ export function MedicineBrowser({
         </div>
         {open && (
           <div className={`min-w-0 lg:col-span-3 ${showMedicine ? '' : 'hidden lg:block'}`}>
-            <MedicineDetail key={open.key} medicine={open} genes={profile.genes} headingRef={heading} onSimulateStop={onSimulateStop} />
+            <MedicineDetail
+              beforeActions={
+                <Button
+                  ref={reviewButton}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setChosen(open.key);
+                    setReading(true);
+                    setReview({ key: open.key, profile });
+                  }}
+                >
+                  <Columns2 className="size-4" aria-hidden="true" />
+                  {groupsToCompare.length ? 'Compare alternatives' : 'Prescribing checklist'}
+                </Button>
+              }
+              key={open.key}
+              medicine={open}
+              genes={profile.genes}
+              headingRef={heading}
+              onSimulateStop={onSimulateStop}
+            />
           </div>
         )}
       </div>
     </div>
+  );
+  return (
+    <>
+      {comparing && open && (
+        <PrescribingReview
+          profile={profile}
+          medicine={open}
+          groups={groupsToCompare}
+          canReview={canReview}
+          onBack={() => {
+            setReview(null);
+            moveFocus.current = 'review';
+          }}
+        />
+      )}
+      <div hidden={comparing}>{browser}</div>
+    </>
   );
 }

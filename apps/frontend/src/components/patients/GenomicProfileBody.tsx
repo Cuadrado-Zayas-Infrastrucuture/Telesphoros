@@ -65,7 +65,13 @@ export function GenomicProfileBody({ profile, patientId, visible, showResults }:
             </p>
           )}
         </div>
-        <MedicineBrowser profile={profile} decisions={decisions} canReview={showResults && !held} onSimulateStop={(rxcui) => openSandbox({ stop: [rxcui], add: [] })}>
+        <MedicineBrowser
+          visible={visible}
+          profile={profile}
+          decisions={decisions}
+          canReview={showResults && !held}
+          onSimulateStop={(rxcui) => openSandbox({ stop: [rxcui], add: [] })}
+        >
           {showResults && <OtherResults profile={profile} read={stored} />}
         </MedicineBrowser>
       </div>

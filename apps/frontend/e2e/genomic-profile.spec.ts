@@ -486,3 +486,40 @@ test('Review next navigates within pending medications without recording decisio
   expect(page.url()).toBe(url);
   expect(writes).toEqual([]);
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`prescribing review in ${theme}: optional checks do not write, hide evidence or block the original decision`, async ({ page }) => {
+    await openProfile(page, theme);
+    const medicine = await openMedicine(page, 'simvastatin');
+    const url = page.url();
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method())) writes.push(r.method());
+    });
+    const open = medicine.getByRole('button', { name: 'Compare alternatives' });
+    await open.press('Enter');
+    const panel = section(page).getByRole('region', { name: 'Prescribing review' });
+    await expect(panel.getByRole('heading', { name: 'Prescribing review' })).toBeFocused();
+    const record = panel.getByRole('link', { name: /Record a decision/ });
+    await expect(record).toHaveAttribute('href', new RegExp(`\\?result=${RESULT}$`));
+    await panel.getByRole('button', { name: /rosuvastatin/ }).click();
+    await expect(panel.getByText('Not evaluated in stored reports')).toBeVisible();
+    await expect(panel.getByText(/Missing or unresolved gene findings: ABCG2/)).toBeVisible();
+    await panel.getByRole('checkbox', { name: /Indication/ }).check();
+    await expect(panel.getByText('1 of 4 reviewed')).toBeVisible();
+    await panel.getByRole('button', { name: 'Why, and the evidence' }).click();
+    await expect(panel.getByText('Table 2, Synthetic Poor')).toBeVisible();
+    expect(await sideways(page)).toBe(false);
+    expect(await sectionViolations(page)).toEqual([]);
+    await panel.getByRole('button', { name: 'Back to medication' }).click();
+    await expect(open).toBeFocused();
+    await open.click();
+    await expect(panel.getByText('0 of 4 reviewed')).toBeVisible();
+    expect(page.url()).toBe(url);
+    expect(writes).toEqual([]);
+    await record.click();
+    await expect(page).toHaveURL(new RegExp(`\\?result=${RESULT}$`));
+    await expect(page.getByRole('region', { name: 'Recorded results' })).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}

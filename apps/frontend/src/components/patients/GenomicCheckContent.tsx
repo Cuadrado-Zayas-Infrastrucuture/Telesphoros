@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { GenomicCheck, GenomicGene } from '@telesphoros/shared-types';
 import { OutcomeBadge } from '@/components/OutcomeBadge';
@@ -32,8 +32,12 @@ export function GenomicCheckContent({
   genes,
   combination,
   review = false,
+  beforeActions,
+  comparison,
 }: {
   review?: boolean;
+  beforeActions?: ReactNode;
+  comparison?: 'read-only' | 'review';
   check: GenomicCheck;
   name: string;
   genes: readonly GenomicGene[];
@@ -108,32 +112,37 @@ export function GenomicCheckContent({
       {check.results.filter(showsWording).map((result) => (
         <div key={result.resultId} className="flex flex-col gap-2">
           <GenomicCheckLayerOne result={result} genes={genes} review={review} />
-          {shown.length > 1 && result.outcome === 'shown' && (
+          {comparison !== 'read-only' && shown.length > 1 && result.outcome === 'shown' && (
             <GenomicDecisionControl resultId={result.resultId} which={LIST_WORDS.resultOf(shown.indexOf(result) + 1, shown.length)} />
           )}
         </div>
       ))}
       <GenomicContextNotices notices={check.contextNotices} place="row" checkRxcui={check.rxcui} />
       <GenomicCandidateNotices notices={check.candidateNotices} name={name} />
-      {check.results.length > 0 && (
+      {(check.results.length > 0 || beforeActions) && (
         <div className="flex flex-wrap items-center gap-2">
-          {shown.length === 1 && <GenomicDecisionControl resultId={shown[0]!.resultId} primary />}
-          <Button variant="outline" size="sm" aria-expanded={open} aria-controls={`${id}-layers`} onClick={() => setOpen((value) => !value)}>
-            {open ? PROFILE_WORDS.close : PROFILE_WORDS.open}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => void copyBasis()}>
-            {copyState === 'copied' ? (
-              <>
-                <Check aria-hidden="true" className="size-4 text-primary" />
-                Copied
-              </>
-            ) : (
-              <>
-                <Copy aria-hidden="true" className="size-4" />
-                Copy the evidence for this drug
-              </>
-            )}
-          </Button>
+          {beforeActions}
+          {!comparison && shown.length === 1 && <GenomicDecisionControl resultId={shown[0]!.resultId} primary />}
+          {check.results.length > 0 && (
+            <>
+              <Button variant="outline" size="sm" aria-expanded={open} aria-controls={`${id}-layers`} onClick={() => setOpen((value) => !value)}>
+                {open ? PROFILE_WORDS.close : PROFILE_WORDS.open}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => void copyBasis()}>
+                {copyState === 'copied' ? (
+                  <>
+                    <Check aria-hidden="true" className="size-4 text-primary" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy aria-hidden="true" className="size-4" />
+                    Copy the evidence for this drug
+                  </>
+                )}
+              </Button>
+            </>
+          )}
           {copyState !== 'idle' && (
             <span role="status" className="sr-only">
               {copyState === 'copied' ? 'Evidence for this drug copied.' : 'Could not copy to clipboard.'}
@@ -144,7 +153,7 @@ export function GenomicCheckContent({
       {open && (
         <div id={`${id}-layers`} className="flex flex-col gap-4 border-t border-border pt-3">
           {check.results.map((result) => (
-            <GenomicResultLayers key={result.resultId} result={result} genes={genes} knowledgeChanged={check.knowledgeChanged} />
+            <GenomicResultLayers evidenceOnly={!!comparison} key={result.resultId} result={result} genes={genes} knowledgeChanged={check.knowledgeChanged} />
           ))}
           <GenomicNoticeEvidence items={noticeEvidenceOf(check, name)} />
         </div>
