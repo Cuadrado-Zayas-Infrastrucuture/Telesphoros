@@ -12,6 +12,7 @@ import {
   type ReportDto,
 } from '@telesphoros/shared-types';
 import { decisionLabels } from './clinicianDecisions';
+import { holdsOf, holdLine } from './heldResults';
 import { when } from './formatWhen';
 import type { DemographicsRead } from './patientDemographics';
 import type { Words } from './words/defineWords';
@@ -30,6 +31,10 @@ export type TimelineEventKind = 'patient-added' | 'report-attached' | 'report-li
 /** One timeline row: its words already composed, and where it links. A `?result=` link also scrolls the results into view (see `showResults`). */
 export interface TimelineEvent {
   kind: TimelineEventKind;
+  /** Short visual label derived from the structured entry, never parsed from its sentence. */
+  marker: string;
+  assessment?: boolean;
+  currentHolds?: string[];
   /** The record time the event is ordered by. */
   at: string;
   key: string;
@@ -112,12 +117,21 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
   const events: TimelineEvent[] = [];
   const add = (event: TimelineEvent) => events.push(event);
 
-  add({ kind: 'patient-added', at: input.patient.createdAt, key: 'patient-added', text: words.patientAdded(when(input.patient.createdAt)), href: null, showResults: false });
+  add({
+    kind: 'patient-added',
+    marker: words.added,
+    at: input.patient.createdAt,
+    key: 'patient-added',
+    text: words.patientAdded(when(input.patient.createdAt)),
+    href: null,
+    showResults: false,
+  });
 
   if (input.reports) {
     for (const report of input.reports.data) {
       add({
         kind: 'report-attached',
+        marker: words.attached,
         at: report.createdAt,
         key: `report-${report.id}`,
         // The list row carries no uploader and no upload time beyond `createdAt`: the row is the stored type and that time.
@@ -132,6 +146,7 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
     if (link.state !== 'verified' || link.decision === null || link.decision.decision !== 'verified' || link.staleDecision) continue;
     add({
       kind: 'report-link-verified',
+      marker: words.verified,
       at: link.decision.createdAt,
       key: `link-${link.reportId}`,
       text: words.reportLinkVerified(when(link.decision.createdAt)),
@@ -142,8 +157,11 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
   if (input.evaluations) {
     for (const evaluation of input.evaluations.data) {
       const firstResult = evaluation.results[0];
+      const holds = holdsOf(evaluation);
       add({
         kind: 'evaluation-recorded',
+        marker: holds.length ? words.held : words.evaluation,
+        currentHolds: evaluation.current ? holds.map((hold) => holdLine(hold)) : [],
         at: evaluation.createdAt,
         key: `evaluation-${evaluation.id}`,
         // The disposition is the record's own word ('evaluated' | 'held'); a held evaluation appends its hold's fixed message.
@@ -160,17 +178,41 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
     for (const entry of history.entries) {
       const href = `?result=${encodeURIComponent(entry.resultId)}`;
       if (entry.entryKind === 'entered-in-error') {
-        add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionWithdrawn(when(entry.createdAt)), href, showResults: true });
+        add({
+          kind: 'decision',
+          marker: words.withdrawn,
+          at: entry.createdAt,
+          key: `decision-${entry.id}`,
+          text: words.decisionWithdrawn(when(entry.createdAt)),
+          href,
+          showResults: true,
+        });
         continue;
       }
       // Ordered and displayed by `createdAt`, the record time — not `occurredAt`, which is when the clinician says the decision was made.
       if (entry.response === null) continue; // A decision or amendment without a response cannot be worded without inventing one.
       const label = decisionLabels[entry.response];
       if (entry.entryKind === 'amendment') {
-        add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionCorrected(label, when(entry.createdAt)), href, showResults: true });
+        add({
+          kind: 'decision',
+          marker: words.corrected,
+          at: entry.createdAt,
+          key: `decision-${entry.id}`,
+          text: words.decisionCorrected(label, when(entry.createdAt)),
+          href,
+          showResults: true,
+        });
       } else {
         const codes = entry.detailCodes.map((code) => CDR_CODE_LABELS[code]).join(' · ');
-        add({ kind: 'decision', at: entry.createdAt, key: `decision-${entry.id}`, text: words.decisionRecorded(label, codes, when(entry.createdAt)), href, showResults: true });
+        add({
+          kind: 'decision',
+          marker: label,
+          at: entry.createdAt,
+          key: `decision-${entry.id}`,
+          text: words.decisionRecorded(label, codes, when(entry.createdAt)),
+          href,
+          showResults: true,
+        });
       }
     }
   }
@@ -188,6 +230,8 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
     if (entry.action === 'document') {
       add({
         kind: 'follow-up',
+        marker: words.assessment,
+        assessment: entry.assessment !== null,
         at: entry.createdAt,
         key: `followup-${entry.id}`,
         text: entry.assessment ? words.followupDocumented(entry.assessment.response, entry.assessment.date, recorded) : words.followupDocumented('', '', recorded),
@@ -198,6 +242,8 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
       // 'amend' is not in the spec's event table, but every version is its own row: a correction gets one, worded as a correction.
       add({
         kind: 'follow-up',
+        marker: words.corrected,
+        assessment: entry.assessment !== null,
         at: entry.createdAt,
         key: `followup-${entry.id}`,
         text: entry.assessment ? words.followupCorrected(entry.assessment.response, entry.assessment.date, recorded) : words.followupCorrected('', '', recorded),
@@ -212,9 +258,9 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
         : entry.action === 'schedule'
           ? words.followupScheduled('', '', recorded)
           : words.followupRescheduled('', '', recorded);
-      add({ kind: 'follow-up', at: entry.createdAt, key: `followup-${entry.id}`, text, href, showResults: false });
+      add({ kind: 'follow-up', marker: words.scheduled, at: entry.createdAt, key: `followup-${entry.id}`, text, href, showResults: false });
     } else {
-      add({ kind: 'follow-up', at: entry.createdAt, key: `followup-${entry.id}`, text: words.followupDismissed(recorded), href, showResults: false });
+      add({ kind: 'follow-up', marker: words.dismissed, at: entry.createdAt, key: `followup-${entry.id}`, text: words.followupDismissed(recorded), href, showResults: false });
     }
   }
   const seenMedications = new Set<string>();
@@ -230,12 +276,21 @@ export function buildTimeline(input: TimelineInput, words: TimelineWords): Timel
         : entry.status === 'stopped'
           ? words.medicationStopped(name, when(entry.createdAt))
           : words.medicationCorrected(name, when(entry.createdAt));
-    add({ kind: 'medication', at: entry.createdAt, key: `medication-${versionKey}`, text, href: '#medications-heading', showResults: false });
+    add({
+      kind: 'medication',
+      marker: entry.version === 1 ? words.added : entry.status === 'stopped' ? words.stopped : words.corrected,
+      at: entry.createdAt,
+      key: `medication-${versionKey}`,
+      text,
+      href: '#medications-heading',
+      showResults: false,
+    });
   }
   if (input.demographics.kind === 'found') {
     for (const version of input.demographics.value.versions) {
       add({
         kind: 'demographics',
+        marker: words.demographics,
         at: version.createdAt,
         key: `demographics-v${version.version}`,
         text: words.demographicsRecorded(String(version.version), when(version.createdAt)),

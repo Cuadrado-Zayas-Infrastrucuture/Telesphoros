@@ -122,6 +122,42 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | --- | --- | --- |
 | `patient-timeline.heading` | Timeline |  |
 | `patient-timeline.loading` | Loading timeline… |  |
+| `patient-timeline.view` | Timeline view |  |
+| `patient-timeline.list` | List |  |
+| `patient-timeline.visual` | Visual |  |
+| `patient-timeline.earlier` | Earlier dates |  |
+| `patient-timeline.later` | Later dates |  |
+| `patient-timeline.recorded` | Event dates |  |
+| `patient-timeline.period` | Filter by recording date |  |
+| `patient-timeline.month` | 30 days |  |
+| `patient-timeline.quarter` | 90 days |  |
+| `patient-timeline.year` | 1 year |  |
+| `patient-timeline.loaded` | All loaded |  |
+| `patient-timeline.noEvents` | No loaded events in this period. |  |
+| `patient-timeline.spacing` | Dates are spaced by event, not elapsed time. |  |
+| `patient-timeline.oneDay` | 1 recorded date |  |
+| `patient-timeline.range` | {1}–{2} of {3} recorded dates |  |
+| `patient-timeline.dateGroup` | {1} on {2} |  |
+| `patient-timeline.events` | {1} events |  |
+| `patient-timeline.medicationsLane` | Medications |  |
+| `patient-timeline.pgxLane` | PGx reports |  |
+| `patient-timeline.decisionsLane` | Decisions |  |
+| `patient-timeline.followupsLane` | Follow-ups |  |
+| `patient-timeline.outcomesLane` | Outcomes |  |
+| `patient-timeline.patientLane` | Patient |  |
+| `patient-timeline.added` | Added |  |
+| `patient-timeline.stopped` | Stopped |  |
+| `patient-timeline.corrected` | Edited |  |
+| `patient-timeline.attached` | Report |  |
+| `patient-timeline.verified` | Linked |  |
+| `patient-timeline.evaluation` | Result |  |
+| `patient-timeline.held` | Held |  |
+| `patient-timeline.recordedHolds` | Holds on current results |  |
+| `patient-timeline.withdrawn` | Withdrawn |  |
+| `patient-timeline.assessment` | Recorded |  |
+| `patient-timeline.scheduled` | Scheduled |  |
+| `patient-timeline.dismissed` | Dismissed |  |
+| `patient-timeline.demographics` | Details |  |
 | `patient-timeline.updated` | Updated {1} |  |
 | `patient-timeline.more` | More events |  |
 | `patient-timeline.retry` | Retry timeline |  |

@@ -178,6 +178,7 @@ async function openSection() {
 }
 
 beforeEach(() => {
+  auth.roles = ['clinician'];
   auth.apiFetch.mockReset();
   auth.apiFetch.mockImplementation(async (input) => {
     const url = String(input);
@@ -195,7 +196,10 @@ beforeEach(() => {
     throw new Error(`unexpected timeline read: ${url}`);
   });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe('the patient timeline section (workflow item #11)', () => {
   it('shows one row per recorded event, newest first, each linking to its section', async () => {
@@ -226,6 +230,100 @@ describe('the patient timeline section (workflow item #11)', () => {
     expect(auth.apiFetch.mock.calls.some(([url]) => String(url) === `/api/v1/reports/${REPORT_ID}/patient-link`)).toBe(true);
     // The time of the last read, in the results list's own pattern.
     expect(section.getByText(/^Updated \d{1,2}:\d{2}/)).toBeVisible();
+  });
+
+  it('switches views with the keyboard, opens source links and keeps the original list without a second load', async () => {
+    const user = userEvent.setup();
+    show();
+    const section = await openSection();
+    const before = await section.findByRole('list');
+    const rows = before.textContent;
+    const reads = auth.apiFetch.mock.calls.length;
+    const visual = section.getByRole('button', { name: 'Visual' });
+    visual.focus();
+    await user.keyboard('{Enter}');
+    expect(visual).toHaveAttribute('aria-pressed', 'true');
+    expect(section.getByRole('link', { name: /Follow-up corrected/ })).toHaveAttribute('href', `/?followup=${THREAD_ID}#followups`);
+    const decision = section.getByRole('button', { name: /Decision recorded: Accepted/ });
+    decision.focus();
+    await user.keyboard(' ');
+    expect(decision).toHaveAttribute('aria-pressed', 'true');
+    expect(section.getByRole('link', { name: /Decision recorded: Accepted/ })).toHaveAttribute('href', `/?result=${RESULT_ID}`);
+    await user.click(section.getByRole('button', { name: 'Earlier dates' }));
+    expect(section.getByRole('button', { name: 'Later dates' })).toBeEnabled();
+    await user.click(section.getByRole('button', { name: 'List' }));
+    expect(section.getByRole('list').textContent).toBe(rows);
+    expect(auth.apiFetch).toHaveBeenCalledTimes(reads);
+  });
+
+  it('does not request or advertise restricted follow-ups for a reader', async () => {
+    auth.roles = ['reader'];
+    show();
+    const section = await openSection();
+    await section.findByRole('list');
+    expect(auth.apiFetch.mock.calls.some(([url]) => String(url).includes('/followups'))).toBe(false);
+    await userEvent.click(section.getByRole('button', { name: 'Visual' }));
+    expect(section.queryByText('Follow-ups')).not.toBeInTheDocument();
+    expect(section.queryByRole('alert')).not.toBeInTheDocument();
+    expect(section.getByText('Medications')).toBeVisible();
+  });
+
+  it('filters loaded recording days without implying an empty chart or losing the list', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+    show();
+    const section = await openSection();
+    await userEvent.click(await section.findByRole('button', { name: 'Visual' }));
+    await userEvent.click(section.getByRole('button', { name: '30 days' }));
+    expect(section.getByText('No loaded events in this period.')).toBeVisible();
+    await userEvent.click(section.getByRole('button', { name: '90 days' }));
+    expect(section.getByRole('link', { name: /Follow-up corrected/ })).toBeVisible();
+    await userEvent.click(section.getByRole('button', { name: 'List' }));
+    expect(section.getAllByRole('listitem')).toHaveLength(11);
+  });
+
+  it('keeps every same-day source, partial history and current holds visible across date windows', async () => {
+    auth.roles = ['reviewer'];
+    const normal = auth.apiFetch.getMockImplementation()!;
+    const stamp = '2026-11-10T12:00:00.000Z';
+    const held = {
+      ...evaluation,
+      disposition: 'held',
+      holdCode: 'gene-absent',
+      hold: { message: 'A needed gene result is missing.', reviewerAction: 'Ask the laboratory for it.' },
+      results: [],
+      createdAt: stamp,
+    };
+    auth.apiFetch.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/v1/evaluations')) return json({ data: [held], meta: { page: 1, pageSize: 10, total: 11, totalPages: 2 } });
+      if (url.includes('/api/v1/reports') && !url.includes('patient-link'))
+        return json({ data: [report(REPORT_ID, stamp)], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } });
+      return normal(input);
+    });
+    show();
+    const section = await openSection();
+    await userEvent.click(await section.findByRole('button', { name: 'Visual' }));
+    expect(section.getByRole('button', { name: /^2 events/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(section.getByRole('link', { name: /Report attached/ })).toHaveAttribute('href', '/reports');
+    expect(section.getByRole('link', { name: /Evaluation recorded/ })).toHaveAttribute('href', '/#patient-results');
+    await userEvent.click(section.getByRole('button', { name: 'Earlier dates' }));
+    expect(section.getByText('A needed gene result is missing.')).toBeVisible();
+    expect(section.getByText('Timeline: only the first page of stored results is shown.')).toBeVisible();
+    expect(auth.apiFetch.mock.calls.some(([url]) => String(url).includes('/followups'))).toBe(true);
+  });
+
+  it('keeps failure and retry visible while exploring dates', async () => {
+    const normal = auth.apiFetch.getMockImplementation()!;
+    auth.apiFetch.mockImplementation(async (input) => (String(input).includes('/api/v1/evaluations') ? json({}, 500) : normal(input)));
+    show();
+    const section = await openSection();
+    await userEvent.click(await section.findByRole('button', { name: 'Visual' }));
+    expect(section.getByRole('alert')).toHaveTextContent('Timeline: stored results could not be loaded.');
+    auth.apiFetch.mockImplementation(normal);
+    await userEvent.click(section.getByRole('button', { name: 'Retry timeline' }));
+    expect(await section.findByRole('button', { name: 'Visual' })).toHaveAttribute('aria-pressed', 'true');
+    expect(section.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('names a failed source and still shows the events it could read', async () => {
