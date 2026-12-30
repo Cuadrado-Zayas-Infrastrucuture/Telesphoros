@@ -21,3 +21,11 @@ From a medication, **Compare alternatives** opens its confirmed findings alongsi
 Four advisory prompts cover indication, genetic evidence, medication history and monitoring. They use the current medication, selected alternative, medication count and available gene findings. Missing evidence stays visible. The clinician must check allergies, organ function and other history separately. The checklist records no clinical decision and never gates or authorizes recording. Its answers clear on a change of option, exit, patient change or profile refresh.
 
 The existing result link still opens the original decision workflow. Multiple recommendations retain their separate actions. Identity holds, access restrictions, stale-result checks and linked follow-up are unchanged. There is no prescribing transmission or EHR integration in this change. Wording is pending clinical review.
+
+## EHR-first patient intake
+
+Clinicians can choose **Import from EHR** on Patients or continue with manual entry. The import reads a synthetic FHIR R4 collection locally, with one Patient and up to 30 MedicationRequest entries. A downloadable sample shows the accepted subset. Files are limited to 512 KiB. The synthetic tag is a format requirement and cannot guarantee de-identification. Use synthetic data only. The SMART pilot remains isolated in integration testing.
+
+Check the local chart code, compare names and birth date, then explicitly confirm an existing chart or create a new one. Ambiguous results, missing demographics on a match, merged charts and conflicting identities stop the import. This lookup cannot detect a duplicate under another code. There is no persistent EHR link, automatic merge or EHR write-back.
+
+Confirm current use for each medication. Only verified active orders with a matching RxNorm code and name can be selected. Ambiguous orders and ingredients already present or stopped in the chart stay out of the import. The existing API records clinician-entered active ingredients without dose or schedule. Each save rechecks identity and current medications and uses its own retry identifier. Earlier saves can succeed independently. Concurrent changes between checks and writes still require server-side reconciliation before live use.

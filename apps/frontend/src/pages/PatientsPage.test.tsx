@@ -328,3 +328,20 @@ describe('the demographics line on the Patients page (spec 025 T304)', () => {
     expect(impl.mock.calls.filter(([input]) => String(input).endsWith(COUNTS_PATH))).toHaveLength(2);
   });
 });
+
+it('offers EHR intake to clinicians beside manual creation, with no write on opening or loading a sample', async () => {
+  const fetchImpl = api(['clinician']);
+  open('/patients', ['clinician'], fetchImpl);
+  await userEvent.click(await screen.findByRole('link', { name: 'Import from EHR' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Use sample record' }));
+  expect(await screen.findByRole('heading', { name: 'Confirm identity' })).toBeVisible();
+  expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  await userEvent.click(screen.getByRole('link', { name: 'Enter manually' }));
+  expect(await screen.findByRole('textbox', { name: 'Synthetic patient label' })).toHaveValue('');
+});
+
+it('keeps EHR intake out of the read-only roster', async () => {
+  open('/patients', ['reviewer']);
+  await roster();
+  expect(screen.queryByRole('link', { name: 'Import from EHR' })).toBeNull();
+});

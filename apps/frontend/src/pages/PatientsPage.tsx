@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { UserPlus } from 'lucide-react';
+import { FileInput, UserPlus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { WRITER_ROLES } from '@/auth/roles';
 import { PatientRoster } from '@/components/patients/PatientRoster';
@@ -19,12 +19,20 @@ export default function PatientsPage() {
           <p className="mt-1 text-sm text-pretty text-muted-foreground">Synthetic patient codes, newest first. Synthetic data only.</p>
         </div>
         {canAdd && (
-          <Button asChild className="min-h-control w-full whitespace-normal px-5 sm:w-auto">
-            <Link to="/patients/new">
-              <UserPlus aria-hidden="true" className="size-4 shrink-0" />
-              Add patient
-            </Link>
-          </Button>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <Button asChild className="grow">
+              <Link to="/patients/new?source=ehr">
+                <FileInput aria-hidden="true" className="size-4" />
+                Import from EHR
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="grow">
+              <Link to="/patients/new">
+                <UserPlus aria-hidden="true" className="size-4 shrink-0" />
+                Add patient
+              </Link>
+            </Button>
+          </div>
         )}
       </div>
       <PatientRoster />
