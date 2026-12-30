@@ -5,3 +5,11 @@ Date: 2026-12-30
 The patient page groups the current name, synthetic code, date of birth, exact age and sex above the chart. Wide charts have a side navigation column. Narrow charts keep the same tabs in a row. Shortcuts open the existing sections for the signed-in role. **Check medicine** goes to the existing read-only genomic check when the profile is available and identity is known.
 
 Medications remains the default. History keeps both List and Visual. Existing links, open forms, earlier demographics, exports, identity holds and synthetic-use warnings remain available. The [language inventory](../design/spanish/ls3-patient.md) records the new English labels for review. No new clinical logic, permissions, data collection or storage changes.
+
+## Medication review
+
+Search current medications by name or filter by review status. The medication list and finding appear together on desktop. On smaller screens, **All medications** returns focus to the selected row. The review shows the recorded gene finding and quotes available guideline wording. Detailed evidence and the existing decision link remain available.
+
+**Review next** moves through pending medications in the filtered list and wraps to the first. Viewing a medication leaves it pending. A recommendation needs a matching current evaluation, an active basis and a verified history with no current decision. An unreadable history cannot establish that a decision is missing. A drug with both a recommendation and a held result remains in the hold filter. Readers without access to decision history can filter by guidance instead.
+
+Search and selection stay in the chart component. Nothing is added to the address or saved by navigation. Only the existing decision form can record a decision. The interface wording remains subject to clinical review.

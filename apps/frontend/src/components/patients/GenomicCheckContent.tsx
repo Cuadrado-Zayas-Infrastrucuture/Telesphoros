@@ -26,7 +26,19 @@ const COPY_FEEDBACK_MS = 1800;
  * that a medication this patient takes can change that gene's effect (spec 045 N3). Layers 2 (why) and 3 (the evidence, with each notice's
  * source) open together. A row with no guidance carries the explicit "No guidance — do not infer" marker (C2).
  */
-export function GenomicCheckContent({ check, name, genes, combination }: { check: GenomicCheck; name: string; genes: readonly GenomicGene[]; combination: boolean }) {
+export function GenomicCheckContent({
+  check,
+  name,
+  genes,
+  combination,
+  review = false,
+}: {
+  review?: boolean;
+  check: GenomicCheck;
+  name: string;
+  genes: readonly GenomicGene[];
+  combination: boolean;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -63,13 +75,13 @@ export function GenomicCheckContent({ check, name, genes, combination }: { check
     <>
       {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
       <div className="flex flex-wrap items-center gap-3">
-        <OutcomeBadge outcome={outcome} />
+        <OutcomeBadge outcome={outcome} inline={review} />
         {check.word === 'held' && (
           <button
             type="button"
             onClick={() => requestOpenHelp('held-results')}
             aria-label="Learn why this result is held"
-            className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            className="min-h-control text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
           >
             {HELP_WORDS.learnWhy}
           </button>
@@ -95,7 +107,7 @@ export function GenomicCheckContent({ check, name, genes, combination }: { check
       {shown.length > 1 && <p className="text-sm font-medium">{LIST_WORDS.chooseResult}</p>}
       {check.results.filter(showsWording).map((result) => (
         <div key={result.resultId} className="flex flex-col gap-2">
-          <GenomicCheckLayerOne result={result} genes={genes} />
+          <GenomicCheckLayerOne result={result} genes={genes} review={review} />
           {shown.length > 1 && result.outcome === 'shown' && (
             <GenomicDecisionControl resultId={result.resultId} which={LIST_WORDS.resultOf(shown.indexOf(result) + 1, shown.length)} />
           )}

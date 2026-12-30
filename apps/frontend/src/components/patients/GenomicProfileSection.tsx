@@ -23,8 +23,8 @@ export function GenomicProfileSection({
   showResults?: boolean;
 }) {
   return (
-    <section aria-labelledby="genomic-profile-heading" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
+    <section aria-labelledby="genomic-profile-heading" className="flex flex-col gap-2">
+      <div className="flex flex-col">
         <div className="flex items-center gap-1">
           <h2 id="genomic-profile-heading" className="text-lg font-semibold">
             {PROFILE_WORDS.heading}
