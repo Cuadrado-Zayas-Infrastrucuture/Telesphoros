@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { ChartNoAxesGantt, List } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import type { ClinicianDecisionHistoryDto, FollowupDto, PatientDto, PatientLinkDto, PatientMedicationDto } from '@telesphoros/shared-types';
 import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
-import { showResults } from '@/components/patients/GenomicDecisionControl';
+import { FOLLOWUP_READ_ROLES } from '@/auth/roles';
+import { TimelineEntry } from './TimelineEntry';
+import { VisualTimeline } from './VisualTimeline';
 import { Button } from '@/components/ui/Button';
 import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { type ApiFetch } from '@/lib/api';
@@ -28,7 +31,7 @@ const PER_ITEM_READ_CAP = 50;
  * new endpoint. A failed read of one source names that source and leaves the rest standing. Links whose route is switched off in this
  * environment are left out without a line: retrying cannot bring them back.
  */
-async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: AbortSignal, selectedThreadId: string | null): Promise<TimelineLoad> {
+async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: AbortSignal, selectedThreadId: string | null, canReadFollowups: boolean): Promise<TimelineLoad> {
   const failures: TimelineSourceKey[] = [];
   const partials: TimelineSourceKey[] = [];
   const capped: TimelineSourceKey[] = [];
@@ -38,7 +41,7 @@ async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: Abort
   const [reports, evaluations, followups, medications] = await Promise.allSettled([
     listReports(apiFetch, 1, signal, patientId, 'newest'),
     readPatientResults(apiFetch, patientId, 1, signal),
-    readFollowups(apiFetch, patientId, 1, undefined, signal),
+    canReadFollowups ? readFollowups(apiFetch, patientId, 1, undefined, signal) : null,
     readMedications(apiFetch, patientId, signal),
   ]);
   const reportsPage = reports.status === 'fulfilled' ? reports.value : null;
@@ -167,7 +170,9 @@ async function loadTimeline(apiFetch: ApiFetch, patientId: string, signal: Abort
  * to the section and entry it came from, and the sections stay the only place anything is recorded or edited. The timeline records nothing.
  */
 export function PatientTimeline({ patient, read }: { patient: PatientDto; read: DemographicsRead }) {
-  const { apiFetch } = useAuth();
+  const { apiFetch, roles } = useAuth();
+  const canReadFollowups = roles.some((role) => FOLLOWUP_READ_ROLES.includes(role));
+  const [visual, setVisual] = useState(false);
   const words = useWords(TIMELINE_WORDS);
   const [searchParams] = useSearchParams();
   const selectedThread = searchParams.get('followup');
@@ -175,20 +180,20 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
   const [attempt, setAttempt] = useState(0);
   // A correction can land while the page is open: re-read in place (no skeleton) on focus, when the tab is shown again, like the results list.
   const [refresh, setRefresh] = useState(0);
-  const [data, setData] = useState<{ build: TimelineBuild; readAt: Date } | null>(null);
+  const [data, setData] = useState<{ build: TimelineBuild; readAt: Date; canReadFollowups: boolean } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    loadTimeline(apiFetch, patient.id, controller.signal, selectedThread)
+    loadTimeline(apiFetch, patient.id, controller.signal, selectedThread, canReadFollowups)
       .then((loaded) => {
         if (controller.signal.aborted) return;
-        setData({ build: buildTimeline({ ...loaded, patient, demographics: read }, words), readAt: new Date() });
+        setData({ build: buildTimeline({ ...loaded, patient, demographics: read }, words), readAt: new Date(), canReadFollowups });
       })
       .catch((caught: unknown) => {
         // The reads fail per source inside the loader; only an aborted load or an ended session reaches here, and neither is a timeline failure.
         if (controller.signal.aborted || caught instanceof SessionEndedError) return;
       });
     return () => controller.abort();
-  }, [apiFetch, patient, read, words, attempt, refresh, selectedThread]);
+  }, [apiFetch, patient, read, words, attempt, refresh, selectedThread, canReadFollowups]);
   useEffect(() => {
     const reread = () => {
       if (document.visibilityState === 'visible') setRefresh((value) => value + 1);
@@ -200,7 +205,7 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
       document.removeEventListener('visibilitychange', reread);
     };
   }, []);
-  if (!data) {
+  if (!data || data.canReadFollowups !== canReadFollowups) {
     return (
       <section aria-labelledby="timeline-heading" className="flex flex-col gap-4 border-t border-border pt-6">
         <h2 id="timeline-heading" className="text-lg font-semibold">
@@ -214,10 +219,24 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
   const { shown, hasMore } = pageTimeline(build.events, visible);
   return (
     <section aria-labelledby="timeline-heading" className="flex flex-col gap-4 border-t border-border pt-6">
-      <h2 id="timeline-heading" className="text-lg font-semibold">
-        {words.heading}
-      </h2>
-      <p className="text-sm text-muted-foreground">{words.updated(readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="timeline-heading" className="text-lg font-semibold">
+            {words.heading}
+          </h2>
+          <p className="text-sm text-muted-foreground">{words.updated(readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
+        </div>
+        <div role="group" aria-label={words.view} className="flex gap-1 rounded-lg bg-surface p-1">
+          <Button size="sm" variant={visual ? 'ghost' : 'default'} aria-pressed={!visual} onClick={() => setVisual(false)}>
+            <List size={16} aria-hidden />
+            {words.list}
+          </Button>
+          <Button size="sm" variant={visual ? 'default' : 'ghost'} aria-pressed={visual} onClick={() => setVisual(true)}>
+            <ChartNoAxesGantt size={16} aria-hidden />
+            {words.visual}
+          </Button>
+        </div>
+      </div>
       {build.failureLines.map((line) => (
         <p key={line} role="alert" className="text-sm text-destructive">
           {line}
@@ -233,20 +252,18 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
           {line}
         </p>
       ))}
-      <ul aria-label={words.heading} className="flex flex-col gap-2">
-        {shown.map((event) => (
-          <li key={event.key} className="text-sm">
-            {event.href ? (
-              <Link className="underline underline-offset-2" to={event.href} onClick={event.showResults ? showResults : undefined}>
-                {event.text}
-              </Link>
-            ) : (
-              event.text
-            )}
-          </li>
-        ))}
-      </ul>
-      {hasMore && (
+      {visual ? (
+        <VisualTimeline readAt={readAt} events={build.events} words={words} canReadFollowups={canReadFollowups} />
+      ) : (
+        <ul aria-label={words.heading} className="flex flex-col gap-2">
+          {shown.map((event) => (
+            <li key={event.key} className="text-sm">
+              <TimelineEntry event={event} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!visual && hasMore && (
         <div>
           <Button variant="outline" size="sm" onClick={() => setVisible((value) => value + TIMELINE_PAGE_SIZE)}>
             {words.more}
