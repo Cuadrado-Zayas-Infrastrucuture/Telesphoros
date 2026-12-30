@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src file: 'self'; img-src data:; font-src data:; base-uri 'none'">
+<title>Compare Telesphoros versions</title>
+<style>/*TOKENS*/</style>
+<style>
+*{box-sizing:border-box}
+body{background:var(--background);margin:0;font:1rem/1.45 var(--font-family-sans);color:var(--dashboard-foreground)}
+main{padding:12px 20px;max-width:2600px;margin:auto}
+header,section>div,.controls{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+header{border-bottom:1px solid var(--divider);padding:0 0 10px}
+h1,h2{margin:0;font:550 1.3rem/1.4 var(--font-family-ui-heading);letter-spacing:-.02em}
+h2{font-size:1rem}
+p{margin:3px 0;color:var(--dashboard-muted-foreground);font-size:.875rem}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#pair[data-show="25"],#pair[data-show="26"]{grid-template-columns:1fr}
+section{min-width:0}
+select{font:inherit;font-size:1rem;min-height:44px;max-width:100%;background:var(--panel);color:var(--foreground);border:1px solid var(--border);padding:6px;border-radius:var(--radius-2)}
+iframe{width:100%;height:max(590px,calc(100dvh - 154px));display:block;border:1px solid var(--border);border-radius:var(--radius-2);background:var(--panel)}
+a,button{color:var(--primary);font:550 .875rem var(--font-family-sans);display:inline-flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer;text-underline-offset:3px}
+button{border:none;background:transparent;padding:0 10px}
+button[aria-pressed=true]{box-shadow:inset 0 -3px var(--primary);background:var(--muted)}
+a:hover,button:hover{background:var(--surface)}
+:focus-visible{outline:3px solid var(--ring);outline-offset:1px}
+@media(max-width:1080px){#pair{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:550px){main{padding:10px 6px}header{padding:0 6px 8px}.controls{gap:2px}button{padding:0 9px}h2{font-size:.9rem}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><h1>Compare versions</h1><p>Choose a version for each panel. Switching versions resets the selected panel.</p></div>
+<div class="controls" role="group" aria-label="Visible workspaces"><button data-version="both" aria-pressed="true">Compare</button><button data-version="25" aria-pressed="false">Left only</button><button data-version="26" aria-pressed="false">Right only</button></div>
+</header>
+<div id="pair" data-show="both">
+<section id="v25"><div><select aria-label="Left version"></select><a href="Telesphoros-V25.html#plan">Open V25</a></div>
+<iframe title="V25 care plan" src="Telesphoros-V25.html#plan"></iframe></section>
+<section id="v26"><div><select aria-label="Right version"></select><a href="Telesphoros-V26.html#invite">Open V26</a></div>
+<iframe title="V26 patient check-in" src="Telesphoros-V26.html#invite"></iframe></section>
+</div>
+</main>
+<script>
+const versions=/*CATALOG*/
+for (const side of [25,26]) {
+ const pane=document.getElementById('v'+side)
+ const picker=pane.querySelector('select')
+ for(const version of versions)picker.add(new Option('V'+version.id+' / '+version.title,String(version.id)))
+ picker.value=String(side)
+ picker.onchange=()=>{
+  const {id,title,url}=versions[picker.selectedIndex]
+  const frame=pane.querySelector('iframe')
+  const link=pane.querySelector('a')
+  frame.title='V'+id+' '+title
+  frame.src=link.href=url
+  link.textContent='Open V'+id
+ }
+}
+const buttons=[...document.querySelectorAll('button')]
+for(const b of buttons)b.onclick=()=>{
+ const v=b.dataset.version
+ for(const button of buttons)button.setAttribute('aria-pressed',String(button===b))
+ document.getElementById('pair').dataset.show=v
+ document.getElementById('v25').hidden=v==='26'
+ document.getElementById('v26').hidden=v==='25'
+}
+</script>
+</body></html>

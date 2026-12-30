@@ -1,0 +1,88 @@
+body.assisted .layout{
+  grid-template-columns:clamp(190px,16%,235px) minmax(0,1fr) var(--chat-width,38.5%);
+  gap:24px;
+}
+.assisted #content{container-type:inline-size}
+#aid{container-type:inline-size;height:max(540px,calc(100dvh - 196px))}
+#splitter{
+  position:absolute;inset:0 auto 0 -24px;width:24px;cursor:col-resize;
+  touch-action:none;display:grid;place-items:center;outline:none;user-select:none;
+}
+#splitter::before,#splitter::after{content:"";background:var(--border);border-radius:var(--radius-2);grid-area:1/1}
+#splitter::before{width:1px;height:100%;opacity:.45}
+#splitter::after{width:5px;height:58px}
+#splitter:is(:hover,:focus-visible)::before,.resizing #splitter::before{background:var(--primary);opacity:1;width:2px}
+#splitter:is(:hover,:focus-visible)::after,.resizing #splitter::after{background:var(--primary);width:7px}
+body.resizing{cursor:col-resize;user-select:none}
+#expandChat{padding:0 10px;font-size:var(--type-small);min-width:44px}
+#expandChat .growChat,#sheet.expanded .shrinkChat{display:flex;align-items:center;gap:7px}
+#expandChat .shrinkChat,#sheet.expanded .growChat{display:none}
+#sheet{width:min(600px,100%)}
+#sheet.expanded{width:100%;background:var(--panel)}
+body:has(#sheet[open]){overflow:hidden}
+#sheet.expanded #aid{padding-inline:max(0px,calc((100% - 840px)/2));box-shadow:none}
+#sheet.expanded #aid .aTop{padding-top:15px}
+#sheet.expanded #aidTitle{font-size:var(--type-section)}
+#sheet.expanded #aid .aScope{padding-bottom:16px;font-size:var(--type-small)}
+#sheet.expanded .pkThread{padding-top:26px;gap:18px}
+#sheet.expanded .composer{padding-block:16px 20px}
+#sheet.expanded #askInput{min-height:68px}
+#sheet.expanded #draftBody{height:32dvh;max-height:45dvh}
+#sheet.expanded .modelMenu{max-width:400px}
+.pkBot,.pkUser{font-size:var(--type-body)}
+.kitInput #askInput{font-size:var(--type-body);line-height:1.5}
+.pkSuggestion{font-size:var(--type-small)}
+@container (min-width:440px){
+  #aid #aidTitle{font-size:var(--type-item)}
+  .pkThread{padding:18px 20px 10px}
+  .pkBot #aBody h3{font-size:var(--type-item)}
+  .pkBot,.pkUser{font-size:var(--type-body)}
+  #aid .aTop{padding:8px 9px 0 20px}
+  #aid .aScope{padding-inline:20px}
+  .composer{padding:12px 18px}
+}
+@container (min-width:650px){
+  .pkSuggestion{font-size:var(--type-body);padding:12px 15px}
+  .pkSuggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .pkSuggestion:only-child{grid-column:1/-1}
+  #aBody .aMeta,.modelCredit,.composer p{font-size:var(--type-small)}
+  #chooseModel{font-size:var(--type-small)}
+}
+@container (max-width:390px){
+  #expandChat span span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #aid #aidTitle{font-size:var(--type-body);gap:6px}
+}
+@media(max-width:600px){#expandChat{display:none}}
+@container (max-width:560px){
+  .head,.all .tools .row{flex-direction:column;align-items:stretch}
+  .tools .select{flex:auto}
+  .tools .row{gap:8px}
+  .choices{grid-template-columns:1fr}
+  .choice{min-height:46px}
+  .entry,.complete,.uncovered{flex-wrap:wrap}
+  .entry button,.task button,.task .plain{padding-inline:8px;font-size:var(--type-small)}
+  .taskTitle,.task{gap:8px}
+  .todo h2,.waiting h2{font-size:var(--type-section)}
+  .taskTitle h3,.waiting .task h3{font-size:var(--type-body)}
+  .frow{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .frow .when{display:flex;grid-column:1/-1;align-items:center;gap:8px}
+  .when span{margin:0}
+  .frow .outline{font-size:var(--type-small);padding:0 8px}
+  .detail{--pad:16px}
+}
+@container (max-width:465px){
+  .task:has(.primary),.fhead,.summaryBar{align-items:stretch;flex-direction:column;gap:7px}
+  .task .primary,.decision .actions button{width:100%}
+  .todo h2,.waiting h2{font-size:var(--type-item)}
+  .taskTitle p{font-size:var(--type-small)}
+  .alert{display:block;padding:13px}
+  .alert>svg{float:left;margin-right:7px}
+  .alert p{clear:both}
+}
+
+.chatPatient{display:none}
+#sheet .chatPatient{display:inline;font-weight:550;color:var(--foreground)}
+.chatPrefs{border-block:var(--line);padding:16px 0 8px;margin-bottom:14px}
+.chatPrefs h3{font-size:var(--type-body)}
+.chatPrefs #chatPrefInfo{margin:6px 0 2px;color:var(--sub);line-height:1.5}
+#resetChat{padding-inline:0}

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'">
+<title>Telesphoros design archive</title>
+<style>/*TOKENS*/</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font:1rem/1.5 var(--font-family-sans)}
+header{border-bottom:1px solid var(--divider);background:var(--band)}
+header>div,main{max-width:1040px;margin:auto;padding:14px 24px}
+header>div,nav,a{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header strong{font:600 1.18rem var(--font-family-heading);margin-right:auto}
+h1,h2{font:550 1.85rem/1.22 var(--font-family-ui-heading);letter-spacing:-.03em;margin:18px 0 10px}
+h2{font-size:1.28rem;margin-top:30px}
+p,small,span{color:var(--dashboard-muted-foreground);font-size:.93rem}
+a{min-height:48px;color:var(--primary);font-weight:550;text-underline-offset:4px}
+nav{gap:4px 24px}
+nav a:first-child{background:var(--primary);color:var(--primary-foreground);border-radius:var(--radius-2);padding:0 16px;text-decoration:none}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0 24px}
+section a{border-top:1px solid var(--divider);text-decoration:none;padding:8px 0;flex-wrap:nowrap}
+a:hover{text-decoration:underline}
+a:focus-visible{outline:3px solid var(--ring)}
+span{min-width:36px;font-variant-numeric:tabular-nums;font-weight:400}
+</style>
+</head>
+<body>
+<header><div><img src="MARK_SRC" alt="" width="34"><strong>Telesphoros</strong><small>Synthetic examples only / Offline</small></div></header>
+<main>
+<h1>Patient follow-up</h1>
+<p>Try the invitation, complete the check-in and review the answers as a clinician. Use sample answers only. Nothing is sent.</p>
+<nav aria-label="V26">
+<a href="Telesphoros-V26.html#invite">Start with the SMS preview</a>
+<a href="Patient-V26.html">Patient only / English</a>
+<a href="Patient-V26.html#es">Patient only / Spanish</a>
+<a href="Compare.html">Compare V25 and V26</a>
+</nav>
+<p>Design review only. Spanish copy is an unsigned draft. No clinical use.</p>
+<h2>All versions</h2>
+<section aria-label="All workspaces"></section>
+</main>
+<script>
+const catalog=/*CATALOG*/
+for(const {id,title,url} of catalog.slice().reverse()){
+ const link=document.createElement('a')
+ const version=document.createElement('span')
+ version.textContent='V'+id
+ link.append(version,title)
+ link.href=url
+ document.querySelector('section').append(link)
+}
+</script>
+</body>
+</html>

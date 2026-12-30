@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Guided patient workspace · Telesphoros v7 · Ask Telesphoros</title>
+<style>/*TOKENS*/</style><style>/*STYLE*/</style></head>
+<body>
+<header><div class="frame bar">
+<div class="brand"><img alt="" src="MARK_SRC">Telesphoros</div><span class="crumb">Patient workspace</span>
+<div class="spacer"></div><span class="demo">Synthetic data · Not for clinical use</span>
+<button id="ask" aria-controls="aid" hidden></button><button class="icon" id="theme"></button><button id="profile" aria-haspopup="dialog"></button>
+</div></header>
+<main>
+<div class="banner"><div class="frame">
+<div id="patient"></div>
+
+</div></div>
+<div class="frame layout">
+<nav id="nav" aria-label="Patient sections"><div id="tabs" role="tablist" aria-label="Patient sections"></div></nav>
+<div id="content" role="tabpanel"></div>
+<div id="dock">
+<div id="splitter" role="separator" aria-label="Chat width" aria-controls="aid" aria-orientation="vertical" aria-valuenow="468" tabindex="0" aria-describedby="resizeHelp" title="Drag to resize chat · Double-click to reset"></div>
+<span class="sr" id="resizeHelp">Drag or use left and right arrow keys to adjust chat width. Press Enter to reset.</span>
+<aside class="panel" id="aid" aria-labelledby="aidTitle" hidden></aside></div>
+</div>
+</main>
+<dialog id="sheet" aria-label="Ask Telesphoros"></dialog>
+<dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+<dialog id="glossary" aria-labelledby="glossTitle"></dialog>
+<div class="sr" id="announce" role="status"></div>
+<script>/*SCRIPT*/</script>
+</body></html>

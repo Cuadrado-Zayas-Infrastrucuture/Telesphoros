@@ -1,0 +1,198 @@
+#aid {
+  position: relative;
+}
+#aid #aidTitle {
+  font-size: var(--type-item);
+}
+#aid .aTop {
+  padding: 6px 6px 0 15px;
+}
+.chatTools {
+  display: flex;
+  align-items: center;
+}
+.chatTools .icon {
+  color: var(--sub);
+}
+#aid .aScope {
+  padding: 0 16px 12px;
+}
+.pkWrap {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.pkLog {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+}
+.pkLog > div:first-child {
+  overflow-y: auto !important;
+  scrollbar-gutter: auto !important;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  outline-offset: -3px;
+}
+.pkThread {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 17px 16px 9px;
+}
+.pkBot,
+.pkUser {
+  display: flex;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-small);
+  line-height: 1.5;
+}
+.pkBot > div {
+  width: 100%;
+}
+.pkBot #aBody {
+  padding: 0;
+  overflow: visible;
+}
+.pkBot #aBody p {
+  margin: 6px 0 10px;
+}
+.pkBot #aBody p:last-child {
+  margin-bottom: 0;
+}
+.pkBot #aBody h3 {
+  font-size: var(--type-item);
+  margin-bottom: 6px;
+}
+.pkBot #aBody .aBlock {
+  margin: 9px 0;
+}
+.pkUser {
+  justify-content: flex-end;
+}
+.pkUser > div {
+  max-width: 91%;
+  padding: 10px 13px;
+  border-radius: var(--radius-3) var(--radius-3) var(--radius-1) var(--radius-3);
+  background: var(--muted);
+  white-space: pre-wrap;
+}
+.oldReply {
+  white-space: pre-line;
+  margin-top: 13px;
+}
+.pkSuggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pkSuggestion {
+  border: var(--line);
+  background: var(--background);
+  text-align: left;
+  justify-content: space-between;
+  font-size: var(--type-small);
+  line-height: 1.35;
+  padding: 9px 12px;
+}
+.pkSuggestion:hover {
+  background: var(--muted);
+  border-color: var(--primary);
+}
+.pkScroll {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  background: var(--panel);
+  color: var(--primary);
+  box-shadow: var(--elevation-panel);
+  border: 1px solid var(--border);
+  width: 44px;
+}
+.composer {
+  padding: 12px 14px;
+  border-top: var(--line);
+}
+.kitInput {
+  display: flex;
+  align-items: flex-end;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  padding: 4px;
+  cursor: text;
+}
+.kitInput:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.kitInput #askInput {
+  resize: none;
+  font-weight: 400;
+  background: var(--panel);
+  margin: 0;
+  outline: none;
+  border: none;
+  padding: 11px 6px;
+  min-height: 44px;
+}
+.kitSend {
+  width: 44px;
+  padding: 0;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.kitSend:hover:enabled {
+  background: var(--primary-hover);
+}
+.composer p {
+  font-size: var(--type-small);
+  color: var(--sub);
+  margin: 7px 0 0;
+}
+.clearBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  background: var(--surface);
+  padding: 4px 12px;
+  font-size: var(--type-small);
+}
+.clearBox button {
+  padding: 0 6px;
+}
+@media (max-width: 360px) {
+  #aid .aTop {
+    padding-left: 9px;
+  }
+  #aid #aidTitle {
+    font-size: var(--type-body);
+    gap: 4px;
+  }
+}
+/* Model selection is a browser preference, independent of the conversation. */
+.composer .kitInput{display:block;cursor:text}
+.composerButtons{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.modelPicker{min-width:0;flex:1}
+.composer{position:relative;padding:10px 14px}
+#chooseModel{max-width:100%;padding:0 7px;gap:8px;font-size:var(--type-small)}
+#chooseModel span{color:var(--sub);font-weight:400}
+#chooseModel strong{font-weight:550;overflow-wrap:anywhere}
+#chooseModel[aria-expanded=true]{background:var(--muted)}
+#chooseModel[aria-expanded=true] svg{transform:rotate(180deg)}
+.modelMenu{position:absolute;bottom:calc(100% - 1px);left:14px;right:14px;z-index:2;max-height:min(330px,calc(100dvh - 190px));overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-3);box-shadow:var(--elevation-panel);padding:5px}
+.modelIntro{padding:7px 10px 9px;font-size:var(--type-small);font-weight:600;border-bottom:var(--line)}
+#modelChoices{padding:5px 0}
+#modelChoices button{display:flex;justify-content:space-between;text-align:left;line-height:1.35;padding:9px 11px;width:100%;color:var(--foreground)}
+#modelChoices strong{font-weight:550}
+#modelChoices small{display:block;font-weight:400;color:var(--sub);font-size:var(--type-small);margin-top:1px}
+#modelChoices button[aria-selected=true]{background:var(--muted);color:var(--primary)}
+#modelChoices button:focus-visible{outline-offset:-2px}
+#modelHint{padding:9px 10px 7px;color:var(--sub);font-size:var(--type-small);border-top:var(--line)}
+.modelCredit{display:block;color:var(--sub);font-size:var(--type-small);font-weight:500;margin:0 0 5px}
+.aDraft .modelCredit,#aBody h3+.modelCredit{margin-top:4px}
+@media(max-width:350px){#chooseModel{font-size:var(--type-small);padding:0 4px;gap:5px}.composer{padding-inline:10px}}

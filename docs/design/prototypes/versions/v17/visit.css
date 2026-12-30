@@ -1,0 +1,62 @@
+#dialog:has(.visitFlow){width:min(660px,96%);max-height:94dvh;padding:22px 26px}
+.visitFlow,.flowBody,.visitFlow form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow-wrap:anywhere}
+#dialog .visitFlow p{margin:0}
+#dialog .visitFlow .flowMeta,.goal p,.summaryLine span{color:var(--sub);font-size:var(--type-small)}
+#dialog .visitFlow .flowMeta:first-child{margin-top:-4px}
+.stepBar{display:flex;list-style:none;padding:0;margin:0 0 3px;gap:5px}
+.stepBar li{flex:1;text-align:center;color:var(--sub);padding:4px 0 9px;border-bottom:3px solid var(--divider);font-size:var(--type-small)}
+.stepBar [aria-current]{color:var(--primary);border-color:var(--primary);font-weight:600}
+.stepBar .done{border-color:color-mix(in srgb,var(--primary) 40%,var(--panel))}
+.visitFlow h3{font-size:var(--type-body);line-height:1.4;letter-spacing:-.015em}
+.goal{display:grid;gap:6px;background:var(--surface);padding:14px 16px;border-radius:var(--radius-2)}
+.goal strong{font-size:var(--type-small)}
+.flowLinks,.flowActions,.summaryLine{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.flowLinks{flex-wrap:wrap;gap:0 12px}
+.flowActions{padding-top:14px;border-top:var(--line)}
+.summaryLine{align-items:baseline;line-height:1.4;font-size:var(--type-small)}
+.summaryLine strong{text-align:right}
+.visitFlow details{border-top:var(--line);padding:0 1px}
+.visitFlow details[open]>*+*{margin:6px 0}
+.visitFlow details[open]>summary svg:last-child{transform:rotate(180deg)}
+.visitFlow details p{padding-bottom:8px}
+.visitEvent{border-left:3px solid var(--primary);padding:3px 0 3px 14px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.visitEvent pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--type-small);background:var(--surface);padding:10px}
+.visitChoice{padding:0;border:0;min-width:0;margin:0}
+.visitChoice legend{font-weight:550;padding:0 0 7px;font-size:var(--type-body)}
+.optionGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.optionGrid:has(:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
+.opt{display:flex;min-height:46px;align-items:center;justify-content:center;text-align:center;cursor:pointer;position:relative;padding:7px 5px;border:1px solid var(--border);border-radius:var(--radius-2);font-size:var(--type-small)}
+.opt input{position:absolute;opacity:0}
+.opt:hover{background:var(--surface)}
+.opt:has(:checked){color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--panel));border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);font-weight:600}
+.opt:has(:focus-visible){outline:3px solid var(--ring);outline-offset:1px}
+.visitFlow label:not(.opt){display:grid;gap:5px;min-width:0;font-weight:500;font-size:var(--type-small)}
+.visitFlow label :is(input,select,textarea){font-weight:400;min-width:0;margin:0}
+.visitFlow textarea{min-height:62px}
+#additional .pair{row-gap:10px}
+@media(max-width:600px){
+ #dialog:has(.visitFlow){padding:14px 13px}
+ .visitFlow,.flowBody,.visitFlow form{gap:12px}
+ .optionGrid,.optionGrid:has(:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .optionGrid:has(:nth-child(3):last-child) .opt:last-child{grid-column:1/-1}
+ #patientCheck .optionGrid:has(:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+ #patientCheck .optionGrid:has(:nth-child(3):last-child) .opt:last-child{grid-column:auto}
+ .visitFlow .pair{grid-template-columns:minmax(0,1fr)}
+ .flowActions button,.frow .primary{font-size:var(--type-small);padding:0 8px;gap:3px}
+ .flowLinks button{font-size:var(--type-small)}
+ .stepBar li{font-size:var(--type-small)}
+ .goal{padding:12px}
+ .visitFlow .quick{gap:1px}
+ .visitFlow .quick button{padding:0 4px}
+}
+
+.scoreTrend{display:grid;gap:7px}
+.scoreTrend>div{display:grid;grid-template-columns:70px 1fr 70px;align-items:center;gap:10px}
+.scoreTrend strong{text-align:right}
+.scale{background:var(--surface);height:8px}
+.scale i{display:block;height:100%;background:var(--primary)}
+@media(max-width:450px){
+ .flowActions:has(#skipMeasure:not([hidden])){display:grid;grid-template-columns:auto 1fr}
+ .flowActions:has(#skipMeasure:not([hidden])) #skipMeasure{grid-column:1/-1;grid-row:2}
+ .flowActions:has(#skipMeasure:not([hidden])) #toMeasure{grid-column:2;grid-row:1}
+}

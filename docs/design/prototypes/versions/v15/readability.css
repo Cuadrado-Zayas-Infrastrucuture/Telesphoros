@@ -1,0 +1,263 @@
+:root{
+  --type-small:.875rem;
+  --type-body:1rem;
+  --type-item:1.125rem;
+  --type-section:1.375rem;
+  --type-patient:1.5rem
+}
+body{font-size:var(--type-body);line-height:1.5}
+h1{font-size:var(--type-patient)}
+h2{font-size:var(--type-section)}
+h3{font-size:var(--type-item)}
+h1,h2,h3{letter-spacing:-.02em}
+button,summary,.small,.demo,.progress,.threadRow small{font-size:var(--type-small)}
+input:not([type=checkbox],[type=radio]),textarea,select{font-size:var(--type-body)}
+.bar{gap:18px}
+
+#tabs button{font-size:var(--type-body);gap:12px;align-items:center}
+#tabs button svg{align-self:center;margin-top:0}
+#tabs{gap:6px}
+#tabs [aria-selected=true]{font-weight:600}
+#tabs button:focus-visible{outline-offset:-3px}
+.sectionTop{display:flex;gap:8px;align-items:center;justify-content:space-between;padding-bottom:7px}
+.sectionTop h2,.waiting .sectionTop h2{font-size:var(--type-section);line-height:1.25}
+.helpToggle{color:var(--sub)}
+.helpToggle svg{width:18px}
+.helpToggle[aria-expanded=true]{color:var(--primary);background:var(--muted)}
+#content .todo,#content .waiting{padding:10px 20px 3px}
+#content .task{padding:14px 0;gap:12px}
+#content .taskTitle{gap:12px}
+#content .taskTitle h3{font-size:var(--type-item);line-height:1.3}
+#content .taskTitle p{font-size:var(--type-small);margin-top:2px}
+#content .task button.primary{padding-inline:16px;min-width:44px}
+#content .note{margin:0 0 14px;font-size:var(--type-body);max-width:60ch}
+#content .waiting{margin-top:16px}
+.task:has(.taskOpen),.uncovered,.summaryBar{position:relative}
+.taskOpen::after,#dueLink::after{content:"";position:absolute;inset:0}
+.taskOpen:active,#dueLink:active{transform:none}
+.task:has(.taskOpen:hover) h3,.uncovered:has(button:hover) h3{color:var(--primary)}
+#content .uncovered{display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;padding:18px 20px 6px}
+.uncovered p{font-size:var(--type-small)}
+#content .summaryBar{padding:12px 20px;flex-direction:row;align-items:center;gap:6px;margin-bottom:16px}
+#content .summaryBar .df{gap:12px}
+.summaryBar h2{font-size:var(--type-item)}
+.summaryBar p{font-size:var(--type-small);margin:2px 0 0;line-height:1.5}
+.summaryBar strong{font-weight:550}
+#aid .aTop{padding-top:9px}
+#aid .aScope{font-size:var(--type-small)}
+#aid #aidTitle{font-size:var(--type-item)}
+#aid .pkBot,#aid .pkUser,#aid #aBody p:not(.aMeta,.aLead){font-size:var(--type-body);line-height:1.55}
+#aid .pkBot #aBody h3{font-size:var(--type-item)}
+#aid .pkBot #aBody h3.quickHeading{font-size:var(--type-small);font-family:var(--font-family-sans);font-weight:500;letter-spacing:0;color:var(--sub);margin:3px 0 0}
+#aid .pkSuggestions.quickPrompts{display:flex;flex-direction:column;gap:0}
+#aid .quickPrompts .pkSuggestion{border:0;border-radius:0;border-bottom:var(--line);background:var(--panel);font-size:var(--type-body);font-weight:500;min-height:54px;gap:13px;padding:10px 5px}
+#aid .quickPrompts .pkSuggestion:hover{background:var(--muted)}
+#aid .quickPrompts .pkSuggestion span{flex:1}
+#aid .quickPrompts .pkSuggestion:last-child{border-bottom:0}
+#aid .composer p{font-size:var(--type-small)}
+#aid .aSource,#aid .aMeta,#aid .aLead,.modelCredit,#modelHint{font-size:var(--type-small)}
+#aid .pkBot p,#aid .pkBot li,.source p{max-width:68ch}
+#content .alert p,#content .choice,dialog .alert p{font-size:var(--type-body)}
+#content .alert h3{font-size:var(--type-item)}
+#content .choices{grid-template-columns:1fr}
+#content .choice{padding:10px 13px;gap:12px;min-height:46px}
+#content .alert p{max-width:65ch}
+#content .head p,.fbody small,.summaryBar p,.fhelp{font-size:var(--type-small)}
+#content .head h2{font-size:var(--type-section)}
+#content .med strong{font-size:var(--type-body)}
+#content .med small,.head label,.threadTools button{font-size:var(--type-small)}
+#dialog h2{font-size:var(--type-section)}
+#dialog .entry{font-size:var(--type-body)}
+#dialog p,#dialog .small,#dialog label{line-height:1.5}
+@container(max-width:390px){
+  #aid #aidTitle{font-size:var(--type-body)}
+}
+@media(max-width:910px){
+ .bar{gap:7px}
+ #tabs button{font-size:var(--type-small);gap:4px}
+}
+@media(max-width:720px){
+  #tabs{gap:0}
+  #tabs button{font-size:var(--type-small)}
+  .sectionTop h2,.waiting .sectionTop h2{font-size:var(--type-section)}
+
+
+
+  #content .summaryBar,#content .todo,#content .waiting,#content .uncovered{padding-inline:14px}
+  #content .task{padding:13px 0}
+  #content .sectionTop h2{font-size:var(--type-item)}
+  .brand{font-size:var(--type-item)}
+}
+@media(max-width:590px){
+  .bar{gap:0}
+  #profile{padding-inline:2px}
+  #ask{padding-inline:6px}
+  .demo{line-height:1.4;max-width:49%}
+  .bar{padding-block:4px}
+  .summaryBar .df>svg{display:none}
+  .composer p{line-height:1.35}
+  #dialog .entry{flex-wrap:wrap}
+}
+@media(max-width:360px){
+  .brand{gap:4px;font-size:var(--type-body)}
+  .brand img{width:26px}
+  #aid #aidTitle svg{display:none}
+  .bar #ask svg{display:none}
+  .demo{font-size:var(--type-small);max-width:51%}
+}
+@media(max-height:480px){
+ #sheet #aid .aTop{padding-top:1px}
+ #sheet #aid .aScope{padding-bottom:1px}
+ #sheet .composer{padding-block:5px}
+ #sheet .composer p{margin-top:3px}
+ #sheet #askInput{min-height:44px}
+ #sheet .pkWrap{min-height:110px}
+ #sheet #aid{overflow:auto}
+ #sheet #aBody:has(.aDraft){min-height:180px}
+}
+#patient:has(#switchPatient){
+  --patient-gap:clamp(20px,2.5vw,36px);
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px var(--patient-gap);
+  padding-block:1px 6px
+}
+.identity{min-width:0}
+#patient h1{font-weight:550;overflow-wrap:anywhere}
+#switchPatient{max-width:100%}
+#patient dl,#patient dd{margin:0;line-height:1.25}
+#patient dt{color:var(--sub);font-size:var(--type-small)}
+#patient dd{font-size:var(--type-body);font-variant-numeric:tabular-nums;font-weight:550}
+.recordId div{display:flex;gap:8px;align-items:baseline}
+.demographics{
+  display:flex;align-items:start;gap:var(--patient-gap);
+  border-inline-start:var(--line);padding-inline-start:var(--patient-gap)
+}
+#patient .demographics dd{margin-top:3px}
+#patient #check{margin-left:auto}
+@media(max-width:735px){
+  #patient:has(#switchPatient){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding-block:2px 10px}
+  .demographics{grid-row:2;grid-column:1/-1;border:0;padding:0;gap:clamp(28px,8vw,64px)}
+}
+@media(max-width:520px){
+  #patient:has(#switchPatient){grid-template-columns:minmax(0,1fr);gap:8px;padding-block:6px 10px}
+  .identity{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .recordId div{display:block}
+  .demographics{justify-content:space-between;gap:8px;flex-wrap:wrap}
+  #patient .demographics dd{margin-top:1px}
+  #patient #check{width:100%}
+}
+@media(max-width:360px){
+  #switchPatient{gap:4px}
+}
+
+/* Only the docked surface responds to sidebar width. A sheet retains the
+   existing full-screen / phone typography even at the same pixel width. */
+@container (max-width: 575px) {
+  #dock #aid > * {
+    --type-body: .9375rem;
+    --type-item: 1rem;
+    --chat-leading: 1.47;
+    --chat-inset: 16px;
+  }
+  #dock #aid .aTop {padding: 4px 6px 0 var(--chat-inset)}
+  #dock #aid .aScope {padding-inline:var(--chat-inset);line-height:1.35}
+  #dock #aid .threadTools {padding-inline:calc(var(--chat-inset) - 8px)}
+  #dock #aid .pkThread {gap:10px;padding:14px var(--chat-inset) 10px}
+  #dock #aid :is(.pkBot,.pkUser,#aBody p,.oldReply,#draftBody) {
+    font-size:var(--type-body);line-height:var(--chat-leading)
+  }
+  #dock #aid #aBody :is(.aMeta,.aLead) {font-size:var(--type-small)}
+  #dock #aid .pkUser > div {padding:8px 11px}
+  #dock #aid .pkBot #aBody h3 {margin-bottom:4px;line-height:1.3}
+  #dock #aid .pkBot #aBody p {margin-block:4px 7px}
+  #dock #aid #aBody .aBlock {margin-block:7px}
+  #dock #aid .quickPrompts .pkSuggestion {gap:10px;min-height:46px;padding:8px 3px}
+  #dock #aid .composer {padding:9px calc(var(--chat-inset) - 2px)}
+  #dock #aid .composer p {margin-top:6px;line-height:1.35}
+  /* Keep the inset outside the scrolling text so four entire lines fit. */
+  #dock #aid #askInput {
+    box-sizing:content-box;width:calc(100% - 12px);min-height:28px;
+    padding:0;margin-inline:6px;border-block:8px solid var(--panel);
+    font-size:var(--type-body);max-height:4lh;line-height:1.5;overflow-y:auto
+  }
+  /* Free the reading column. The two toolbar actions flank the jump button. */
+  #dock #aid .pkScroll {
+    top:-45px;bottom:auto;left:50%;right:auto;transform:translateX(-50%);
+    box-shadow:none;border:0;background:transparent;
+  }
+  #dock #aid .pkScroll:hover {background:var(--muted)}
+  #dock #aid .pkScroll:focus-visible {outline-offset:-3px}
+}
+@container (max-width: 399px) {
+  #dock #aid > * {
+    --type-body:var(--type-small);
+    --chat-leading:1.45;
+    --chat-inset:13px;
+  }
+  #dock #aid .pkThread {gap:8px;padding-top:12px}
+  #dock #aid #aidTitle {font-size:var(--type-item)}
+  #dock #aid .threadTools button {padding-inline:6px;gap:6px}
+  #dock #aid .composer {padding-block:8px}
+}
+
+/* V15. Keep the patient banner, dialogs and resizable chat on their own scales. */
+@media(min-width:911px){
+  .bar{min-height:52px}
+}
+@media(min-width:881px){
+  .layout{padding-block:14px}
+  #tabs{gap:3px}
+  #nav #tabs button{min-height:44px;padding-block:8px}
+}
+@media(max-width:880px){
+  #nav{margin-bottom:12px}
+  #tabs{gap:0}
+}
+@media(min-width:721px) and (max-width:880px){
+  #tabs button{padding-block:6px}
+}
+#content{
+  --type-section:1.25rem;
+  --pad:16px;
+  --stack:12px;
+  --row:8px
+}
+#content .summaryBar{padding:7px var(--pad);margin-bottom:var(--stack)}
+#content .todo,#content .waiting{padding:4px var(--pad) 1px}
+#content .waiting{margin-top:var(--stack)}
+#content .sectionTop{padding-bottom:2px}
+#content .task{padding-block:var(--row)}
+#content .taskTitle p{margin-top:1px}
+#content .note{margin-bottom:10px}
+#content .uncovered{padding:12px var(--pad) 4px}
+#content .follow{padding-inline:var(--pad)}
+#content .fhead{padding:14px 0 6px;gap:10px}
+#content .fhead p,#content .fbody p,#content .entry p{margin-top:2px}
+#content .fnav button{min-height:44px}
+#content .frow{padding:11px 0;row-gap:4px}
+#content .fbody small{margin-top:3px}
+#content .fhelp{padding:12px 8px}
+#content .all .tools{padding:14px var(--pad);gap:10px}
+#content .all .med{padding:6px var(--pad);gap:10px}
+#content .all .med small{margin-top:1px}
+#content .all .group{padding:5px var(--pad)}
+@container(min-width:480px) and (max-width:560px){
+  .all .tools .row{flex-direction:row}
+  .all .tools .select{flex:0 0 188px}
+}
+#content .return{padding:2px var(--pad)}
+#content .detail{padding-top:14px}
+#content .alert{margin-top:12px;padding:14px}
+#content .evidence{margin:2px 0}
+#content .decision{padding-block:14px}
+#content .choices{gap:6px;margin:10px 0 12px}
+#content .choice{min-height:44px;padding-block:8px}
+#content .other h2{margin-bottom:4px}
+#content .entry{padding-block:9px}
+#content .entry:first-of-type{margin-top:12px}
+#content .entry:last-child{padding-bottom:0}
+@media(max-width:720px){
+  #content{--pad:14px}
+  #content .task:has(.primary){gap:8px}
+  #content .fhead{padding-block:12px 4px}
+  #content .fhelp{padding-inline:4px}
+}
