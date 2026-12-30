@@ -122,18 +122,20 @@ test('a reviewer can inspect decision history without write controls', async ({ 
 
 test('a temporary read failure stays distinct from disabled processing and can retry', async ({ page }) => {
   const f = fixtures[`${test.info().project.name}:reviewer`]!;
-  // The results are read with the page (specs/038 D4), so the failing read is arranged before the page opens.
-  let fail = true;
-  await page.route('**/api/v1/evaluations?*', async (route) => {
-    if (fail) {
-      fail = false;
-      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UNAVAILABLE' } }) });
-    } else await route.continue();
-  });
+  // Timeline and Recorded results independently read the same page. Simulate an outage for this patient until both
+  // surfaces report it, regardless of which request arrived first.
+  const resultsForPatient = (url: URL) => url.pathname === '/api/v1/evaluations' && url.searchParams.get('patientId') === f.patient;
+  await page.route(resultsForPatient, (route) => route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE' } } }));
   await signInAs(page, 'alice', `/patients/${f.patient}?tab=history`);
   const section = page.getByRole('region', { name: 'Recorded results', exact: true });
   await expect(section.getByRole('alert')).toHaveText('Stored results could not be loaded. Please retry.');
+  const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
+  await expect(timeline.getByRole('alert')).toHaveText('Timeline: stored results could not be loaded.');
+  await page.unroute(resultsForPatient);
   await section.getByRole('button', { name: 'Retry stored results', exact: true }).click();
   await expect(section.getByRole('region', { name: `Stored result ${f.drug}` }).first()).toBeVisible();
   await expect(section.getByRole('alert')).toHaveCount(0);
+  await timeline.getByRole('button', { name: 'Retry timeline', exact: true }).click();
+  await expect(timeline.getByRole('alert')).toHaveCount(0);
+  await expect(timeline.getByRole('list', { name: 'Timeline' })).toBeVisible();
 });

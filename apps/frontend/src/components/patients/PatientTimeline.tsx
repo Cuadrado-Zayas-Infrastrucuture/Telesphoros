@@ -205,12 +205,18 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
       document.removeEventListener('visibilitychange', reread);
     };
   }, []);
+  const heading = (
+    <h2 id="timeline-heading" className="text-lg font-semibold">
+      {words.heading}
+    </h2>
+  );
   if (!data || data.canReadFollowups !== canReadFollowups) {
     return (
-      <section aria-labelledby="timeline-heading" className="flex flex-col gap-4 border-t border-border pt-6">
-        <h2 id="timeline-heading" className="text-lg font-semibold">
-          {words.heading}
-        </h2>
+      <section aria-labelledby="timeline-heading" className="flex flex-col gap-4">
+        {/* Preserve the focused heading at the same DOM position when the first read finishes. */}
+        <div>
+          <div>{heading}</div>
+        </div>
         <ContentSkeleton label={words.loading} variant="list" />
       </section>
     );
@@ -218,12 +224,10 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
   const { build, readAt } = data;
   const { shown, hasMore } = pageTimeline(build.events, visible);
   return (
-    <section aria-labelledby="timeline-heading" className="flex flex-col gap-4 border-t border-border pt-6">
+    <section aria-labelledby="timeline-heading" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="timeline-heading" className="text-lg font-semibold">
-            {words.heading}
-          </h2>
+          {heading}
           <p className="text-sm text-muted-foreground">{words.updated(readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
         </div>
         <div role="group" aria-label={words.view} className="flex gap-1 rounded-lg bg-surface p-1">

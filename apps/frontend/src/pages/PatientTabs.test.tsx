@@ -156,6 +156,39 @@ it('the fixtures are valid, so the cases below test the page and not the fixture
   expect(() => evaluationSummaryDtoSchema.parse(evaluation(1, [{ n: 1, drug: 'drugq', outcome: 'held' }]))).not.toThrow();
 });
 
+describe('patient shortcuts', () => {
+  it('reaches the existing chart sections without dropping the query or opening a second panel', async () => {
+    await open('?tab=genes&fromFollowups=assignment%3Dmine');
+    const links = within(screen.getByRole('navigation', { name: 'Patient shortcuts' }));
+    for (const [label, heading] of [
+      ['Timeline', 'timeline-heading'],
+      ['Results', 'patient-results'],
+      ['Follow-ups', 'followups-heading'],
+      ['Demographics', 'demographics-heading'],
+    ] as const) {
+      const link = links.getByRole('link', { name: label });
+      expect(link.getAttribute('href')).toContain('fromFollowups=assignment%3Dmine');
+      await userEvent.click(link);
+      expect(selected()).toBe('History');
+      await waitFor(() => expect(document.getElementById(heading)).toHaveFocus());
+    }
+    await userEvent.click(await screen.findByRole('link', { name: 'Check medicine' }));
+    expect(selected()).toBe('Medications');
+    await waitFor(() => expect(document.getElementById('genomic-check-heading')).toHaveFocus());
+  });
+
+  it('keeps restricted actions out of the shortcuts for readers and unknown identities', async () => {
+    const { unmount } = await open('', { roles: ['reader'] });
+    const links = within(screen.getByRole('navigation', { name: 'Patient shortcuts' }));
+    expect(links.getAllByRole('link').map((link) => link.textContent)).toEqual(['Timeline', 'Demographics']);
+    unmount();
+    await open('', { identity: 'unavailable' });
+    await screen.findByRole('button', { name: 'Export' });
+    expect(screen.queryByRole('navigation', { name: 'Patient shortcuts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Check medicine' })).not.toBeInTheDocument();
+  });
+});
+
 describe('tabs', () => {
   it('opens on Medications, with the identity above the tabs (CW-1)', async () => {
     await open();

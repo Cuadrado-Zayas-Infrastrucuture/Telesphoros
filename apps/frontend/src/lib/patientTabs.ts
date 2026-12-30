@@ -14,6 +14,7 @@ export const SECTION_LINKS: Readonly<Record<string, { tab: PatientTab; focus?: s
   'genomic-check-heading': { tab: 'medications' },
   'medications-heading': { tab: 'medications' },
   'patient-lab-orders-heading': { tab: 'lab' },
+  'timeline-heading': { tab: 'history' },
   'patient-results': { tab: 'history' },
   followups: { tab: 'history', focus: 'followups-heading' },
   'demographics-heading': { tab: 'history' },
@@ -42,8 +43,8 @@ export function patientTarget({ search, hash }: { search: string; hash: string }
   const link = Object.hasOwn(SECTION_LINKS, named) ? SECTION_LINKS[named] : undefined;
   if (link) {
     if (!allowed.includes(link.tab)) return { tab: 'medications', section: null };
-    // A named follow-up brings itself into view: its form is what the link opened, not the list.
-    return { tab: link.tab, section: named === 'followups' && params.has('followup') ? null : (link.focus ?? named) };
+    // An incoming named follow-up focuses itself on load. The in-chart shortcut must also refocus a previously mounted entry.
+    return { tab: link.tab, section: named === 'followups' && params.has('followup') && !params.has('tab') ? null : (link.focus ?? named) };
   }
   if (params.has('tab')) {
     const chosen = PATIENT_TABS.find((tab) => tab === params.get('tab'));

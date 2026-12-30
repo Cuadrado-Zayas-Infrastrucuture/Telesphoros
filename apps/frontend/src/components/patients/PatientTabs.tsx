@@ -1,5 +1,6 @@
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { type ReactNode, useId, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { PatientDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { CLINICAL_READ_ROLES, WRITER_ROLES } from '@/auth/roles';
@@ -13,9 +14,12 @@ import { MedicationsSection } from '@/components/patients/MedicationsSection';
 import { PatientClinicalSections } from '@/components/patients/PatientClinicalSections';
 import { type PatientExport, PatientExportMenu } from '@/components/patients/PatientExportMenu';
 import { PatientLabOrdersSection } from '@/components/patients/PatientLabOrdersSection';
+import { PatientNavigation } from '@/components/patients/PatientNavigation';
 import { PatientOverdueFollowups } from '@/components/patients/PatientOverdueFollowups';
 import { PatientTimeline } from '@/components/patients/PatientTimeline';
+import { Button } from '@/components/ui/Button';
 import { Disclosure } from '@/components/ui/Disclosure';
+import { useElementWidth } from '@/hooks/useElementWidth';
 import { useGenomicProfile } from '@/hooks/useGenomicProfile';
 import { useSectionFocus } from '@/hooks/useSectionFocus';
 import type { DemographicsRead } from '@/lib/patientDemographics';
@@ -35,7 +39,9 @@ export function PatientTabs({
   version,
   onViewVersion,
   onSaved,
+  children,
 }: {
+  children: ReactNode;
   patient: PatientDto;
   read: DemographicsRead | { kind: 'unknown' };
   version: number | undefined;
@@ -78,17 +84,15 @@ export function PatientTabs({
     exportButton.current?.focus();
   };
 
-  const tabButtons = useRef(new Map<PatientTab, HTMLButtonElement>());
-  const labels: Record<PatientTab, string> = { medications: words.tabMedications, genes: words.tabGenes, lab: words.tabLab, history: words.tabHistory };
-  // Choosing a tab replaces the address instead of adding to the history, so Back still leaves the patient.
-  const choose = (tab: PatientTab) => void navigate({ search: withTab(location.search, tab) }, { replace: true });
-  const onTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
-    const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    choose(tabs[next]!);
-    tabButtons.current.get(tabs[next]!)?.focus();
+  const [workspace, width] = useElementWidth<HTMLDivElement>();
+  // Measure the chart itself: the global sidebar can be dragged wider or collapsed.
+  const wide = width >= 928;
+  // A tab chosen from the sticky rail should start at the top of the chart. Back still leaves this patient.
+  const choose = (tab: PatientTab) => {
+    if (workspace.current && workspace.current.getBoundingClientRect().top < 0) workspace.current.scrollIntoView({ block: 'start' });
+    void navigate({ search: withTab(location.search, tab) }, { replace: true });
   };
+  const profileReady = profile.read?.kind === 'loaded' && !profile.failed;
 
   const medications = <MedicationsSection patientId={patient.id} canWrite={clinician && !held} onChanged={profile.refresh} />;
   const panels: Record<PatientTab, () => ReactNode> = {
@@ -135,43 +139,34 @@ export function PatientTabs({
 
   return (
     <GenomicGlossary>
-      <div className="flex flex-col gap-6">
-        {canReadResults && !held && <PatientOverdueFollowups patientId={patient.id} />}
-        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-border">
-          <div role="tablist" aria-label={words.tabsLabel} className="flex flex-wrap">
-            {tabs.map((tab, index) => {
-              const selected = tab === target.tab;
-              return (
-                <button
-                  key={tab}
-                  ref={(element) => {
-                    if (element) tabButtons.current.set(tab, element);
-                    else tabButtons.current.delete(tab);
-                  }}
-                  id={`${id}-tab-${tab}`}
-                  role="tab"
-                  type="button"
-                  aria-selected={selected}
-                  aria-controls={`${id}-panel-${tab}`}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => choose(tab)}
-                  onKeyDown={(event) => onTabKeyDown(index, event)}
-                  className={`-mb-px min-h-control border-b-2 px-3 text-sm font-medium ${selected ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-                >
-                  {labels[tab]}
-                </button>
-              );
-            })}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-y border-divider bg-panel px-3 py-2 sm:px-4">
+        {children}
+        {profileReady && (
+          <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+            {!held && (
+              <Button variant="outline" size="sm" asChild>
+                <Link replace to={{ search: withTab(location.search, 'medications'), hash: '#genomic-check-heading' }}>
+                  <Search aria-hidden="true" className="size-4" />
+                  {words.checkMedicine}
+                </Link>
+              </Button>
+            )}
+            <PatientExportMenu buttonRef={exportButton} canHandover={canReadResults && !held} onChoose={setExporting} />
           </div>
-          {profile.read?.kind === 'loaded' && !profile.failed && <PatientExportMenu buttonRef={exportButton} canHandover={canReadResults && !held} onChoose={setExporting} />}
+        )}
+      </div>
+      {canReadResults && !held && <PatientOverdueFollowups patientId={patient.id} />}
+      <div ref={workspace} className={wide ? 'flex items-start gap-5' : 'flex flex-col gap-3'}>
+        <PatientNavigation onChoose={choose} id={id} tabs={tabs} active={target.tab} wide={wide} held={held} canReadResults={canReadResults} />
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {exporting === 'consult' && profile.read?.kind === 'loaded' && <GenomicConsultExportPanel profile={profile.read.profile} onClose={closeExport} />}
+          {exporting === 'handover' && canReadResults && !held && <HandoverExportPanel patientId={patient.id} onClose={closeExport} />}
+          {tabs.map((tab) => (
+            <div key={tab} role="tabpanel" id={`${id}-panel-${tab}`} aria-labelledby={`${id}-tab-${tab}`} hidden={tab !== target.tab} className="flex flex-col gap-4">
+              {visited.includes(tab) && panels[tab]()}
+            </div>
+          ))}
         </div>
-        {exporting === 'consult' && profile.read?.kind === 'loaded' && <GenomicConsultExportPanel profile={profile.read.profile} onClose={closeExport} />}
-        {exporting === 'handover' && canReadResults && !held && <HandoverExportPanel patientId={patient.id} onClose={closeExport} />}
-        {tabs.map((tab) => (
-          <div key={tab} role="tabpanel" id={`${id}-panel-${tab}`} aria-labelledby={`${id}-tab-${tab}`} hidden={tab !== target.tab} className="flex flex-col gap-6">
-            {visited.includes(tab) && panels[tab]()}
-          </div>
-        ))}
       </div>
     </GenomicGlossary>
   );
