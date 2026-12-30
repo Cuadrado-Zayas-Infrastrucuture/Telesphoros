@@ -32,6 +32,21 @@ require('./run.cjs')(async (browser) => {
       console.log(width, id, state);
       check(!state.overflow && state.actions > 0, 'V' + id + ' did not fit or has no actions');
       check(errors.length === 0, 'V' + id + ' browser error or external request');
+      if (width === 1280) {
+        // Some feature links open a modal. Exercise settings on the default workspace.
+        if (target.includes('#')) {
+          await page.goto(url);
+          await page.goto(new URL(target.split('#')[0], url).href);
+        }
+        await page.locator('#profile').click();
+        const label = '<em>Example</em>';
+        await page.locator('#role').evaluate((select, text) => {
+          select.selectedOptions[0].textContent = text;
+          select.selectedOptions[0].value = text;
+        }, label);
+        await page.locator('#done').click();
+        check((await page.locator('#profile').textContent()).includes(label), 'V' + id + ' role stays literal text');
+      }
       runs++;
     }
     await page.goto(new URL('Compare.html', url).href);

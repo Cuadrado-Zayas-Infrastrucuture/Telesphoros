@@ -37,7 +37,8 @@ function groups(){
 function draw(){
  const allowed=['Clinician','Reviewer','Reader'].includes(role)
  syncAid()
- $('profile').innerHTML=ico('UserRound')+role+ico('ChevronDown')
+ $('profile').innerHTML=ico('UserRound')+'<span></span>'+ico('ChevronDown')
+ $('profile').querySelector('span').textContent=role
  $('profile').setAttribute('aria-label',role+' — Sketch settings')
  const admin=role==='Admin'
  $('admin').hidden=!admin

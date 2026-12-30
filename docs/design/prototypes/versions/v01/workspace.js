@@ -20,7 +20,8 @@ const item=(i,u=0)=>{
 const search=(id,label,placeholder)=>'<label class="search">'+ico('Search')+'<input autocomplete="off" type="search" id="'+id+'" aria-label="'+label+'" placeholder="'+placeholder+'"></label>'
 function draw(){
  const allowed=role!=='Admin'&&role!=='Identity on hold'
- $('profile').innerHTML=ico('UserRound')+role+ico('ChevronDown')
+ $('profile').innerHTML=ico('UserRound')+'<span></span>'+ico('ChevronDown')
+ $('profile').querySelector('span').textContent=role
  $('profile').setAttribute('aria-label',role+' · Sketch settings')
  $('tabs').hidden=!allowed
  $('patient').innerHTML=allowed?'<div class="avatar" aria-hidden="true">ER</div><div><h1>Elena Rivera</h1><div class="meta"><span>64 years</span><span>Female</span><span>Born May 8, 1962</span><span>DEMO-0042</span></div></div><div class="spacer"></div><button class="primary" id="check">'+ico('Search')+'Check a new medicine</button>':'<h1>Patient workspace</h1>'

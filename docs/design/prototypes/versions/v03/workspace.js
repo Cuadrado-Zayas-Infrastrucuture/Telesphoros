@@ -35,7 +35,8 @@ function groups(){
 }
 function draw(){
  const allowed=['Clinician','Reviewer','Reader'].includes(role)
- $('profile').innerHTML=ico('UserRound')+role+ico('ChevronDown')
+ $('profile').innerHTML=ico('UserRound')+'<span></span>'+ico('ChevronDown')
+ $('profile').querySelector('span').textContent=role
  $('profile').setAttribute('aria-label',role+' · Sketch settings')
  $('nav').hidden=!allowed
  $('patient').innerHTML=allowed?'<div class="avatar" aria-hidden="true">ER</div><div><h1>Elena Rivera</h1><div class="meta"><span>64 years</span><span>Female</span><span>Born May 8, 1962</span><span>DEMO-0042</span></div></div><div class="spacer"></div><button class="outline" id="check">'+ico('Search')+'Check a new medicine</button>':'<h1>Patient workspace</h1>'
