@@ -1,4 +1,6 @@
-# Clinical-context-required hold reason (2026-12-30)
+# Clinical-context-required hold reason
+
+Date: 2026-12-30
 
 ## Summary
 
