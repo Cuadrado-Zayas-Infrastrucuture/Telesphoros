@@ -163,7 +163,7 @@ describe('synthetic CDS Hooks 2.0 router (isolated smart-pilot)', () => {
     // Missing context -> fail-closed hold card with zero leaked wording
     const missingCtx = await request(app).post('/cds-services/telesphoros-pgx-order-select').set('Host', HOST).send(makeOrderSelectBody()).expect(200);
     expect(missingCtx.body.cards).toHaveLength(1);
-    expect(missingCtx.body.cards[0].detail).toContain('knowledge-gap');
+    expect(missingCtx.body.cards[0].detail).toContain('clinical-context-required');
     expect(missingCtx.body.cards[0].detail).not.toContain('Synthetic PCI');
     expect(missingCtx.body.cards[0].detail).not.toContain('Synthetic Stroke');
 
