@@ -1295,9 +1295,9 @@ describe('clinical-context-required reason down guard as the non-superuser migra
         await c.query("DELETE FROM evaluation_results WHERE reason_code = 'clinical-context-required'");
       });
       await insert('knowledge-gap', 'held');
-      expect(await migrateDown(f.migrator, 1)).toEqual(['0087']);
+      expect(await migrateDown(f.migrator, 1)).toEqual(['0088']);
       await expect(insert('clinical-context-required', 'held')).rejects.toThrow(/evaluation_results_reason|evaluation_results_shape/);
-      expect(await migrateUp(f.migrator)).toEqual(['0087', ...above.reverted.slice().reverse()]);
+      expect(await migrateUp(f.migrator)).toEqual(['0088', ...above.reverted.slice().reverse()]);
     } finally {
       await f.drop();
     }
