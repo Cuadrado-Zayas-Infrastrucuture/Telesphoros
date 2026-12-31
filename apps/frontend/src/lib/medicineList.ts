@@ -1,7 +1,8 @@
 import type { Outcome } from '@telesphoros/cpic-schema/vocabulary';
 import type { GenomicCheck } from '@telesphoros/shared-types';
+import type { MedicineDecisions } from '@/hooks/useRecordedDecisions';
 import { LIST_WORDS } from './genomicProfileWords';
-import { checkOutcome, outcomeLabel } from './resultStatus';
+import { checkOutcome, isNoGuidanceOutcome, outcomeLabel } from './resultStatus';
 
 /** One medication on the list. `key` tells two entries of one drug apart and does not change when the list is read again. */
 export interface Medicine {
@@ -36,16 +37,35 @@ export function groupHeading(outcome: string, count: number): string {
   return outcome === 'no-guideline' ? LIST_WORDS.noGuidelineGroup(count) : outcomeLabel(outcome);
 }
 
+function recorded(check: GenomicCheck, decided: ReadonlySet<string>) {
+  const shown = check.results.filter((result) => result.outcome === 'shown');
+  return shown.length > 0 && shown.every((result) => decided.has(result.resultId));
+}
+
+/** A mixed result can belong to both filters. Its hold must stay discoverable even after a decision. */
+export function medicineFilters(medicine: Medicine, decisions: MedicineDecisions) {
+  const { check } = medicine;
+  const outcome = checkOutcome(check);
+  return {
+    all: true,
+    guidance: outcome === 'shown',
+    pending: check.results.some((result) => result.outcome === 'shown' && decisions.pending.has(result.resultId)),
+    held: outcome === 'held' || check.results.some((result) => result.outcome === 'held'),
+    noGuidance: isNoGuidanceOutcome(outcome),
+    recorded: recorded(check, decisions.decided),
+  };
+}
+export type MedicineFilter = keyof ReturnType<typeof medicineFilters>;
+
 /** What the list says about a medicine before it is opened (CW-4). `decided` holds the results a decision is known to be recorded on. */
 export function medicineLines(check: GenomicCheck, decided: ReadonlySet<string>): string[] {
-  const shown = check.results.filter((result) => result.outcome === 'shown');
   const notices = (check.contextNotices?.length ?? 0) + (check.candidateNotices?.length ?? 0);
   return [
     ...(checkOutcome(check) !== 'held' && check.results.some((result) => result.outcome === 'held') ? [LIST_WORDS.alsoHeld] : []),
     ...(notices > 0 ? [LIST_WORDS.canChange] : []),
     ...(check.conflict ? [LIST_WORDS.disagree] : []),
     ...(check.knowledgeChanged ? [LIST_WORDS.changed] : []),
-    ...(shown.length > 0 && shown.every((result) => decided.has(result.resultId)) ? [LIST_WORDS.decided] : []),
+    ...(recorded(check, decided) ? [LIST_WORDS.decided] : []),
   ];
 }
 

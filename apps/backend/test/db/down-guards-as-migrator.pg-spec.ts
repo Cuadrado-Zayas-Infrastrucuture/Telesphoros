@@ -7,7 +7,7 @@ import { EvaluationRequestsService } from '../../src/lab-reports/evaluation-requ
 import { EvaluationRequestsRepository } from '../../src/storage/postgres/evaluation-requests.repository';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
 import { PostgresPatientFollowupsRepository } from '../../src/storage/postgres/patient-followups.repository';
-import { PostgresPatientMedicationsRepository } from '../../src/storage/postgres/patient-medications.repository';
+import { insertMedication, PostgresPatientMedicationsRepository } from '../../src/storage/postgres/patient-medications.repository';
 import { PostgresPatientDemographicsRepository } from '../../src/storage/postgres/patient-demographics.repository';
 import { sealField } from '../../src/patient-demographics/identity-crypto';
 import { PostgresResultRendersRepository } from '../../src/storage/postgres/result-renders';
@@ -831,6 +831,61 @@ describe('down-migration guards, run as the migrator login (owner of the tables,
       expect(await migrateDown(f.migrator, 1)).toEqual([through.reverted.at(-1)]);
       expect((await stillForced(f.migrator)).every((t) => t.f)).toBe(true);
     } finally {
+      await f.drop();
+    }
+  });
+});
+
+describe('EHR provenance down guard as the non-superuser migrator', () => {
+  it('preserves imported medication evidence hidden by forced row security', async () => {
+    const f = await fixture();
+    const connection = new TestDatabase({ url: f.app, ssl: 'disable' });
+    try {
+      const above = revertAbove('ehr_medication_origin');
+      if (above.steps) await migrateDown(f.migrator, above.steps);
+      const { patientId } = await seedLabReport(f.admin, tenant);
+      const linkId = randomUUID();
+      const actor = 'SYN-clinician';
+      await connection.withTenant(
+        tenant,
+        async (client) => {
+          await client.query("INSERT INTO patient_identifiers (id,tenant_id,patient_id,system,value_digest,created_by) VALUES ($1,$2,$3,'ehr-r4',$4,$5)", [
+            linkId,
+            tenant,
+            patientId,
+            randomBytes(32),
+            actor,
+          ]);
+          await insertMedication(
+            client,
+            new PostgresLedgerRecordsRepository(connection),
+            tenant,
+            actor,
+            {
+              id: randomUUID(),
+              entryId: randomUUID(),
+              patientId,
+              name: 'syn-ingredient',
+              requestHash: hash,
+              input: { requestId: randomUUID(), rxcui: '991001', listVersion: hash, status: 'active', startMonth: null, stopMonth: null, source: 'clinician-entered' },
+            },
+            { linkId, orderDigest: randomBytes(32), requestId: randomUUID(), exportedAt: '2026-12-20T14:00:00Z', version: 1 },
+          );
+        },
+        { actor },
+      );
+      expect((await f.migrator.query('SELECT ehr_link_id FROM patient_medications WHERE tenant_id=$1', [tenant])).rows).toEqual([]);
+      await expect(migrateDown(f.migrator, 1)).rejects.toThrow(/Cannot remove EHR provenance/);
+      expect((await f.migrator.query("SELECT relforcerowsecurity AS forced FROM pg_class WHERE relname='patient_medications'")).rows).toEqual([{ forced: true }]);
+      await connection.withTenant(
+        tenant,
+        async (client) => {
+          expect((await client.query('SELECT ehr_link_id FROM patient_medications WHERE tenant_id=$1', [tenant])).rows).toEqual([{ ehr_link_id: linkId }]);
+        },
+        { actor },
+      );
+    } finally {
+      await connection.onModuleDestroy();
       await f.drop();
     }
   });

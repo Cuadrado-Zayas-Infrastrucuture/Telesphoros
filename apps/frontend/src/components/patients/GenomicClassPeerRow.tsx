@@ -9,7 +9,7 @@ import { GenomicResultLayers } from '@/components/patients/GenomicResultLayers';
 import { GlossaryTerm } from '@/components/patients/GlossaryTerm';
 import { SIGNED_ASSESSMENT_SCOPE, SignedKnowledgeLabel, usesSignedKnowledge } from '@/components/SignedKnowledgeLabel';
 import { Button } from '@/components/ui/Button';
-import { checkSentence, CLASS_MATRIX_WORDS, conflictLine, geneValue, noticeEvidenceOf, PROFILE_WORDS } from '@/lib/genomicProfileWords';
+import { checkSentence, CLASS_MATRIX_WORDS, LIST_WORDS, conflictLine, geneValue, noticeEvidenceOf, PROFILE_WORDS } from '@/lib/genomicProfileWords';
 import { requestOpenHelp } from '@/lib/helpEvents';
 import { HELP_WORDS } from '@/lib/helpWords';
 import { formatCheckBasis } from '@/lib/pgxBasisText';
@@ -28,7 +28,17 @@ const COPY_FEEDBACK_MS = 1800;
  * Spec 056 Slice 3: one peer drug comparison row inside `By clinical class`. Displays stored CPIC guidance (or explicit `Not evaluated in
  * stored reports`), gene basis / `Not tested` gaps, Spec 045 context/candidate modifier notices, expandable evidence, and clipboard copy.
  */
-export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: GenomicClassPeer; genes: readonly GenomicGene[]; modifiersLoaded: boolean }) {
+export function GenomicClassPeerRow({
+  peer,
+  genes,
+  modifiersLoaded,
+  comparison = false,
+}: {
+  peer: GenomicClassPeer;
+  genes: readonly GenomicGene[];
+  modifiersLoaded: boolean;
+  comparison?: boolean;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -70,20 +80,14 @@ export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: Ge
             <h4 id={`${id}-name`} className="text-base font-semibold wrap-anywhere">
               {peer.displayName}
             </h4>
-            <span
-              className={
-                peer.isActiveMedication
-                  ? 'rounded border border-primary bg-muted px-2 py-0.5 text-xs font-semibold text-primary'
-                  : 'rounded border border-divider bg-surface px-2 py-0.5 text-xs font-medium text-muted-foreground'
-              }
-            >
+            <span className={peer.isActiveMedication ? 'text-sm font-medium text-primary' : 'text-sm text-muted-foreground'}>
               {peer.isActiveMedication ? CLASS_MATRIX_WORDS.currentBadge : CLASS_MATRIX_WORDS.peerBadge}
             </span>
           </div>
           {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className={comparison ? 'grid gap-3' : 'grid gap-3 md:grid-cols-3'}>
           <div className="flex flex-col gap-1.5 text-sm">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{CLASS_MATRIX_WORDS.statusHeading}</p>
             {check ? (
@@ -103,6 +107,7 @@ export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: Ge
                     </button>
                   )}
                 </div>
+                {check.word !== 'held' && check.results.some((r) => r.outcome === 'held') && <p className="font-medium text-warning">{LIST_WORDS.alsoHeld}.</p>}
                 {sentence && (
                   <p className="text-foreground">
                     {sentence.message}
@@ -183,7 +188,7 @@ export function GenomicClassPeerRow({ peer, genes, modifiersLoaded }: { peer: Ge
         {check && open && (
           <div id={`${id}-details`} className="flex flex-col gap-4 border-t border-divider pt-3 text-sm">
             {check.results.map((result) => (
-              <GenomicResultLayers key={result.resultId} result={result} genes={genes} knowledgeChanged={check.knowledgeChanged} />
+              <GenomicResultLayers evidenceOnly={comparison} key={result.resultId} result={result} genes={genes} knowledgeChanged={check.knowledgeChanged} />
             ))}
             <GenomicNoticeEvidence items={notices} />
           </div>

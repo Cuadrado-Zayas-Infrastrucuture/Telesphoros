@@ -37,6 +37,13 @@ export class IdentifierDigest {
     return key;
   }
 
+  /** FHIR logical identifiers are case sensitive, unlike clinic identifiers. */
+  resource(tenant: string, endpoint: string, kind: 'Patient' | 'MedicationRequest', id: string): Buffer {
+    return createHmac('sha256', this.keyFor(tenant))
+      .update(JSON.stringify(['ehr-r4', endpoint, kind, id]))
+      .digest();
+  }
+
   /** The 32-byte digest stored in `patient_identifiers.value_digest`. */
   digest(tenantId: string, system: string, value: string): Buffer {
     return createHmac('sha256', this.keyFor(tenantId)).update(system).update('\u0000').update(this.normalize(value)).digest();

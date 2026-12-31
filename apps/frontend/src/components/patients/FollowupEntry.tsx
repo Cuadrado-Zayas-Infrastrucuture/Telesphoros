@@ -54,7 +54,7 @@ export function FollowupEntry({
   const canDocument = roles.includes('clinician') && !!entry?.next;
   return (
     <section id="followups" aria-label="Selected follow-up" className="flex flex-col gap-4 border-t border-border pt-6">
-      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">
+      <h2 id="followups-heading" ref={heading} tabIndex={-1} className="text-lg font-semibold">
         Follow-up
       </h2>
       {!canonical ? (

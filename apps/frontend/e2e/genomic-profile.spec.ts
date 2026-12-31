@@ -129,7 +129,12 @@ async function openPatientPage(page: Page, label: string) {
 }
 
 /** Signs in, creates a synthetic patient, serves its profile from the fixture and opens its page. */
-async function openProfile(page: Page, colorScheme: 'light' | 'dark', serve: (patientId: string) => unknown = profileFor, summary = '1 of 1 current medication has guidance to review') {
+async function openProfile(
+  page: Page,
+  colorScheme: 'light' | 'dark',
+  serve: (patientId: string) => unknown = profileFor,
+  summary = '1 of 1 current medication has guidance to review',
+) {
   await page.emulateMedia({ colorScheme });
   const patient = await signInWithPatient(page);
   // The API is another origin than the app, so the browser reads a fulfilled response only with the CORS headers the real API would send.
@@ -377,5 +382,144 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(back).toBeHidden();
     }
     expect(page.url()).not.toContain('syn-medicine');
+  });
+}
+
+test('Review next navigates within pending medications without recording decisions or changing the address', async ({ page }, info) => {
+  let patientId = '';
+  await page.route('**/api/v1/evaluations?*', async (route) => {
+    const results = twentyMedicines(patientId).medications.flatMap((medicine) =>
+      medicine.results.filter((result) => result.outcome === 'shown').map((result) => ({ id: result.resultId, drug: medicine.name })),
+    );
+    const data = [
+      {
+        id: EVALUATION,
+        reportId: REPORT,
+        patientId,
+        captureId: null,
+        acceptance: null,
+        disposition: 'evaluated',
+        holdCode: null,
+        hold: null,
+        knowledgeSetId: 'a'.repeat(64),
+        engineVersion: 'sha256-abcdef012345',
+        scope: 'synthetic-structured-assessment',
+        clinicalUse: 'not-approved',
+        state: 'active',
+        supersededBy: null,
+        current: true,
+        geneStates: [],
+        corrections: [],
+        advisory: { activeDisputes: 0, patientLink: 'verified', knowledge: { evaluatedWith: 'set', loadedNow: 'set', status: 'same' } },
+        actionable: false,
+        createdAt: '2026-11-04T12:00:00.000Z',
+        results: results.map((item, ordinal) => ({
+          ...item,
+          ordinal,
+          genes: ['GENEA'],
+          outcome: 'shown',
+          reasonCode: null,
+          strength: 'Strong',
+          citation: null,
+          recommendationText: '[Synthetic recommendation text]',
+          implication: null,
+          geneEvidence: null,
+        })),
+      },
+    ];
+    await route.fulfill({ json: { data, meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 } } });
+  });
+  await page.route('**/api/v1/evaluation-results/*/clinician-decisions', async (route) => {
+    const resultId = new URL(route.request().url()).pathname.split('/').at(-2)!;
+    await route.fulfill({
+      json: {
+        resultId,
+        evaluationId: EVALUATION,
+        patientId,
+        basis: ['active'],
+        headEntryId: null,
+        currentDecisionId: null,
+        entries: [],
+        clinicalUse: 'not-approved',
+        actionable: false,
+      },
+    });
+  });
+  await openProfile(
+    page,
+    'light',
+    (id) => {
+      patientId = id;
+      return twentyMedicines(id);
+    },
+    '5 of 20 current medications have guidance to review',
+  );
+  const root = section(page);
+  const next = root.getByRole('button', { name: 'Review next' });
+  await expect(next).toBeEnabled();
+  const url = page.url();
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (!['OPTIONS', 'HEAD', 'GET'].includes(req.method())) writes.push(req.method());
+  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: info.outputPath('review.png') });
+  await openMedicine(page, 'syn-medicine-01');
+  await next.press('Enter');
+  await expect(root.getByRole('heading', { name: 'syn-medicine-05' })).toBeFocused();
+  await expect(root.getByRole('link', { name: /Record a decision/ })).toBeVisible();
+  expect(await sideways(page)).toBe(false);
+  expect(await sectionViolations(page)).toEqual([]);
+  await page.screenshot({ path: info.outputPath('next.png') });
+  await next.click();
+  await expect(root.getByRole('heading', { name: 'syn-medicine-09' })).toBeFocused();
+  if (page.viewportSize()!.width < 1024) {
+    await root.getByRole('button', { name: 'All medications', exact: true }).click();
+    await expect(root.getByRole('button', { name: /^syn-medicine-09/ })).toBeFocused();
+  }
+  await root.getByLabel('Filter medications').selectOption('held');
+  await expect(next).toHaveCount(0);
+  await root.getByRole('searchbox', { name: 'Find medication' }).fill('medicine-10');
+  await expect(root.getByRole('button', { name: 'syn-medicine-10', exact: true })).toBeVisible();
+  await root.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(root.getByText('5 pending')).toBeVisible();
+  expect(page.url()).toBe(url);
+  expect(writes).toEqual([]);
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`prescribing review in ${theme}: optional checks do not write, hide evidence or block the original decision`, async ({ page }) => {
+    await openProfile(page, theme);
+    const medicine = await openMedicine(page, 'simvastatin');
+    const url = page.url();
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method())) writes.push(r.method());
+    });
+    const open = medicine.getByRole('button', { name: 'Compare alternatives' });
+    await open.press('Enter');
+    const panel = section(page).getByRole('region', { name: 'Prescribing review' });
+    await expect(panel.getByRole('heading', { name: 'Prescribing review' })).toBeFocused();
+    const record = panel.getByRole('link', { name: /Record a decision/ });
+    await expect(record).toHaveAttribute('href', new RegExp(`\\?result=${RESULT}$`));
+    await panel.getByRole('button', { name: /rosuvastatin/ }).click();
+    await expect(panel.getByText('Not evaluated in stored reports')).toBeVisible();
+    await expect(panel.getByText(/Missing or unresolved gene findings: ABCG2/)).toBeVisible();
+    await panel.getByRole('checkbox', { name: /Indication/ }).check();
+    await expect(panel.getByText('1 of 4 reviewed')).toBeVisible();
+    await panel.getByRole('button', { name: 'Why, and the evidence' }).click();
+    await expect(panel.getByText('Table 2, Synthetic Poor')).toBeVisible();
+    expect(await sideways(page)).toBe(false);
+    expect(await sectionViolations(page)).toEqual([]);
+    await panel.getByRole('button', { name: 'Back to medication' }).click();
+    await expect(open).toBeFocused();
+    await open.click();
+    await expect(panel.getByText('0 of 4 reviewed')).toBeVisible();
+    expect(page.url()).toBe(url);
+    expect(writes).toEqual([]);
+    await record.click();
+    await expect(page).toHaveURL(new RegExp(`\\?result=${RESULT}$`));
+    await expect(page.getByRole('region', { name: 'Recorded results' })).toBeVisible();
+    expect(writes).toEqual([]);
   });
 }

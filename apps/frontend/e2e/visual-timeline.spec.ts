@@ -61,6 +61,8 @@ const report = {
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`History keeps its list and opens visual events by keyboard in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
+    const identified = colorScheme === 'light';
+    const eventCount = identified ? 6 : 5;
     let reads = 0;
     await page.route('**/api/v1/**', async (route) => {
       const url = new URL(route.request().url());
@@ -71,7 +73,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
       };
       if (route.request().method() !== 'GET') return route.continue();
       if (path === `/patients/${patientId}`) return serve({ id: patientId, label: 'SYN-004', createdAt: at(1), updatedAt: at(1) });
-      if (path === `/patients/${patientId}/demographics`) return serve({ error: { details: [{ reason: 'no-demographics' }] } }, 404);
+      if (path === `/patients/${patientId}/demographics`) {
+        if (!identified) return serve({ error: { details: [{ reason: 'no-demographics' }] } }, 404);
+        const version = { version: 1, createdBy: base.createdBy, createdAt: at(2), sex: 'female', birthYear: 1962, ethnicity: null };
+        return serve({ ...base, ...version, givenName: 'Elena', familyName: 'Rivera', dateOfBirth: '1962-05-08', ageYears: 64, versions: [version] });
+      }
+      if (path === `/patients/${patientId}/genomic-profile`)
+        return serve({ patientId, clinicalUse: 'not-approved', capped: false, genes: [], awaitingLinkReview: [], medications: [], check: null });
       if (path === `/patients/${patientId}/medications`) return serve({ items: [medication] });
       if (path === `/patients/${patientId}/followups`) {
         const thread = url.searchParams.get('threadId');
@@ -83,6 +91,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           counts: { overdue: 0, today: 0, upcoming: 1, unassigned: 0 },
         });
       }
+      if (path === '/followups/availability') return serve({ recording: identified ? 'enabled' : 'paused' });
       if (path === '/reports') return serve({ data: [report], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } });
       if (path === `/reports/${reportId}/patient-link`) return serve({ error: { code: 'PIPELINE_DISABLED', message: 'Off' } }, 503);
       if (path === '/evaluations') return serve({ data: [], meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 } });
@@ -91,9 +100,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await signInAs(page, 'alice', `/patients/${patientId}?tab=history`);
     const timeline = page.getByRole('region', { name: 'Timeline' });
     const list = timeline.getByRole('list');
-    await expect(list.getByRole('listitem')).toHaveCount(5);
+    await expect(list.getByRole('listitem')).toHaveCount(eventCount);
     await expect(timeline.getByRole('alert')).toHaveCount(0);
     await timeline.screenshot({ path: test.info().outputPath('list-history.png') });
+    await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+    const tabs = page.getByRole('tablist', { name: 'Patient record' });
+    const vertical = (page.viewportSize()?.width ?? 0) >= 1280;
+    await expect(tabs).toHaveAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
+    if (identified) {
+      const banner = page.getByRole('group', { name: 'Patient identity' });
+      const fontSize = (element: Element) => parseFloat(getComputedStyle(element).fontSize);
+      expect(await banner.getByText('SYN-004').evaluate(fontSize)).toBeLessThan(await banner.getByText('Elena Rivera').evaluate(fontSize));
+    }
     const baseline = reads;
     const visual = timeline.getByRole('button', { name: 'Visual' });
     await visual.focus();
@@ -104,17 +122,33 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await axeViolations(page)).toEqual([]);
     await timeline.screenshot({ path: test.info().outputPath('visual-history.png') });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: test.info().outputPath('workspace.png') });
     const earlier = timeline.getByRole('button', { name: 'Earlier dates' });
     const medicine = timeline.getByRole('button', { name: /Medication added/ });
     for (let i = 0; i < 4 && !(await medicine.count()); i++) await earlier.click();
     await medicine.press('Space');
     await expect(timeline.getByRole('link', { name: /Medication added/ })).toHaveAttribute('href', /#medications-heading$/);
     await timeline.getByRole('button', { name: 'List' }).click();
-    await expect(list.getByRole('listitem')).toHaveCount(5);
+    await expect(list.getByRole('listitem')).toHaveCount(eventCount);
     expect(reads).toBe(baseline);
     await visual.click();
-    await page.getByRole('tab', { name: 'Medications' }).click();
-    await page.getByRole('tab', { name: 'History' }).click();
+    const history = tabs.getByRole('tab', { name: 'History' });
+    await history.press(vertical ? 'ArrowDown' : 'ArrowRight');
+    await expect(tabs.getByRole('tab', { name: 'Medications' })).toBeFocused();
+    const shortcuts = page.getByRole('navigation', { name: 'Patient shortcuts' });
+    await shortcuts.getByRole('link', { name: 'Follow-ups' }).click();
+    await expect(page.locator('#followups-heading')).toBeFocused();
+    await shortcuts.getByRole('link', { name: 'Timeline' }).click();
+    await expect(page.locator('#timeline-heading')).toBeFocused();
+    await expect(history).toHaveAttribute('aria-selected', 'true');
     await expect(visual).toHaveAttribute('aria-pressed', 'true');
+    await timeline.getByRole('link', { name: /Follow-up documented/ }).click();
+    const entry = page.getByRole('region', { name: identified ? 'Selected follow-up' : 'Follow-up', exact: true });
+    await expect(entry).toBeVisible();
+    await tabs.getByRole('tab', { name: 'Medications' }).click();
+    await shortcuts.getByRole('link', { name: 'Follow-ups' }).click();
+    await expect(entry.getByRole('heading', { name: 'Follow-up', exact: true })).toBeFocused({ timeout: 2000 });
+    await expect(page).toHaveURL(/followup=.*#followups/);
   });
 }

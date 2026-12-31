@@ -40,14 +40,16 @@ const VALUE: PatientDemographicsDto = {
 
 describe('PatientBanner', () => {
   it('shows name, date of birth, exact age and sex', () => {
-    render(<PatientBanner value={VALUE} />);
+    render(<PatientBanner label="SYN-004" value={VALUE} />);
     const banner = within(screen.getByRole('group', { name: 'Patient identity' }));
     expect(banner.getByText('Zzyzx-Synthetic Núñez-Testcase')).toBeInTheDocument();
-    expect(banner.getByText(`Born ${onDate('1980-02-29')} · ${exactAge('1980-02-29')} years · Female`)).toBeInTheDocument();
+    expect(banner.getAllByRole('term').map((term) => term.textContent)).toEqual(['Date of birth', 'Age', 'Sex']);
+    expect(banner.getAllByRole('definition').map((fact) => fact.textContent)).toEqual([onDate('1980-02-29'), `${exactAge('1980-02-29')} years`, 'Female']);
   });
   it('leaves out what is not recorded', () => {
-    render(<PatientBanner value={{ ...VALUE, sex: null }} />);
-    expect(screen.getByText(`Born ${onDate('1980-02-29')} · ${exactAge('1980-02-29')} years`)).toBeInTheDocument();
+    render(<PatientBanner label="SYN-004" value={{ ...VALUE, sex: null }} />);
+    expect(screen.getAllByRole('definition').map((fact) => fact.textContent)).toEqual([onDate('1980-02-29'), `${exactAge('1980-02-29')} years`]);
+    expect(screen.queryByText('Sex')).not.toBeInTheDocument();
   });
 });
 
@@ -58,13 +60,14 @@ describe('DemographicsValues (specs/041 D2, D3)', () => {
     vi.setSystemTime(new Date(2026, 3, 11, 12));
     render(
       <>
-        <PatientBanner value={{ ...VALUE, dateOfBirth: '1980-04-12' }} />
+        <PatientBanner label="SYN-004" value={{ ...VALUE, dateOfBirth: '1980-04-12' }} />
         <DemographicsValues value={{ ...VALUE, dateOfBirth: '1980-04-12', ageYears: 46 }} />
       </>,
     );
     // The year rule says 46; the calendar says 45 until tomorrow. Both places say 45.
-    expect(screen.getByText(`Born ${onDate('1980-04-12')} · 45 years · Female`)).toBeInTheDocument();
-    expect(screen.getByText('45 years')).toBeInTheDocument();
+    const banner = within(screen.getByRole('group', { name: 'Patient identity' }));
+    expect(banner.getAllByRole('definition').map((fact) => fact.textContent)).toEqual([onDate('1980-04-12'), '45 years', 'Female']);
+    expect(screen.getAllByText('45 years')).toHaveLength(2);
     expect(screen.queryByText(/one year high/)).not.toBeInTheDocument();
   });
   it('falls back to the year-based age, with its caveat, when the date cannot be read', () => {
@@ -147,7 +150,7 @@ describe('Patient page', () => {
     });
     renderApp(`/patients/${A.id}`, { signedInAs: ['reader'], fetchImpl });
   };
-  it('puts the identity banner under the code when demographics are recorded, and keeps the code as the heading', async () => {
+  it('groups the identity with the code when demographics are recorded, and keeps the code as the heading', async () => {
     open(json(VALUE));
     const banner = within(await screen.findByRole('group', { name: 'Patient identity' }));
     expect(banner.getByText('Zzyzx-Synthetic Núñez-Testcase')).toBeInTheDocument();

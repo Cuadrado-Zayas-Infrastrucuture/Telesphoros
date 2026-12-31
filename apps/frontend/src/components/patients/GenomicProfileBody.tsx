@@ -30,24 +30,23 @@ export function GenomicProfileBody({ profile, patientId, visible, showResults }:
   const reading = showResults && !held && visible;
   // One read, for the results on no row below and for which record keeps each decision.
   const stored = usePatientEvaluations(patientId, reading);
-  const decided = useRecordedDecisions(patientId, profile.medications, stored?.kind === 'loaded' ? stored.evaluations : [], reading && stored !== null);
+  const decisions = useRecordedDecisions(patientId, profile.medications, stored, reading);
   const openSandbox = (seed: { stop: string[]; add: string[] }) => {
     setSandbox((current) => ({ key: current.key + 1, ...seed }));
     setSandboxOpen(true);
     sandboxButton.current?.focus();
   };
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <GenomicProfileNotices profile={profile} />
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col">
           <div className="flex items-center gap-1">
-            <h3 id="genomic-medications-heading" className="font-semibold">
-              {PROFILE_WORDS.medicationsHeading}
+            <h3 id="genomic-medications-heading" className="text-sm font-semibold">
+              {summaryLine(profile)}
             </h3>
             <InfoButton label={NOTICE_WORDS.aboutLabel} open={about} controls="genomic-medications-about" onToggle={() => setAbout((value) => !value)} />
           </div>
-          <p>{summaryLine(profile)}</p>
           {profile.medications.length === 0 && (
             <p className="text-sm">
               <Link to="#medications-heading" className="font-medium text-primary underline-offset-2 hover:underline">
@@ -66,7 +65,13 @@ export function GenomicProfileBody({ profile, patientId, visible, showResults }:
             </p>
           )}
         </div>
-        <MedicineBrowser profile={profile} decided={decided} onSimulateStop={(rxcui) => openSandbox({ stop: [rxcui], add: [] })}>
+        <MedicineBrowser
+          visible={visible}
+          profile={profile}
+          decisions={decisions}
+          canReview={showResults && !held}
+          onSimulateStop={(rxcui) => openSandbox({ stop: [rxcui], add: [] })}
+        >
           {showResults && <OtherResults profile={profile} read={stored} />}
         </MedicineBrowser>
       </div>

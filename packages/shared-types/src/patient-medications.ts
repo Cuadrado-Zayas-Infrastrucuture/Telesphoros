@@ -44,6 +44,7 @@ export const patientMedicationDtoSchema = z.strictObject({
   patientId: z.uuid(),
   version: z.number().int().min(1),
   current: z.boolean(),
+  ehrExportedAt: z.iso.datetime().optional(),
   ...fields,
   name: z.string(),
   createdAt: z.iso.datetime(),

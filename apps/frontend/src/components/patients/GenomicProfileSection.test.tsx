@@ -16,11 +16,11 @@ import { GenomicGlossary } from './GenomicGlossary';
 import { GenomicProfileSection } from './GenomicProfileSection';
 
 /** The two tabs that show the profile, reading it once between them and sharing one glossary, as the patient page does. */
-function Profile({ patientId }: { patientId: string }) {
+function Profile({ patientId, showResults = false }: { patientId: string; showResults?: boolean }) {
   const state = useGenomicProfile(patientId);
   return (
     <GenomicGlossary>
-      <GenomicProfileSection patientId={patientId} state={state} />
+      <GenomicProfileSection patientId={patientId} state={state} showResults={showResults} />
       <div data-testid="genes">
         <GenomicGenesSection state={state} />
       </div>
@@ -1176,5 +1176,102 @@ describe('the medicine list', () => {
     expect(list().getByRole('button', { name: /^sertraline/ })).toHaveFocus();
     expect(screen.getByRole('region', { name: LIST_WORDS.regionLabel })).not.toHaveClass('hidden');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Prescribing review', () => {
+  const compare = async (name: string) => {
+    await userEvent.click(within(row(name)).getByRole('button', { name: /Compare alternatives|Prescribing checklist/ }));
+    return within(screen.getByRole('region', { name: 'Prescribing review' }));
+  };
+
+  it('compares only same-class options, scopes answers to the selected option and keeps the current result as the only decision target', async () => {
+    const peer = {
+      rxcui: '301542',
+      name: 'rosuvastatin',
+      displayName: 'rosuvastatin',
+      isActiveMedication: false,
+      evaluatedInStoredReports: false,
+      check: null,
+      genes: ['GENEA', 'GENEX'],
+    };
+    const held = { ...profile.medications[1]!, rxcui: '83367', name: null };
+    serve({
+      ...profile,
+      classComparisons: [
+        {
+          id: 'statins',
+          label: 'Statins',
+          sourceCitation: 'Synthetic source',
+          activeMedicationRxcuis: [SIMVASTATIN],
+          peers: [
+            { ...peer, rxcui: SIMVASTATIN, displayName: 'simvastatin', isActiveMedication: true, check: reviewCheck, evaluatedInStoredReports: true },
+            peer,
+            { ...peer, rxcui: held.rxcui, displayName: 'atorvastatin', check: held, evaluatedInStoredReports: true },
+            { ...peer, rxcui: SERTRALINE, displayName: 'Already active', isActiveMedication: true },
+          ],
+        },
+      ],
+    });
+    render(<Profile patientId={PATIENT} showResults />, { wrapper: MemoryRouter });
+    await screen.findByText('1 of 4 current medications has guidance to review');
+    const panel = await compare('simvastatin');
+    expect(panel.queryByText('Already active')).toBeNull();
+    expect(panel.getByRole('link', { name: DECISION_WORDS.recordHere })).toHaveAttribute('href', '/?result=' + reviewCheck.results[0]!.resultId);
+    await userEvent.click(panel.getByRole('button', { name: /rosuvastatin/ }));
+    expect(panel.getByText('Not evaluated in stored reports')).toBeVisible();
+    expect(panel.getByText(/GENEX:/)).toBeVisible();
+    await userEvent.click(panel.getAllByRole('checkbox')[0]!);
+    expect(panel.getAllByRole('checkbox')[0]).toBeChecked();
+    await userEvent.click(panel.getByRole('button', { name: /atorvastatin/ }));
+    expect(panel.getAllByRole('checkbox')[0]).not.toBeChecked();
+    const alternative = within(panel.getByRole('article', { name: 'atorvastatin' }));
+    await userEvent.click(alternative.getByRole('button', { name: 'Why, and the evidence' }));
+    expect(alternative.queryByRole('link', { name: DECISION_WORDS.recordHere })).toBeNull();
+    expect(panel.getByRole('link', { name: DECISION_WORDS.recordHere })).toHaveAttribute('href', '/?result=' + reviewCheck.results[0]!.resultId);
+    await userEvent.click(panel.getByRole('button', { name: 'Back to medication' }));
+    expect(screen.getByRole('button', { name: 'Compare alternatives' })).toHaveFocus();
+  });
+
+  it('keeps holds in effect after every advisory item is reviewed and clears the checklist on exit', async () => {
+    serve(profile);
+    render(<Profile patientId={PATIENT} showResults />, { wrapper: MemoryRouter });
+    await screen.findByText('1 of 4 current medications has guidance to review');
+    const panel = await compare('sertraline');
+    for (const check of panel.getAllByRole('checkbox')) await userEvent.click(check);
+    await userEvent.click(panel.getByRole('button', { name: 'Why, and the evidence' }));
+    expect(panel.queryByRole('link', { name: DECISION_WORDS.recordHere })).toBeNull();
+    expect(panel.getByText(/No other medication/)).toBeVisible();
+    await userEvent.click(panel.getByRole('button', { name: 'Back to medication' }));
+    const other = await compare('simvastatin');
+    expect(other.getAllByRole('checkbox').every((box) => !(box as HTMLInputElement).checked)).toBe(true);
+  });
+  it('drops answers on tab exit and patient changes, and keeps recording unavailable during an identity hold', async () => {
+    const chart = (data: GenomicProfileDto, visible = true) => (
+      <RecordingHeldContext.Provider value={true}>
+        <GenomicGlossary>
+          <GenomicProfileSection
+            patientId={data.patientId}
+            showResults
+            visible={visible}
+            state={{ read: { kind: 'loaded', profile: data }, failed: false, retry: vi.fn(), refresh: vi.fn() }}
+          />
+        </GenomicGlossary>
+      </RecordingHeldContext.Provider>
+    );
+    const { rerender } = render(chart(profile), { wrapper: MemoryRouter });
+    const panel = await compare('simvastatin');
+    await userEvent.click(panel.getAllByRole('checkbox')[0]!);
+    expect(panel.queryByRole('link', { name: DECISION_WORDS.recordHere })).toBeNull();
+    rerender(chart(profile, false));
+    rerender(chart(profile));
+    const again = await compare('simvastatin');
+    expect(again.getByText('0 of 4 reviewed')).toBeVisible();
+    await userEvent.click(again.getAllByRole('checkbox')[1]!);
+    rerender(chart({ ...profile, patientId: '22222222-2222-4222-8222-222222222223' }));
+    const other = await compare('simvastatin');
+    expect(other.getByText('0 of 4 reviewed')).toBeVisible();
+    await userEvent.click(other.getByRole('button', { name: 'Why, and the evidence' }));
+    expect(other.queryByRole('link', { name: DECISION_WORDS.recordHere })).toBeNull();
   });
 });

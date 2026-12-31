@@ -70,6 +70,7 @@ const relationships: [string, string, string, string][] = [
   // Spec 047: an acknowledgement names the dismiss version and the patient; the trigger checks they agree.
   ['patient_followup_closure_acks_followup_id_fkey', 'patient_followup_closure_acks', 'followup_id', 'patient_followups:id'],
   ['patient_followup_closure_acks_patient_fk', 'patient_followup_closure_acks', 'patient_id,tenant_id', 'patients:id,tenant_id'],
+  ['patient_medications_ehr_link_fk', 'patient_medications', 'ehr_link_id,tenant_id,patient_id', 'patient_identifiers:id,tenant_id,patient_id'],
   ['patient_medications_patient_fk', 'patient_medications', 'patient_id,tenant_id', 'patients:id,tenant_id'],
   ['patient_demographics_patient_fk', 'patient_demographics', 'patient_id,tenant_id', 'patients:id,tenant_id'],
   ['patient_field_keys_patient_fk', 'patient_field_keys', 'patient_id,tenant_id', 'patients:id,tenant_id'],
@@ -342,7 +343,7 @@ const checkNames: Record<string, string> = {
   structured_report_revisions: 'tenant_id_check created_by_check report_sha256_check object_version_check parser_version_check shape',
   structured_finding_reviews: 'tenant_id_check created_by_check report_sha256_check object_version_check source_finding_id_check decision_check reason_code_check reason',
   structured_source_resolutions: 'tenant_id_check created_by_check laboratory_id_check series_id_check revision_check revision_ids_check outcome_check reason_code_check shape',
-  patient_medications: 'tenant_id_len created_by_len version rxcui name list_version status start_month stop_month month_order active_stop source request_hash',
+  patient_medications: 'tenant_id_len created_by_len version rxcui name list_version status start_month stop_month month_order active_stop source request_hash ehr_shape',
   patient_demographics: 'tenant_id_len created_by_len version key_version nonces name_len dob_len sex birth_year ethnicity request_pair request_hash',
   patient_field_keys: 'tenant_id_len created_by_len version wrapped_len provider',
   result_render_events: 'tenant_id_len viewer_len viewer_human viewer_roles seq kind kind_seq measurement rule_version schema_version capability client_times ms',
