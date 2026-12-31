@@ -19,6 +19,7 @@ import { GenomicProfileController } from '../genomic-profile/genomic-profile.con
 import { HealthController } from '../health/health.controller';
 import { MeController } from '../me/me.controller';
 import { MembersController } from '../members/members.controller';
+import { EhrIntakeController } from '../patient-medications/ehr-intake.controller';
 import { PatientMedicationsController } from '../patient-medications/patient-medications.controller';
 import { PatientDemographicsController } from '../patient-demographics/patient-demographics.controller';
 import { PatientIdentifiersController, PatientLinkQuarantineController, ReportPatientLinkController } from '../patient-identity/patient-identity.controller';
@@ -42,6 +43,7 @@ const controllers: Type[] = [
   PatientsController,
   PatientDemographicsController,
   PatientMedicationsController,
+  EhrIntakeController,
   GenomicProfileController,
   ReportsController,
   CapturesController,
@@ -96,7 +98,7 @@ it('inventories every registered production controller and strict input pipe', (
     .filter((file) => String(file).endsWith('.controller.ts'))
     .flatMap((file) => [...readFileSync(resolve(source, String(file)), 'utf8').matchAll(/export class (\w+Controller)\b/g)].map((match) => match[1]));
   expect(controllers.map((c) => c.name).sort()).toEqual(declared.sort());
-  expect(controllers).toHaveLength(34);
+  expect(controllers).toHaveLength(35);
   expect(routes.length).toBeGreaterThan(30);
   for (const { controller, name } of routes) {
     const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, controller, name) ?? {};

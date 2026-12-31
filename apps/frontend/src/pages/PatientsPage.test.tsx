@@ -335,7 +335,11 @@ it('offers EHR intake to clinicians beside manual creation, with no write on ope
   await userEvent.click(await screen.findByRole('link', { name: 'Import from EHR' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Use sample record' }));
   expect(await screen.findByRole('heading', { name: 'Confirm identity' })).toBeVisible();
-  expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  expect(await screen.findByText('Unable to verify this EHR link. Import is on hold.')).toBeVisible();
+  expect(screen.queryByLabelText('Local patient code')).toBeNull();
+  const posts = fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(posts.map(([input]) => String(input))).toEqual(['http://api.test/api/v1/ehr-intake/lookup']);
+  expect(JSON.parse(String(posts[0]![1]?.body))).toEqual({ synthetic: true, endpoint: 'https://synthetic.example/fhir', patient: 'ExampleA' });
   await userEvent.click(screen.getByRole('link', { name: 'Enter manually' }));
   expect(await screen.findByRole('textbox', { name: 'Synthetic patient label' })).toHaveValue('');
 });

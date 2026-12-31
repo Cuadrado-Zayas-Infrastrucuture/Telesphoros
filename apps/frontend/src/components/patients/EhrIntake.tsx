@@ -9,7 +9,7 @@ import { EhrMedications } from './EhrMedications';
 
 export function EhrIntake() {
   const [source, setSource] = useState<{ data: Intake; sample: boolean } | null>(null);
-  const [confirmed, setConfirmed] = useState<{ chart: PatientDto; version: number } | null>(null);
+  const [confirmed, setConfirmed] = useState<{ chart: PatientDto; version: number; linkId: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const step = confirmed ? 2 : source ? 1 : 0;
@@ -80,12 +80,12 @@ export function EhrIntake() {
           {loading && <p role="status">Checking record…</p>}
           {failed && (
             <p role="alert" className="text-sm text-destructive">
-              Import stopped. Check the file format, synthetic tag and patient references. Nothing was saved.
+              Import stopped. Check the synthetic.example source, file format, tag and patient references. Nothing was saved.
             </p>
           )}
           <details className="w-full border-t border-divider text-sm">
             <summary className="min-h-control cursor-pointer py-3 font-medium">File requirements</summary>
-            <p>Use the sample format. FHIR R4 collection JSON up to 512 KB, one Patient and up to 30 MedicationRequest entries for that patient.</p>
+            <p>Use the sample format with a synthetic.example source. FHIR R4 collection JSON up to 512 KB, one Patient and up to 30 MedicationRequest entries for that patient.</p>
             <a
               className="inline-flex min-h-control items-center text-primary underline"
               download="synthetic-intake.json"

@@ -19,10 +19,10 @@ export interface AddPatientOutcome {
  * second request fails, the patient already exists: `onCreated` has run, the draft is kept, and the next `submit` records only the demographics.
  * Nothing here ever puts a typed value in a message; the draft is cleared once it is saved.
  */
-export function useAddPatient(onCreated: (patient: PatientDto) => void, initial?: { label: string; draft: DemographicsDraft }) {
+export function useAddPatient(onCreated: (patient: PatientDto) => void) {
   const { apiFetch } = useAuth();
-  const [label, setLabel] = useState(initial?.label ?? '');
-  const [draft, setDraftState] = useState<DemographicsDraft>(initial?.draft ?? EMPTY_DRAFT);
+  const [label, setLabel] = useState('');
+  const [draft, setDraftState] = useState<DemographicsDraft>(EMPTY_DRAFT);
   const [labelError, setLabelError] = useState<string | null>(null);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [problem, setProblem] = useState<string | null>(null);

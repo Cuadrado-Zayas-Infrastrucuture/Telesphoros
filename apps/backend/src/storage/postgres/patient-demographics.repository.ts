@@ -141,50 +141,7 @@ export class PostgresPatientDemographicsRepository extends PatientDemographicsRe
 
   async insertVersion(tenantId: string, actor: string, input: NewDemographics): Promise<StoredDemographics> {
     try {
-      return await this.db.withTenant(
-        tenantId,
-        async (client: PoolClient) => {
-          if (input.newKey) {
-            const key = await client.query(
-              `INSERT INTO patient_field_keys (tenant_id, patient_id, key_version, wrapped_key, provider, created_by) VALUES ($1, $2, $3, $4, $5, $6)
-               ON CONFLICT (tenant_id, patient_id) DO NOTHING`,
-              [tenantId, input.patientId, input.newKey.keyVersion, input.newKey.wrapped, input.newKey.provider, actor],
-            );
-            if ((key.rowCount ?? 0) === 0) throw new FieldKeyRaceError();
-          }
-          const eventId = newId();
-          // `version` is a placeholder: the trigger assigns the real one under the patient's lock, and created_at with it.
-          await client.query(
-            `INSERT INTO patient_demographics (id, tenant_id, created_by, ledger_event_id, patient_id, version, key_version,
-                                               given_name_ct, given_name_nonce, family_name_ct, family_name_nonce, date_of_birth_ct, date_of_birth_nonce,
-                                               sex, birth_year, ethnicity, creation_request_id, creation_request_hash)
-             VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::text[], $16, $17)`,
-            [
-              input.id,
-              tenantId,
-              actor,
-              eventId,
-              input.patientId,
-              input.keyVersion,
-              input.givenName.ciphertext,
-              input.givenName.nonce,
-              input.familyName.ciphertext,
-              input.familyName.nonce,
-              input.dateOfBirth.ciphertext,
-              input.dateOfBirth.nonce,
-              input.sex,
-              input.birthYear,
-              input.ethnicity,
-              input.request?.id ?? null,
-              input.request?.hash ?? null,
-            ],
-          );
-          await this.ledger.appendRecordEvent(client, tenantId, 'patient_demographics', input.id, eventId);
-          const { rows } = await client.query<Row>(`SELECT ${COLUMNS} FROM patient_demographics WHERE id = $1 AND tenant_id = $2`, [input.id, tenantId]);
-          return toStored(rows[0]!);
-        },
-        { actor },
-      );
+      return await this.db.withTenant(tenantId, (client) => insertDemographics(client, this.ledger, tenantId, actor, input), { actor });
     } catch (error) {
       const { code, constraint } = (error ?? {}) as { code?: string; constraint?: string };
       if (code === KEY_UNAVAILABLE) throw new IdentityErasedError();
@@ -192,4 +149,45 @@ export class PostgresPatientDemographicsRepository extends PatientDemographicsRe
       throw toLedgerError(error);
     }
   }
+}
+
+export async function insertDemographics(client: PoolClient, ledger: LedgerRecordsRepository, tenantId: string, actor: string, input: NewDemographics) {
+  if (input.newKey) {
+    const key = await client.query(
+      `INSERT INTO patient_field_keys (tenant_id, patient_id, key_version, wrapped_key, provider, created_by) VALUES ($1, $2, $3, $4, $5, $6)
+               ON CONFLICT (tenant_id, patient_id) DO NOTHING`,
+      [tenantId, input.patientId, input.newKey.keyVersion, input.newKey.wrapped, input.newKey.provider, actor],
+    );
+    if ((key.rowCount ?? 0) === 0) throw new FieldKeyRaceError();
+  }
+  const eventId = newId();
+  // `version` is a placeholder: the trigger assigns the real one under the patient's lock, and created_at with it.
+  await client.query(
+    `INSERT INTO patient_demographics (id, tenant_id, created_by, ledger_event_id, patient_id, version, key_version,
+                                               given_name_ct, given_name_nonce, family_name_ct, family_name_nonce, date_of_birth_ct, date_of_birth_nonce,
+                                               sex, birth_year, ethnicity, creation_request_id, creation_request_hash)
+             VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::text[], $16, $17)`,
+    [
+      input.id,
+      tenantId,
+      actor,
+      eventId,
+      input.patientId,
+      input.keyVersion,
+      input.givenName.ciphertext,
+      input.givenName.nonce,
+      input.familyName.ciphertext,
+      input.familyName.nonce,
+      input.dateOfBirth.ciphertext,
+      input.dateOfBirth.nonce,
+      input.sex,
+      input.birthYear,
+      input.ethnicity,
+      input.request?.id ?? null,
+      input.request?.hash ?? null,
+    ],
+  );
+  await ledger.appendRecordEvent(client, tenantId, 'patient_demographics', input.id, eventId);
+  const { rows } = await client.query<Row>(`SELECT ${COLUMNS} FROM patient_demographics WHERE id = $1 AND tenant_id = $2`, [input.id, tenantId]);
+  return toStored(rows[0]!);
 }

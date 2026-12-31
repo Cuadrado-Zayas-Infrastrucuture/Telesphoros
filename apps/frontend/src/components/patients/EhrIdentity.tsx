@@ -5,8 +5,8 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Checkbox } from '@/components/ui/Checkbox';
-import { useAddPatient } from '@/hooks/useAddPatient';
-import { findIntakeChart, readIdentity, sameIdentity, type Intake } from '@/lib/ehrIntake';
+
+import { findIntakeChart, lookupIntake, confirmIntake, sameIdentity, type Intake } from '@/lib/ehrIntake';
 import { announcePatientAdded } from '@/lib/workspaceEvents';
 
 type Match = Awaited<ReturnType<typeof findIntakeChart>>;
@@ -18,27 +18,49 @@ export function EhrIdentity({
 }: {
   source: Intake;
   initialCode: string;
-  onConfirmed: (value: { chart: PatientDto; version: number }) => void;
+  onConfirmed: (value: { chart: PatientDto; version: number; linkId: string }) => void;
   onReset: () => void;
 }) {
   const { apiFetch } = useAuth();
   const { givenName, familyName, dateOfBirth } = source.identity;
-  const form = useAddPatient(announcePatientAdded, { label: initialCode, draft: { givenName, familyName, dateOfBirth, sex: '', ethnicity: [] } });
+  const [label, setLabel] = useState(initialCode);
+  const [lookup, setLookup] = useState<'loading' | 'failed' | 'linked' | 'unlinked'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [match, setMatch] = useState<Match>();
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
-  const [created, setCreated] = useState<PatientDto | null>(null);
+
   const heading = useRef<HTMLHeadingElement>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
     heading.current?.focus();
-    return () => controller.current?.abort();
-  }, []);
+    const run = new AbortController();
+    controller.current = run;
+    void lookupIntake(apiFetch, source, run.signal)
+      .then((value) => {
+        if (run.signal.aborted) return;
+        setLookup(value ? 'linked' : 'unlinked');
+        setMatch(value ?? undefined);
+      })
+      .catch(() => {
+        if (!run.signal.aborted) setLookup('failed');
+      });
+    return () => {
+      run.abort();
+      controller.current?.abort();
+    };
+  }, [apiFetch, source, attempt]);
+  function recheck() {
+    setMatch(undefined);
+    setLookup('loading');
+    setConfirmed(false);
+    setAttempt((n) => n + 1);
+  }
   const conflict = !!match && !sameIdentity(source, match.local);
-  const locked = busy || form.busy || !!form.pending || !!created;
+  const locked = busy;
   async function check() {
-    const parsed = patientLabelSchema.safeParse(form.label);
+    const parsed = patientLabelSchema.safeParse(label);
     if (!parsed.success) {
       setError('Enter a synthetic patient code with letters, numbers or hyphens.');
       return;
@@ -65,24 +87,15 @@ export function EhrIdentity({
     const run = new AbortController();
     controller.current = run;
     try {
-      let chart = match?.chart ?? created;
-      if (!chart) {
-        const outcome = await form.submit();
-        if (!outcome || run.signal.aborted) return;
-        chart = outcome.patient;
-        setCreated(chart);
-      }
-      const local = await readIdentity(apiFetch, chart, run.signal);
+      const result = await confirmIntake(apiFetch, source, match ? { patientId: match.chart.id, version: match.local.version } : { label: label.trim() }, run.signal);
       if (run.signal.aborted) return;
-      if (!sameIdentity(source, local) || (match && match.local.version !== local.version)) {
-        setConfirmed(false);
-        setMatch({ chart, local });
-        setError('The chart changed. Check the identity again.');
-        return;
-      }
-      onConfirmed({ chart, version: local.version });
+      if (!match) announcePatientAdded(result.chart);
+      onConfirmed(result);
     } catch {
-      if (!run.signal.aborted) setError('Unable to verify the saved identity. Retry before adding medications.');
+      if (!run.signal.aborted) {
+        setError('Could not confirm this chart. Check the saved link and verify the identity again.');
+        recheck();
+      }
     } finally {
       if (!run.signal.aborted) setBusy(false);
     }
@@ -109,7 +122,14 @@ export function EhrIdentity({
         </div>
         <div className="flex flex-col gap-2 rounded-lg border border-divider bg-panel p-4">
           <p className="text-sm font-medium text-muted-foreground">Telesphoros chart</p>
-          {match === undefined ? (
+          {lookup === 'loading' ? (
+            <p role="status">Checking for a saved EHR link…</p>
+          ) : lookup === 'failed' ? (
+            <>
+              <p role="alert">Unable to verify this EHR link. Import is on hold.</p>
+              <Button onClick={recheck}>Retry lookup</Button>
+            </>
+          ) : match === undefined ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -122,14 +142,14 @@ export function EhrIdentity({
               </label>
               <Input
                 id="local-code"
-                value={form.label}
+                value={label}
                 disabled={busy}
                 autoComplete="off"
                 spellCheck={false}
                 maxLength={40}
                 placeholder="SYN-004"
                 onChange={(e) => {
-                  form.setLabel(e.target.value);
+                  setLabel(e.target.value);
                   setError('');
                 }}
               />
@@ -142,6 +162,7 @@ export function EhrIdentity({
             <>
               {match ? (
                 <div>
+                  {lookup === 'linked' && <p className="text-sm font-medium text-primary">Saved EHR link</p>}
                   <p className="text-lg font-semibold">
                     {match.local.givenName} {match.local.familyName}
                   </p>
@@ -149,11 +170,9 @@ export function EhrIdentity({
                   <p className="mt-2 text-sm">{match.chart.label}</p>
                 </div>
               ) : (
-                <p className="font-semibold">
-                  {created || form.pending ? 'Chart created' : 'No exact code match'} / {created?.label ?? form.label.trim()}
-                </p>
+                <p className="font-semibold">No exact code match / {label.trim()}</p>
               )}
-              {!locked && (
+              {!locked && lookup === 'unlinked' && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -174,11 +193,6 @@ export function EhrIdentity({
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
-        </p>
-      )}
-      {(form.problem || form.labelError) && (
-        <p role="alert" className="text-sm text-destructive">
-          {form.problem ?? form.labelError}
         </p>
       )}
       {conflict ? (
@@ -211,12 +225,13 @@ export function EhrIdentity({
                 before creating a chart. Only name and birth date carry over.
               </p>
             )}
+            {lookup === 'unlinked' && <p className="text-sm">Confirming saves a link to this EHR record for future imports.</p>}
             <label htmlFor="confirm-identity" className="flex min-h-control cursor-pointer items-center gap-3 text-sm font-medium">
               <Checkbox id="confirm-identity" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} />
               {match ? 'I verified that both records belong to the same patient.' : 'I verified that this patient needs a new chart.'}
             </label>
             <Button className="self-start whitespace-normal" disabled={!confirmed} pending={busy} pendingLabel="Verifying…" onClick={() => void proceed()}>
-              {match || created ? 'Review medications' : form.pending ? 'Retry demographics' : 'Create chart and continue'}
+              {match ? 'Review medications' : 'Create chart and continue'}
             </Button>
           </>
         )

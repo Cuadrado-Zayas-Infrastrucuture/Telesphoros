@@ -9,6 +9,7 @@ import { PatientDemographicsService } from './patient-demographics.service';
  * local provider in development and tests (env.ts refuses it in production, and so does the factory).
  */
 @Module({
+  exports: [PatientDemographicsService],
   controllers: [PatientDemographicsController],
   providers: [PatientDemographicsService, { provide: FIELD_KEY_PROVIDER, inject: [ENV], useFactory: (env: Env) => createFieldKeyProvider(env) }],
 })

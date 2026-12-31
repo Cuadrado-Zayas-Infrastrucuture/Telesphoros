@@ -2,6 +2,11 @@ import { drugPresentation, type PatientMedicationDto } from '@telesphoros/shared
 
 export function MedicationValues({ value, compact = false }: { value: PatientMedicationDto; compact?: boolean }) {
   const display = drugPresentation(value);
+  const origin = value.ehrExportedAt
+    ? `EHR import / Clinician confirmed / Exported ${new Date(value.ehrExportedAt).toLocaleString()}`
+    : value.source === 'patient-reported'
+      ? 'Patient-reported'
+      : 'Clinician-entered';
   if (compact)
     return (
       <div className="grid min-w-0 flex-1 gap-1 sm:grid-cols-2 sm:gap-4">
@@ -12,7 +17,7 @@ export function MedicationValues({ value, compact = false }: { value: PatientMed
           <p className="text-xs text-muted-foreground">{value.status === 'active' ? 'Active' : 'Stopped'}</p>
         </div>
         <div className="min-w-0 text-xs text-muted-foreground">
-          <p>{value.source === 'patient-reported' ? 'Patient-reported' : 'Clinician-entered'}</p>
+          <p>{origin}</p>
           <p>
             Start: {value.startMonth ?? 'Not recorded'} · Stop: {value.stopMonth ?? 'Not recorded'}
           </p>
@@ -25,7 +30,7 @@ export function MedicationValues({ value, compact = false }: { value: PatientMed
         {display.displayName}
       </h3>
       <p className="text-sm">
-        {value.status === 'active' ? 'Active' : 'Stopped'} · {value.source === 'patient-reported' ? 'Patient-reported' : 'Clinician-entered'}
+        {value.status === 'active' ? 'Active' : 'Stopped'} · {origin}
       </p>
       <p className="text-sm text-muted-foreground">
         Start: {value.startMonth ?? 'Not recorded'} · Stop: {value.stopMonth ?? 'Not recorded'}

@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { Injectable } from '@nestjs/common';
 import type { PatientMedicationDto, PatientMedicationsQuery } from '@telesphoros/shared-types';
 import { Database } from '../../db/database';
@@ -26,10 +27,12 @@ interface Row {
   source: PatientMedicationDto['source'];
   created_at: Date;
   created_by: string;
+  ehr_exported_at: Date | null;
   creation_request_hash: string;
 }
-const columns =
+const originalColumns =
   'id::text, entry_id::text, patient_id::text, version, drug_rxcui, drug_name, list_version, status, start_month, stop_month, source, created_at, created_by, creation_request_hash';
+const columns = originalColumns + ', ehr_exported_at';
 const stored = (r: Row): StoredMedication => ({
   id: r.id,
   entryId: r.entry_id,
@@ -45,6 +48,7 @@ const stored = (r: Row): StoredMedication => ({
   createdAt: r.created_at.toISOString(),
   createdBy: r.created_by,
   creationRequestHash: r.creation_request_hash,
+  ...(r.ehr_exported_at ? { ehrExportedAt: r.ehr_exported_at.toISOString() } : {}),
 });
 @Injectable()
 export class PostgresPatientMedicationsRepository extends PatientMedicationsRepository {
@@ -96,41 +100,8 @@ export class PostgresPatientMedicationsRepository extends PatientMedicationsRepo
     });
   }
   async insertVersion(tenant: string, actor: string, data: NewMedication): Promise<StoredMedication> {
-    const i = data.input;
     try {
-      return await this.db.withTenant(
-        tenant,
-        async (client) => {
-          const eventId = newId();
-          const { rows } = await client.query<Row>(
-            `INSERT INTO patient_medications (id, tenant_id, created_by, ledger_event_id, patient_id, entry_id, version, drug_rxcui, drug_name, list_version,
-            status, start_month, stop_month, source, creation_request_id, creation_request_hash)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING ${columns}`,
-            [
-              data.id,
-              tenant,
-              actor,
-              eventId,
-              data.patientId,
-              data.entryId,
-              (i.expectedVersion ?? 0) + 1,
-              i.rxcui,
-              data.name,
-              i.listVersion,
-              i.status,
-              i.startMonth,
-              i.stopMonth,
-              i.source,
-              i.requestId,
-              data.requestHash,
-            ],
-          );
-          // The append is last: failure rolls back both row and event.
-          await this.ledger.appendRecordEvent(client, tenant, 'patient_medications', data.id, eventId);
-          return stored(rows[0]!);
-        },
-        { actor },
-      );
+      return await this.db.withTenant(tenant, (client) => insertMedication(client, this.ledger, tenant, actor, data), { actor });
     } catch (error) {
       const { code, constraint } = (error ?? {}) as { code?: string; constraint?: string };
       if (code === '23505' && constraint === 'patient_medications_request_uq') throw new MedicationRequestRaceError();
@@ -138,4 +109,43 @@ export class PostgresPatientMedicationsRepository extends PatientMedicationsRepo
       throw toLedgerError(error);
     }
   }
+}
+
+export async function insertMedication(
+  client: PoolClient,
+  ledger: LedgerRecordsRepository,
+  tenant: string,
+  actor: string,
+  data: NewMedication,
+  origin?: { linkId: string; orderDigest: Buffer; requestId: string; exportedAt: string; version: number },
+) {
+  const i = data.input;
+  const eventId = newId();
+  const { rows } = await client.query<Row>(
+    `INSERT INTO patient_medications (id, tenant_id, created_by, ledger_event_id, patient_id, entry_id, version, drug_rxcui, drug_name, list_version,
+            status, start_month, stop_month, source, creation_request_id, creation_request_hash${origin ? ', ehr_link_id, ehr_order_digest, ehr_batch_id, ehr_exported_at, ehr_identity_version' : ''})
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16${origin ? ', $17,$18,$19,$20,$21' : ''}) RETURNING ${origin ? columns : originalColumns}`,
+    [
+      data.id,
+      tenant,
+      actor,
+      eventId,
+      data.patientId,
+      data.entryId,
+      (i.expectedVersion ?? 0) + 1,
+      i.rxcui,
+      data.name,
+      i.listVersion,
+      i.status,
+      i.startMonth,
+      i.stopMonth,
+      i.source,
+      i.requestId,
+      data.requestHash,
+      ...(origin ? [origin.linkId, origin.orderDigest, origin.requestId, origin.exportedAt, origin.version] : []),
+    ],
+  );
+  // The append is last: failure rolls back both row and event.
+  await ledger.appendRecordEvent(client, tenant, 'patient_medications', data.id, eventId);
+  return stored(rows[0]!);
 }

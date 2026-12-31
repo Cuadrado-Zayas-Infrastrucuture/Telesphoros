@@ -1,6 +1,17 @@
 import { z } from 'zod';
-import { patientDemographicsInputSchema, type PatientDto, type PatientMedicationDto } from '@telesphoros/shared-types';
-import { searchPatients, type ApiFetch } from './api';
+import {
+  ehrSourceSchema,
+  ehrLookupResultSchema,
+  ehrConfirmSchema,
+  ehrLinkSchema,
+  ehrImportSchema,
+  ehrImportResultSchema,
+  type EhrLink,
+  patientDemographicsInputSchema,
+  type PatientDto,
+  type PatientMedicationDto,
+} from '@telesphoros/shared-types';
+import { SubmitError, searchPatients, type ApiFetch } from './api';
 import { getPatient, getDemographics } from './patientDemographics';
 import { readDrugList, resolveDrug } from './drugList';
 import { readMedications } from './patientMedications';
@@ -81,6 +92,7 @@ export function parseIntake(value: unknown) {
   const identity = patientDemographicsInputSchema.parse({ givenName: name.given.join(' '), familyName: name.family, dateOfBirth: person.birthDate });
   return {
     identity,
+    source: ehrSourceSchema.parse({ synthetic: true, endpoint: base, patient: person.id }),
     timestamp: file.timestamp,
     orders: orders.map((order) => {
       const concept = order.medicationCodeableConcept;
@@ -88,6 +100,9 @@ export function parseIntake(value: unknown) {
       const code = concept.coding?.length === 1 && codes.length === 1 && /^[1-9][0-9]{0,15}$/.test(codes[0]!.code) ? codes[0]!.code : null;
       const name = concept.text ?? codes[0]?.display ?? concept.coding?.[0]?.display ?? 'Unnamed medication';
       return {
+        id: order.id,
+        intent: order.intent,
+        doNotPerform: order.doNotPerform,
         name,
         display: codes[0]?.display,
         code,
@@ -196,4 +211,38 @@ export async function reconciliation(api: ApiFetch, chart: PatientDto, source: I
     });
   }
   return { rows, current, listVersion: list.version };
+}
+
+async function postIntake(api: ApiFetch, path: 'lookup' | 'confirm' | 'import', body: unknown, signal: AbortSignal): Promise<unknown> {
+  const response = await api('/api/v1/ehr-intake/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  if (!response.ok) throw new SubmitError('Unable to verify the import.', response.status);
+  return response.json();
+}
+
+export async function lookupIntake(api: ApiFetch, input: Intake, signal: AbortSignal) {
+  const { patientId } = ehrLookupResultSchema.parse(await postIntake(api, 'lookup', input.source, signal));
+  if (!patientId) return null;
+  const chart = await getPatient(api, patientId, signal);
+  if (chart.id !== patientId || chart.mergedInto) throw new Error('Unavailable link');
+  return { chart, local: await readIdentity(api, chart, signal) };
+}
+
+export async function confirmIntake(api: ApiFetch, input: Intake, target: { label: string } | { patientId: string; version: number }, signal: AbortSignal) {
+  const { givenName, familyName, dateOfBirth } = input.identity;
+  const body = ehrConfirmSchema.parse({ source: input.source, identity: { givenName, familyName, dateOfBirth }, target });
+  const link = ehrLinkSchema.parse(await postIntake(api, 'confirm', body, signal));
+  const chart = await getPatient(api, link.patientId, signal);
+  if (chart.id !== link.patientId || chart.mergedInto || ('patientId' in target ? target.patientId !== chart.id || link.version !== target.version : chart.label !== target.label))
+    throw new Error('Identity changed');
+  const local = await readIdentity(api, chart, signal);
+  if (!sameIdentity(input, local) || local.version !== link.version) throw new Error('Identity changed');
+  return { chart, version: link.version, linkId: link.linkId };
+}
+
+export async function importOrders(api: ApiFetch, input: Intake, link: EhrLink, listVersion: string, requestId: string, selected: Intake['orders'], signal: AbortSignal) {
+  const orders = selected.map(({ id, code, name, display, status, intent, doNotPerform }) => ({ id, rxcui: code, name, display, status, intent, doNotPerform }));
+  const body = ehrImportSchema.parse({ ...link, source: input.source, exportedAt: input.timestamp, listVersion, requestId, orders });
+  const result = ehrImportResultSchema.parse(await postIntake(api, 'import', body, signal));
+  if (result.added !== orders.length) throw new Error('Unexpected receipt');
+  return result;
 }

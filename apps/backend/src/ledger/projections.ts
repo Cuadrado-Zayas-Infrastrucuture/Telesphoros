@@ -394,10 +394,15 @@ const LOADERS: Record<Exclude<RecordTable, 'evaluations'>, Loader> = {
       patientId: r.patient_id,
     }),
   },
+  // Historical restore rehearsals also run this verifier on pre-0087 schemas.
+  // Decode optional columns by name so an older row produces the identical original projection.
   patient_medications: {
     sql: `SELECT id::text AS id, tenant_id, seq::text AS seq, created_by, ${UTC('created_at')} AS created_at, ledger_event_id::text AS ledger_event_id,
-      patient_id::text AS patient_id, entry_id::text AS entry_id, version, drug_rxcui, drug_name, list_version, status, start_month, stop_month, source
-      FROM patient_medications WHERE id = ANY($1::uuid[])`,
+      patient_id::text AS patient_id, entry_id::text AS entry_id, version, drug_rxcui, drug_name, list_version, status, start_month, stop_month, source,
+      origin.ehr_link_id, encode(origin.ehr_order_digest,'hex') AS ehr_order_digest, origin.ehr_batch_id, ${UTC('origin.ehr_exported_at')} AS ehr_exported_at, origin.ehr_identity_version
+      FROM patient_medications m CROSS JOIN LATERAL jsonb_to_record(to_jsonb(m))
+        AS origin(ehr_link_id uuid, ehr_order_digest bytea, ehr_batch_id uuid, ehr_exported_at timestamptz, ehr_identity_version integer)
+      WHERE m.id = ANY($1::uuid[])`,
     project: (r) => ({
       kind: 'patient-medication',
       ...common(r),
@@ -410,6 +415,10 @@ const LOADERS: Record<Exclude<RecordTable, 'evaluations'>, Loader> = {
       status: r.status,
       startMonth: r.start_month,
       stopMonth: r.stop_month,
+      // Omit the key entirely for existing records to preserve their canonical ledger hashes.
+      ...(r.ehr_link_id
+        ? { ehr: { linkId: r.ehr_link_id, orderDigest: r.ehr_order_digest, batchId: r.ehr_batch_id, exportedAt: r.ehr_exported_at, identityVersion: r.ehr_identity_version } }
+        : {}),
       source: r.source,
     }),
   },

@@ -5,17 +5,18 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { SubmitError } from '@/lib/api';
-import { checkedMedications, reconciliation, type Intake } from '@/lib/ehrIntake';
-import { recordMedication } from '@/lib/patientMedications';
+import { checkedMedications, importOrders, reconciliation, type Intake } from '@/lib/ehrIntake';
 
 type Review = Awaited<ReturnType<typeof reconciliation>>;
 
-export function EhrMedications({ chart, source, version }: { chart: PatientDto; source: Intake; version: number }) {
+export function EhrMedications({ chart, source, version, linkId }: { chart: PatientDto; source: Intake; version: number; linkId: string }) {
   const { apiFetch } = useAuth();
   const [review, setReview] = useState<Review | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
@@ -41,34 +42,31 @@ export function EhrMedications({ chart, source, version }: { chart: PatientDto; 
     setBusy(true);
     setError('');
     try {
-      // One request identity per reviewed row survives retries, including a lost response.
-      for (const row of review.rows) {
-        if (!pending.includes(row.requestId) || row.reason || !row.code) continue;
+      const rows = review.rows.filter((row) => pending.includes(row.requestId) && !row.reason && row.code);
+      if (rows.length !== pending.length) throw new Error('Order selection changed');
+      // Repeat an uncertain save with exactly the same selection and receipt key.
+      const id = batchId ?? crypto.randomUUID();
+      if (!batchId) {
         const current = await checkedMedications(apiFetch, chart, source, version, signal);
         if (signal.aborted) return;
-        if (current.some((item) => item.rxcui === row.code)) {
-          setReview({ ...review, rows: review.rows.map((item) => (item === row ? { ...item, reason: 'Chart changed' } : item)) });
-          setSelected((prev) => prev.filter((id) => id !== row.requestId));
-          setError('This drug is now in the chart. Review the chart before continuing. No duplicate was added.');
-          return;
-        }
-        const result = await recordMedication(apiFetch, chart.id, {
-          requestId: row.requestId,
-          rxcui: row.code,
-          listVersion: review.listVersion,
-          status: 'active',
-          source: 'clinician-entered',
-          startMonth: null,
-          stopMonth: null,
-        });
-        if (signal.aborted) return;
-        if (!result.current || result.patientId !== chart.id || result.rxcui !== row.code || result.status !== 'active') throw new Error();
-        setSaved((prev) => [...prev, row.requestId]);
+        if (rows.some((row) => current.some((item) => item.rxcui === row.code))) throw new SubmitError('Chart changed', 409);
+        setBatchId(id);
       }
+      await importOrders(apiFetch, source, { patientId: chart.id, version, linkId }, review.listVersion, id, rows, signal);
+      if (signal.aborted) return;
+      setSaved(selected);
       setDone(true);
       heading.current?.focus();
     } catch (caught) {
-      if (!signal.aborted) setError(caught instanceof SubmitError ? caught.message : 'Unable to confirm the save. Check the chart before continuing.');
+      if (signal.aborted) return;
+      if (caught instanceof SubmitError && caught.status === 409) {
+        setBlocked(true);
+        setError('The chart, medication list or source order changed. Reopen the record to review it again.');
+      } else if (caught instanceof SubmitError && caught.status === 503) {
+        setError('Medication recording is unavailable. Retry when recording resumes.');
+      } else {
+        setError('Unable to confirm the save. Retry the same selection or check the chart.');
+      }
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -86,7 +84,11 @@ export function EhrMedications({ chart, source, version }: { chart: PatientDto; 
       {!review && !error && <p role="status">Comparing orders with the chart…</p>}
       {review && (
         <>
-          {!done && <p className="text-sm">Confirm current use with the patient. Selected drugs are recorded as active, clinician-entered ingredients without dose or schedule.</p>}
+          {!done && (
+            <p className="text-sm">
+              Confirm current use with the patient. Selected ingredients are saved together as active, with the EHR source and your confirmation. Dose and schedule are excluded.
+            </p>
+          )}
           {review.current.length > 0 && (
             <details className="rounded-lg border border-divider bg-panel px-4 text-sm">
               <summary className="min-h-control cursor-pointer py-3 font-medium">Chart before import ({review.current.length})</summary>
@@ -130,7 +132,7 @@ export function EhrMedications({ chart, source, version }: { chart: PatientDto; 
                       <label htmlFor={row.requestId} className="flex min-h-control cursor-pointer items-center gap-2 text-sm font-medium">
                         <Checkbox
                           id={row.requestId}
-                          disabled={busy}
+                          disabled={busy || !!batchId || blocked}
                           aria-label={`Taking ${row.verified}`}
                           checked={checked}
                           onChange={() => setSelected((prev) => (checked ? prev.filter((r) => r !== row.requestId) : [...prev, row.requestId]))}
@@ -166,9 +168,9 @@ export function EhrMedications({ chart, source, version }: { chart: PatientDto; 
         </Button>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {review && !done && (
+        {review && !done && !blocked && (
           <Button disabled={!pending.length} pending={busy} pendingLabel="Adding…" onClick={() => void save()}>
-            Add selected medications
+            {batchId ? 'Retry import' : 'Add selected medications'}
           </Button>
         )}
         {!busy && (

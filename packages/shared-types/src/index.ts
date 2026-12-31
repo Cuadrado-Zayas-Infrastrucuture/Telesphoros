@@ -31,3 +31,4 @@ export * from './structured-records';
 export * from './structured-review';
 export * from './review-queue';
 export * from './operations';
+export * from './ehr-intake';
