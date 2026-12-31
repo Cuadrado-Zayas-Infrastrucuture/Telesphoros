@@ -68,11 +68,12 @@ value from a report.
 | `no-phenotype-mapping` | held | The available guideline tables do not define a phenotype for this allele combination | Request the phenotype from the lab |
 | `no-gene-definition` | held | This system has no definitions available for this gene | Request the phenotype from the lab; a reviewed definition is also needed for this gene |
 | `knowledge-gap` | held | The available guideline data have no entry (cell) for this combination; a pharmacist must review the case | Use the knowledge review process to add an entry or sign off that this case is not covered |
+| `clinical-context-required` | held | Additional clinical context (such as patient population, route, dose, or indication) is required before a recommendation can be shown | Confirm the applicable clinical context for this prescription and reassess under that context |
 | `association-abstained` | abstained | This result could not be evaluated: the report does not clearly link its values to genes, so none of them were assigned | Request a report that clearly links each value to its gene |
 | `no-published-recommendation` | no-published-recommendation | A verified cell says "No recommendation" for this case | none |
 | `no-guideline-for-drug` | no-guideline | The guidelines available in this system do not cover the drug | none |
 
-**Wording reviewed (2026-11-14, spec 038 D21).** The founder and the co-founder, both pharmacists, reviewed the messages and reviewer
+**Wording reviewed (2026-11-14, spec 038 D21; `clinical-context-required` added and approved by the founder pharmacist on 2026-12-30).** The founder and the co-founder, both pharmacists, reviewed the messages and reviewer
 actions; the table above follows `vocabulary.ts`, which holds the exact text. No code is added, no outcome or precedence changes, and no
 meaning changes: a "guideline entry" on screen is a cell here, and "none" means the screen says no reviewer action is specified.
 
@@ -83,7 +84,7 @@ lab feed). A report read from a PDF gives phenotypes.
 applies in this order, and holds come before abstention (if a person is needed, say so):
 `duplicate-gene-conflict`, `duplicate-identical`, `sentinel-literal-in-source`, `other-gene-unresolved`,
 `malformed-diplotype`, `allele-not-in-definitions`, `no-phenotype-mapping`, `no-gene-definition`, `gene-absent`,
-`association-abstained`. (`out-of-review-scope`, `cell-disputed` and `knowledge-gap` belong to a cell or its absence, not a
+`association-abstained`. (`out-of-review-scope`, `cell-disputed`, `knowledge-gap` and `clinical-context-required` belong to a cell or guideline scope, not a
 gene, and arise only when every gene is clean.) All the genes' individual states are listed in the result either way.
 
 **Codes a caller may attach (amended 2026-10-08).** The engine accepts a gene the caller could not resolve together with

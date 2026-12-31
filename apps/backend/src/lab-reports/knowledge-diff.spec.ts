@@ -272,10 +272,11 @@ describe('EvaluationsService knowledge-diff & knowledgeStatus=changed (Spec 061 
       ks,
     );
 
-    // Without context, drugp stays held due to context ambiguity (PCI vs Stroke guidelines)
+    // Without context, drugp stays held as clinical-context-required (PCI vs Stroke guidelines)
     const withoutContext = await service.knowledgeDiff(PRINCIPAL as never, EVAL_ID);
     const heldDrug = withoutContext.drugDiffs.find((d) => d.drug === 'drugp');
     expect(heldDrug?.after?.outcome).toBe('held');
+    expect(heldDrug?.after?.reasonCode).toBe('clinical-context-required');
 
     // With PCI indication context, knowledgeDiff resolves the PCI recommendation
     const withPciContext = await (service.knowledgeDiff as (p: never, id: string, ctx?: unknown) => Promise<ReturnType<typeof buildKnowledgeDiff>>)(PRINCIPAL as never, EVAL_ID, {

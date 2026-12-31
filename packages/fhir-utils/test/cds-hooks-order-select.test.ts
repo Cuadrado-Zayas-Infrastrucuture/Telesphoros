@@ -196,7 +196,7 @@ describe('CDS Hooks 2.0 order-select deterministic PGx adapter', () => {
     const res = buildCdsHooksOrderSelectResponse(missingCtx.value, CLOPIDOGREL_GUIDANCE);
     expect(res.cards).toHaveLength(1);
     expect(res.cards[0]!.indicator).toBe('warning');
-    expect(res.cards[0]!.detail).toContain('knowledge-gap');
+    expect(res.cards[0]!.detail).toContain('clinical-context-required');
     expect(res.cards[0]!.detail).not.toContain('PCI/ACS');
     expect(res.cards[0]!.detail).not.toContain('Stroke/TIA');
   });

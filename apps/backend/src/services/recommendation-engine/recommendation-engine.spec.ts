@@ -513,11 +513,17 @@ describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme acti
       { gene: 'GENEG', state: 'activity', value: 3.0, unit: 'U/g Hb', callSource: 'lab-report' },
     ];
 
-    // Without context: drugp fails closed as held/knowledge-gap; context-free drugh and drugg still evaluate
+    // Without context: drugp fails closed as held/clinical-context-required; context-free drugh and drugg still evaluate
     const noCtx = evaluate(set, inputs);
-    expect(noCtx.results.find((r) => r.drug === 'drugp')).toMatchObject({ outcome: 'held', reasonCode: 'knowledge-gap', citation: null });
+    expect(noCtx.results.find((r) => r.drug === 'drugp')).toMatchObject({ outcome: 'held', reasonCode: 'clinical-context-required', citation: null });
     expect(noCtx.results.find((r) => r.drug === 'drugh')).toMatchObject({ outcome: 'shown', recommendationText: 'Avoid DrugH.' });
     expect(noCtx.results.find((r) => r.drug === 'drugg')).toMatchObject({ outcome: 'shown', recommendationText: 'Avoid DrugG.' });
+
+    // Gene problems still take precedence over missing clinical context on context-scoped guidelines
+    const absentGeneNoCtx = evaluate(set, [], { drugs: ['drugp'] });
+    expect(absentGeneNoCtx.results[0]).toMatchObject({ outcome: 'held', reasonCode: 'gene-absent', citation: null });
+    const unresolvedGeneNoCtx = evaluate(set, [{ gene: 'GENEX', state: 'diplotype', diplotype: 'bad', callSource: 'lab-report' }], { drugs: ['drugp'] });
+    expect(unresolvedGeneNoCtx.results[0]).toMatchObject({ outcome: 'held', reasonCode: 'malformed-diplotype', citation: null });
 
     // With matching PCI context: drugp resolves PCI text with schema 1.4 identifiers
     const pciCtx = evaluate(set, inputs, { context: { indicationCode: '415070008', population: 'adult' } });
@@ -750,7 +756,7 @@ describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme acti
     });
     expect(evaluate(set, pmInput, { drugs: ['drugwt'] }).results[0]).toMatchObject({
       outcome: 'held',
-      reasonCode: 'knowledge-gap',
+      reasonCode: 'clinical-context-required',
       citation: null,
     });
 
@@ -946,7 +952,7 @@ describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme acti
       reasonCode: 'knowledge-gap',
       citation: null,
     });
-    expect(evaluate(set, defInput, { drugs: ['drugdose'] }).results[0]).toMatchObject({ outcome: 'held', reasonCode: 'knowledge-gap', citation: null });
+    expect(evaluate(set, defInput, { drugs: ['drugdose'] }).results[0]).toMatchObject({ outcome: 'held', reasonCode: 'clinical-context-required', citation: null });
 
     // Neuro treatmentHistory + alternativesAvailable + therapyPhase
     const posInput: GeneInput[] = [{ gene: 'GENEH', state: 'canonical', phenotype: 'Positive', callSource: 'lab-report' }];
@@ -961,15 +967,15 @@ describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme acti
       outcome: 'shown',
       recommendationText: 'Use with caution if tolerated >3 months.',
     });
-    // Missing alternativesAvailable or missing therapyPhase or interrupted-or-prior-reaction (no row) -> fail closed
+    // Missing alternativesAvailable or missing therapyPhase -> clinical-context-required; interrupted-or-prior-reaction (no row) -> knowledge-gap
     expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'naive' } }).results[0]).toMatchObject({
       outcome: 'held',
-      reasonCode: 'knowledge-gap',
+      reasonCode: 'clinical-context-required',
       citation: null,
     });
     expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'naive', alternativesAvailable: false } }).results[0]).toMatchObject({
       outcome: 'held',
-      reasonCode: 'knowledge-gap',
+      reasonCode: 'clinical-context-required',
       citation: null,
     });
     expect(evaluate(set, posInput, { drugs: ['drugneuro'], context: { treatmentHistory: 'interrupted-or-prior-reaction' } }).results[0]).toMatchObject({
@@ -995,7 +1001,7 @@ describe('evaluate: schema 1.4 context predicates, CNV, carrier, and enzyme acti
     });
     expect(evaluate(set, nmInput, { drugs: ['drugtca'], context: { ageYears: 45 } }).results[0]).toMatchObject({
       outcome: 'held',
-      reasonCode: 'knowledge-gap',
+      reasonCode: 'clinical-context-required',
       citation: null,
     });
   });

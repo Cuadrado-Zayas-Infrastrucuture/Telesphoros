@@ -15,6 +15,7 @@ export const FALLBACK_TEXT: Readonly<Record<string, string>> = {
   'no-phenotype-mapping': 'No explanation is generated. The report result has no phenotype mapping.',
   'no-gene-definition': 'No explanation is generated. There is no gene definition for a gene in the report.',
   'knowledge-gap': 'No explanation is generated. The guideline file has no entry for this combination of results; a pharmacist must review it first.',
+  'clinical-context-required': 'No explanation is generated. Additional clinical context is required before a recommendation can be shown.',
   'association-abstained': 'No explanation is generated. The engine abstained on this gene and drug association.',
   'no-published-recommendation': 'No explanation is generated. The guideline publishes no recommendation for this case.',
   'no-guideline-for-drug': 'No explanation is generated. No guideline is loaded for this drug.',

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { DrugResult } from '@telesphoros/cpic-schema';
 import type { Database } from '../../src/db/database';
 import type { EvaluationInput } from '../../src/storage/ledger-records';
 import { PostgresLedgerRecordsRepository } from '../../src/storage/postgres/ledger-records.repository';
@@ -264,6 +265,25 @@ describe('the held filter', () => {
     expect(await ids(t, { held: true })).toEqual([before, withdrawn, still]);
     expect(await ids(t, { held: true, current: true })).toEqual([still]);
     expect(await ids(t, { held: true, reportId: resolved.reportId })).toEqual([before]);
+  });
+
+  it('excludes evaluations whose only held results are clinical-context-required, while keeping mixed actionable holds', async () => {
+    const t = tenant();
+    const contextRequired: DrugResult = {
+      outcome: 'held',
+      drug: 'drugctx',
+      genes: ['GENEA'],
+      geneStates: [{ gene: 'GENEA', state: 'canonical', phenotype: 'Synthetic Normal', reasonCode: null }],
+      reasonCode: 'clinical-context-required',
+      citation: null,
+    };
+    const contextOnly = await (await report(t)).evaluate({ results: [shownResult, contextRequired] });
+    const mixed = await (await report(t)).evaluate({ results: [shownResult, contextRequired, heldResult] });
+
+    expect(await ids(t, { held: true })).toEqual([mixed]);
+    expect(await ids(t, {})).toEqual([contextOnly, mixed]);
+    const counts = await bypassing.operationsDispositionCounts(t, { labKnowledgeSetId: null, syntheticKnowledgeSetId: null });
+    expect(counts.heldResults.count).toBe(1);
   });
 
   it("never lists another tenant's held results (checked as a superuser, where only the query's own conditions protect)", async () => {

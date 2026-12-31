@@ -1,8 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { evaluationResultSchema, type GeneInput, OUTCOMES, REASON_CODES } from '@telesphoros/cpic-schema';
+import { evaluationResultSchema, type GeneInput, type GuidelineFile, OUTCOMES, REASON_CODES } from '@telesphoros/cpic-schema';
 import { loadKnowledge } from '../knowledge/knowledge-loader';
-import type { KnowledgeSet } from '../knowledge/knowledge-set';
+import { KnowledgeSet } from '../knowledge/knowledge-set';
 import { SCENARIO_DIR, SYNTHETIC_DIR } from '../../../test/helpers/knowledge';
 import { evaluate } from './recommendation-engine';
 
@@ -11,6 +11,7 @@ interface Scenario {
   description: string;
   inputs: GeneInput[];
   drugs?: string[];
+  extraGuidelines?: GuidelineFile[];
   expected: { knowledgeSetId: string; geneStates: unknown[]; results: { outcome: string; reasonCode?: string }[] };
 }
 
@@ -23,7 +24,12 @@ beforeAll(async () => {
   scenarios = await Promise.all(names.map(async (name) => JSON.parse(await readFile(join(SCENARIO_DIR, name), 'utf8')) as Scenario));
 });
 
-const resolved = (scenario: Scenario) => JSON.parse(JSON.stringify(scenario.expected).replaceAll('$KNOWLEDGE_SET_ID', knowledge.id));
+const setFor = (scenario: Scenario): KnowledgeSet =>
+  scenario.extraGuidelines === undefined
+    ? knowledge
+    : new KnowledgeSet(knowledge.id, knowledge.mode, knowledge.allGeneMaps(), [...knowledge.allGuidelines(), ...scenario.extraGuidelines], knowledge.files);
+
+const resolved = (scenario: Scenario) => JSON.parse(JSON.stringify(scenario.expected).replaceAll('$KNOWLEDGE_SET_ID', setFor(scenario).id));
 
 describe('clinical scenarios (golden results, written by hand from the rules)', () => {
   it('the scenario set is real: enough scenarios, each named after its file', async () => {
@@ -46,7 +52,7 @@ describe('clinical scenarios (golden results, written by hand from the rules)', 
 
   it('every scenario produces exactly its expected result', () => {
     for (const scenario of scenarios) {
-      const actual = evaluate(knowledge, scenario.inputs, scenario.drugs === undefined ? {} : { drugs: scenario.drugs });
+      const actual = evaluate(setFor(scenario), scenario.inputs, scenario.drugs === undefined ? {} : { drugs: scenario.drugs });
       expect({ scenario: scenario.name, result: actual }).toEqual({ scenario: scenario.name, result: resolved(scenario) });
     }
   });

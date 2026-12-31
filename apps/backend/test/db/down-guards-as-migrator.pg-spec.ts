@@ -1213,3 +1213,38 @@ describe('knowledge-gap reason down guard as the non-superuser migrator', () => 
     }
   });
 });
+
+describe('clinical-context-required reason down guard as the non-superuser migrator', () => {
+  it('sees a clinical-context-required result behind FORCE RLS and reverses only a migration with none', async () => {
+    const f = await fixture();
+    const above = revertAbove('clinical_context_required_reason');
+    if (above.steps) expect(await migrateDown(f.migrator, above.steps)).toEqual(above.reverted);
+    try {
+      const insert = (reason: string, outcome: string) =>
+        withAdmin(f.admin, async (c) => {
+          await c.query('SET session_replication_role=replica');
+          await c.query(
+            `INSERT INTO evaluation_results (tenant_id,evaluation_id,ordinal,drug,genes,outcome,reason_code,gene_evidence)
+             VALUES ($1,$2,0,'drugz',ARRAY['GENEA'],$3,$4,'[]'::jsonb)`,
+            [tenant, randomUUID(), outcome, reason],
+          );
+        });
+      await insert('clinical-context-required', 'held');
+      expect((await f.migrator.query('SELECT count(*)::int AS n FROM evaluation_results')).rows).toEqual([{ n: 0 }]);
+      await expect(migrateDown(f.migrator, 1)).rejects.toThrow(/Refusing to revert: stored results carry clinical-context-required/);
+      expect(
+        (await f.migrator.query("SELECT relforcerowsecurity AS forced FROM pg_class WHERE relname IN ('evaluation_results','evaluation_gene_states') ORDER BY relname")).rows,
+      ).toEqual([{ forced: true }, { forced: true }]);
+      await withAdmin(f.admin, async (c) => {
+        await c.query('SET session_replication_role=replica');
+        await c.query("DELETE FROM evaluation_results WHERE reason_code = 'clinical-context-required'");
+      });
+      await insert('knowledge-gap', 'held');
+      expect(await migrateDown(f.migrator, 1)).toEqual(['0087']);
+      await expect(insert('clinical-context-required', 'held')).rejects.toThrow(/evaluation_results_reason|evaluation_results_shape/);
+      expect(await migrateUp(f.migrator)).toEqual(['0087', ...above.reverted.slice().reverse()]);
+    } finally {
+      await f.drop();
+    }
+  });
+});

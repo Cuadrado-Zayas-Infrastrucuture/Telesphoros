@@ -1,0 +1,97 @@
+{
+  "name": "clinical-context-required",
+  "description": "When a context-scoped guideline cannot match because required clinical context was not supplied, the drug is held as clinical-context-required with no citation or wording.",
+  "inputs": [
+    {
+      "gene": "GENEA",
+      "state": "canonical",
+      "phenotype": "Synthetic Normal"
+    }
+  ],
+  "drugs": [
+    "drugctx"
+  ],
+  "extraGuidelines": [
+    {
+      "schemaVersion": "1.5",
+      "kind": "guideline",
+      "id": "drugctx-genea-adult",
+      "drug": "drugctx",
+      "rxcui": "syn-rxcui-drugctx",
+      "genes": [
+        "GENEA"
+      ],
+      "context": {
+        "population": "adult",
+        "route": [
+          "oral"
+        ]
+      },
+      "guidelineVersion": "synthetic-1.5",
+      "supersedes": [],
+      "synthetic": true,
+      "provenance": {
+        "source": "SYNTHETIC",
+        "sourceUrl": "https://example.invalid/synthetic",
+        "retrievedAt": "2026-12-30",
+        "sourceVersion": "synthetic-1.5",
+        "license": "cc0-1.0",
+        "redistribution": "allowed"
+      },
+      "review": {
+        "status": "unreviewed"
+      },
+      "recommendations": [
+        {
+          "when": {
+            "GENEA": "Synthetic Normal"
+          },
+          "locator": {
+            "table": "Synthetic Table 1",
+            "row": "Synthetic Normal"
+          },
+          "verification": {
+            "state": "verified",
+            "verifiedBy": "SYN",
+            "verifiedAt": "2026-12-30"
+          },
+          "strength": "Strong",
+          "recommendationText": "Synthetic adult oral recommendation.",
+          "origin": "cpic"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "knowledgeSetId": "$KNOWLEDGE_SET_ID",
+    "geneStates": [
+      {
+        "gene": "GENEA",
+        "state": "canonical",
+        "phenotype": "Synthetic Normal",
+        "diplotype": null,
+        "activityScore": null,
+        "reasonCode": null
+      }
+    ],
+    "results": [
+      {
+        "outcome": "held",
+        "drug": "drugctx",
+        "genes": [
+          "GENEA"
+        ],
+        "geneStates": [
+          {
+            "gene": "GENEA",
+            "state": "canonical",
+            "phenotype": "Synthetic Normal",
+            "reasonCode": null
+          }
+        ],
+        "reasonCode": "clinical-context-required",
+        "citation": null
+      }
+    ]
+  }
+}

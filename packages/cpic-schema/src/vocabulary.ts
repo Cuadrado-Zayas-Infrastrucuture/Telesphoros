@@ -35,6 +35,8 @@ export const REASON_CODES = [
   'no-gene-definition',
   // held: the guideline file has no cell for this combination (audit DATA-01)
   'knowledge-gap',
+  // held: the guideline or cell requires clinical context that was not supplied
+  'clinical-context-required',
   // abstained
   'association-abstained',
   // not held, not shown
@@ -57,6 +59,7 @@ export const REASON_OUTCOME: Readonly<Record<ReasonCode, Outcome>> = {
   'no-phenotype-mapping': 'held',
   'no-gene-definition': 'held',
   'knowledge-gap': 'held',
+  'clinical-context-required': 'held',
   'association-abstained': 'abstained',
   'no-published-recommendation': 'no-published-recommendation',
   'no-guideline-for-drug': 'no-guideline',
@@ -82,7 +85,8 @@ export const REASON_PRECEDENCE: readonly ReasonCode[] = [
 /**
  * What the reason means, in plain words. Messages and reviewer actions were reviewed and approved by the founder and the co-founder,
  * both pharmacists, in the spec 038 D11 wording review (2026-11-14); `knowledge-gap` was first approved in audit T3 (2026-11-07). The
- * `association-abstained` message was replaced under the pharmacist sign-off packet signed 2026-12-14 (F22).
+ * `association-abstained` message was replaced under the pharmacist sign-off packet signed 2026-12-14 (F22). `clinical-context-required`
+ * was approved by the founder pharmacist on 2026-12-30.
  */
 export const REASON_MESSAGES: Readonly<Record<ReasonCode, string>> = {
   'duplicate-gene-conflict': 'The report lists this gene more than once with different values.',
@@ -97,6 +101,7 @@ export const REASON_MESSAGES: Readonly<Record<ReasonCode, string>> = {
   'no-phenotype-mapping': 'The available guideline tables do not define a phenotype for this allele combination.',
   'no-gene-definition': 'This system has no definitions available for this gene.',
   'knowledge-gap': 'The available guideline data have no entry for this result combination. A pharmacist must review the case before a recommendation can be provided.',
+  'clinical-context-required': 'Additional clinical context (such as patient population, route, dose, or indication) is required before a recommendation can be shown.',
   'association-abstained': 'This result could not be evaluated: the report does not clearly link its values to genes, so none of them were assigned.',
   'no-published-recommendation': 'This guideline provides no recommendation for this case.',
   'no-guideline-for-drug': 'The guidelines available in this system do not cover this drug.',
@@ -116,6 +121,7 @@ export const REVIEWER_ACTIONS: Readonly<Record<ReasonCode, string | null>> = {
   'no-phenotype-mapping': 'Request the phenotype from the lab.',
   'no-gene-definition': 'Request the phenotype from the lab. A reviewed definition is also needed for this gene.',
   'knowledge-gap': 'Use the knowledge review process to add an entry or sign off that this case is not covered.',
+  'clinical-context-required': 'Confirm the applicable clinical context for this prescription and reassess under that context.',
   'association-abstained': 'Request a report that clearly links each value to its gene.',
   'no-published-recommendation': null,
   'no-guideline-for-drug': null,
