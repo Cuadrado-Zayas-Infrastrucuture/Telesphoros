@@ -485,10 +485,10 @@ export function buildCdsHooksOrderSelectResponse(
         const genesLabel = candidateGenes.join(', ');
         const phenoNotices = matchingPhenoconversionNotices(candidateGenes, parsed.activeMedicationRxcuis, options.geneModifiers);
         cards.push({
-          uuid: deterministicUuid(`${parsed.hookInstance}:${order.orderId}:${order.rxcui}:held:knowledge-gap`),
+          uuid: deterministicUuid(`${parsed.hookInstance}:${order.orderId}:${order.rxcui}:held:clinical-context-required`),
           summary: `PGx guidance held for ${drugLabel} (${genesLabel}) — clinical context required`,
           detail: [
-            `Reason code: knowledge-gap. Multiple or context-scoped guidelines exist for ${drugLabel}, and the active encounter context did not uniquely resolve one guideline.`,
+            `Reason code: clinical-context-required. Multiple or context-scoped guidelines exist for ${drugLabel}, and the active encounter context did not uniquely resolve one guideline.`,
             'Review the patient PGx evidence and clinical indication before prescribing.',
             ...phenoNotices,
             NON_CLINICAL_DISCLOSURE,

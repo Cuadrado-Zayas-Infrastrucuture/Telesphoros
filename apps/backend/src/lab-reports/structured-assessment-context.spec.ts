@@ -511,7 +511,7 @@ describe('EvaluationsService.assessStructured with Schema 1.4 clinical context',
       recommendationText: 'Synthetic Stroke: consider alternative neurovascular agent.',
     });
 
-    // 4. Omitting context fails closed on drugx (held / knowledge-gap) and omits evaluationContext
+    // 4. Omitting context fails closed on drugx (held / clinical-context-required) and omits evaluationContext
     const noContext = await service.assessStructured(principal, REPORT_ID);
     expect(noContext.created).toBe(true);
     expect(noContext.evaluation.id).not.toBe(pciDto.id);
@@ -520,7 +520,7 @@ describe('EvaluationsService.assessStructured with Schema 1.4 clinical context',
     expect(noContextDto.evaluationContext).toBeUndefined();
     expect(noContextDto.results.find((r) => r.drug === 'drugx')).toMatchObject({
       outcome: 'held',
-      reasonCode: 'knowledge-gap',
+      reasonCode: 'clinical-context-required',
       recommendationText: null,
     });
 

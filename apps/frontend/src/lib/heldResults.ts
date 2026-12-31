@@ -111,6 +111,8 @@ export function holdsOf(evaluation: Pick<EvaluationSummaryDto, 'disposition' | '
   for (const result of evaluation.results) {
     if (result.outcome !== 'held') continue;
     const reason = knownReason(result.reasonCode);
+    // Context-gated medicines wait for prescribing-time clinical context rather than lab or pharmacist hold resolution.
+    if (reason === 'clinical-context-required') continue;
     const message = reason ? REASON_MESSAGES[reason] : 'On hold.';
     const same = holds.find((hold) => hold.message === message);
     if (same) same.drugs.push(result.drug);

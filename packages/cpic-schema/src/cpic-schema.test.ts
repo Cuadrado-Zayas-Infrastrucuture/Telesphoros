@@ -142,8 +142,8 @@ describe('vocabulary (frozen: see docs/design/outcomes-and-reason-codes.md)', ()
 
   it('the held and abstained codes are all in the precedence list, and nothing else is', () => {
     const needsPrecedence = REASON_CODES.filter((code) => REASON_OUTCOME[code] === 'held' || REASON_OUTCOME[code] === 'abstained');
-    // out-of-review-scope, cell-disputed and knowledge-gap belong to a CELL (or its absence), not to a gene, so they never compete with gene problems.
-    const cellLevel = ['out-of-review-scope', 'cell-disputed', 'knowledge-gap'];
+    // out-of-review-scope, cell-disputed, knowledge-gap and clinical-context-required belong to a CELL or guideline scope, not to a gene, so they never compete with gene problems.
+    const cellLevel = ['out-of-review-scope', 'cell-disputed', 'knowledge-gap', 'clinical-context-required'];
     expect([...REASON_PRECEDENCE].sort()).toEqual(needsPrecedence.filter((c) => !cellLevel.includes(c)).sort());
     expect(REASON_PRECEDENCE[REASON_PRECEDENCE.length - 1]).toBe('association-abstained'); // holds win over abstention
   });
@@ -186,6 +186,7 @@ describe('vocabulary (frozen: see docs/design/outcomes-and-reason-codes.md)', ()
       'no-phenotype-mapping': 'held',
       'no-gene-definition': 'held',
       'knowledge-gap': 'held',
+      'clinical-context-required': 'held',
       'association-abstained': 'abstained',
       'no-published-recommendation': 'no-published-recommendation',
       'no-guideline-for-drug': 'no-guideline',

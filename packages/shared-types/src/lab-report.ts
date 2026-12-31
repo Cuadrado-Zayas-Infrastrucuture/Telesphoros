@@ -284,7 +284,7 @@ export const evaluationListQuerySchema = paginationQuerySchema
     current: z.literal('true').optional(),
     /** `disposition=held` keeps only held evaluations, `evaluated` only evaluated ones (spec 049 W1, the worklist's held results). Composes with the others. */
     disposition: z.enum(['held', 'evaluated']).optional(),
-    /** `held=true` keeps evaluations with anything on hold: held as a whole, or with at least one held result. Only the value `true` is accepted. */
+    /** `held=true` keeps evaluations with an actionable hold: held as a whole, or with at least one held result other than `clinical-context-required`. Only the value `true` is accepted. */
     held: z.literal('true').optional(),
     /** `knowledgeStatus=changed` keeps only evaluations whose base knowledgeSetId differs from the currently loaded set for its evaluation kind (Spec 061). */
     knowledgeStatus: z.literal('changed').optional(),

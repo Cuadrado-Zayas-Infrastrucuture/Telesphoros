@@ -628,7 +628,7 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
           WHERE e.tenant_id = $1 AND ($2::uuid IS NULL OR e.report_id = $2::uuid) AND ($3::uuid IS NULL OR e.patient_id IN (SELECT patient_group_ids($1, $3::uuid)))
             AND (NOT $4::boolean OR e.id IN (${CURRENT_EVALUATIONS_SQL})) AND ($7::text IS NULL OR e.disposition = $7::text)
             AND (NOT $11::boolean OR e.disposition = 'held'
-              OR EXISTS (SELECT 1 FROM evaluation_results r WHERE r.tenant_id = $1 AND r.evaluation_id = e.id AND r.outcome = 'held'))
+              OR EXISTS (SELECT 1 FROM evaluation_results r WHERE r.tenant_id = $1 AND r.evaluation_id = e.id AND r.outcome = 'held' AND r.reason_code IS DISTINCT FROM 'clinical-context-required'))
             AND (NOT $8::boolean OR (
               (e.structured_revision_id IS NULL AND $9::text IS NOT NULL AND COALESCE(e.binding->'overlay'->>'baseKnowledgeSetId', e.knowledge_set_id) <> $9::text)
               OR (e.structured_revision_id IS NOT NULL AND $10::text IS NOT NULL AND COALESCE(e.binding->'overlay'->>'baseKnowledgeSetId', e.knowledge_set_id) <> $10::text)
@@ -701,9 +701,9 @@ export class PostgresLedgerRecordsRepository extends LedgerRecordsRepository {
            (SELECT count(*) FROM current c WHERE c.disposition = 'held') AS held_count,
            (SELECT min(c.created_at) FROM current c WHERE c.disposition = 'held') AS held_oldest,
            (SELECT count(*) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
-             WHERE r.tenant_id = $1 AND r.outcome = 'held') AS held_results_count,
+             WHERE r.tenant_id = $1 AND r.outcome = 'held' AND r.reason_code IS DISTINCT FROM 'clinical-context-required') AS held_results_count,
            (SELECT min(c.created_at) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
-             WHERE r.tenant_id = $1 AND r.outcome = 'held') AS held_results_oldest,
+             WHERE r.tenant_id = $1 AND r.outcome = 'held' AND r.reason_code IS DISTINCT FROM 'clinical-context-required') AS held_results_oldest,
            (SELECT count(*) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id
              WHERE r.tenant_id = $1 AND r.outcome = 'abstained') AS abstained_count,
            (SELECT min(c.created_at) FROM evaluation_results r JOIN current c ON c.id = r.evaluation_id

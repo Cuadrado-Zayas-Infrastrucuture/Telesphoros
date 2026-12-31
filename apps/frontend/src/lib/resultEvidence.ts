@@ -42,7 +42,7 @@ export interface ResultEvidenceView {
  * Whether a reason is about the patient's report or about the guidelines and definitions (specs/038 D7). Every code is placed, so a new
  * code fails to compile here until someone decides where it belongs.
  */
-const REASON_ABOUT: Readonly<Record<ReasonCode, 'report' | 'guideline'>> = {
+const REASON_ABOUT: Readonly<Record<ReasonCode, 'report' | 'guideline' | 'assessment'>> = {
   'duplicate-gene-conflict': 'report',
   'duplicate-identical': 'report',
   'sentinel-literal-in-source': 'report',
@@ -56,6 +56,7 @@ const REASON_ABOUT: Readonly<Record<ReasonCode, 'report' | 'guideline'>> = {
   'no-phenotype-mapping': 'guideline',
   'no-gene-definition': 'guideline',
   'knowledge-gap': 'guideline',
+  'clinical-context-required': 'assessment',
   'no-published-recommendation': 'guideline',
   'no-guideline-for-drug': 'guideline',
 };

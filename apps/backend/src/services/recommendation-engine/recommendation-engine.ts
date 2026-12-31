@@ -73,14 +73,32 @@ export function evaluate(knowledge: KnowledgeSet, inputs: readonly GeneInput[], 
         results.push(evaluateGuideline(knowledge, group[0]!, stateOf, parsedOptions.data.context));
         continue;
       }
-      const matched = group.filter((guideline) => matchesGuidelineContext(guideline, parsedOptions.data.context));
+      const statuses = group.map((guideline) => ({ guideline, status: checkGuidelineContext(guideline, parsedOptions.data.context) }));
+      const matched = statuses.filter((entry) => entry.status === 'match').map((entry) => entry.guideline);
       if (matched.length === 1) {
         results.push(evaluateGuideline(knowledge, matched[0]!, stateOf, parsedOptions.data.context));
         continue;
       }
       const unionGenes = [...new Set(group.flatMap((g) => g.genes))].sort(byText);
-      const geneStates = unionGenes.map(stateOf).map(evidence);
-      results.push({ outcome: 'held', drug, genes: unionGenes, geneStates, reasonCode: 'knowledge-gap', citation: null });
+      const states = unionGenes.map(stateOf);
+      const geneStates = states.map(evidence);
+      if (matched.length > 1) {
+        results.push({ outcome: 'held', drug, genes: unionGenes, geneStates, reasonCode: 'knowledge-gap', citation: null });
+        continue;
+      }
+      const problems = states.flatMap((state) => (state.reasonCode === null ? [] : [state.reasonCode]));
+      if (states.some((state) => state.state === 'unresolved')) {
+        results.push(holdOrAbstain(drug, unionGenes, geneStates, problems));
+        continue;
+      }
+      const stateByGene = new Map(states.map((state) => [state.gene, state]));
+      const missingContextCandidates = statuses.filter((entry) => entry.status === 'missing-context').map((entry) => entry.guideline);
+      if (problems.length > 0 && !missingContextCandidates.some((guideline) => guideline.recommendations.some((row) => matchesRowGenes(guideline, row, stateByGene)))) {
+        results.push(holdOrAbstain(drug, unionGenes, geneStates, problems));
+        continue;
+      }
+      const reasonCode: ReasonCode = missingContextCandidates.length > 0 ? 'clinical-context-required' : 'knowledge-gap';
+      results.push({ outcome: 'held', drug, genes: unionGenes, geneStates, reasonCode, citation: null });
     }
   }
 
@@ -110,20 +128,53 @@ function resolveSupplied(knowledge: KnowledgeSet, inputs: readonly GeneInput[]):
   return states;
 }
 
-function matchesGuidelineContext(guideline: GuidelineFile, context?: EvaluationContext): boolean {
+type ContextMatchStatus = 'match' | 'missing-context' | 'mismatch';
+
+function checkGuidelineContext(guideline: GuidelineFile, context?: EvaluationContext): ContextMatchStatus {
   const required = guideline.context;
-  if (!required) return true;
-  if (required.indication && context?.indicationCode !== required.indication.code) return false;
-  if (required.population && required.population !== 'all' && context?.population !== required.population) return false;
-  if (required.route && (context?.route === undefined || !required.route.includes(context.route))) return false;
-  if (required.ageYears && (context?.ageYears === undefined || !matchesNumericRange(required.ageYears, context.ageYears))) return false;
-  if (required.weightKg && (context?.weightKg === undefined || !matchesNumericRange(required.weightKg, context.weightKg))) return false;
-  if (required.doseIntent !== undefined && context?.doseIntent !== required.doseIntent) return false;
-  if (required.dailyDose && (context?.dailyDose === undefined || !matchesDailyDoseRange(required.dailyDose, context.dailyDose))) return false;
-  if (required.treatmentHistory !== undefined && context?.treatmentHistory !== required.treatmentHistory) return false;
-  if (required.therapyPhase !== undefined && context?.therapyPhase !== required.therapyPhase) return false;
-  if (required.alternativesAvailable !== undefined && context?.alternativesAvailable !== required.alternativesAvailable) return false;
-  return true;
+  if (!required) return 'match';
+  let missing = false;
+  if (required.indication) {
+    if (context?.indicationCode === undefined) missing = true;
+    else if (context.indicationCode !== required.indication.code) return 'mismatch';
+  }
+  if (required.population && required.population !== 'all') {
+    if (context?.population === undefined) missing = true;
+    else if (context.population !== required.population) return 'mismatch';
+  }
+  if (required.route) {
+    if (context?.route === undefined) missing = true;
+    else if (!required.route.includes(context.route)) return 'mismatch';
+  }
+  if (required.ageYears) {
+    if (context?.ageYears === undefined) missing = true;
+    else if (!matchesNumericRange(required.ageYears, context.ageYears)) return 'mismatch';
+  }
+  if (required.weightKg) {
+    if (context?.weightKg === undefined) missing = true;
+    else if (!matchesNumericRange(required.weightKg, context.weightKg)) return 'mismatch';
+  }
+  if (required.doseIntent !== undefined) {
+    if (context?.doseIntent === undefined) missing = true;
+    else if (context.doseIntent !== required.doseIntent) return 'mismatch';
+  }
+  if (required.dailyDose) {
+    if (context?.dailyDose === undefined) missing = true;
+    else if (!matchesDailyDoseRange(required.dailyDose, context.dailyDose)) return 'mismatch';
+  }
+  if (required.treatmentHistory !== undefined) {
+    if (context?.treatmentHistory === undefined) missing = true;
+    else if (context.treatmentHistory !== required.treatmentHistory) return 'mismatch';
+  }
+  if (required.therapyPhase !== undefined) {
+    if (context?.therapyPhase === undefined) missing = true;
+    else if (context.therapyPhase !== required.therapyPhase) return 'mismatch';
+  }
+  if (required.alternativesAvailable !== undefined) {
+    if (context?.alternativesAvailable === undefined) missing = true;
+    else if (context.alternativesAvailable !== required.alternativesAvailable) return 'mismatch';
+  }
+  return missing ? 'missing-context' : 'match';
 }
 
 function resolveOne(knowledge: KnowledgeSet, input: GeneInput): GeneStateResult {
@@ -196,7 +247,7 @@ function identifiersFor(knowledge: KnowledgeSet, guideline: GuidelineFile, row: 
   return { identifiers: { rxcui: guideline.rxcui, genes, origin: row.origin } };
 }
 
-function matchesRow(guideline: GuidelineFile, row: RecommendationRow, stateByGene: ReadonlyMap<string, GeneStateResult>, context?: EvaluationContext): boolean {
+function matchesRowGenes(guideline: GuidelineFile, row: RecommendationRow, stateByGene: ReadonlyMap<string, GeneStateResult>): boolean {
   const predicates = row.whenPredicates;
   for (const gene of guideline.genes) {
     const state = stateByGene.get(gene);
@@ -212,20 +263,49 @@ function matchesRow(guideline: GuidelineFile, row: RecommendationRow, stateByGen
       if (state.activityScore === null || !matchesActivityScorePredicate(scorePredicate, state.activityScore)) return false;
     }
   }
-  if (predicates?.ageYears !== undefined) {
-    if (context?.ageYears === undefined || !matchesNumericRange(predicates.ageYears, context.ageYears)) return false;
-  }
-  if (predicates?.weightKg !== undefined) {
-    if (context?.weightKg === undefined || !matchesNumericRange(predicates.weightKg, context.weightKg)) return false;
-  }
-  if (predicates?.doseIntent !== undefined && context?.doseIntent !== predicates.doseIntent) return false;
-  if (predicates?.dailyDose !== undefined) {
-    if (context?.dailyDose === undefined || !matchesDailyDoseRange(predicates.dailyDose, context.dailyDose)) return false;
-  }
-  if (predicates?.treatmentHistory !== undefined && context?.treatmentHistory !== predicates.treatmentHistory) return false;
-  if (predicates?.therapyPhase !== undefined && context?.therapyPhase !== predicates.therapyPhase) return false;
-  if (predicates?.alternativesAvailable !== undefined && context?.alternativesAvailable !== predicates.alternativesAvailable) return false;
   return true;
+}
+
+function checkRowContext(row: RecommendationRow, context?: EvaluationContext): ContextMatchStatus {
+  const predicates = row.whenPredicates;
+  if (!predicates) return 'match';
+  let missing = false;
+  if (predicates.ageYears !== undefined) {
+    if (context?.ageYears === undefined) missing = true;
+    else if (!matchesNumericRange(predicates.ageYears, context.ageYears)) return 'mismatch';
+  }
+  if (predicates.weightKg !== undefined) {
+    if (context?.weightKg === undefined) missing = true;
+    else if (!matchesNumericRange(predicates.weightKg, context.weightKg)) return 'mismatch';
+  }
+  if (predicates.doseIntent !== undefined) {
+    if (context?.doseIntent === undefined) missing = true;
+    else if (context.doseIntent !== predicates.doseIntent) return 'mismatch';
+  }
+  if (predicates.dailyDose !== undefined) {
+    if (context?.dailyDose === undefined) missing = true;
+    else if (!matchesDailyDoseRange(predicates.dailyDose, context.dailyDose)) return 'mismatch';
+  }
+  if (predicates.treatmentHistory !== undefined) {
+    if (context?.treatmentHistory === undefined) missing = true;
+    else if (context.treatmentHistory !== predicates.treatmentHistory) return 'mismatch';
+  }
+  if (predicates.therapyPhase !== undefined) {
+    if (context?.therapyPhase === undefined) missing = true;
+    else if (context.therapyPhase !== predicates.therapyPhase) return 'mismatch';
+  }
+  if (predicates.alternativesAvailable !== undefined) {
+    if (context?.alternativesAvailable === undefined) missing = true;
+    else if (context.alternativesAvailable !== predicates.alternativesAvailable) return 'mismatch';
+  }
+  return missing ? 'missing-context' : 'match';
+}
+
+function holdOrAbstain(drug: string, genes: string[], geneStates: GeneEvidence[], problems: readonly ReasonCode[]): DrugResult {
+  const reasonCode = REASON_PRECEDENCE.find((code) => problems.includes(code)) ?? problems[0]!;
+  return REASON_OUTCOME[reasonCode] === 'abstained'
+    ? { outcome: 'abstained', drug, genes, geneStates, reasonCode: 'association-abstained' }
+    : { outcome: 'held', drug, genes, geneStates, reasonCode, citation: null };
 }
 
 function evaluateGuideline(knowledge: KnowledgeSet, guideline: GuidelineFile, stateOf: (gene: string) => GeneStateResult, context?: EvaluationContext): DrugResult {
@@ -233,24 +313,23 @@ function evaluateGuideline(knowledge: KnowledgeSet, guideline: GuidelineFile, st
   const states = genes.map(stateOf);
   const geneStates = states.map(evidence);
   const problems = states.flatMap((state) => (state.reasonCode === null ? [] : [state.reasonCode]));
-  const holdOrAbstain = (): DrugResult => {
-    const reasonCode = REASON_PRECEDENCE.find((code) => problems.includes(code)) ?? problems[0]!;
-    return REASON_OUTCOME[reasonCode] === 'abstained'
-      ? { outcome: 'abstained', drug, genes, geneStates, reasonCode: 'association-abstained' }
-      : { outcome: 'held', drug, genes, geneStates, reasonCode, citation: null };
-  };
 
   // Hard unresolved genes (duplicates, malformed diplotype, unknown allele, association-abstained) NEVER match any row, not even no-result cells.
   // Use full REASON_PRECEDENCE across all gene problems so holds (e.g. sentinel-literal-in-source) still take precedence over abstention.
   if (states.some((state) => state.state === 'unresolved')) {
-    return holdOrAbstain();
+    return holdOrAbstain(drug, genes, geneStates, problems);
   }
 
   const stateByGene = new Map(states.map((state) => [state.gene, state]));
-  const matched = guideline.recommendations.filter((candidate) => matchesRow(guideline, candidate, stateByGene, context));
+  const geneMatched = guideline.recommendations.filter((candidate) => matchesRowGenes(guideline, candidate, stateByGene));
+  const rowStatuses = geneMatched.map((candidate) => ({ row: candidate, status: checkRowContext(candidate, context) }));
+  const matched = rowStatuses.filter((entry) => entry.status === 'match').map((entry) => entry.row);
 
   if (matched.length === 0) {
-    if (problems.length > 0) return holdOrAbstain();
+    if (rowStatuses.some((entry) => entry.status === 'missing-context')) {
+      return { outcome: 'held', drug, genes, geneStates, reasonCode: 'clinical-context-required', citation: null };
+    }
+    if (problems.length > 0) return holdOrAbstain(drug, genes, geneStates, problems);
     // No cell for this combination is a gap in the knowledge, not a published "No recommendation": a person must look (audit DATA-01).
     return { outcome: 'held', drug, genes, geneStates, reasonCode: 'knowledge-gap', citation: null };
   }

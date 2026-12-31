@@ -123,6 +123,22 @@ it('an answer with a report that holds nothing is a failure, not a list', async 
   expect(screen.queryByRole('link', { name: /Open held result for/ })).not.toBeInTheDocument();
 });
 
+it('omits clinical-context-required rows from the held queue while preserving actionable holds on the same report', async () => {
+  open(['clinician'], {
+    evaluations: () =>
+      page([
+        partlyHeld(2, [
+          ['drugz', 'gene-absent'],
+          ['drugctx', 'clinical-context-required'],
+        ]),
+      ]),
+  });
+  const link = await screen.findByRole('link', { name: 'Open held result for SYN-HELD-2' });
+  const row = link.closest('li')!;
+  expect(within(row).getByText(`drugz: ${GENE_ABSENT} ${GENE_ABSENT_STEP}`)).toBeVisible();
+  expect(within(row).queryByText(/drugctx/)).not.toBeInTheDocument();
+});
+
 it('filters by hold reason, and clearing the filter shows every row again', async () => {
   open(['clinician'], { evaluations: () => page([geneAbsent, unsupported]) });
   await screen.findByRole('link', { name: 'Open held result for SYN-HELD-0' });
