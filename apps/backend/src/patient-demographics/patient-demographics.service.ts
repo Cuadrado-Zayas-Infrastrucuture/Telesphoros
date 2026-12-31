@@ -17,6 +17,7 @@ import {
   IdentityErasedError,
   PatientDemographicsRepository,
   type StoredDemographics,
+  type NewDemographics,
   type StoredFieldKey,
 } from '../storage/patient-demographics.repository';
 import { type DataKeyContext, FIELD_KEY_PROVIDER, FieldKeyError, type FieldKeyProvider } from './field-key-provider';
@@ -81,13 +82,7 @@ export class PatientDemographicsService {
           id: randomUUID(),
           patientId,
           keyVersion,
-          givenName: sealField(dataKey, binding, 'given_name', input.givenName),
-          familyName: sealField(dataKey, binding, 'family_name', input.familyName),
-          dateOfBirth: sealField(dataKey, binding, 'date_of_birth', input.dateOfBirth),
-          sex: input.sex,
-          // PD-4: the year is DERIVED from the date, never taken from the caller. The input schema has already proved the date is real and in range.
-          birthYear: Number(input.dateOfBirth.slice(0, 4)),
-          ethnicity: input.ethnicity,
+          ...this.sealedFields(dataKey, binding, input),
           ...(input.requestId ? { request: { id: input.requestId, hash: requestFingerprint(dataKey, fingerprintParts) } } : {}),
           ...(newKey ? { newKey } : {}),
         });
@@ -122,6 +117,35 @@ export class PatientDemographicsService {
       return await this.present(dataKey, context, selected, versions);
     } finally {
       dataKey.fill(0);
+    }
+  }
+
+  private sealedFields(dataKey: Buffer, binding: IdentityBinding, input: PatientDemographicsInput) {
+    return {
+      givenName: sealField(dataKey, binding, 'given_name', input.givenName),
+      familyName: sealField(dataKey, binding, 'family_name', input.familyName),
+      dateOfBirth: sealField(dataKey, binding, 'date_of_birth', input.dateOfBirth),
+      sex: input.sex,
+      // PD-4: the year is DERIVED from the date, never taken from the caller. The input schema has already proved the date is real and in range.
+      birthYear: Number(input.dateOfBirth.slice(0, 4)),
+      ethnicity: input.ethnicity,
+    };
+  }
+
+  /** A confirmed new chart and its source link must commit together. Only ciphertext leaves this service. */
+  async prepareFirst(tenant: string, patientId: string, input: PatientDemographicsInput): Promise<NewDemographics> {
+    const binding = { tenant, patient: patientId, keyVersion: 1 };
+    const key = await this.generate(binding);
+    try {
+      return {
+        id: randomUUID(),
+        patientId,
+        keyVersion: 1,
+        ...this.sealedFields(key.plaintext, binding, input),
+        newKey: { keyVersion: 1, wrapped: key.wrapped, provider: this.keys.id },
+      };
+    } finally {
+      key.plaintext.fill(0);
     }
   }
 

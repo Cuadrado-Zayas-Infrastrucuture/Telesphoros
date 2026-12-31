@@ -108,6 +108,7 @@ const evaluation = (n: number, results: { n: number; drug: string; outcome: stri
   }) as unknown as EvaluationSummaryDto;
 
 interface Stub {
+  history?: (resultId: string) => Response;
   roles: Role[];
   evaluations: EvaluationSummaryDto[] | 'fails';
   overdue: number | 'fails';
@@ -120,6 +121,7 @@ async function open(at = '', options: Partial<Stub> = {}) {
   const fetchImpl = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input), 'http://synthetic');
     const path = url.pathname;
+    if (stub.history && path.endsWith('/clinician-decisions')) return stub.history(path.split('/').at(-2)!);
     if (path.endsWith('/genomic-profile')) return stub.profile === 'fails' ? json({}, 500) : json(stub.profile === 'served' ? profile : { ...profile, medications: [] });
     if (path.endsWith('/demographics'))
       return stub.identity === 'found' ? json(url.searchParams.get('version') === '1' ? { ...DEMOGRAPHICS, ...v1, current: false } : DEMOGRAPHICS) : json({}, 503);
@@ -142,7 +144,7 @@ async function open(at = '', options: Partial<Stub> = {}) {
   const view = renderApp(`/patients/${ID}${at}`, { signedInAs: stub.roles, fetchImpl });
   await screen.findByRole('tablist', { name: words.tabsLabel });
   const requests = (part: string) => fetchImpl.mock.calls.filter(([input]) => String(input).includes(part)).length;
-  return { ...view, requests };
+  return { ...view, requests, fetchImpl };
 }
 const tab = (name: string) => screen.getByRole('tab', { name });
 const selected = () => screen.getByRole('tab', { selected: true }).textContent;
@@ -154,6 +156,103 @@ beforeEach(() => {
 it('the fixtures are valid, so the cases below test the page and not the fixtures', () => {
   expect(() => genomicProfileDtoSchema.parse(profile)).not.toThrow();
   expect(() => evaluationSummaryDtoSchema.parse(evaluation(1, [{ n: 1, drug: 'drugq', outcome: 'held' }]))).not.toThrow();
+});
+
+describe('medication review', () => {
+  const reviewed = evaluation(
+    1,
+    [1, 5, 9, 13, 17].map((n) => ({ n, drug: `syn-medicine-${String(n).padStart(2, '0')}`, outcome: 'shown' })),
+  );
+  const history = (resultId: string) =>
+    resultId === id(5, 5)
+      ? json({}, 503)
+      : json({
+          resultId,
+          evaluationId: id(6, 1),
+          patientId: ID,
+          basis: [resultId === id(5, 9) ? 'disputed' : 'active'],
+          headEntryId: null,
+          currentDecisionId: null,
+          entries: [],
+          clinicalUse: 'not-approved',
+          actionable: false,
+        });
+  it('opens only pending recommendations in order, skipping failed and disputed histories without a write', async () => {
+    const { fetchImpl, router } = await open('', { evaluations: [reviewed], history });
+    await screen.findByRole('region', { name: 'Medicine list' });
+    const next = await screen.findByRole('button', { name: 'Review next' }, { timeout: 3000 });
+    await waitFor(() => expect(next).toBeEnabled());
+    const start = router.state.location;
+    const before = fetchImpl.mock.calls.length;
+    await userEvent.click(next);
+    expect(screen.getByRole('heading', { name: 'syn-medicine-13' })).toHaveFocus();
+    await userEvent.click(next);
+    expect(screen.getByRole('heading', { name: 'syn-medicine-17' })).toHaveFocus();
+    expect(router.state.location).toEqual(start);
+    expect(fetchImpl.mock.calls.slice(before).every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
+    expect(screen.queryByText(LIST_WORDS.decided)).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Filter medications'), 'pending');
+    expect(within(screen.getByRole('region', { name: 'Medicine list' })).getAllByRole('button', { name: /^syn-medicine/ })).toHaveLength(3);
+  });
+
+  it('keeps holds accessible, filters locally, and never displays a stale selection for an empty search', async () => {
+    const { router } = await open();
+    await screen.findByRole('region', { name: 'Medicine list' });
+    const search = screen.getByRole('searchbox', { name: 'Find medication' });
+    await userEvent.selectOptions(screen.getByLabelText('Filter medications'), 'held');
+    expect(screen.getByRole('article', { name: 'syn-medicine-02' })).toBeVisible();
+    await userEvent.type(search, 'MEDICINE-06');
+    expect(screen.getByRole('article', { name: 'syn-medicine-06' })).toBeVisible();
+    await userEvent.type(search, 'X');
+    expect(screen.queryByRole('article', { name: /syn-medicine/ })).not.toBeInTheDocument();
+    expect(screen.getByText('No matching medications.')).toBeVisible();
+    expect(router.state.location.search).toBe('');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(search).toHaveFocus();
+    expect(screen.getByRole('article', { name: 'syn-medicine-01' })).toBeVisible();
+  });
+
+  it('keeps decision filters and review navigation out of a reader’s view', async () => {
+    const { requests } = await open('', { roles: ['reader'] });
+    await screen.findByRole('region', { name: 'Medicine list' });
+    screen.getByLabelText('Filter medications');
+    expect(screen.queryByRole('option', { name: /Needs review|Recorded/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review next' })).not.toBeInTheDocument();
+    expect(requests('/clinician-decisions')).toBe(0);
+  });
+});
+
+describe('patient shortcuts', () => {
+  it('reaches the existing chart sections without dropping the query or opening a second panel', async () => {
+    await open('?tab=genes&fromFollowups=assignment%3Dmine');
+    const links = within(screen.getByRole('navigation', { name: 'Patient shortcuts' }));
+    for (const [label, heading] of [
+      ['Timeline', 'timeline-heading'],
+      ['Results', 'patient-results'],
+      ['Follow-ups', 'followups-heading'],
+      ['Demographics', 'demographics-heading'],
+    ] as const) {
+      const link = links.getByRole('link', { name: label });
+      expect(link.getAttribute('href')).toContain('fromFollowups=assignment%3Dmine');
+      await userEvent.click(link);
+      expect(selected()).toBe('History');
+      await waitFor(() => expect(document.getElementById(heading)).toHaveFocus());
+    }
+    await userEvent.click(await screen.findByRole('link', { name: 'Check medicine' }));
+    expect(selected()).toBe('Medications');
+    await waitFor(() => expect(document.getElementById('genomic-check-heading')).toHaveFocus());
+  });
+
+  it('keeps restricted actions out of the shortcuts for readers and unknown identities', async () => {
+    const { unmount } = await open('', { roles: ['reader'] });
+    const links = within(screen.getByRole('navigation', { name: 'Patient shortcuts' }));
+    expect(links.getAllByRole('link').map((link) => link.textContent)).toEqual(['Timeline', 'Demographics']);
+    unmount();
+    await open('', { identity: 'unavailable' });
+    await screen.findByRole('button', { name: 'Export' });
+    expect(screen.queryByRole('navigation', { name: 'Patient shortcuts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Check medicine' })).not.toBeInTheDocument();
+  });
 });
 
 describe('tabs', () => {

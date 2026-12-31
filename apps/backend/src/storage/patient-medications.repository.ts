@@ -49,5 +49,6 @@ export function medicationDto(record: StoredMedication, current: boolean): Patie
     source: record.source,
     createdAt: record.createdAt,
     createdBy: record.createdBy,
+    ...(record.ehrExportedAt ? { ehrExportedAt: record.ehrExportedAt } : {}),
   };
 }

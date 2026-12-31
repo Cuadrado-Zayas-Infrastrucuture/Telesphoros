@@ -1,7 +1,7 @@
 import type { GenomicCheck } from '@telesphoros/shared-types';
 import { describe, expect, it } from 'vitest';
 import { LIST_WORDS } from './genomicProfileWords';
-import { groupMedicines, medicineLines, medicinesOf } from './medicineList';
+import { groupMedicines, medicineFilters, medicineLines, medicinesOf } from './medicineList';
 
 // Invented drugs and results.
 const check = (rxcui: string, word: GenomicCheck['word'], outcomes: string[] = [], extra: Partial<GenomicCheck> = {}) =>
@@ -64,4 +64,11 @@ describe('the lines on a row', () => {
     expect(medicineLines(check('1', 'no-guideline-loaded', [], { contextNotices: [{}] } as never), new Set())).toEqual([LIST_WORDS.canChange]);
     expect(medicineLines(check('1', 'no-guideline-loaded', [], { candidateNotices: [{}] } as never), new Set())).toEqual([LIST_WORDS.canChange]);
   });
+});
+
+it('keeps a mixed hold visible alongside pending and then recorded recommendations', () => {
+  const [mixed] = medicinesOf([check('1', 'review', ['shown', 'held', 'shown'])]);
+  const status = { pending: new Set(['1-2']), decided: new Set(['1-0']), partial: false, loading: false };
+  expect(medicineFilters(mixed!, status)).toMatchObject({ held: true, pending: true, recorded: false });
+  expect(medicineFilters(mixed!, { ...status, pending: new Set(), decided: new Set(['1-0', '1-2']) })).toMatchObject({ held: true, pending: false, recorded: true });
 });

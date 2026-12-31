@@ -132,27 +132,25 @@ export default function PatientPage() {
   return (
     <PatientLabelContext.Provider value={patient.label}>
       <RecordingHeldContext.Provider value={held}>
-        <div className="flex max-w-5xl flex-col gap-6">
+        <div className="patient-workspace flex max-w-7xl flex-col gap-2">
           {/* Persistent, non-dismissible: the decision surface must state its synthetic status before anything that can be acted on, including
               the genomic medication check below. Reuses the Reports page wording; the sidebar's small "Synthetic environment" line is not a
               banner and a deep link can land here without passing it. */}
-          <p role="status" className="rounded-lg border border-warning bg-warning-surface px-4 py-3 text-sm text-warning">
-            <strong>{pageWords.syntheticBannerLead}</strong> {pageWords.syntheticBannerRest}
-          </p>
-          <div className="flex max-w-3xl flex-col gap-6">
-            <div className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center justify-between gap-x-4">
-                <Breadcrumb trail={[{ to: '/patients', label: pageWords.patientsBreadcrumb }]} current={patient.label} />
-                <BackToHomeLink />
-              </div>
-              <h1 className="text-3xl font-semibold wrap-anywhere">{patient.label}</h1>
-              <p className="text-sm text-muted-foreground">{pageWords.syntheticAdded(when(patient.createdAt))}</p>
-              {/* The current identity only, and always: an earlier version being viewed in History never takes the name off the other tabs. */}
-              {!held && current?.patientId === id && <PatientBanner value={current.value} />}
-              {held && <IdentityUnknown label={patient.label} onRetry={retryIdentity} />}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-divider pb-2 text-sm">
+            <p role="status" className="text-warning">
+              <strong>{pageWords.syntheticBannerLead}</strong> {pageWords.syntheticBannerRest}
+            </p>
+            <p className="text-muted-foreground">{pageWords.syntheticAdded(when(patient.createdAt))}</p>
           </div>
-          <PatientTabs key={id} patient={patient} read={read} version={version} onViewVersion={view} onSaved={reload} />
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <Breadcrumb trail={[{ to: '/patients', label: pageWords.patientsBreadcrumb }]} current={patient.label} />
+            <BackToHomeLink />
+          </div>
+          <PatientTabs key={id} patient={patient} read={read} version={version} onViewVersion={view} onSaved={reload}>
+            {/* An earlier version in History never replaces the current identity. */}
+            <PatientBanner label={patient.label} value={!held && current?.patientId === id ? current.value : undefined} />
+            {held && <IdentityUnknown label={patient.label} onRetry={retryIdentity} />}
+          </PatientTabs>
         </div>
       </RecordingHeldContext.Provider>
     </PatientLabelContext.Provider>

@@ -30,6 +30,10 @@ const toRecord = (row: PatientRow): PatientRecord => ({
   ...(row.creation_request_id ? { creationRequestId: row.creation_request_id, creationRequestHash: row.creation_request_hash ?? undefined } : {}),
 });
 
+export async function insertPatient(client: import('pg').PoolClient, record: PatientRecord) {
+  await client.query(INSERT, insertValues(record));
+}
+
 const INSERT =
   'INSERT INTO patients (id, tenant_id, created_by, label, created_at, updated_at, creation_request_id, creation_request_hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)';
 const insertValues = (r: PatientRecord) => [r.id, r.tenantId, r.createdBy, r.label, r.createdAt, r.updatedAt, r.creationRequestId ?? null, r.creationRequestHash ?? null];
@@ -104,7 +108,7 @@ export class PostgresPatientsRepository extends PatientsRepository {
 
   async insert(record: PatientRecord): Promise<void> {
     try {
-      await this.db.withTenant(record.tenantId, (client) => client.query(INSERT, insertValues(record)));
+      await this.db.withTenant(record.tenantId, (client) => insertPatient(client, record));
     } catch (error) {
       throw toStorageError(error);
     }

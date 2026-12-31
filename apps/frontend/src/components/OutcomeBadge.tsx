@@ -1,5 +1,6 @@
 import { BookX, Check, CircleSlash, FileQuestion, Pause, type LucideIcon } from 'lucide-react';
 import type { Outcome } from '@telesphoros/cpic-schema/vocabulary';
+import { cn } from '@/lib/utils';
 import { knownOutcome, outcomeLabel } from '@/lib/resultStatus';
 
 /**
@@ -17,11 +18,11 @@ const BADGE: Readonly<Record<Outcome, { icon: LucideIcon; className: string }>> 
   'no-guideline': { icon: FileQuestion, className: 'border-border bg-muted text-foreground' },
 };
 
-export function OutcomeBadge({ outcome }: { outcome: string }) {
+export function OutcomeBadge({ outcome, inline = false }: { outcome: string; inline?: boolean }) {
   const known = knownOutcome(outcome);
   const { icon: Icon, className } = BADGE[known];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-sm font-semibold ${className}`}>
+    <span className={cn('inline-flex items-center gap-1.5 text-sm font-semibold', className, inline ? 'bg-transparent' : 'rounded-full border px-2 py-0.5')}>
       <Icon className="size-4" aria-hidden="true" />
       {outcomeLabel(known)}
     </span>

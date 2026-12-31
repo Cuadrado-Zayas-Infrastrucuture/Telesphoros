@@ -1,49 +1,69 @@
-import { useEffect, useState } from 'react';
-import type { EvaluationSummaryDto, GenomicCheck } from '@telesphoros/shared-types';
+import { useEffect, useMemo, useState } from 'react';
+import type { GenomicCheck } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
-import { currentDecisionEntry, readDecisionHistory } from '@/lib/clinicianDecisions';
+import type { PatientEvaluations } from '@/hooks/usePatientEvaluations';
+import { basisIsActive, currentDecisionEntry, decisionStanding, readDecisionHistory } from '@/lib/clinicianDecisions';
 
-const NONE: ReadonlySet<string> = new Set();
+export interface MedicineDecisions {
+  decided: ReadonlySet<string>;
+  pending: ReadonlySet<string>;
+  partial: boolean;
+  loading: boolean;
+}
+
+const empty: MedicineDecisions = { decided: new Set(), pending: new Set(), partial: false, loading: false };
 
 /**
- * The listed recommendations a decision is recorded on. Only what a history read says: a result whose history could not be read is left out, so the
- * list says nothing about it rather than something wrong (specs/066 5.2). Read again each time `enabled` turns true.
- *
- * The profile names an evaluation but not the record it is kept under, which after a merge need not be `patientId`. `evaluations`, the patient's
- * stored results, say it. Without them (they could not be read) each is taken as `patientId`'s own, and one that is not is left out.
+ * One history read per distinct recommendation. Only a verified current evaluation AND an active history without a
+ * decision qualify for Review next, as in DecisionsNeeded. A failed read is never evidence of a missing decision.
+ * Stored evaluations are refreshed on window focus and tab return. A replaced request cannot populate a newer list.
  */
-export function useRecordedDecisions(patientId: string, checks: readonly GenomicCheck[], evaluations: readonly EvaluationSummaryDto[], enabled: boolean): ReadonlySet<string> {
+export function useRecordedDecisions(patientId: string, checks: readonly GenomicCheck[], stored: PatientEvaluations | null, enabled: boolean) {
   const { apiFetch } = useAuth();
-  const [decided, setDecided] = useState<ReadonlySet<string>>(NONE);
-  const [refresh, setRefresh] = useState(0);
-  const owner = new Map(evaluations.map((evaluation) => [evaluation.id, evaluation.patientId]));
-  const wanted = checks
-    .flatMap((check) => check.results.filter((result) => result.outcome === 'shown'))
-    .map((result) => `${result.evaluationId} ${result.resultId} ${owner.get(result.evaluationId) ?? patientId}`)
-    .join(',');
+  const requests = useMemo(() => {
+    if (!enabled || !stored) return null;
+    const evaluations = new Map(stored.kind === 'loaded' ? stored.evaluations.map((evaluation) => [evaluation.id, evaluation]) : []);
+    const unique = new Map<string, { resultId: string; evaluationId: string; recordId: string; eligible: boolean; matched: boolean }>();
+    for (const check of checks) {
+      for (const { resultId, evaluationId, outcome } of check.results) {
+        if (outcome !== 'shown') continue;
+        const evaluation = evaluations.get(evaluationId);
+        const result = evaluation?.results.find((item) => item.id === resultId);
+        unique.set(resultId, {
+          resultId,
+          evaluationId,
+          // After a patient merge the evaluation may belong to the original chart.
+          recordId: evaluation?.patientId ?? patientId,
+          eligible: Boolean(evaluation && result && decisionStanding(evaluation, result).open),
+          matched: result?.outcome === 'shown',
+        });
+      }
+    }
+    return [...unique.values()];
+  }, [checks, enabled, patientId, stored]);
+  const [answer, setAnswer] = useState<{ requests: typeof requests; value: MedicineDecisions } | null>(null);
   useEffect(() => {
-    if (!enabled || !wanted) return;
+    if (!requests?.length) return;
     const controller = new AbortController();
+    const decided = new Set<string>();
+    const pending = new Set<string>();
+    let partial = false;
     void Promise.all(
-      [...new Set(wanted.split(','))].map(async (item) => {
-        const [evaluationId = '', resultId = '', recordId = ''] = item.split(' ');
+      requests.map(async ({ resultId, evaluationId, recordId, eligible, matched }) => {
         try {
           const history = await readDecisionHistory(apiFetch, resultId, evaluationId, recordId, controller.signal);
-          return currentDecisionEntry(history) === null ? null : resultId;
+          if (currentDecisionEntry(history)) decided.add(resultId);
+          else if (!matched || history.currentDecisionId) partial = true;
+          else if (eligible && basisIsActive(history)) pending.add(resultId);
         } catch {
-          return null;
+          partial = true;
         }
       }),
-    ).then((found) => {
-      if (!controller.signal.aborted) setDecided(new Set(found.filter((id): id is string => id !== null)));
+    ).then(() => {
+      if (!controller.signal.aborted) setAnswer({ requests, value: { decided, pending, partial, loading: false } });
     });
     return () => controller.abort();
-  }, [apiFetch, wanted, enabled, refresh]);
-  useEffect(() => {
-    if (!enabled) return;
-    const reread = () => setRefresh((value) => value + 1);
-    window.addEventListener('focus', reread);
-    return () => window.removeEventListener('focus', reread);
-  }, [enabled]);
-  return wanted ? decided : NONE;
+  }, [apiFetch, requests]);
+  if (answer && answer.requests === requests) return answer.value;
+  return enabled && (!stored || requests?.length) ? { ...empty, loading: true } : empty;
 }

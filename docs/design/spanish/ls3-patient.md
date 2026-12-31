@@ -41,7 +41,7 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | `patient-page.backToHome` | Back to home |  |
 | `patient-page.loading` | Loading patient record… |  |
 | `patient-page.patientsBreadcrumb` | Patients |  |
-| `patient-page.syntheticAdded` | Synthetic patient · Added {1} |  |
+| `patient-page.syntheticAdded` | Synthetic patient added {1} |  |
 | `patient-page.syntheticBannerLead` | Synthetic data only. |  |
 | `patient-page.syntheticBannerRest` | Clinical use not approved. |  |
 | `patient-page.tabsLabel` | Patient record |  |
@@ -49,6 +49,12 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | `patient-page.tabGenes` | Genes |  |
 | `patient-page.tabLab` | Lab |  |
 | `patient-page.tabHistory` | History |  |
+| `patient-page.shortcuts` | Patient shortcuts |  |
+| `patient-page.checkMedicine` | Check medicine |  |
+| `patient-page.timeline` | Timeline |  |
+| `patient-page.followups` | Follow-ups |  |
+| `patient-page.results` | Results |  |
+| `patient-page.demographics` | Demographics |  |
 | `patient-page.exportMenu` | Export |  |
 | `patient-page.manageMedications` | Manage medications |  |
 | `patient-page.followupsOverdue` | {1} follow-ups are overdue. |  |
@@ -60,7 +66,9 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | Key | English | Spanish |
 | --- | --- | --- |
 | `patient-banner.groupLabel` | Patient identity |  |
-| `patient-banner.born` | Born {1} |  |
+| `patient-banner.dateOfBirth` | Date of birth |  |
+| `patient-banner.age` | Age |  |
+| `patient-banner.sex` | Sex |  |
 | `patient-banner.years` | {1} years |  |
 | `patient-banner.sexMale` | Male |  |
 | `patient-banner.sexFemale` | Female |  |
