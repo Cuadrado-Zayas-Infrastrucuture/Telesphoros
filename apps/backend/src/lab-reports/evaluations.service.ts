@@ -515,9 +515,12 @@ export class EvaluationsService {
     const common = { patientId: report.patientId, reportId: report.id, captureId: null, captureAcceptanceId: null, structuredRevisionId: revision.id, engineVersion };
     if (plan.kind === 'held') {
       binding.holdDetail = plan.detail;
+      if (plan.sourceConflicts?.length) binding.sourceConflicts = plan.sourceConflicts;
       return { ...common, disposition: 'held', holdCode: plan.holdCode, binding, knowledgeSetId: knowledge.id, geneInputs: [], occurrences: [], results: [], geneStates: [] };
     }
     binding.reviewIds = plan.reviewIds;
+    // The ledger and evaluation identity both include the binding. Preserve existing keys for uncontested sources.
+    if (plan.sourceResolutionIds.length) binding.sourceResolutionIds = plan.sourceResolutionIds;
     // K2-D2: which genes entered as the laboratory's own phenotype, and under which of its translations. Absent when none did, so every other binding is as before.
     if (plan.labPhenotypes.length > 0) binding.labPhenotypes = plan.labPhenotypes;
     const overlay = this.overlayFor(knowledge, active, binding);

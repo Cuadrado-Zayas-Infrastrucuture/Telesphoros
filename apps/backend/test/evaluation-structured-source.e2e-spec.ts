@@ -133,6 +133,8 @@ const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
     // repository's view, the mapper and the public schema. Production serves the same object once a later slice lifts the pipeline requirement.
     const view = await repo.evaluationView(lab.tenant, stored.record.id);
     expect(view).toBeDefined();
+    // This storage-only fixture has no independent finding review IDs. It is history only.
+    expect(view!.current).toBe(false);
     const dto = evaluationDtoSchema.parse(
       toEvaluationDto(view!.record, { ...view!.context, current: view!.current, activeDisputes: view!.activeDisputes, patientLink: view!.patientLink, loadedKnowledgeSetId: null }),
     );
