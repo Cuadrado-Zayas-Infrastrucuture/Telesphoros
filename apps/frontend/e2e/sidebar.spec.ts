@@ -10,7 +10,10 @@ test('the shared sidebar holds Home and the destinations, no Chat, and Home lead
   await expect(primary(page).getByRole('link', { name: 'Chat', exact: true })).toHaveCount(0);
   await expect(page.locator('header.workspace-navigation')).toBeVisible();
   await primary(page).getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('main').getByRole('link', { name: 'Attach a report', exact: true }).click();
+  // An empty workspace also offers the same link in the first-patient checklist.
+  const attach = page.getByRole('main').getByRole('link', { name: 'Attach a report', exact: true }).and(page.locator('a:not(li a)'));
+  await expect(attach).toHaveAttribute('href', '/reports/upload');
+  await attach.click();
   await expect(page).toHaveURL(/\/reports\/upload$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Attach a report' })).toBeVisible();
 });
@@ -34,7 +37,14 @@ test.describe('desktop collapse', () => {
       expect((await sidebar.boundingBox())!.width).toBeLessThanOrEqual(80);
       // Spec 066 CW-D6: the menu holds destinations only, collapsed or not.
       expect(await primary(page).locator('[data-panel-item]').evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.panelItem))).toEqual(['Home', 'Patients', 'Lab orders', 'Reports']);
-      // Specs/042 D6: collapsed, a destination shows its name in a tooltip on hover, not in a native title.
+      // Specs/042 D6: switch from the collapse click to keyboard navigation, then check hover.
+      const patients = primary(page).getByRole('link', { name: 'Patients', exact: true });
+      await primary(page).getByRole('link', { name: 'Home', exact: true }).press('Tab');
+      await expect(patients).toBeFocused();
+      await expect(page.getByRole('tooltip')).toHaveText('Patients');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('tooltip')).toHaveCount(0);
+      await expect(patients).toBeFocused();
       const reports = primary(page).getByRole('link', { name: 'Reports', exact: true });
       await expect(reports).not.toHaveAttribute('title');
       await reports.hover();

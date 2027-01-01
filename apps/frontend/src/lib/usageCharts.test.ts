@@ -32,6 +32,14 @@ describe('month bars (specs/062-usage-charts D5)', () => {
     expect(monthBars(dto({ year: 2025, firstDate: '2025-01-01', days: [] })).some((bar) => bar.label.endsWith('so far'))).toBe(false);
   });
 
+  it.each([
+    ['2027-01-31', 'January 2027, so far: 3 reports uploaded'],
+    ['2027-02-01', 'January 2027: 3 reports uploaded'],
+  ])('labels January according to the Puerto Rico date %s', (today, expected) => {
+    const days = dto({ year: 2027, today, days: [{ date: '2027-01-01', reportsUploaded: 3 }] });
+    expect(describeBar(monthBars(days)[0]!)).toBe(expected);
+  });
+
   it('describes a bar in the calendar words', () => {
     const [jan, , mar, apr, may] = monthBars(dto({}));
     expect(describeBar(jan!)).toBe('January 2026: not counted');

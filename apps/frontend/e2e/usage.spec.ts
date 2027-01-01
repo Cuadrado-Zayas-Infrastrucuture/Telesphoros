@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { UsageDaysDto } from '@telesphoros/shared-types';
 import { axeViolations, signInAs } from './helpers';
 
 const savedDark = (page: Page) => page.addInitScript(() => { window.localStorage.setItem('telesphoros.storage-consent.v1', JSON.stringify({ version: 1, preferences: true })); window.localStorage.setItem('telesphoros.theme', 'dark'); });
@@ -54,13 +55,22 @@ test('the charts are complete when the data arrives: nothing animates, and the b
 });
 
 test('the month chart reads months from one tab stop (spec 062 D8)', async ({ page }) => {
+  // Use the current year's Puerto Rico date from the chart request, excluding January's previous-year fetch.
+  const calendar = page.waitForResponse((response) => response.request().method() === 'GET' && response.url().endsWith('/api/v1/usage/days'));
   await signInAs(page, 'carol', '/usage');
+  const { year, today }: UsageDaysDto = await (await calendar).json();
+  const suffix = today.startsWith(`${year}-01-`) ? ', so far' : '';
+  const january = new RegExp(`^January ${year}${suffix}: .+`);
   const slider = page.getByRole('slider', { name: 'Reports uploaded per month, explore by month' });
   await expect(slider).toHaveAttribute('aria-valuetext', /, so far: /);
   await slider.focus();
+  // Move away first so Home must change the selection even when January is the current month.
+  await page.keyboard.press('End');
+  await expect(slider).toHaveAttribute('aria-valuenow', '12');
   await page.keyboard.press('Home');
-  await expect(slider).toHaveAttribute('aria-valuetext', /^January \d{4}: /);
-  await expect(page.locator('[data-chart="usage-month-bars"] p').last()).toHaveText(/^January \d{4}: /);
+  await expect(slider).toHaveAttribute('aria-valuenow', '1');
+  await expect(slider).toHaveAttribute('aria-valuetext', january);
+  await expect(page.locator('[data-chart="usage-month-bars"] p').last()).toHaveText((await slider.getAttribute('aria-valuetext'))!);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-chart="usage-month-bars"] p').last()).toHaveText('Point at a month, or use the arrow keys, to see its count.');
 });
