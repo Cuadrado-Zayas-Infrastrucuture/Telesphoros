@@ -14,8 +14,8 @@ export type StructuredAssessmentPlan =
   /** Nothing is stored: the evidence is not what the reviewer saw, or this revision is not the one under review. */
   | { kind: 'refused'; reason: 'not-recorded' | 'source-changed' | 'superseded' }
   /** Stored as a held evaluation with no result. `detail` names codes only, never a value from the report. */
-  | { kind: 'held'; revision: StoredStructuredRevision; holdCode: StructuredHoldCode; detail: string[] }
-  | { kind: 'ready'; revision: StoredStructuredRevision; geneInputs: GeneInput[]; reviewIds: string[]; labPhenotypes: LabPhenotypeSource[] };
+  | { kind: 'held'; revision: StoredStructuredRevision; holdCode: StructuredHoldCode; detail: string[]; sourceConflicts?: { revisionIds: string[]; resolutionId: string | null }[] }
+  | { kind: 'ready'; revision: StoredStructuredRevision; geneInputs: GeneInput[]; reviewIds: string[]; sourceResolutionIds: string[]; labPhenotypes: LabPhenotypeSource[] };
 
 /**
  * What the plan reads from the loaded knowledge: a gene's map, to tell a phenotype-only map (no alleles, no method),
@@ -65,15 +65,19 @@ export function planStructuredAssessment(
   const revision = snapshot.revisions.find((r) => r.reportId === report.id);
   if (!revision || revision.patientId !== report.patientId) return { kind: 'refused', reason: 'not-recorded' };
 
-  const { state, reasons } = reconcileStructured(tenantId, report.patientId, snapshot).disposition(revision);
+  const reconciliation = reconcileStructured(tenantId, report.patientId, snapshot);
+  const { state, reasons } = reconciliation.disposition(revision);
   if (state === 'superseded') return { kind: 'refused', reason: 'superseded' };
+  const { laboratoryReport: lab } = revision;
+  const conflicts = reconciliation.conflicts.filter((c) => c.laboratoryId === lab.laboratoryId && c.seriesId === lab.seriesId);
   if (state === 'held') {
     if (reasons.includes('source-or-review-changed')) return { kind: 'refused', reason: 'source-changed' };
     const onlyStatus = reasons.length > 0 && reasons.every((r) => r === 'latest-status-ineligible');
-    return { kind: 'held', revision, holdCode: onlyStatus ? 'unsupported-source' : 'source-conflict', detail: reasons };
+    // Different sets can produce the same hold code. A retry must never return a historical hold for a new conflict.
+    const sourceConflicts = conflicts.map((c) => ({ revisionIds: c.revisionIds, resolutionId: c.resolution?.id ?? null }));
+    return { kind: 'held', revision, holdCode: onlyStatus ? 'unsupported-source' : 'source-conflict', detail: reasons, sourceConflicts };
   }
 
-  const { laboratoryReport: lab } = revision;
   // Every check below reads "each finding is ...", which an empty list passes: a report with no findings would be assessed with no person having reviewed anything.
   if (lab.findings.length === 0) return { kind: 'held', revision, holdCode: 'unsupported-source', detail: ['no-findings'] };
   const decisions = lab.findings.map((f) => ({ finding: f, review: snapshot.reviews.find((x) => x.revisionId === revision.id && x.findingId === f.id) }));
@@ -138,5 +142,7 @@ export function planStructuredAssessment(
   }
   if (unsupported.length > 0) return { kind: 'held', revision, holdCode: 'unsupported-source', detail: unsupported };
   if (uncertain.length > 0) return { kind: 'held', revision, holdCode: 'unresolved-finding', detail: uncertain };
-  return { kind: 'ready', revision, geneInputs, reviewIds: decisions.map((d) => d.review!.id).sort(), labPhenotypes };
+  // Include only effective choices for this series, including any that reconciled its predecessors.
+  const sourceResolutionIds = conflicts.flatMap((c) => (c.resolution ? [c.resolution.id] : [])).sort();
+  return { kind: 'ready', revision, geneInputs, sourceResolutionIds, reviewIds: decisions.map((d) => d.review!.id).sort(), labPhenotypes };
 }

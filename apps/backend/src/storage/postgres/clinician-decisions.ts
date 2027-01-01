@@ -14,6 +14,7 @@ import {
   ClinicianDecisionStaleError,
   type ResultBasis,
 } from '../clinician-decisions';
+import { structuredEvidenceCurrent } from './current-evaluations';
 
 /**
  * The SQL of clinician result decisions (spec 006, slice D01b). The ledger repository runs it inside its own transaction and appends the event
@@ -52,12 +53,13 @@ export const CITED_CELL_DISPUTED = `(r.guideline_id IS NOT NULL AND EXISTS (
 
 /**
  * The basis of one result now, in one statement (`$1` tenant, `$2` result). The categories restate the current-evaluation rule
- * (CURRENT_EVALUATIONS_SQL in current-evaluations.ts): newest of its report, not quarantined, last correction not a retraction or
+ * (CURRENT_EVALUATIONS_SQL in current-evaluations.ts): newest of its report, current structured evidence, not quarantined, last correction not a retraction or
  * supersession.
  */
 const BASIS_SQL = `
   SELECT r.id::text AS result_id, e.id::text AS evaluation_id, e.patient_id::text AS patient_id, r.outcome,
-         EXISTS (SELECT 1 FROM evaluations n WHERE n.tenant_id = e.tenant_id AND n.report_id = e.report_id AND n.seq > e.seq) AS not_newest,
+         (EXISTS (SELECT 1 FROM evaluations n WHERE n.tenant_id = e.tenant_id AND n.report_id = e.report_id AND n.seq > e.seq)
+          OR NOT ${structuredEvidenceCurrent('e')}) AS not_current,
          (SELECT c.kind FROM corrections c
            WHERE c.tenant_id = e.tenant_id AND c.evaluation_id = e.id
              AND NOT EXISTS (SELECT 1 FROM corrections x WHERE x.tenant_id = c.tenant_id AND x.previous_correction_id = c.id)
@@ -75,7 +77,7 @@ interface BasisRow {
   evaluation_id: string;
   patient_id: string;
   outcome: string;
-  not_newest: boolean;
+  not_current: boolean;
   last_correction: string | null;
   quarantined: boolean;
   disputed: boolean;
@@ -87,7 +89,7 @@ function toBasis(row: BasisRow): ResultBasis {
   if (row.last_correction === 'supersession') basis.push('superseded');
   if (row.quarantined) basis.push('quarantined');
   if (row.disputed) basis.push('disputed');
-  if (row.not_newest) basis.push('not-current');
+  if (row.not_current) basis.push('not-current');
   const active = basis.length === 0;
   if (active) basis.push('active');
   return {
