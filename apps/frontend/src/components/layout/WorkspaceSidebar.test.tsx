@@ -84,12 +84,18 @@ describe('one sidebar for every signed-in page (specs/018-unified-sidebar)', () 
     expect(sidebar()).toHaveClass('is-collapsed');
     expect(window.localStorage.getItem('telesphoros.sidebar')).toBe('collapsed');
     // Specs/042 D6: collapsed, each control shows its name in a tooltip on keyboard focus, not in a native title.
-    const patients = (await primary()).getByRole('link', { name: 'Patients' });
+    const navigation = await primary();
+    const patients = navigation.getByRole('link', { name: 'Patients' });
     const account = screen.getByRole('button', { name: 'Account, clinician' });
     for (const control of [patients, account]) expect(control).not.toHaveAttribute('title');
-    act(() => patients.focus());
+    // After a click, focus alone still counts as pointer input. Tab to each icon.
+    act(() => navigation.getByRole('link', { name: 'Home' }).focus());
+    await userEvent.tab();
+    expect(patients).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Patients');
-    act(() => account.focus());
+    act(() => navigation.getByRole('link', { name: 'Help' }).focus());
+    await userEvent.tab();
+    expect(account).toHaveFocus();
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Account, clinician'));
     unmount();
 

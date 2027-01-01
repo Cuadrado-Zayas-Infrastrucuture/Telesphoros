@@ -61,14 +61,18 @@ describe('follow-up section, by whether this environment records follow-ups', ()
   it('names both refresh icons in a tooltip on keyboard focus, not in a native title (specs/042 D2)', async () => {
     const { region } = await open(json({ recording: 'paused' }));
     const followups = region.getByRole('button', { name: 'Refresh follow-ups' });
-    act(() => followups.focus());
+    act(() => region.getByRole('button', { name: 'About follow-up' }).focus());
+    await userEvent.tab();
+    expect(followups).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Refresh follow-ups');
     await userEvent.click(screen.getByRole('tab', { name: 'Medications' }));
     // No profile is served here, so "Manage medications" opens by itself.
     const medications = within(await screen.findByRole('region', { name: 'Medications' })).getByRole('button', { name: 'Refresh medications' });
     for (const button of [followups, medications]) expect(button).not.toHaveAttribute('title');
     await waitFor(() => expect(medications).toBeEnabled());
-    act(() => medications.focus());
+    act(() => screen.getByRole('button', { name: 'Manage medications' }).focus());
+    await userEvent.tab();
+    expect(medications).toHaveFocus();
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Refresh medications'));
   });
   it('shows the list, not an entry form, when a link asks for one while paused', async () => {
