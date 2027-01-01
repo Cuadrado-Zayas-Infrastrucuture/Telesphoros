@@ -63,18 +63,19 @@ export class PostgresPatientMedicationsRepository extends PatientMedicationsRepo
       if (query.version === undefined) {
         // Current reads need one row per entry, not a window value on every historical row.
         // Keep selection and presentation ordering in one statement/snapshot, under the same tenant binding and RLS.
+        const scope = query.scope === 'group' ? 'patient_id IN (SELECT patient_group_ids($1, $2::uuid))' : 'patient_id = $2';
         const { rows } = await client.query<Row>(
           `WITH latest AS (
-             SELECT entry_id, max(version) AS version FROM patient_medications
-              WHERE tenant_id = $1 AND patient_id = $2 AND ($3::uuid IS NULL OR entry_id = $3)
-              GROUP BY entry_id
+             SELECT patient_id, entry_id, max(version) AS version FROM patient_medications
+              WHERE tenant_id = $1 AND ${scope} AND ($3::uuid IS NULL OR entry_id = $3)
+              GROUP BY patient_id, entry_id
            )
            SELECT ${columns
              .split(', ')
              .map((column) => `m.${column}`)
              .join(', ')}
              FROM latest l JOIN patient_medications m ON m.entry_id = l.entry_id AND m.version = l.version
-            WHERE m.tenant_id = $1 AND m.patient_id = $2
+            WHERE m.tenant_id = $1 AND m.patient_id = l.patient_id
             ORDER BY (m.status = 'stopped'), m.drug_name, m.entry_id::text`,
           [tenant, patient, query.entryId ?? null],
         );

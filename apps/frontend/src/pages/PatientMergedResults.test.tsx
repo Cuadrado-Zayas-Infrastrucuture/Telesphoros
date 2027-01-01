@@ -178,6 +178,7 @@ interface Stub {
   records: Records;
   /** The results a decision is recorded on already. */
   decided: string[];
+  medicationOwner?: string;
 }
 const MERGED: Records = { [KEPT]: null, [GONE]: KEPT, [STRANGER]: null };
 function open(at: string, options: Partial<Stub> = {}) {
@@ -205,7 +206,26 @@ function open(at: string, options: Partial<Stub> = {}) {
     if (pathname === '/api/v1/followups/assignees') return json({ currentActor: 'person-1', items: ['person-1'] });
     if (pathname.endsWith('/followups'))
       return json({ currentActor: 'person-1', items: [], page: 1, hasMore: false, counts: { overdue: 0, today: 0, upcoming: 0, unassigned: 0 } });
-    if (pathname.endsWith('/medications')) return json({ items: [] });
+    if (pathname.endsWith('/medications')) {
+      const grouped = new URL(String(input), 'http://synthetic').searchParams.get('scope') === 'group';
+      const medication = {
+        patientId: stub.medicationOwner,
+        id: KEPT_Q,
+        entryId: KEPT_R,
+        version: 1,
+        current: true,
+        name: 'synthetic merged medicine',
+        rxcui: '5470',
+        listVersion: KNOWLEDGE,
+        status: 'stopped',
+        startMonth: null,
+        stopMonth: '2026-12',
+        source: 'patient-reported',
+        createdBy: 'synthetic',
+        createdAt: '2026-12-01T12:00:00.000Z',
+      };
+      return json({ items: grouped && stub.medicationOwner ? [medication] : [] });
+    }
     if (pathname.endsWith('/genomic-profile')) return json(profileOf(pathname.split('/')[4]!));
     if (pathname.endsWith('/demographics')) return json({ error: { details: [{ reason: 'no-demographics' }] } }, 404);
     const patient = /^\/api\/v1\/patients\/([^/]+)$/.exec(pathname)?.[1];
@@ -366,4 +386,18 @@ describe('controls', () => {
     expect(await screen.findByText(REFUSED)).toBeVisible();
     expect(screen.queryByText(/Current results/, { selector: 'pre' })).toBeNull();
   });
+});
+
+it('shows merged medications read-only with a link to their owning chart even when management is collapsed', async () => {
+  open(KEPT, { medicationOwner: GONE });
+  const group = within(await screen.findByRole('region', { name: 'Medications from merged charts' }));
+  expect(group.getByText(/The medication check below excludes these entries\./)).toBeVisible();
+  expect(group.getByText('Stopped')).toBeVisible();
+  expect(group.getByRole('link', { name: /SYN-b401/ })).toHaveAttribute('href', `/patients/${GONE}#medications-heading`);
+  expect(group.queryByRole('button', { name: /Correct|Stop/ })).toBeNull();
+});
+it('withholds medications whose owner cannot be confirmed as a member of this group', async () => {
+  open(KEPT, { medicationOwner: STRANGER });
+  expect(await screen.findByText('Could not verify medications from merged charts.')).toBeVisible();
+  expect(screen.queryByText('synthetic merged medicine')).toBeNull();
 });

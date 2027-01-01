@@ -250,8 +250,8 @@ it('says when the profile does not include every report', async () => {
 it('says when no medication is recorded, and points to recording them instead of reading as nothing to review', async () => {
   serve({ ...profile, medications: [], awaitingLinkReview: [] });
   render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
-  expect(await screen.findByText('No current medications are recorded for this patient.')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Add their medications below to check them against the loaded guidelines.' })).toHaveAttribute('href', '/#medications-heading');
+  expect(await screen.findByText('No active medications are recorded on this chart.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Review medications on this chart.' })).toHaveAttribute('href', '/#medications-heading');
 });
 
 it('answers in place when the environment does not serve the profile (503)', async () => {
@@ -855,7 +855,7 @@ it('handles a realistic 20-medication profile cleanly in the genes view', async 
 it('renders the empty-gene state cleanly in the genes view', async () => {
   serve({ ...profile, genes: [], medications: [] });
   render(<Profile patientId={PATIENT} />, { wrapper: MemoryRouter });
-  await screen.findAllByText('No current medications are recorded for this patient.');
+  await screen.findAllByText('No active medications are recorded on this chart.');
   expect(genes().getByText('No confirmed report includes a gene result for this patient.')).toBeInTheDocument();
 });
 

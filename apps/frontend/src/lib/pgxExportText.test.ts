@@ -179,7 +179,7 @@ describe('pgxExportText (Spec 060)', () => {
 
     const sbar = formatSbarConsultSummary(emptyProfile);
     expect(sbar).toContain('No confirmed report includes a gene result for this patient.');
-    expect(sbar).toContain('No current medications are recorded for this patient.');
+    expect(sbar).toContain('No active medications are recorded on this chart.');
     expect(sbar).toContain('Not every report is included here.');
     expect(sbar).toContain('Medication modifiers are not checked yet in this environment.');
     expect(sbar.replaceAll(NOT_SAFE_SENTENCE, '')).not.toMatch(BANNED_REASSURANCE);

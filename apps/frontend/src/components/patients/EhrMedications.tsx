@@ -49,7 +49,7 @@ export function EhrMedications({ chart, source, version, linkId }: { chart: Pati
       if (!batchId) {
         const current = await checkedMedications(apiFetch, chart, source, version, signal);
         if (signal.aborted) return;
-        if (rows.some((row) => current.some((item) => item.rxcui === row.code))) throw new SubmitError('Chart changed', 409);
+        if (rows.some((row) => current.items.some((item) => item.rxcui === row.code))) throw new SubmitError('Chart changed', 409);
         setBatchId(id);
       }
       await importOrders(apiFetch, source, { patientId: chart.id, version, linkId }, review.listVersion, id, rows, signal);
@@ -95,7 +95,10 @@ export function EhrMedications({ chart, source, version, linkId }: { chart: Pati
               <ul className="divide-y divide-divider pb-2">
                 {review.current.map((m) => (
                   <li key={m.entryId} className="flex justify-between gap-2 py-2">
-                    <span>{m.name}</span>
+                    <span>
+                      {m.name}
+                      {m.patientId !== chart.id && <span className="block text-muted-foreground">Merged chart {review.labels.get(m.patientId)}</span>}
+                    </span>
                     <span>{m.status}</span>
                   </li>
                 ))}

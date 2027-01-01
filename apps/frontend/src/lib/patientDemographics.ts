@@ -117,3 +117,14 @@ export async function getCompleteness(apiFetch: ApiFetch, signal?: AbortSignal):
     throw new SubmitError('The demographics counts could not be loaded.');
   }
 }
+
+/**
+ * Whether these patient ids are one patient today. A merge rewrites no record, so each keeps the id it was written for; the patient's own read says
+ * which record it was merged into, and a merged group is one level deep. Two ids are the same patient only when both lead to the same surviving
+ * record. A record that cannot be read proves nothing: this throws, and the caller shows no data.
+ */
+export async function verifiedPatientGroup(apiFetch: ApiFetch, ids: readonly string[], signal?: AbortSignal) {
+  const records = await Promise.all(ids.map((id) => getPatient(apiFetch, id, signal)));
+  if (records.some((record, index) => record.id !== ids[index])) return null;
+  return new Set(records.map((record) => record.mergedInto ?? record.id)).size === 1 ? records : null;
+}

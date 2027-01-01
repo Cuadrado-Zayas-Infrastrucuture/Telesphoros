@@ -7,6 +7,7 @@ import {
   ehrImportSchema,
   ehrImportResultSchema,
   type EhrLink,
+  type EhrConfirm,
   patientDemographicsInputSchema,
   type PatientDto,
   type PatientMedicationDto,
@@ -14,7 +15,7 @@ import {
 import { SubmitError, searchPatients, type ApiFetch } from './api';
 import { getPatient, getDemographics } from './patientDemographics';
 import { readDrugList, resolveDrug } from './drugList';
-import { readMedications } from './patientMedications';
+import { readGroupMedications } from './patientMedications';
 
 // A deliberately small synthetic R4 collection. Never resolve a reference outside this file.
 const rxnorm = 'http://www.nlm.nih.gov/research/umls/rxnorm';
@@ -151,9 +152,16 @@ export const sampleCollection = {
   ],
 };
 
-export async function readIdentity(api: ApiFetch, chart: PatientDto, signal?: AbortSignal) {
+export async function readIdentity(api: ApiFetch, chart: PatientDto, signal?: AbortSignal, expectedRoot: string | null = null) {
   const [patient, read] = await Promise.all([getPatient(api, chart.id, signal), getDemographics(api, chart.id, undefined, signal)]);
-  if (patient.id !== chart.id || patient.label !== chart.label || patient.mergedInto || read.kind !== 'found' || read.value.patientId !== chart.id || !read.value.current)
+  if (
+    patient.id !== chart.id ||
+    patient.label !== chart.label ||
+    (patient.mergedInto ?? null) !== expectedRoot ||
+    read.kind !== 'found' ||
+    read.value.patientId !== chart.id ||
+    !read.value.current
+  )
     throw new Error('Identity unavailable');
   return read.value;
 }
@@ -185,13 +193,13 @@ export function classifyOrder(source: Intake, order: Intake['orders'][number], c
 }
 
 export async function checkedMedications(api: ApiFetch, chart: PatientDto, source: Intake, version: number, signal?: AbortSignal) {
-  const [local, items] = await Promise.all([readIdentity(api, chart, signal), readMedications(api, chart.id, signal)]);
-  if (local.version !== version || !sameIdentity(source, local) || items.some((r) => r.patientId !== chart.id || !r.current)) throw new Error('Review changed');
-  return items;
+  const [local, group] = await Promise.all([readIdentity(api, chart, signal), readGroupMedications(api, chart.id, signal)]);
+  if (local.version !== version || !sameIdentity(source, local)) throw new Error('Review changed');
+  return group;
 }
 
 export async function reconciliation(api: ApiFetch, chart: PatientDto, source: Intake, version: number, signal: AbortSignal) {
-  const current = await checkedMedications(api, chart, source, version, signal);
+  const { items: current, labels } = await checkedMedications(api, chart, source, version, signal);
   const list = await readDrugList(api, chart.id);
   if (list === 'unavailable') throw new Error('List unavailable');
   const rows = [];
@@ -210,7 +218,7 @@ export async function reconciliation(api: ApiFetch, chart: PatientDto, source: I
       requestId: crypto.randomUUID(),
     });
   }
-  return { rows, current, listVersion: list.version };
+  return { rows, current, labels, listVersion: list.version };
 }
 
 async function postIntake(api: ApiFetch, path: 'lookup' | 'confirm' | 'import', body: unknown, signal: AbortSignal): Promise<unknown> {
@@ -219,18 +227,35 @@ async function postIntake(api: ApiFetch, path: 'lookup' | 'confirm' | 'import', 
   return response.json();
 }
 
-export async function lookupIntake(api: ApiFetch, input: Intake, signal: AbortSignal) {
-  const { patientId } = ehrLookupResultSchema.parse(await postIntake(api, 'lookup', input.source, signal));
-  if (!patientId) return null;
-  const chart = await getPatient(api, patientId, signal);
-  if (chart.id !== patientId || chart.mergedInto) throw new Error('Unavailable link');
-  return { chart, local: await readIdentity(api, chart, signal) };
+type LocalIdentity = Awaited<ReturnType<typeof readIdentity>>;
+export type IntakeMatch = {
+  chart: PatientDto;
+  local: LocalIdentity;
+  merged?: { label: string; local: LocalIdentity; replace: EhrLink & { mergeDecisionId: string } };
+};
+
+export async function lookupIntake(api: ApiFetch, input: Intake, signal: AbortSignal): Promise<IntakeMatch | null> {
+  const result = ehrLookupResultSchema.parse(await postIntake(api, 'lookup', input.source, signal));
+  if (!result.patientId) return null;
+  const linked = await getPatient(api, result.patientId, signal);
+  if (linked.id !== result.patientId) throw new Error('Unavailable link');
+  if (!('mergedInto' in result)) return { chart: linked, local: await readIdentity(api, linked, signal) };
+  if (linked.mergedInto !== result.mergedInto || linked.id === result.mergedInto) throw new Error('Merge changed');
+  const chart = await getPatient(api, result.mergedInto, signal);
+  if (chart.id !== result.mergedInto || chart.mergedInto) throw new Error('Merge changed');
+  const [local, original] = await Promise.all([readIdentity(api, chart, signal), readIdentity(api, linked, signal, chart.id)]);
+  return {
+    chart,
+    local,
+    merged: { label: linked.label, local: original, replace: { patientId: linked.id, version: original.version, linkId: result.linkId, mergeDecisionId: result.mergeDecisionId } },
+  };
 }
 
-export async function confirmIntake(api: ApiFetch, input: Intake, target: { label: string } | { patientId: string; version: number }, signal: AbortSignal) {
+export async function confirmIntake(api: ApiFetch, input: Intake, target: EhrConfirm['target'], signal: AbortSignal) {
   const { givenName, familyName, dateOfBirth } = input.identity;
   const body = ehrConfirmSchema.parse({ source: input.source, identity: { givenName, familyName, dateOfBirth }, target });
   const link = ehrLinkSchema.parse(await postIntake(api, 'confirm', body, signal));
+  if ('patientId' in target && target.replace?.linkId === link.linkId) throw new Error('Link unchanged');
   const chart = await getPatient(api, link.patientId, signal);
   if (chart.id !== link.patientId || chart.mergedInto || ('patientId' in target ? target.patientId !== chart.id || link.version !== target.version : chart.label !== target.label))
     throw new Error('Identity changed');

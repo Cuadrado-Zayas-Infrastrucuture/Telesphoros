@@ -83,6 +83,12 @@ export const MEDICATIONS_WORDS = defineWords({
   ],
   en: {
     heading: 'Medications',
+    mergedHeading: 'Medications from merged charts',
+    mergedFailed: 'Could not verify medications from merged charts.',
+    mergedHint: 'Read only. The medication check below excludes these entries. Open the original chart to review or change a medication.',
+    mergedOwner: (label: string) => `Open ${label}`,
+    mergedAll: (count: string) => `Show all ${count} medications`,
+    mergedLess: 'Show fewer medications',
     refresh: 'Refresh medications',
     disclaimer: 'Recorded medications only. This list does not change reports or provide drug–gene guidance.',
     counts: (active: string, stopped: string) => `${active} active · ${stopped} stopped`,

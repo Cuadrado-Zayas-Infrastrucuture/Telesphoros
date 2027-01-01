@@ -6,10 +6,9 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Checkbox } from '@/components/ui/Checkbox';
 
-import { findIntakeChart, lookupIntake, confirmIntake, sameIdentity, type Intake } from '@/lib/ehrIntake';
+import { findIntakeChart, lookupIntake, confirmIntake, sameIdentity, type IntakeMatch, type Intake } from '@/lib/ehrIntake';
 import { announcePatientAdded } from '@/lib/workspaceEvents';
 
-type Match = Awaited<ReturnType<typeof findIntakeChart>>;
 export function EhrIdentity({
   source,
   initialCode,
@@ -26,7 +25,7 @@ export function EhrIdentity({
   const [label, setLabel] = useState(initialCode);
   const [lookup, setLookup] = useState<'loading' | 'failed' | 'linked' | 'unlinked'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const [match, setMatch] = useState<Match>();
+  const [match, setMatch] = useState<IntakeMatch | null>();
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState('');
@@ -57,7 +56,9 @@ export function EhrIdentity({
     setConfirmed(false);
     setAttempt((n) => n + 1);
   }
-  const conflict = !!match && !sameIdentity(source, match.local);
+  const merged = match?.merged;
+  const identities = match ? [match.local, ...(merged ? [merged.local] : [])] : [];
+  const conflict = identities.some((local) => !sameIdentity(source, local));
   const locked = busy;
   async function check() {
     const parsed = patientLabelSchema.safeParse(label);
@@ -87,7 +88,12 @@ export function EhrIdentity({
     const run = new AbortController();
     controller.current = run;
     try {
-      const result = await confirmIntake(apiFetch, source, match ? { patientId: match.chart.id, version: match.local.version } : { label: label.trim() }, run.signal);
+      const result = await confirmIntake(
+        apiFetch,
+        source,
+        match ? { patientId: match.chart.id, version: match.local.version, replace: merged?.replace } : { label: label.trim() },
+        run.signal,
+      );
       if (run.signal.aborted) return;
       if (!match) announcePatientAdded(result.chart);
       onConfirmed(result);
@@ -162,7 +168,7 @@ export function EhrIdentity({
             <>
               {match ? (
                 <div>
-                  {lookup === 'linked' && <p className="text-sm font-medium text-primary">Saved EHR link</p>}
+                  {lookup === 'linked' && !merged && <p className="text-sm font-medium text-primary">Saved EHR link</p>}
                   <p className="text-lg font-semibold">
                     {match.local.givenName} {match.local.familyName}
                   </p>
@@ -190,6 +196,21 @@ export function EhrIdentity({
           )}
         </div>
       </div>
+      {merged && match && (
+        <div className="rounded-lg border border-divider bg-panel p-4 text-sm">
+          <p className="font-semibold">
+            {merged.label} was merged into {match.chart.label}.
+          </p>
+          <p>
+            Original chart {merged.label} / {merged.local.givenName} {merged.local.familyName} / Born {merged.local.dateOfBirth}
+          </p>
+          {!conflict && (
+            <p className="mt-2">
+              Replacing the saved EHR link sends future imports to {match.chart.label}. Earlier medications stay on {merged.label}, even if the merge is undone.
+            </p>
+          )}
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -201,9 +222,9 @@ export function EhrIdentity({
           <p className="text-sm">
             <span className="font-medium">
               {[
-                match.local.givenName !== givenName ? 'Given name' : null,
-                match.local.familyName !== familyName ? 'Family name' : null,
-                match.local.dateOfBirth !== dateOfBirth ? 'Birth date' : null,
+                identities.some((local) => local.givenName !== givenName) ? 'Given name' : null,
+                identities.some((local) => local.familyName !== familyName) ? 'Family name' : null,
+                identities.some((local) => local.dateOfBirth !== dateOfBirth) ? 'Birth date' : null,
               ]
                 .filter(Boolean)
                 .join(', ')}
@@ -228,10 +249,14 @@ export function EhrIdentity({
             {lookup === 'unlinked' && <p className="text-sm">Confirming saves a link to this EHR record for future imports.</p>}
             <label htmlFor="confirm-identity" className="flex min-h-control cursor-pointer items-center gap-3 text-sm font-medium">
               <Checkbox id="confirm-identity" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} />
-              {match ? 'I verified that both records belong to the same patient.' : 'I verified that this patient needs a new chart.'}
+              {merged
+                ? 'I verified both charts and want to replace the saved EHR link.'
+                : match
+                  ? 'I verified that both records belong to the same patient.'
+                  : 'I verified that this patient needs a new chart.'}
             </label>
             <Button className="self-start whitespace-normal" disabled={!confirmed} pending={busy} pendingLabel="Verifying…" onClick={() => void proceed()}>
-              {match ? 'Review medications' : 'Create chart and continue'}
+              {merged ? 'Replace link and review medications' : match ? 'Review medications' : 'Create chart and continue'}
             </Button>
           </>
         )
