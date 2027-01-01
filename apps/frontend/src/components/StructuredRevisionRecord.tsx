@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { structuredRecordStateSchema, type StructuredPreview, type StructuredRecordState } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
@@ -34,11 +35,14 @@ const findingDecisions = {
 } as const;
 
 /** Remounted for a new source or patient-link decision; mutation uncertainty always requires a fresh read. */
-export function StructuredRevisionRecord({ preview }: { preview: StructuredPreview }) {
+export function StructuredRevisionRecord({ preview, patientPanel, sourcePanel }: { preview: StructuredPreview; patientPanel?: ReactNode; sourcePanel?: ReactNode }) {
   const { apiFetch, roles } = useAuth();
   const [state, setState] = useState<StructuredRecordState | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const reviewFocus = useRef<HTMLHeadingElement>(null);
+  const afterRequest = useRef(false);
+  const [savedHere, setSavedHere] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const fetchRecord = useCallback(
     async (controller: AbortController, write: Write | null) => {
@@ -59,7 +63,10 @@ export function StructuredRevisionRecord({ preview }: { preview: StructuredPrevi
       void fetchRecord(controller, write)
         .then(
           (value) => {
-            if (!controller.signal.aborted) setState(value);
+            if (!controller.signal.aborted) {
+              if (write?.path === 'record') setSavedHere(true);
+              setState(value);
+            }
           },
           (failure: unknown) => {
             // A refusal is a definite answer (nothing was recorded); a lost reply is not, so only that one asks the person to check first.
@@ -83,6 +90,7 @@ export function StructuredRevisionRecord({ preview }: { preview: StructuredPrevi
     [fetchRecord],
   );
   function request(write: Write | null) {
+    afterRequest.current = true;
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -138,31 +146,86 @@ export function StructuredRevisionRecord({ preview }: { preview: StructuredPrevi
     receive(controller, null);
     return () => pending.current?.abort();
   }, [receive]);
+  useEffect(() => {
+    if (busy || !afterRequest.current) return;
+    afterRequest.current = false;
+    // Wait for the server's review state. Focus a heading, never the next decision button.
+    reviewFocus.current?.focus();
+  }, [busy]);
+  const verified = preview.patientLink.state === 'verified' && !preview.patientLink.staleDecision;
+  const candidate = verified && state?.state === 'candidate-for-review' && state.record?.currentBinding;
+  const step = !verified ? 0 : !candidate ? 1 : 2;
   return (
-    <section aria-label="Saved findings" aria-busy={busy} className="space-y-2 border-t border-divider pt-3">
+    <section aria-label="Saved findings" aria-busy={busy} className="space-y-3">
+      <ol aria-label="PGx review progress" className="grid grid-cols-3 gap-2 bg-panel pt-2">
+        {['Patient', 'Source', 'Findings'].map((name, index) => (
+          <li
+            key={name}
+            aria-current={index === step ? 'step' : undefined}
+            className={`flex items-center gap-1.5 border-b-2 pb-2 ${index === step ? 'border-signal font-semibold' : 'border-divider text-muted-foreground'}`}
+          >
+            <span
+              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${index < step ? 'bg-success-surface text-success' : index === step ? 'bg-foreground text-panel' : 'bg-surface'}`}
+            >
+              {index < step ? (
+                <>
+                  <Check className="size-4" aria-hidden="true" />
+                  <span className="sr-only">Complete</span>
+                </>
+              ) : (
+                index + 1
+              )}
+            </span>
+            {name}
+          </li>
+        ))}
+      </ol>
+      {patientPanel}
       {busy && <p>Checking saved findings…</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p ref={reviewFocus} role="alert" tabIndex={-1}>
+          {error}
+        </p>
+      )}
       {state && (
         <>
-          <p className="font-semibold">{labels[state.state]}</p>
-          <p className="text-muted-foreground">Synthetic evidence only. Findings still require independent review before any clinical interpretation.</p>
+          <p
+            className={
+              state.state === 'held' || state.state === 'superseded'
+                ? 'rounded-md bg-warning-surface p-3 font-medium text-warning'
+                : state.state === 'candidate-for-review'
+                  ? 'text-sm text-muted-foreground'
+                  : 'font-medium'
+            }
+          >
+            {labels[state.state]}
+          </p>
           {state.reasons.length > 0 && (
-            <ul className="list-disc space-y-1 pl-5">
+            <ul className="space-y-1 text-warning">
               {state.reasons.map((reason) => (
                 <li key={reason}>{reasons[reason] ?? 'Source history requires reconciliation.'}</li>
               ))}
             </ul>
           )}
           {state.state === 'not-recorded' &&
-            (preview.patientLink.state === 'verified' ? (
+            (verified ? (
               <Button className="h-auto min-h-control whitespace-normal" disabled={busy} onClick={saveFindings}>
                 Save findings for review
               </Button>
             ) : (
-              <p>Verify the patient link before saving findings for review.</p>
+              (!patientPanel || preview.canReview) && <p>Verify the patient link before saving findings for review.</p>
             ))}
-          <StructuredFindingsReview state={state} canReview={roles.includes('reviewer')} busy={busy} thisReportId={preview.reportId} onFinding={decide} onSources={resolve} />
-          {import.meta.env.VITE_SYNTHETIC_ASSESSMENT === 'true' && state.record && (
+          <StructuredFindingsReview
+            reviewFocus={reviewFocus}
+            state={state}
+            source={preview.laboratoryReport}
+            canReview={verified && preview.canReview && !savedHere && Boolean(state.record?.currentBinding) && roles.includes('reviewer')}
+            busy={busy}
+            thisReportId={preview.reportId}
+            onFinding={decide}
+            onSources={resolve}
+          />
+          {import.meta.env.VITE_SYNTHETIC_ASSESSMENT === 'true' && verified && state.record?.currentBinding && (
             <StructuredAssessment key={`${state.record.id}:${state.review.findings.map((f) => f.decision).join()}`} preview={preview} state={state} />
           )}
           {state.history.length > 0 && (
@@ -172,14 +235,14 @@ export function StructuredRevisionRecord({ preview }: { preview: StructuredPrevi
                 {state.history.map((item) => (
                   <li key={item.id} className="space-y-1 break-words py-2">
                     <p>
-                      {item.laboratoryId} · {item.laboratoryReportId} · Revision {item.revision} ({item.status})
+                      {item.laboratoryId} · {item.laboratoryReportId} / Revision {item.revision} ({item.status})
                     </p>
                     <p className="text-muted-foreground">
-                      {item.findingIds.length} findings · {new Date(item.createdAt).toLocaleString()}
-                      {item.reportId === preview.reportId ? ' · This upload' : ''}
-                      {!item.currentBinding ? ' · Source or review changed' : ''}
-                      {item.selection === 'selected' ? ' · Selected after source decision' : ''}
-                      {item.selection === 'not-selected' ? ' · Not selected (kept in history)' : ''}
+                      {item.findingIds.length} findings / {new Date(item.createdAt).toLocaleString()}
+                      {item.reportId === preview.reportId ? ' / This upload' : ''}
+                      {!item.currentBinding ? ' / Source or review changed' : ''}
+                      {item.selection === 'selected' ? ' / Selected after source decision' : ''}
+                      {item.selection === 'not-selected' ? ' / Not selected (kept in history)' : ''}
                     </p>
                   </li>
                 ))}
@@ -187,6 +250,14 @@ export function StructuredRevisionRecord({ preview }: { preview: StructuredPrevi
             </details>
           )}
         </>
+      )}
+      {candidate && sourcePanel ? (
+        <details>
+          <summary className="min-h-control cursor-pointer py-3 font-semibold">Full laboratory report</summary>
+          {sourcePanel}
+        </details>
+      ) : (
+        sourcePanel
       )}
       {!busy && (
         <Button variant="outline" onClick={() => request(null)}>

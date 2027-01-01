@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ownedStorageMode } from '@/lib/storageMode';
+import { ownedStorageMode, structuredReviewMode } from '@/lib/storageMode';
 import { cancelOwnedUpload, restoreProgress, retireOwnedUpload } from '@/lib/ownedStorageApi';
 import { announceReportsChanged } from '@/lib/workspaceEvents';
 import { clearRecovery, readRecovery } from '@/lib/uploadRecovery';
@@ -86,7 +86,7 @@ export default function UploadReportPage() {
   const searchPending = patients === null && !patientError;
 
   const [serverError, setServerError] = useState<string | null>(null);
-  const [reference, setReference] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ reference: string; patientId: string; structuredHash?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Changing the key remounts the file input, the only way to clear a native file control.
   const [formKey, setFormKey] = useState(0);
@@ -163,7 +163,11 @@ export default function UploadReportPage() {
     transfer.current = new AbortController();
     try {
       const result = await submitReport(values, apiFetch, progress.current, transfer.current.signal, recoverySession ?? undefined);
-      setReference(result.reference);
+      setReceipt({
+        reference: result.reference,
+        patientId: values.patientId,
+        structuredHash: values.reportType === 'structured' && structuredReviewMode() ? progress.current.facts?.sha256 : undefined,
+      });
     } catch (error) {
       // Values stay in the form so the user can retry without retyping.
       if (error instanceof SessionEndedError) return;
@@ -227,12 +231,12 @@ export default function UploadReportPage() {
     setSelectedPatient(null);
     setStep(0);
     form.reset(emptyValues);
-    setReference(null);
+    setReceipt(null);
     setServerError(null);
     setFormKey((key) => key + 1);
   }
 
-  if (reference) return <UploadReceived reference={reference} busy={isSubmitting || cancelling} onStartOver={startOver} patientId={chosenPatientId || undefined} />;
+  if (receipt) return <UploadReceived {...receipt} busy={isSubmitting || cancelling} onStartOver={startOver} />;
 
   return (
     <div className="flex flex-col gap-6">

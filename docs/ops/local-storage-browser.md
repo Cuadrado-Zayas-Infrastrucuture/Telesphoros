@@ -18,6 +18,16 @@ The `/reports` page is in every build since 2026-10-27; only file download is ow
 
 Downloads obtain a fresh signed attachment link, validate its contract, expiry and explicit allowed origin, and fetch with no cookies, API bearer, referrer or redirects. The client bounds the received bytes and verifies size/SHA-256 against the listed metadata before saving an opaque attachment. Temporary object URLs are revoked; no file is rendered and signed URLs are not persisted. A changed or unavailable file produces a safe retry message. Signed links remain bearer credentials until expiry; logout cannot revoke already issued links.
 
+## Guided review of a synthetic PGx file
+
+After a structured upload, use **Show structured findings** on the receipt or reopen the file in Reports. The reported patient, report ID and file hash must match the selected upload. A failed check leaves the preview closed to decisions. Only supported synthetic JSON packages can enter this workflow.
+
+1. **Patient.** An independent reviewer compares the chart and file reference, selects a reason and explicitly confirms the decision. A stale or rejected match blocks saving.
+2. **Source.** Save the matched findings for review. Resolve any source conflict explicitly or keep it on hold. The current file and prior versions remain inspectable.
+3. **Findings.** A reviewer who neither uploaded nor saved the evidence compares each call to its laboratory source. After a decision the screen focuses the next unchecked finding. A match preserves the original uncertainty. The server checks reviewer independence on every write, including after the drawer reopens.
+
+The owned-local build stops at evidence review. Synthetic staging separately supports an explicit assessment. A clinician can open the medication list from a current assessment with accepted findings, no standing notices or disputes and only shown results. This is navigation only. Existing safety holds and stored results remain visible.
+
 ## Verification entry points
 
 `pnpm --filter @telesphoros/frontend e2e:storage` builds and runs the L2 suite. It requires `E2E_DATABASE_URL` supplied privately for an already provisioned, migrated disposable loopback database using a non-owner application role, and `E2E_ISSUER_DATABASE_URL`, the session issuer's own login (a member of `telesphoros_issuer` only) on the same database: the suite starts the issuer on port 3012 and the API asks it for each request's tenant capability, as when deployed. Set `CHROMIUM_PATH` and `MOTO_SERVER` where needed. The test config refuses a missing database, non-loopback host, non-disposable name or the postgres login. Verify the supplied application's actual role privileges separately; a username check is not an RLS proof.
