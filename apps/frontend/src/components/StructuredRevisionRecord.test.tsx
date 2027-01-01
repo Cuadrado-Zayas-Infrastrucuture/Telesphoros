@@ -309,3 +309,53 @@ it('explains a refused decision as a refusal, not a lost reply', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('A reviewer who did not upload or save this evidence must record it');
   expect(screen.getByRole('alert')).not.toHaveTextContent('may already have been recorded');
 });
+
+it('keeps the original call and uncertainty in view beside the review decision', async () => {
+  auth.apiFetch.mockResolvedValueOnce(response(saved));
+  render(<StructuredRevisionRecord preview={preview} />);
+  const findings = await screen.findByRole('list', { name: 'Findings for review' });
+  expect(findings).toHaveTextContent(preview.laboratoryReport.findings[0].reportedCall!.originalText);
+  expect(findings).toHaveTextContent('laboratory clarification required');
+  expect(screen.getByText('0 of 1 reviewed')).toBeVisible();
+  expect(screen.getByRole('list', { name: 'PGx review progress' }).querySelector('[aria-current="step"]')).toHaveTextContent('Findings');
+});
+
+it('keeps a reviewer who uploaded the report in inspection mode', async () => {
+  auth.apiFetch.mockResolvedValueOnce(response(saved));
+  render(<StructuredRevisionRecord preview={{ ...preview, canReview: false }} />);
+  await screen.findByText('Awaiting independent review');
+  expect(screen.queryByRole('button', { name: /Matches source/ })).not.toBeInTheDocument();
+  expect(screen.getByText(/A reviewer who did not upload/)).toBeVisible();
+});
+it('keeps the reader oriented after a decision and advances to the next unchecked finding', async () => {
+  const second = { ...finding, findingId: 'syn-finding-b', gene: 'GENEB', targetId: 'syn-target-b' };
+  const setup = { ...saved, record: { ...item, findingIds: [finding.findingId, second.findingId] }, review: { ...awaiting, findings: [finding, second] } };
+  auth.apiFetch
+    .mockResolvedValueOnce(response(setup))
+    .mockResolvedValueOnce(response({ ...setup, review: { ...setup.review, status: 'in-progress', findings: [reviewed.findings[0], second] } }));
+  const lab = preview.laboratoryReport;
+  render(
+    <StructuredRevisionRecord
+      preview={{ ...preview, laboratoryReport: { ...lab, findings: [lab.findings[0], { ...lab.findings[0], id: second.findingId, gene: 'GENEB', targetId: second.targetId }] } }}
+    />,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'GENEA: Matches source' }));
+  expect(await screen.findByText('1 of 2 reviewed')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'GENEB' })).toHaveFocus();
+  expect(auth.apiFetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+});
+
+it('distinguishes two findings for the same gene by laboratory target', async () => {
+  const second = { ...finding, findingId: 'syn-finding-b', targetId: 'syn-target-b' };
+  auth.apiFetch.mockResolvedValueOnce(
+    response({ ...saved, record: { ...item, findingIds: [finding.findingId, second.findingId] }, review: { ...awaiting, findings: [finding, second] } }),
+  );
+  const lab = preview.laboratoryReport;
+  render(
+    <StructuredRevisionRecord
+      preview={{ ...preview, laboratoryReport: { ...lab, findings: [lab.findings[0], { ...lab.findings[0], id: second.findingId, targetId: second.targetId }] } }}
+    />,
+  );
+  await screen.findByText('0 of 2 reviewed');
+  expect(screen.getByRole('button', { name: 'GENEA (syn-target-b): Matches source' })).toBeVisible();
+});

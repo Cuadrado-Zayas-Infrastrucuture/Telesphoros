@@ -49,6 +49,14 @@ test('upload, stored uncertain findings, and independent patient-link review', a
   await page.getByRole('button', { name: 'Upload report', exact: true }).click();
   expect((await uploaded).status()).toBe(200);
   await expect(page.getByText('Upload complete', { exact: true })).toBeVisible();
+  // A receipt keeps the exact source in reach without giving its uploader the reviewer's decision.
+  await page.getByRole('button', { name: 'Show structured findings' }).click();
+  const receipt = page.getByRole('region', { name: 'Structured report inspection' });
+  await expect(receipt.getByText(label, { exact: true })).toBeVisible();
+  await expect(receipt.getByText('Review patient link', { exact: true })).toHaveCount(0);
+  await expect(receipt.getByRole('list', { name: 'PGx review progress' }).locator('[aria-current="step"]')).toContainText('Patient');
+  await page.getByRole('heading', { name: 'Report received' }).evaluate((heading) => heading.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await page.screenshot({ path: test.info().outputPath('structured-receipt.png') });
   await openWorkspaceNavigation(page);
   await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Reports', exact: true }).click();
   await selectReportsPatient(page, createdPatient);
@@ -70,6 +78,7 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     const review = reviewPage.getByRole('region', { name: 'Structured report inspection' });
     await expect(review.getByText(label, { exact: true })).toBeVisible();
     await review.getByText('Review patient link', { exact: true }).click();
+    await reviewPage.screenshot({ path: test.info().outputPath('structured-match.png') });
     const save = review.getByRole('button', { name: 'Record patient-link decision' });
     await expect(save).toBeDisabled();
     await review.getByLabel('Reason for decision').selectOption('documented-clinic-procedure');
@@ -87,12 +96,14 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     await reviewPage.screenshot({ path: test.info().outputPath('structured-review-expanded.png'), fullPage: true });
     await save.click();
     await expect(review.getByText('verified', { exact: true })).toBeVisible();
+    await expect(review.getByRole('list', { name: 'PGx review progress' }).locator('[aria-current="step"]')).toContainText('Source');
     await expect(review.getByRole('status')).toHaveText('Patient-link decision recorded. Findings remain source evidence only.');
     const record = review.getByRole('button', { name: 'Save findings for review', exact: true });
     await expect(record).toBeEnabled();
     expect((await record.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await record.click();
     await expect(review.getByText('Saved · ready for findings review', { exact: true })).toBeVisible();
+    await expect(review.getByRole('button', { name: /: Matches source$/ })).toHaveCount(0);
     await review.getByText('Saved source history (1)', { exact: true }).click();
     await expect(review.getByRole('list', { name: 'Saved source history' })).toContainText('Revision 1 (final)');
     await review.getByRole('list', { name: 'Saved source history' }).scrollIntoViewIfNeeded();
@@ -123,9 +134,18 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     await expect(panel.getByText('Awaiting independent review', { exact: true })).toBeVisible();
     const findings = panel.getByRole('list', { name: 'Findings for review' });
     await expect(findings).toContainText('analytical result ambiguous');
+    await expect(findings).toContainText(source.report.findings[0].reportedCall.originalText);
+    await expect(panel.getByText('0 of 1 reviewed')).toBeVisible();
     await expect(panel.getByRole('list', { name: 'Outstanding actions' })).toContainText('Check each saved finding against its source');
     const matches = panel.getByRole('button', { name: /: Matches source$/ });
     await matches.scrollIntoViewIfNeeded();
+    await third.evaluate(() => document.fonts.ready.then(() => true));
+    const progress = panel.getByRole('list', { name: 'PGx review progress' });
+    await expect(progress.locator('[aria-current="step"]')).toContainText('Findings');
+    const start = page.viewportSize()!.width < 640 ? panel.getByText('Awaiting independent review') : panel.getByText('Synthetic evidence only. Clinical use is not approved.');
+    await start.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await expect(matches).toBeInViewport();
+    await third.screenshot({ path: test.info().outputPath('structured-review.png') });
     expect((await matches.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await third.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await third.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') });
@@ -135,7 +155,22 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     });
     expect(await axe()).toEqual([]);
     await third.screenshot({ path: test.info().outputPath('structured-findings-review.png'), fullPage: true });
-    await matches.click();
+    // Measure and capture the finished theme, including the button fills.
+    const setTheme = async (theme: 'dark' | 'light') => {
+      await third.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
+      await expect.poll(() => matches.evaluate((button) => button.getAnimations().some((animation) => animation.playState === 'running'))).toBe(false);
+    };
+    await setTheme('dark');
+    await third.screenshot({ path: test.info().outputPath('structured-review-dark.png') });
+    expect(await axe()).toEqual([]);
+    await setTheme('light');
+    if (page.viewportSize()!.width < 640) await matches.click();
+    else {
+      await matches.focus();
+      await expect(matches).toBeFocused();
+      await third.keyboard.press('Enter');
+    }
+    await expect(panel.getByText('1 of 1 reviewed')).toBeVisible();
     await expect(panel.getByText('Findings review complete', { exact: true })).toBeVisible();
     await expect(findings).toContainText('Matches its source');
     // Recording a match keeps the uncertainty visible and adds no interpretation or prescribing control.

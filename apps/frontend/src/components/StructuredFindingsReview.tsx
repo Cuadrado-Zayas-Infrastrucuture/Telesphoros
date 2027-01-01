@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { StructuredRecordState } from '@telesphoros/shared-types';
+import { type Ref, useState } from 'react';
+import { ClipboardCheck, TriangleAlert } from 'lucide-react';
+import type { StructuredPreview, StructuredRecordState } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
 import { SourceComparison } from './SourceComparison';
 
@@ -21,7 +22,7 @@ const decisions = {
   unreviewed: 'Not reviewed',
   'accepted-as-evidence': 'Matches its source',
   rejected: 'Does not match its source',
-  held: 'On hold · needs clarification',
+  held: 'On hold for clarification',
 };
 const words = (value: string | null) => (value ? value.replace(/-/g, ' ') : 'not stated');
 
@@ -33,14 +34,18 @@ export type SourceChoice = { outcome: 'use-revision'; revisionId: string } | { o
  * matches its source: uncertainty stays attached, and nothing here is an interpretation or a prescribing recommendation.
  */
 export function StructuredFindingsReview({
+  reviewFocus,
   state,
+  source,
   canReview,
   busy,
   thisReportId,
   onFinding,
   onSources,
 }: {
+  reviewFocus: Ref<HTMLHeadingElement>;
   state: StructuredRecordState;
+  source: StructuredPreview['laboratoryReport'];
   canReview: boolean;
   busy: boolean;
   thisReportId: string;
@@ -50,7 +55,9 @@ export function StructuredFindingsReview({
   const { review, conflict } = state;
   const [pick, setPick] = useState('');
   if (!state.record) return null;
+  const reviewed = review.findings.filter((f) => f.decision !== 'unreviewed').length;
   const reviewable = state.state === 'candidate-for-review';
+  const next = reviewable && canReview ? review.findings.find((f) => f.decision === 'unreviewed') : null;
   const resolving = conflict !== null && conflict.resolution === null && state.state === 'held' && !state.reasons.includes('source-or-review-changed');
   const named = (id: string) => state.history.find((h) => h.id === id);
   function submit() {
@@ -60,63 +67,25 @@ export function StructuredFindingsReview({
   }
   return (
     <div className="space-y-3 border-t border-divider pt-3" aria-label="Findings review">
-      <p className="font-semibold">{reviewLabels[review.status]}</p>
-      <p className="text-muted-foreground">
-        A decision here records only whether a saved finding matches its source. It is not an interpretation, and it does not approve prescribing or any clinical use. Uncertain
-        findings stay uncertain.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 tabIndex={-1} ref={next ? undefined : reviewFocus} className="flex items-center gap-2 text-base font-semibold">
+          <ClipboardCheck aria-hidden="true" className="size-5" />
+          {reviewLabels[review.status]}
+        </h3>
+        {review.findings.length > 0 && (
+          <span className="text-sm tabular-nums text-muted-foreground" aria-live="polite">
+            {reviewed} of {review.findings.length} reviewed
+          </span>
+        )}
+      </div>
+      {reviewable && !canReview && <p className="rounded-lg bg-surface p-3">A reviewer who did not upload or save this evidence records the findings review.</p>}
       {review.outstanding.length > 0 && (
-        <ul aria-label="Outstanding actions" className="list-disc space-y-1 pl-5">
+        <ul aria-label="Outstanding actions" className="space-y-1">
           {review.outstanding.map((action) => (
             <li key={action}>{outstanding[action]}</li>
           ))}
         </ul>
       )}
-      {review.findings.length > 0 && (
-        <ul aria-label="Findings for review" className="divide-y divide-divider">
-          {review.findings.map((finding) => (
-            <li key={finding.findingId} className="space-y-2 break-words py-2">
-              <p className="font-semibold">{finding.gene ?? finding.findingId}</p>
-              <p className="text-muted-foreground">
-                Coverage {words(finding.coverage)} · analytical result {words(finding.analyticalState)} · interpretation {words(finding.interpretationState)}
-              </p>
-              <p>{decisions[finding.decision]}</p>
-              {reviewable && canReview && (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    className="h-auto min-h-control whitespace-normal"
-                    disabled={busy}
-                    aria-label={`${finding.gene ?? finding.findingId}: Matches source`}
-                    onClick={() => onFinding(finding.findingId, 'accepted-as-evidence')}
-                  >
-                    Matches source
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="h-auto min-h-control whitespace-normal"
-                    disabled={busy}
-                    aria-label={`${finding.gene ?? finding.findingId}: Does not match`}
-                    onClick={() => onFinding(finding.findingId, 'rejected')}
-                  >
-                    Does not match
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="h-auto min-h-control whitespace-normal"
-                    disabled={busy}
-                    aria-label={`${finding.gene ?? finding.findingId}: Hold for clarification`}
-                    onClick={() => onFinding(finding.findingId, 'held')}
-                  >
-                    Hold for clarification
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {reviewable && !canReview && <p>A reviewer who did not upload or save this evidence records the findings review.</p>}
       {conflict && conflict.resolution && (
         <p>
           Source decision recorded:{' '}
@@ -139,8 +108,8 @@ export function StructuredFindingsReview({
               <label key={id} className="flex min-h-control items-center gap-3 break-words">
                 <input type="radio" name="source-choice" className="size-5 shrink-0" checked={pick === id} onChange={() => setPick(id)} />
                 <span>
-                  Use {item?.laboratoryReportId ?? 'this source'} · saved {item ? new Date(item.createdAt).toLocaleString() : ''}
-                  {item?.reportId === thisReportId ? ' · This upload' : ''}
+                  Use {item?.laboratoryReportId ?? 'this source'} / saved {item ? new Date(item.createdAt).toLocaleString() : ''}
+                  {item?.reportId === thisReportId ? ' / This upload' : ''}
                 </span>
               </label>
             );
@@ -153,12 +122,100 @@ export function StructuredFindingsReview({
             <input type="radio" name="source-choice" className="size-5 shrink-0" checked={pick === 'hold'} onChange={() => setPick('hold')} />
             <span>Keep on hold until the laboratory clarifies</span>
           </label>
-          <Button className="h-auto min-h-control whitespace-normal" disabled={busy || !pick} onClick={submit}>
+          <Button className="h-auto min-h-control flex-auto whitespace-normal px-3" disabled={busy || !pick} onClick={submit}>
             Record source decision
           </Button>
         </fieldset>
       )}
       {resolving && !canReview && <p>A reviewer who did not upload or save these sources records the source decision.</p>}
+      {reviewable && review.findings.some((finding) => finding.decision === 'rejected') && (
+        <p className="rounded-lg bg-warning-surface p-3 text-warning">A finding differs from the source. Check the laboratory report before continuing.</p>
+      )}
+      {reviewable &&
+        source.limitations.map((text, index) => (
+          <p key={index} className="break-words text-muted-foreground">
+            {text}
+          </p>
+        ))}
+      {review.findings.length > 0 && (
+        <ul aria-label="Findings for review" className="space-y-3">
+          {review.findings.map((finding) => {
+            const original = source.findings.find((item) => item.id === finding.findingId && item.targetId === finding.targetId && item.gene === finding.gene);
+            const repeated = review.findings.some((other) => other.gene === finding.gene && other.findingId !== finding.findingId);
+            const name = repeated && finding.gene ? `${finding.gene} (${finding.targetId ?? finding.findingId})` : (finding.gene ?? finding.findingId);
+            return (
+              <li key={finding.findingId} className="space-y-3 rounded-xl border border-divider p-3 break-words sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 tabIndex={-1} ref={finding === next ? reviewFocus : undefined} className="scroll-mt-6 text-lg font-semibold">
+                    {name}
+                  </h4>
+                  <span
+                    className={
+                      finding.decision === 'held' || finding.decision === 'rejected'
+                        ? 'rounded-md bg-warning-surface px-2 py-1 font-medium text-warning'
+                        : 'rounded-md bg-surface px-2 py-1 font-medium'
+                    }
+                  >
+                    {decisions[finding.decision]}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Reported by the laboratory</p>
+                  <p className="text-base font-medium">{original?.reportedCall?.originalText ?? 'No reported call'}</p>
+                  <p className="text-muted-foreground">
+                    Coverage {words(finding.coverage)} / analytical result {words(finding.analyticalState)} / interpretation {words(finding.interpretationState)}
+                  </p>
+                  {original?.laboratoryInterpretation && (
+                    <p>
+                      Laboratory interpretation: {original.laboratoryInterpretation.phenotype ?? 'No phenotype'}
+                      {original.laboratoryInterpretation.activityScore !== null && ` / Activity score ${original.laboratoryInterpretation.activityScore}`}
+                    </p>
+                  )}
+                </div>
+                {original?.limitations.map((text, index) => (
+                  <p key={index} className="flex items-start gap-2 rounded-lg bg-warning-surface p-3 text-warning">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0">{text}</span>
+                  </p>
+                ))}
+                {reviewable && !original && <p role="alert">This finding could not be matched to the file. Reload and check the source.</p>}
+                {original && reviewable && canReview && (
+                  <div className="flex flex-wrap gap-2 border-t border-divider pt-3">
+                    <Button
+                      variant="outline"
+                      className="h-auto min-h-control flex-auto whitespace-normal px-3"
+                      disabled={busy}
+                      aria-label={`${name}: Matches source`}
+                      onClick={() => onFinding(finding.findingId, 'accepted-as-evidence')}
+                    >
+                      Matches source
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-auto min-h-control flex-auto whitespace-normal px-3"
+                      disabled={busy}
+                      aria-label={`${name}: Does not match`}
+                      onClick={() => onFinding(finding.findingId, 'rejected')}
+                    >
+                      Does not match
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-auto min-h-control flex-auto whitespace-normal px-3"
+                      disabled={busy}
+                      aria-label={`${name}: Hold for clarification`}
+                      onClick={() => onFinding(finding.findingId, 'held')}
+                    >
+                      Hold for clarification
+                    </Button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="text-sm text-muted-foreground">Matching a source does not approve prescribing or any clinical use. Uncertain findings stay uncertain.</p>
     </div>
   );
 }

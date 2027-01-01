@@ -218,3 +218,47 @@ it('has no accessibility violations with a result shown', async () => {
   await screen.findByRole('status', { name: 'Assessment result' });
   expect(await axe(container)).toHaveNoViolations();
 });
+
+it('opens medication review only from current, undisputed results without a hold or unresolved evidence', async () => {
+  const state = stateOf();
+  state.review.findings = [
+    {
+      findingId: record.findingIds[0],
+      targetId: 'syn-target-a',
+      gene: 'GENEA',
+      coverage: 'tested',
+      analyticalState: 'resolved',
+      interpretationState: 'interpretable',
+      decision: 'accepted-as-evidence',
+      reasonCode: 'matches-source',
+      decidedAt: '2026-11-03T00:00:00Z',
+      actionable: false,
+    },
+  ];
+  show(state);
+  const link = { name: 'Review patient medications' };
+  for (const change of [
+    { current: false },
+    { advisory: { ...evaluation().advisory, activeDisputes: 1 } },
+    { advisory: { ...evaluation().advisory, patientLink: 'unverified' } },
+    { advisory: { ...evaluation().advisory, knowledge: { evaluatedWith: 'set', loadedNow: 'other', status: 'changed' } } },
+    { disposition: 'held', holdCode: 'findings-not-reviewed', hold: { message: 'Synthetic hold.', reviewerAction: 'Recheck.' }, results: [] },
+  ]) {
+    auth.apiFetch.mockResolvedValueOnce(reply(evaluation(change)));
+    await userEvent.click(run());
+    await screen.findByRole('status', { name: 'Assessment result' });
+    expect(screen.queryByRole('link', link)).toBeNull();
+  }
+  auth.apiFetch.mockResolvedValueOnce(reply(evaluation()));
+  await userEvent.click(run());
+  await screen.findByRole('status', { name: 'Assessment result' });
+  expect(screen.getByRole('link', link)).toHaveAttribute('href', `/patients/${patientId}#medications-heading`);
+});
+
+it('never promotes an empty review to medication review, even if marked complete', async () => {
+  auth.apiFetch.mockResolvedValueOnce(reply(evaluation()));
+  show();
+  await userEvent.click(run());
+  await screen.findByRole('status', { name: 'Assessment result' });
+  expect(screen.queryByRole('link', { name: 'Review patient medications' })).toBeNull();
+});

@@ -18,7 +18,7 @@ import { usePatientOptions } from '@/hooks/usePatientOptions';
 import { BackToHomeLink } from '@/components/layout/BackToHomeLink';
 import { useReportDownload } from '@/hooks/useReportDownload';
 import { useReportList } from '@/hooks/useReportList';
-import { ownedStorageMode } from '@/lib/storageMode';
+import { ownedStorageMode, structuredReviewMode } from '@/lib/storageMode';
 import { onReportsChanged } from '@/lib/workspaceEvents';
 
 export default function ReportsPage() {
@@ -200,6 +200,7 @@ export default function ReportsPage() {
         </section>
         <ContextDrawer
           id="report-detail-panel"
+          className={selected?.type === 'structured' && selected.fileUploaded && downloadRole && structuredReviewMode() ? 'pgx-review-drawer' : undefined}
           title="Report details"
           open={Boolean(selected)}
           onClose={() => {
@@ -214,7 +215,7 @@ export default function ReportsPage() {
             <section aria-label="Report details">
               <ReportDetails
                 report={selected}
-                compact={ownedStorageMode() && selected.type === 'structured'}
+                compact={structuredReviewMode() && selected.type === 'structured'}
                 patientLabel={patientLabel(selected.patientId)}
                 canDownload={canDownload}
                 downloading={downloading}
