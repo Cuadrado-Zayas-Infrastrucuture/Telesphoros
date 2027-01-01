@@ -90,6 +90,12 @@ their tables are extracted and signed; `TRANSLATED_SCREENS` does not add `patien
 | Key | English | Spanish |
 | --- | --- | --- |
 | `patient-medications.heading` | Medications |  |
+| `patient-medications.mergedHeading` | Medications from merged charts |  |
+| `patient-medications.mergedFailed` | Could not verify medications from merged charts. |  |
+| `patient-medications.mergedHint` | Read only. The medication check below excludes these entries. Open the original chart to review or change a medication. |  |
+| `patient-medications.mergedOwner` | Open {1} |  |
+| `patient-medications.mergedAll` | Show all {1} medications |  |
+| `patient-medications.mergedLess` | Show fewer medications |  |
 | `patient-medications.refresh` | Refresh medications |  |
 | `patient-medications.disclaimer` | Recorded medications only. This list does not change reports or provide drug–gene guidance. |  |
 | `patient-medications.counts` | {1} active · {2} stopped |  |

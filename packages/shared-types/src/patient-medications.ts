@@ -32,9 +32,11 @@ export type PatientMedicationInput = z.infer<typeof patientMedicationInputSchema
 export const patientMedicationsQuerySchema = z
   .strictObject({
     entryId: uuid.optional(),
+    scope: z.literal('group').optional(),
     version: z.coerce.number().int().min(1).max(1_000_000).optional(),
   })
   .superRefine((input, ctx) => {
+    if (input.scope && input.entryId) ctx.addIssue({ code: 'custom', message: 'Entry reads belong to a single chart.' });
     if (input.version !== undefined && !input.entryId) ctx.addIssue({ code: 'custom', message: 'A historical version needs an entry id.' });
   });
 export type PatientMedicationsQuery = z.infer<typeof patientMedicationsQuerySchema>;

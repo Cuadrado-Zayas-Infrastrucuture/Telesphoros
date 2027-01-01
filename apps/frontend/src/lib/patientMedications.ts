@@ -1,11 +1,25 @@
 import { patientMedicationDtoSchema, patientMedicationInputSchema, patientMedicationsDtoSchema, type PatientMedicationInput } from '@telesphoros/shared-types';
 import { NotSignedInError, SessionEndedError } from '@/auth/AuthProvider';
+import { verifiedPatientGroup } from './patientDemographics';
 import { SubmitError, type ApiFetch } from './api';
 
 /** Fixed errors only: medication values never reach diagnostics, URLs or persistent browser storage. */
 export async function readMedications(apiFetch: ApiFetch, patient: string, signal?: AbortSignal, entry?: string, version?: number) {
+  const query = entry ? `?entryId=${encodeURIComponent(entry)}${version === undefined ? '' : `&version=${version}`}` : '';
+  return fetchMedications(apiFetch, patient, query, signal);
+}
+
+export async function readGroupMedications(apiFetch: ApiFetch, patient: string, signal?: AbortSignal) {
+  const items = await fetchMedications(apiFetch, patient, '?scope=group', signal);
+  if (items.some((item) => !item.current)) throw new SubmitError('Medication review changed.');
+  const others = [...new Set(items.map((item) => item.patientId))].filter((id) => id !== patient);
+  const charts = others.length ? await verifiedPatientGroup(apiFetch, [patient, ...others], signal) : [];
+  if (!charts) throw new SubmitError('Medication owners could not be verified.');
+  return { items, labels: new Map(charts.map((chart) => [chart.id, chart.label])) };
+}
+
+async function fetchMedications(apiFetch: ApiFetch, patient: string, query: string, signal?: AbortSignal) {
   try {
-    const query = entry ? `?entryId=${encodeURIComponent(entry)}${version === undefined ? '' : `&version=${version}`}` : '';
     const response = await apiFetch(`/api/v1/patients/${encodeURIComponent(patient)}/medications${query}`, { signal });
     if (!response.ok) throw new SubmitError('Medications could not be loaded. Please retry.', response.status);
     return patientMedicationsDtoSchema.parse(await response.json()).items;

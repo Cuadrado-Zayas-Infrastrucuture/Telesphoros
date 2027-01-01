@@ -349,3 +349,52 @@ it('keeps EHR intake out of the read-only roster', async () => {
   await roster();
   expect(screen.queryByRole('link', { name: 'Import from EHR' })).toBeNull();
 });
+
+it.each([true, false])('requires agreement and explicit confirmation before replacing a merged EHR link (matching %s)', async (matching) => {
+  const base = api(['clinician']);
+  const original = { ...PATIENT, mergedInto: NEW.id };
+  const linkId = crypto.randomUUID(),
+    mergeDecisionId = crypto.randomUUID();
+  const posts: unknown[] = [];
+  const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/ehr-intake/lookup')) return Response.json({ patientId: original.id, mergedInto: NEW.id, linkId, mergeDecisionId });
+    if (url.endsWith('/ehr-intake/confirm')) {
+      posts.push(JSON.parse(String(init?.body)));
+      return Response.json({}, { status: 409 });
+    }
+    for (const chart of [original, NEW]) {
+      if (url.endsWith('/patients/' + chart.id)) return Response.json(chart);
+      if (url.endsWith('/patients/' + chart.id + '/demographics')) {
+        const version = { version: 1, createdAt: chart.createdAt, createdBy: 'synthetic', sex: null, birthYear: 1962, ethnicity: null };
+        return Response.json({
+          ...version,
+          patientId: chart.id,
+          current: true,
+          versions: [version],
+          givenName: !matching && chart === original ? 'Different' : 'Elena',
+          familyName: 'Rivera',
+          dateOfBirth: '1962-05-08',
+          ageYears: 64,
+        });
+      }
+    }
+    return base(input, init);
+  });
+  open('/patients/new?source=ehr', ['clinician'], fetchImpl);
+  await userEvent.click(await screen.findByRole('button', { name: 'Use sample record' }));
+  expect(await screen.findByText('SYN-004 was merged into SYN-777.')).toBeVisible();
+  expect(screen.queryByLabelText('Local patient code')).toBeNull();
+  expect(posts).toEqual([]);
+  if (!matching) {
+    expect(screen.getByText('Identity conflict. Import on hold.')).toBeVisible();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    return;
+  }
+  const submit = screen.getByRole('button', { name: 'Replace link and review medications' });
+  expect(submit).toBeDisabled();
+  await userEvent.click(screen.getByRole('checkbox', { name: /I verified both charts/ }));
+  await userEvent.click(submit);
+  expect(posts).toEqual([expect.objectContaining({ target: { patientId: NEW.id, version: 1, replace: { patientId: original.id, version: 1, linkId, mergeDecisionId } } })]);
+  expect(await screen.findByRole('button', { name: 'Replace link and review medications' })).toBeDisabled();
+});

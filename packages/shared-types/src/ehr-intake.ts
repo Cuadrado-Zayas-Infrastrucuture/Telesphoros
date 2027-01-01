@@ -14,11 +14,15 @@ export const ehrSourceSchema = z.strictObject({
     .regex(/^https:\/\/synthetic\.example(?:\/[A-Za-z0-9_-]+)+$/),
   patient: id,
 });
-export const ehrLookupResultSchema = z.strictObject({ patientId: uuid.nullable() });
+export const ehrLookupResultSchema = z.union([
+  z.strictObject({ patientId: uuid.nullable() }),
+  z.strictObject({ patientId: uuid, mergedInto: uuid, linkId: uuid, mergeDecisionId: uuid }),
+]);
+const replacement = z.strictObject({ patientId: uuid, version, linkId: uuid, mergeDecisionId: uuid });
 export const ehrConfirmSchema = z.strictObject({
   source: ehrSourceSchema,
   identity: patientDemographicsInputSchema.pick({ givenName: true, familyName: true, dateOfBirth: true }),
-  target: z.union([z.strictObject({ label: patientLabelSchema }), z.strictObject({ patientId: uuid, version })]),
+  target: z.union([z.strictObject({ label: patientLabelSchema }), z.strictObject({ patientId: uuid, version, replace: replacement.optional() })]),
 });
 export const ehrLinkSchema = z.strictObject({ patientId: uuid, linkId: uuid, version });
 const name = z.string().trim().min(1).max(200);

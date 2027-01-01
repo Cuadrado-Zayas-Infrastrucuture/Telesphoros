@@ -21,8 +21,8 @@ export const PROFILE_WORDS = {
   retry: 'Retry the genomic profile',
   loading: 'Reading the genomic profile…',
   medicationsHeading: 'Current medications, checked',
-  noMedications: 'No current medications are recorded for this patient.',
-  noMedicationsTask: 'Add their medications below to check them against the loaded guidelines.',
+  noMedications: 'No active medications are recorded on this chart.',
+  noMedicationsTask: 'Review medications on this chart.',
   checkHeading: 'Check a drug before prescribing',
   checkNothingSaved: 'Nothing is saved.',
   checkCoverage:

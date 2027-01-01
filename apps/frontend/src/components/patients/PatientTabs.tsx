@@ -10,6 +10,7 @@ import { GenomicGenesSection } from '@/components/patients/GenomicGenesSection';
 import { GenomicGlossary } from '@/components/patients/GenomicGlossary';
 import { GenomicProfileSection } from '@/components/patients/GenomicProfileSection';
 import { HandoverExportPanel } from '@/components/patients/HandoverExportPanel';
+import { MergedMedications } from './MergedMedications';
 import { MedicationsSection } from '@/components/patients/MedicationsSection';
 import { PatientClinicalSections } from '@/components/patients/PatientClinicalSections';
 import { type PatientExport, PatientExportMenu } from '@/components/patients/PatientExportMenu';
@@ -99,6 +100,7 @@ export function PatientTabs({
     medications: () =>
       canReadClinical ? (
         <>
+          {target.tab === 'medications' && <MergedMedications key={patient.id} patientId={patient.id} />}
           <GenomicProfileSection patientId={patient.id} state={profile} visible={target.tab === 'medications'} showResults={canReadResults} />
           <Disclosure label={words.manageMedications} open={manageOpen === true} onToggle={() => setManageOpen(manageOpen !== true)}>
             <div className="max-w-3xl">{medications}</div>
