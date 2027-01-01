@@ -15,3 +15,8 @@ export function syntheticStagingMode(): boolean {
   if (setting === 'true' && ownedStorageMode()) throw new Error('The synthetic staging build cannot also be the owned-local build.');
   return setting === 'true';
 }
+
+/** Only the two synthetic environments that support the server's structured preview. */
+export function structuredReviewMode(): boolean {
+  return (ownedStorageMode() && location.hostname === '127.0.0.1') || syntheticStagingMode();
+}

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { evaluationDtoSchema, type EvaluationDto, type StructuredPreview, type StructuredRecordState } from '@telesphoros/shared-types';
+import { Link } from 'react-router-dom';
+import { evaluationStanding } from '@/lib/resultStatus';
 import { useAuth } from '@/auth/AuthProvider';
 import { AssessmentResult } from './AssessmentResult';
 import { Button } from '@/components/ui/Button';
@@ -28,6 +30,21 @@ export function StructuredAssessment({ preview, state }: { preview: StructuredPr
   useEffect(() => () => pending.current?.abort(), []);
   if (!roles.some((role) => role === 'clinician' || role === 'reviewer')) return null;
   const ready = state.state === 'candidate-for-review' && state.record !== null && READY.has(state.review.status);
+
+  // Navigation only. Keep holds, disputed evidence and historical results in the review workflow.
+  const evaluation = result?.evaluation;
+  const showMedicationReview =
+    roles.includes('clinician') &&
+    state.review.status === 'complete' &&
+    state.record?.currentBinding &&
+    state.record.findingIds.length > 0 &&
+    state.review.findings.length === state.record.findingIds.length &&
+    state.record.findingIds.every((id) => state.review.findings.some((finding) => finding.findingId === id && finding.decision === 'accepted-as-evidence')) &&
+    evaluation?.disposition === 'evaluated' &&
+    evaluationStanding(evaluation).notices.length === 0 &&
+    evaluation.advisory.activeDisputes === 0 &&
+    evaluation.results.length > 0 &&
+    evaluation.results.every((r) => r.outcome === 'shown');
 
   async function run() {
     pending.current?.abort();
@@ -64,6 +81,11 @@ export function StructuredAssessment({ preview, state }: { preview: StructuredPr
       </Button>
       {error && <p role="alert">{error}</p>}
       {result && <AssessmentResult evaluation={result.evaluation} created={result.created} />}
+      {showMedicationReview && (
+        <Button asChild>
+          <Link to={`/patients/${preview.patientId}#medications-heading`}>Review patient medications</Link>
+        </Button>
+      )}
     </section>
   );
 }

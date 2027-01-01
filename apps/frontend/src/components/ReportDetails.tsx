@@ -135,7 +135,7 @@ export function ReportDetails({
           {downloadError}
         </p>
       )}
-      {compact && <p className="text-xs text-muted-foreground">Storage status only. Clinical processing is disabled.</p>}
+      {compact && import.meta.env.VITE_SYNTHETIC_ASSESSMENT !== 'true' && <p className="text-xs text-muted-foreground">Storage status only. Clinical processing is disabled.</p>}
       <div className={compact ? 'flex items-start gap-2 border-t border-divider' : undefined}>
         <details key={report.id} className={compact ? 'min-w-0 flex-1' : 'border-t border-divider'}>
           <summary className="min-h-control cursor-pointer py-3 text-sm font-semibold">Technical details</summary>

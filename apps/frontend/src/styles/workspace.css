@@ -159,3 +159,6 @@
 .command-bar[open] { display: flex; flex-direction: column; }
 .command-bar::backdrop { background: color-mix(in srgb, var(--foreground) 22%, transparent); transition: none; }
 .command-bar-results { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+
+.context-drawer.pgx-review-drawer { --size-context-drawer: 44rem; }
+.pgx-review-drawer .context-drawer-body { padding: .25rem; }

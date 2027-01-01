@@ -177,3 +177,20 @@ it('preserves the declared predecessor and source revision', async () => {
   expect(screen.getByText(/Revision 2/)).toBeVisible();
   expect(screen.getByText(/Declared predecessor:/)).toHaveTextContent(amended.previousRevisionId);
 });
+
+it('starts with the patient match, ahead of the laboratory findings, without deciding anything', async () => {
+  render(<StructuredReportPreview report={report} />);
+  await open();
+  const steps = await screen.findByRole('list', { name: 'PGx review progress' });
+  expect(steps.querySelector('[aria-current="step"]')).toHaveTextContent('Patient');
+  expect(
+    screen.getByText('Review patient link').compareDocumentPosition(screen.getByRole('list', { name: 'Laboratory findings' })) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(auth.apiFetch.mock.calls.every(([, init]) => !init.method)).toBe(true);
+});
+it.each([{ patientId: '33333333-3333-4333-8333-333333333333' }, { sha256: 'b'.repeat(64) }])('withholds findings when a different chart or file is returned', async (change) => {
+  render(<StructuredReportPreview report={{ ...report, ...change }} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Show structured findings' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Findings unavailable');
+  expect(screen.queryByText('SYN-CASE')).not.toBeInTheDocument();
+});
