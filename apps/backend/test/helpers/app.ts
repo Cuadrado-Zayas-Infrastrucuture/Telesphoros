@@ -77,6 +77,7 @@ export interface TestAppOptions {
   /** GENE_MODIFIERS_DIR (spec 045 N1), loaded under the production rules, so a signed copy with these signers' public keys. Test keys only. */
   geneModifiers?: { dir: string; signerKeys: string };
   followupWrites?: 'enabled' | 'disabled';
+  treatmentEpisodeWrites?: 'enabled' | 'disabled';
   /**
    * Read reports with the private report-reader engine and its own captures, instead of the test stand-in and the public fixtures. Only specs on the
    * list in reader-engine-specs.json pass it: the app refuses to start without the engine.
@@ -216,6 +217,7 @@ async function buildTestApp(options: TestAppOptions, onClosed: () => void): Prom
       ...(realIssuer ? { ISSUER_URL: realIssuer.url } : {}),
       ...(options.labReportPipeline ? { LAB_REPORT_PIPELINE: 'enabled' } : {}),
       ...(options.followupWrites === undefined ? {} : { FOLLOWUP_WRITES: options.followupWrites }),
+      ...(options.treatmentEpisodeWrites === undefined ? {} : { TREATMENT_EPISODE_WRITES: options.treatmentEpisodeWrites }),
       ...(options.medicationWrites === undefined ? {} : { MEDICATION_WRITES: options.medicationWrites }),
       ...(options.syntheticAssessment
         ? {

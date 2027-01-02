@@ -1303,3 +1303,57 @@ describe('clinical-context-required reason down guard as the non-superuser migra
     }
   });
 });
+
+describe('treatment episodes and observations down guard as the non-superuser migrator', () => {
+  it('sees populated rows behind FORCE RLS and reverses only when both tables are empty', async () => {
+    const f = await fixture();
+    const above = revertAbove('treatment_episodes_and_outcomes');
+    if (above.steps) expect(await migrateDown(f.migrator, above.steps)).toEqual(above.reverted);
+    try {
+      const epId = randomUUID();
+      const logicalEpId = randomUUID();
+      const obsId = randomUUID();
+      await withAdmin(f.admin, async (c) => {
+        await c.query('SET session_replication_role=replica');
+        await c.query(
+          `INSERT INTO treatment_episodes (id,tenant_id,created_by,ledger_event_id,patient_id,episode_id,version,medication_id,status,started_on,route,frequency,pgx_guided,source,creation_request_id,creation_request_hash)
+           VALUES ($1,$2,'clinician-1',$3,$4,$5,1,$6,'active','2026-12-15','oral','once daily',true,'clinician-entered',$7,$8)`,
+          [epId, tenant, randomUUID(), randomUUID(), logicalEpId, randomUUID(), randomUUID(), 'a'.repeat(64)],
+        );
+        await c.query(
+          `INSERT INTO treatment_observations (id,tenant_id,created_by,ledger_event_id,patient_id,episode_id,episode_version_id,observation_kind,observed_on,observed_timezone,outcome_category,adherence,source,creation_request_id,creation_request_hash)
+           VALUES ($1,$2,'clinician-1',$3,$4,$5,$6,'baseline','2026-12-15','America/Puerto_Rico','not-assessed','taking-reported','clinician-assessed',$7,$8)`,
+          [obsId, tenant, randomUUID(), randomUUID(), logicalEpId, epId, randomUUID(), 'b'.repeat(64)],
+        );
+      });
+      expect((await f.migrator.query('SELECT count(*)::int AS n FROM treatment_episodes')).rows).toEqual([{ n: 0 }]);
+      expect((await f.migrator.query('SELECT count(*)::int AS n FROM treatment_observations')).rows).toEqual([{ n: 0 }]);
+      await expect(migrateDown(f.migrator, 1)).rejects.toThrow(/Refusing to drop populated treatment observations/);
+      expect(
+        (await f.migrator.query("SELECT relforcerowsecurity AS forced FROM pg_class WHERE relname IN ('treatment_episodes','treatment_observations') ORDER BY relname")).rows,
+      ).toEqual([{ forced: true }, { forced: true }]);
+
+      await withAdmin(f.admin, async (c) => {
+        await c.query('SET session_replication_role=replica');
+        await c.query('DELETE FROM treatment_observations');
+      });
+      await expect(migrateDown(f.migrator, 1)).rejects.toThrow(/Refusing to drop populated treatment episodes/);
+      expect(
+        (await f.migrator.query("SELECT relforcerowsecurity AS forced FROM pg_class WHERE relname IN ('treatment_episodes','treatment_observations') ORDER BY relname")).rows,
+      ).toEqual([{ forced: true }, { forced: true }]);
+
+      await withAdmin(f.admin, async (c) => {
+        await c.query('SET session_replication_role=replica');
+        await c.query('DELETE FROM treatment_episodes');
+      });
+      expect(await migrateDown(f.migrator, 1)).toEqual(['0089']);
+      expect((await f.migrator.query("SELECT to_regclass('treatment_episodes') AS ep, to_regclass('treatment_observations') AS obs")).rows).toEqual([{ ep: null, obs: null }]);
+      const fn = (await f.migrator.query("SELECT pg_get_functiondef('ledger_event_row_exists()'::regprocedure) AS def")).rows[0].def as string;
+      expect(fn).not.toContain('treatment_episodes');
+      expect(fn).not.toContain('treatment_observations');
+      expect(await migrateUp(f.migrator)).toEqual(['0089', ...above.reverted.slice().reverse()]);
+    } finally {
+      await f.drop();
+    }
+  });
+});

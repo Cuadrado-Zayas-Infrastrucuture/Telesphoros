@@ -2,6 +2,8 @@ import { StructuredRevisionsRepository, UnavailableStructuredRevisionsRepository
 import { PostgresStructuredRevisionsRepository } from './postgres/structured-revisions.repository';
 import { PatientFollowupsRepository, UnavailablePatientFollowupsRepository } from './patient-followups.repository';
 import { PostgresPatientFollowupsRepository } from './postgres/patient-followups.repository';
+import { TreatmentEpisodesRepository, UnavailableTreatmentEpisodesRepository } from './treatment-episodes.repository';
+import { PostgresTreatmentEpisodesRepository } from './postgres/treatment-episodes.repository';
 import { PatientMedicationsRepository, UnavailablePatientMedicationsRepository } from './patient-medications.repository';
 import { PostgresPatientMedicationsRepository } from './postgres/patient-medications.repository';
 import { type DynamicModule, Global, Module, type Provider } from '@nestjs/common';
@@ -43,6 +45,7 @@ export class StorageModule {
       PatientDemographicsRepository,
       PatientMedicationsRepository,
       PatientFollowupsRepository,
+      TreatmentEpisodesRepository,
       StructuredRevisionsRepository,
       PatientIdentifiersRepository,
       ReportsRepository,
@@ -64,6 +67,7 @@ export class StorageModule {
         { provide: PatientDemographicsRepository, useClass: PostgresPatientDemographicsRepository },
         { provide: PatientMedicationsRepository, useClass: PostgresPatientMedicationsRepository },
         { provide: PatientFollowupsRepository, useClass: PostgresPatientFollowupsRepository },
+        { provide: TreatmentEpisodesRepository, useClass: PostgresTreatmentEpisodesRepository },
         { provide: StructuredRevisionsRepository, useClass: PostgresStructuredRevisionsRepository },
         { provide: PatientIdentifiersRepository, useClass: PostgresPatientIdentifiersRepository },
         { provide: ReportsRepository, useClass: PostgresReportsRepository },
@@ -89,6 +93,7 @@ export class StorageModule {
         { provide: PatientDemographicsRepository, useClass: UnavailablePatientDemographicsRepository },
         { provide: PatientMedicationsRepository, useClass: UnavailablePatientMedicationsRepository },
         { provide: PatientFollowupsRepository, useClass: UnavailablePatientFollowupsRepository },
+        { provide: TreatmentEpisodesRepository, useClass: UnavailableTreatmentEpisodesRepository },
         { provide: StructuredRevisionsRepository, useClass: UnavailableStructuredRevisionsRepository },
         { provide: PatientIdentifiersRepository, useClass: InMemoryPatientIdentifiersRepository },
         { provide: ReportsRepository, useClass: InMemoryReportsRepository },

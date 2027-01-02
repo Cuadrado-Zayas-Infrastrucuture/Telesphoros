@@ -1,4 +1,5 @@
 import { PatientFollowupsModule } from './patient-followups/patient-followups.module';
+import { TreatmentEpisodesModule } from './treatment-episodes/treatment-episodes.module';
 import { GenomicProfileModule } from './genomic-profile/genomic-profile.module';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
@@ -57,6 +58,7 @@ export class AppModule {
         PatientMedicationsModule,
         GenomicProfileModule,
         PatientFollowupsModule,
+        TreatmentEpisodesModule,
         PatientIdentityModule,
         PatientMergeModule,
         ReportsModule,
