@@ -38,7 +38,8 @@ export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
 
   return (
     <div className="flex flex-col gap-4 tabular-nums">
-      <p>{summary}</p>
+      {/* The busiest-day sentence takes up to three lines on phones. Keep the grid in place for an empty year too. */}
+      <p className="max-sm:min-h-20">{summary}</p>
       <div className="overflow-x-auto py-2">
         <div aria-hidden="true" className="flex w-max gap-0.5">
           <span className="w-8 shrink-0" />
@@ -94,18 +95,7 @@ export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
           ))}
         </div>
       </div>
-      <p id="usage-calendar-readout" aria-live="polite" className="text-sm text-muted-foreground">
-        {activeCell ? describe(activeCell) : 'Point at a day, or move through the calendar with the arrow keys, to see its count.'}
-      </p>
-      <div aria-hidden="true" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span>Fewer</span>
-        {['bg-muted', SHADE[1], SHADE[2], SHADE[3], SHADE[4]].map((shade) => (
-          <span key={shade} className={cn('size-3 rounded-sm', shade)} />
-        ))}
-        <span>More</span>
-        <span className="ml-4 size-3 rounded-sm border border-divider" />
-        <span>Not counted</span>
-      </div>
+      <CalendarReadout value={activeCell ? describe(activeCell) : undefined} />
       <UsageMonthBars days={days} />
       {/* The chart is the view; its figures fold away beneath it, one click from any device (specs/062 D9). */}
       <details data-slot="usage-month-figures" className="border-t border-divider">
@@ -137,5 +127,25 @@ export function UsageCalendarYear({ days }: { days: UsageDaysDto }) {
         </table>
       </details>
     </div>
+  );
+}
+
+/** Keep the day instruction and legend at their natural wrapping height while the year loads. */
+export function CalendarReadout({ value }: { value?: string | undefined }) {
+  return (
+    <>
+      <p id="usage-calendar-readout" aria-live="polite" className="text-sm text-muted-foreground">
+        {value ?? 'Point at a day, or move through the calendar with the arrow keys, to see its count.'}
+      </p>
+      <div aria-hidden="true" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>Fewer</span>
+        {['bg-muted', SHADE[1], SHADE[2], SHADE[3], SHADE[4]].map((shade) => (
+          <span key={shade} className={cn('size-3 rounded-sm', shade)} />
+        ))}
+        <span>More</span>
+        <span className="ml-4 size-3 rounded-sm border border-divider" />
+        <span>Not counted</span>
+      </div>
+    </>
   );
 }

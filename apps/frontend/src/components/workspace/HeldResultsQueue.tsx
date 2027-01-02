@@ -51,7 +51,7 @@ export function HeldResultsQueue() {
           </Button>
         </>
       ) : !queue ? (
-        <ContentSkeleton label="Loading held results…" variant="list" />
+        <ContentSkeleton label="Loading held results…" variant="notice" />
       ) : queue.state === 'off' ? (
         <p className="text-muted-foreground">Held results cannot be shown in this environment. This does not mean no results are held.</p>
       ) : (

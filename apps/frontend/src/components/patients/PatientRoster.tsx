@@ -1,4 +1,3 @@
-import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -153,7 +152,15 @@ export function PatientRoster() {
         </div>
       )}
       {patients === null ? (
-        !error && <ContentSkeleton label="Loading patients…" variant="compact" />
+        !error && (
+          <div role="status" className="-mt-2 flex flex-col py-0.5 pr-7 pl-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <span className="sr-only">Loading patients…</span>
+            <div className="flex min-h-control items-center sm:flex-1">
+              <Skeleton className="h-4 w-full max-w-80" />
+            </div>
+            <Skeleton className="my-1 h-5 w-24" />
+          </div>
+        )
       ) : patients.length === 0 ? (
         <p className="text-sm text-muted-foreground">No patients yet.</p>
       ) : (

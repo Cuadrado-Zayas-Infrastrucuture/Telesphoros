@@ -1,7 +1,8 @@
 import { type KeyboardEvent, useRef } from 'react';
 import { CalendarDays, ChartSpline, ClipboardList, Contact, Dna, FlaskConical, History, Pill } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { type PatientTab, withTab } from '@/lib/patientTabs';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { type PatientTab, patientTarget, withTab } from '@/lib/patientTabs';
 import { cn } from '@/lib/utils';
 import { PATIENT_PAGE_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
@@ -29,7 +30,7 @@ export function PatientNavigation({
   const location = useLocation();
   const words = useWords(PATIENT_PAGE_WORDS);
   const tabButtons = useRef(new Map<PatientTab, HTMLButtonElement>());
-  const labels: Record<PatientTab, string> = { medications: words.tabMedications, genes: words.tabGenes, lab: words.tabLab, history: words.tabHistory };
+  const labels = useTabLabels();
   const onTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
     const key = wide && event.key === 'ArrowDown' ? 'ArrowRight' : wide && event.key === 'ArrowUp' ? 'ArrowLeft' : event.key;
     const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[key];
@@ -110,6 +111,28 @@ export function PatientNavigation({
             ))}
         </nav>
       )}
+    </div>
+  );
+}
+
+function useTabLabels() {
+  const words = useWords(PATIENT_PAGE_WORDS);
+  const labels: Record<PatientTab, string> = { medications: words.tabMedications, genes: words.tabGenes, lab: words.tabLab, history: words.tabHistory };
+  return labels;
+}
+
+/** Size each placeholder with its translated label, without creating focusable tabs. */
+export function PatientNavigationSkeleton({ tabs, wide }: { tabs: PatientTab[]; wide: boolean }) {
+  const labels = useTabLabels();
+  const location = useLocation();
+  const active = patientTarget(location, tabs).tab;
+  return (
+    <div aria-hidden="true" className={wide ? 'flex w-44 shrink-0 flex-col gap-1 rounded-xl border border-divider p-1.5' : 'flex flex-wrap rounded-xl border border-divider p-1'}>
+      {tabs.map((tab) => (
+        <Skeleton key={tab} className={cn('flex min-h-control items-center text-sm', wide ? 'px-3' : 'grow px-1.5', active === tab ? 'font-semibold' : 'font-medium')}>
+          <span className="invisible">{labels[tab]}</span>
+        </Skeleton>
+      ))}
     </div>
   );
 }
