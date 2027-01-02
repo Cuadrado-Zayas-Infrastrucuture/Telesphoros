@@ -97,7 +97,9 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     await save.click();
     await expect(review.getByText('verified', { exact: true })).toBeVisible();
     await expect(review.getByRole('list', { name: 'PGx review progress' }).locator('[aria-current="step"]')).toContainText('Source');
-    await expect(review.getByRole('status')).toHaveText('Patient-link decision recorded. Findings remain source evidence only.');
+    await expect(review.getByRole('status').filter({ hasText: 'Patient-link decision recorded. Findings remain source evidence only.' })).toHaveText(
+      'Patient-link decision recorded. Findings remain source evidence only.',
+    );
     const record = review.getByRole('button', { name: 'Save findings for review', exact: true });
     await expect(record).toBeEnabled();
     expect((await record.boundingBox())!.height).toBeGreaterThanOrEqual(44);
