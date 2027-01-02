@@ -25,7 +25,7 @@ import { useGenomicProfile } from '@/hooks/useGenomicProfile';
 import { useSectionFocus } from '@/hooks/useSectionFocus';
 import type { DemographicsRead } from '@/lib/patientDemographics';
 import { IDENTITY_TABLE } from '@/lib/patientIdentity';
-import { type PatientTab, patientTarget, tabsFor, withTab } from '@/lib/patientTabs';
+import { PATIENT_RAIL_MIN_WIDTH, type PatientTab, patientTarget, tabsFor, withTab } from '@/lib/patientTabs';
 import { PATIENT_PAGE_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 
@@ -87,7 +87,7 @@ export function PatientTabs({
 
   const [workspace, width] = useElementWidth<HTMLDivElement>();
   // Measure the chart itself: the global sidebar can be dragged wider or collapsed.
-  const wide = width >= 928;
+  const wide = width >= PATIENT_RAIL_MIN_WIDTH;
   // A tab chosen from the sticky rail should start at the top of the chart. Back still leaves this patient.
   const choose = (tab: PatientTab) => {
     if (workspace.current && workspace.current.getBoundingClientRect().top < 0) workspace.current.scrollIntoView({ block: 'start' });

@@ -100,7 +100,7 @@ export function FollowupInbox() {
           </Button>
         </>
       ) : !data ? (
-        <ContentSkeleton label="Loading follow-ups…" variant="list" />
+        <ContentSkeleton label="Loading follow-ups…" variant="action" />
       ) : (
         <>
           <p>

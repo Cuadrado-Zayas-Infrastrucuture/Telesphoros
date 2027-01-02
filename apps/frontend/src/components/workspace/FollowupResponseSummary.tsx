@@ -60,7 +60,9 @@ export function FollowupResponseSummary() {
           Response summary is unavailable. Counts could not be verified.
         </p>
       ) : !data ? (
-        <ContentSkeleton label="Loading response summary…" variant="detail" />
+        <div className="text-sm">
+          <ContentSkeleton label="Loading response summary…" variant="message" />
+        </div>
       ) : data.total === 0 ? (
         <p>No follow-ups recorded yet.</p>
       ) : (

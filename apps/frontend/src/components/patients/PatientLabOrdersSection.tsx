@@ -89,7 +89,9 @@ export function PatientLabOrdersSection({ patientId, canWrite }: { patientId: st
           </Button>
         </div>
       ) : read === null ? (
-        <ContentSkeleton label={LAB_ORDERS_WORDS.loading} variant="list" />
+        <div className="text-sm">
+          <ContentSkeleton label={LAB_ORDERS_WORDS.loading} variant="line" />
+        </div>
       ) : read.kind === 'unavailable' ? (
         <p className="text-sm text-muted-foreground">{LAB_ORDERS_WORDS.unavailable}</p>
       ) : read.orders.length === 0 ? (

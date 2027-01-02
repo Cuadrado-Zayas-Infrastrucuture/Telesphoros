@@ -1,4 +1,5 @@
 // Composed after the shadcn/ui Skeleton pattern (https://ui.shadcn.com/docs/components/base/skeleton, MIT).
+import { CalendarReadout } from './UsageCalendarYear';
 import { Skeleton } from '@/components/ui/Skeleton';
 
 /**
@@ -9,15 +10,20 @@ import { Skeleton } from '@/components/ui/Skeleton';
 export function UsageCalendarSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-4">
-      <Skeleton className="h-5 w-72 max-w-full" />
+      <Skeleton className="h-lh w-72 max-w-full max-sm:h-20" />
       <Skeleton className="h-32 w-full" />
+      <div className="invisible flex flex-col gap-4">
+        <CalendarReadout />
+      </div>
       <div data-placeholder="usage-month-bars" className="flex flex-col gap-2">
         <Skeleton className="h-5 w-24" />
         <Skeleton className="h-50 w-full" />
         <div className="h-10" />
       </div>
-      <div className="flex min-h-control items-center border-t border-divider">
-        <Skeleton className="h-4 w-32" />
+      <div className="border-t border-divider">
+        <div className="flex min-h-control items-center">
+          <Skeleton className="h-4 w-32" />
+        </div>
       </div>
     </div>
   );

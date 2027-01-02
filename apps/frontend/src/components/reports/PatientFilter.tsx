@@ -30,9 +30,8 @@ export function PatientFilter({
   onClear: () => void;
   onPage: (page: number) => void;
 }) {
-  // Until the first answer the pager is drawn, switched off, as a list with several pages has it. A bar and a line of text stood here instead,
-  // of a different height, so the stages and the table under the filter moved when the options arrived.
-  const first = patients === null && loading;
+  // Keep the same status and controls through the first response and later refreshes.
+  const showPager = loading || meta.totalPages > 1 || !!patients?.meta.total;
   return (
     <div className="flex flex-col gap-2 bg-background px-4 py-4 sm:px-5">
       <label htmlFor="patient-filter" className="flex items-center gap-2 text-sm font-medium">
@@ -80,15 +79,9 @@ export function PatientFilter({
           </Button>
         </Tooltip>
       </div>
-      {meta.totalPages <= 1 && !first && (
-        <p role="status" className={loading || !patients || patients.meta.total === 0 ? 'text-xs text-muted-foreground' : 'sr-only'}>
-          {loading
-            ? 'Loading patient options…'
-            : patients?.meta.total === 0
-              ? 'No patient options available.'
-              : patients
-                ? 'Showing available patient options.'
-                : 'Patient options unavailable.'}
+      {!showPager && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {patients ? 'No patient options available.' : 'Patient options unavailable.'}
         </p>
       )}
       {error && (
@@ -96,7 +89,7 @@ export function PatientFilter({
           {error}
         </p>
       )}
-      {(meta.totalPages > 1 || first) && (
+      {showPager && (
         <PaginationControls
           compact
           label="Patient"

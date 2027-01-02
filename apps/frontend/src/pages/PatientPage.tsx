@@ -6,7 +6,9 @@ import { BackToHomeLink } from '@/components/layout/BackToHomeLink';
 import { Breadcrumb } from '@/components/layout/Breadcrumb';
 import { IdentityUnknown } from '@/components/patients/IdentityUnknown';
 import { Button } from '@/components/ui/Button';
-import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useElementWidth } from '@/hooks/useElementWidth';
+import { PATIENT_RAIL_MIN_WIDTH, tabsFor } from '@/lib/patientTabs';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { when } from '@/lib/formatWhen';
 import { SubmitError } from '@/lib/api';
@@ -15,6 +17,7 @@ import { failsThePage, RecordingHeldContext } from '@/lib/patientIdentity';
 import { PATIENT_PAGE_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 import { PatientBanner } from '@/components/patients/PatientBanner';
+import { PatientNavigationSkeleton } from '@/components/patients/PatientNavigation';
 import { PatientTabs } from '@/components/patients/PatientTabs';
 import { PatientLabelContext } from '@/lib/patientLabel';
 
@@ -123,7 +126,7 @@ export default function PatientPage() {
     );
   }
   if (!patient || patient.id !== id || !identity || identity.patientId !== id) {
-    return <ContentSkeleton label={pageWords.loading} variant="detail" />;
+    return <PatientLoading />;
   }
 
   const read = identity.read;
@@ -133,15 +136,7 @@ export default function PatientPage() {
     <PatientLabelContext.Provider value={patient.label}>
       <RecordingHeldContext.Provider value={held}>
         <div className="patient-workspace flex max-w-7xl flex-col gap-2">
-          {/* Persistent, non-dismissible: the decision surface must state its synthetic status before anything that can be acted on, including
-              the genomic medication check below. Reuses the Reports page wording; the sidebar's small "Synthetic environment" line is not a
-              banner and a deep link can land here without passing it. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-divider pb-2 text-sm">
-            <p role="status" className="text-warning">
-              <strong>{pageWords.syntheticBannerLead}</strong> {pageWords.syntheticBannerRest}
-            </p>
-            <p className="text-muted-foreground">{pageWords.syntheticAdded(when(patient.createdAt))}</p>
-          </div>
+          <PatientNotice createdAt={patient.createdAt} />
           <div className="flex flex-wrap items-center justify-between gap-x-4">
             <Breadcrumb trail={[{ to: '/patients', label: pageWords.patientsBreadcrumb }]} current={patient.label} />
             <BackToHomeLink />
@@ -154,5 +149,63 @@ export default function PatientPage() {
         </div>
       </RecordingHeldContext.Provider>
     </PatientLabelContext.Provider>
+  );
+}
+
+function PatientNotice({ createdAt }: { createdAt?: string }) {
+  const pageWords = useWords(PATIENT_PAGE_WORDS);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-divider pb-2 text-sm">
+      <p role="status" className="text-warning">
+        <strong>{pageWords.syntheticBannerLead}</strong> {pageWords.syntheticBannerRest}
+      </p>
+      {createdAt ? <p className="text-muted-foreground">{pageWords.syntheticAdded(when(createdAt))}</p> : <Skeleton className="h-5 w-76 max-w-full" />}
+    </div>
+  );
+}
+
+function PatientLoading() {
+  const { roles } = useAuth();
+  const [workspace, width] = useElementWidth<HTMLDivElement>();
+  const wide = width >= PATIENT_RAIL_MIN_WIDTH;
+  const pageWords = useWords(PATIENT_PAGE_WORDS);
+  return (
+    <div className="patient-workspace flex max-w-7xl flex-col gap-2" aria-busy="true">
+      <p className="sr-only" role="status">
+        {pageWords.loading}
+      </p>
+      <PatientNotice />
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <div className="flex flex-wrap items-center gap-x-2">
+          <div className="flex h-control items-center">
+            <Skeleton className="h-4 w-16" />
+          </div>
+          <Skeleton className="h-5 w-80 max-w-full" />
+        </div>
+        <Skeleton className="h-control w-32" />
+      </div>
+      <div className="flex flex-col gap-3 rounded-xl border border-divider bg-panel p-3 sm:px-4">
+        <div className="flex h-14 items-center sm:h-7">
+          <Skeleton className="h-6 w-full max-w-md" />
+        </div>
+        <div className="flex flex-col gap-2 border-l-2 border-divider pl-3">
+          <div className="flex h-25 flex-col justify-around sm:h-10">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full sm:hidden" />
+            <Skeleton className="h-4 w-full sm:hidden" />
+            <Skeleton className="h-4 w-full sm:hidden" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
+          <Skeleton className="h-control w-16" />
+        </div>
+      </div>
+      <div ref={workspace} className={wide ? 'flex items-start gap-4' : 'flex flex-col gap-2'}>
+        <PatientNavigationSkeleton tabs={tabsFor(roles)} wide={wide} />
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border border-divider px-3 py-1">
+          <Skeleton className="h-4 w-full max-w-80" />
+          <Skeleton className="h-12 w-40" />
+        </div>
+      </div>
+    </div>
   );
 }
