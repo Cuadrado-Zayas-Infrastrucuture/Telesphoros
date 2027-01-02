@@ -31,8 +31,7 @@ export default function WorklistPage() {
         <p className="text-sm text-warning">Synthetic data only. Clinical use not approved.</p>
       </div>
       {canRead && (
-        <div className="flex items-start gap-2 sm:gap-3">
-          <HomePatientSearch />
+        <HomePatientSearch>
           {canWrite && (
             <Button asChild size="sm" className="min-h-control max-sm:px-2">
               <Link to="/reports/upload" aria-label="Attach a report">
@@ -43,7 +42,7 @@ export default function WorklistPage() {
               </Link>
             </Button>
           )}
-        </div>
+        </HomePatientSearch>
       )}
       {canRead || canFollowUp ? (
         <div className="divide-y divide-divider rounded-xl border border-divider bg-panel px-3 sm:px-5">

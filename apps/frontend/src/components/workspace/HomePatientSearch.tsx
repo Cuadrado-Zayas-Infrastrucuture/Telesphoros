@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { PatientCodeSearch } from '@/components/patients/PatientCodeSearch';
@@ -15,7 +15,7 @@ const SHOWN = 5;
  * looks like another is not opened by accident. The code typed in full comes first in that list.
  * Only a 200 says every patient was searched, and a failure says so, with Retry (spec 040 PS-10).
  */
-export function HomePatientSearch() {
+export function HomePatientSearch({ children }: { children: ReactNode }) {
   const id = useId();
   const { typed, text, state, waiting, type, submit, search, more } = useTypedPatientSearch();
   const [expanded, setExpanded] = useState(false);
@@ -35,7 +35,7 @@ export function HomePatientSearch() {
   return (
     <form
       role="search"
-      className="flex min-w-0 flex-1 flex-col gap-1 text-sm"
+      className="flex min-w-0 flex-col gap-1 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
         if (exact) void navigate(`/patients/${exact}`);
@@ -48,17 +48,20 @@ export function HomePatientSearch() {
       <label htmlFor={`${id}-text`} className="sr-only">
         Find a patient
       </label>
-      <PatientCodeSearch
-        id={`${id}-text`}
-        value={typed}
-        describedBy={state.status === 'refused' ? `${id}-refused` : `${id}-scope`}
-        invalid={state.status === 'refused'}
-        onChange={(value) => {
-          setExpanded(false);
-          entered.current = false;
-          type(value);
-        }}
-      />
+      <div className="flex items-start gap-2 sm:gap-3">
+        <PatientCodeSearch
+          id={`${id}-text`}
+          value={typed}
+          describedBy={state.status === 'refused' ? `${id}-refused` : `${id}-scope`}
+          invalid={state.status === 'refused'}
+          onChange={(value) => {
+            setExpanded(false);
+            entered.current = false;
+            type(value);
+          }}
+        />
+        {children}
+      </div>
       {state.status === 'refused' && (
         <p id={`${id}-refused`} className="text-xs text-destructive">
           {state.message}
