@@ -137,9 +137,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(updates.getByRole('link', { name: new RegExp(`^${patient.label} `) })).toBeVisible();
     const followups = page.getByRole('region', { name: 'Follow-ups assigned to you' });
     await expect(followups.getByRole('link', { name: `${patient.label} Follow up on drugone Overdue, Nov 1, 2026` })).toBeVisible();
-    await expect(followups.getByText('Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.')).toBeVisible();
+    await expect(followups.getByText('Overdue tracks reminder dates only. Clinical urgency is separate.')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await axeViolations(page)).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath(`home-${colorScheme}.png`), fullPage: true });
   });
 }
 

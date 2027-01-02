@@ -12,7 +12,7 @@ const reviewLabels: Record<StructuredRecordState['review']['status'], string> = 
   complete: 'Findings review complete',
 };
 const outstanding: Record<StructuredRecordState['review']['outstanding'][number], string> = {
-  'review-findings': 'Check each saved finding against its source and record a decision.',
+  'review-findings': 'Check each saved finding against its source.',
   'reopen-held-findings': 'Findings on hold need a new decision once the question is answered.',
   'resolve-source-conflict': 'Choose between the conflicting sources, or record that none is usable.',
   'await-new-source': 'Wait for a new or corrected laboratory source.',
@@ -66,16 +66,19 @@ export function StructuredFindingsReview({
     else if (pick) onSources({ outcome: 'use-revision', revisionId: pick });
   }
   return (
-    <div className="space-y-3 border-t border-divider pt-3" aria-label="Findings review">
+    <div className="space-y-2 border-t border-divider pt-2" role="group" aria-label="Findings review">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 tabIndex={-1} ref={next ? undefined : reviewFocus} className="flex items-center gap-2 text-base font-semibold">
           <ClipboardCheck aria-hidden="true" className="size-5" />
           {reviewLabels[review.status]}
         </h3>
         {review.findings.length > 0 && (
-          <span className="text-sm tabular-nums text-muted-foreground" aria-live="polite">
-            {reviewed} of {review.findings.length} reviewed
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <progress className="review-progress h-1.5 w-20" aria-label="Findings reviewed" value={reviewed} max={review.findings.length} />
+            <span className="text-sm font-medium text-muted-foreground tabular-nums" aria-live="polite">
+              {reviewed} of {review.findings.length} reviewed
+            </span>
+          </div>
         )}
       </div>
       {reviewable && !canReview && <p className="rounded-lg bg-surface p-3">A reviewer who did not upload or save this evidence records the findings review.</p>}
@@ -129,11 +132,12 @@ export function StructuredFindingsReview({
       )}
       {resolving && !canReview && <p>A reviewer who did not upload or save these sources records the source decision.</p>}
       {reviewable && review.findings.some((finding) => finding.decision === 'rejected') && (
-        <p className="rounded-lg bg-warning-surface p-3 text-warning">A finding differs from the source. Check the laboratory report before continuing.</p>
+        <p className="rounded-md bg-warning-surface px-3 py-2 text-warning">A finding differs from the source. Check the laboratory report before continuing.</p>
       )}
       {reviewable &&
         source.limitations.map((text, index) => (
-          <p key={index} className="break-words text-muted-foreground">
+          <p key={index} className="flex items-start gap-2 wrap-anywhere text-warning">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {text}
           </p>
         ))}
@@ -144,7 +148,7 @@ export function StructuredFindingsReview({
             const repeated = review.findings.some((other) => other.gene === finding.gene && other.findingId !== finding.findingId);
             const name = repeated && finding.gene ? `${finding.gene} (${finding.targetId ?? finding.findingId})` : (finding.gene ?? finding.findingId);
             return (
-              <li key={finding.findingId} className="space-y-3 rounded-xl border border-divider p-3 break-words sm:p-4">
+              <li key={finding.findingId} className={`space-y-2 border-t py-2 wrap-anywhere ${finding === next ? 'border-primary' : 'border-divider'}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 tabIndex={-1} ref={finding === next ? reviewFocus : undefined} className="scroll-mt-6 text-lg font-semibold">
                     {name}
@@ -159,12 +163,24 @@ export function StructuredFindingsReview({
                     {decisions[finding.decision]}
                   </span>
                 </div>
-                <div className="space-y-1">
-                  <p className="text-xs font-medium text-muted-foreground">Reported by the laboratory</p>
-                  <p className="text-base font-medium">{original?.reportedCall?.originalText ?? 'No reported call'}</p>
-                  <p className="text-muted-foreground">
-                    Coverage {words(finding.coverage)} / analytical result {words(finding.analyticalState)} / interpretation {words(finding.interpretationState)}
+                <div className="@container space-y-2">
+                  <p className="text-base font-medium">
+                    <span className="text-sm font-normal text-muted-foreground">Lab call </span>
+                    {original?.reportedCall?.originalText ?? 'No reported call'}
                   </p>
+                  <dl className="grid gap-x-3 gap-y-1 rounded-md bg-surface px-3 py-2 @lg:grid-cols-3">
+                    {(
+                      [
+                        ['Coverage', finding.coverage],
+                        ['analytical result', finding.analyticalState],
+                        ['interpretation', finding.interpretationState],
+                      ] as const
+                    ).map(([label, value]) => (
+                      <div key={label} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 @lg:block">
+                        <dt className="text-sm text-muted-foreground first-letter:uppercase">{label}</dt> <dd className="font-semibold">{words(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
                   {original?.laboratoryInterpretation && (
                     <p>
                       Laboratory interpretation: {original.laboratoryInterpretation.phenotype ?? 'No phenotype'}
@@ -180,7 +196,7 @@ export function StructuredFindingsReview({
                 ))}
                 {reviewable && !original && <p role="alert">This finding could not be matched to the file. Reload and check the source.</p>}
                 {original && reviewable && canReview && (
-                  <div className="flex flex-wrap gap-2 border-t border-divider pt-3">
+                  <div className="flex flex-wrap gap-2" role="group" aria-label={`Review ${name} against source`}>
                     <Button
                       variant="outline"
                       className="h-auto min-h-control flex-auto whitespace-normal px-3"

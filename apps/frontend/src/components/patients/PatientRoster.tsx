@@ -9,7 +9,8 @@ import { IncompleteWord } from '@/components/patients/IncompleteWord';
 import { Button } from '@/components/ui/Button';
 import { useTypedPatientSearch } from '@/hooks/useTypedPatientSearch';
 import { useWorkspacePatients } from '@/hooks/useWorkspacePatients';
-import { Input } from '@/components/ui/Input';
+import { ChevronRight } from 'lucide-react';
+import { PatientCodeSearch } from './PatientCodeSearch';
 import { getCompleteness } from '@/lib/patientDemographics';
 import { onPatientAdded } from '@/lib/workspaceEvents';
 import { onFollowupsChanged } from '@/lib/patientFollowups';
@@ -86,7 +87,7 @@ export function PatientRoster() {
   const describedBy = search.status === 'refused' ? 'patient-roster-refused patient-roster-scope' : 'patient-roster-scope';
 
   return (
-    <section aria-labelledby="patient-roster-heading" className="flex flex-col gap-3 rounded-lg border border-divider bg-panel px-4 py-4 sm:px-5">
+    <section aria-labelledby="patient-roster-heading" className="flex flex-col gap-3 rounded-xl border border-divider bg-panel p-3 sm:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="patient-roster-heading" className="text-xl">
           Patient records
@@ -104,27 +105,19 @@ export function PatientRoster() {
       </div>
       {patients && patients.length > 5 && (
         <form
-          className="flex max-w-lg flex-col gap-1 text-sm"
+          className="flex flex-col gap-1 border-b border-divider pb-3 text-sm"
           onSubmit={(event) => {
             event.preventDefault();
             submit();
           }}
         >
-          <label htmlFor="patient-roster-filter">Find a patient</label>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              id="patient-roster-filter"
-              className="min-w-0 flex-1 basis-48"
-              aria-describedby={describedBy}
-              aria-invalid={search.status === 'refused' || undefined}
-              value={filter}
-              onChange={(event) => type(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Patient code"
-            />
+          <label className="font-medium" htmlFor="patient-roster-filter">
+            Find a patient
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <PatientCodeSearch id="patient-roster-filter" value={filter} invalid={search.status === 'refused'} describedBy={describedBy} onChange={type} />
             {hasMore && (
-              <Button type="submit" variant="outline" className="min-h-control" pending={search.status === 'searching'} pendingLabel="Searching all patients…">
+              <Button type="submit" variant="outline" size="sm" className="min-h-control" pending={search.status === 'searching'} pendingLabel="Searching all patients…">
                 Search all patients
               </Button>
             )}
@@ -134,7 +127,7 @@ export function PatientRoster() {
               {search.message}
             </p>
           )}
-          <p id="patient-roster-scope" aria-live="polite" className="text-xs text-muted-foreground">
+          <p id="patient-roster-scope" aria-live="polite" className="text-sm text-muted-foreground">
             {scopeSentence(patients.length, hasMore, found ? found.total : null, waiting ? 'searching' : search.status === 'idle' ? 'idle' : 'unanswered')}
           </p>
           {search.status === 'failed' && (
@@ -165,17 +158,17 @@ export function PatientRoster() {
         <p className="text-sm text-muted-foreground">No patients yet.</p>
       ) : (
         <>
-          <ul aria-label="Patients" className="flex flex-col">
+          <ul aria-label="Patients" className="patient-reveal -mt-2 flex flex-col divide-y divide-divider">
             {visible?.map((patient) => (
               <li
                 key={patient.id}
-                className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 rounded-sm border-b border-divider px-2 text-sm transition-colors last:border-0 hover:bg-muted motion-reduce:transition-none"
+                className="group relative flex min-w-0 flex-wrap items-center justify-between gap-x-3 py-0.5 pr-7 pl-2 text-sm transition-colors hover:bg-muted focus-within:bg-muted motion-reduce:transition-none"
               >
                 {/* The whole row is the link's target, not just the code: easier to hit, and the hover shows which row will open. */}
                 {/* The code is the identifier, so it is never cut: on a narrow screen the summary and the status move to a second line instead. */}
                 <Link
                   to={`/patients/${patient.id}`}
-                  className="flex min-h-control min-w-0 flex-auto items-center font-medium text-foreground slashed-zero underline-offset-2 wrap-anywhere hover:underline"
+                  className="flex min-h-control min-w-0 flex-auto items-center font-semibold text-foreground slashed-zero underline-offset-2 wrap-anywhere after:absolute after:inset-0 after:rounded-md group-hover:text-primary"
                 >
                   {patient.label}
                 </Link>
@@ -183,6 +176,7 @@ export function PatientRoster() {
                 {patientSummary(patient) && <span className="shrink-0 py-1 text-muted-foreground">{patientSummary(patient)}</span>}
                 <AttentionMarks attention={attention} patientId={patient.id} />
                 <IncompleteWord patient={patient} className="shrink-0 py-1" />
+                <ChevronRight aria-hidden="true" className="pointer-events-none absolute right-1.5 size-4 text-muted-foreground group-hover:text-primary" />
               </li>
             ))}
           </ul>

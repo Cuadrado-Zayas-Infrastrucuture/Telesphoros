@@ -447,6 +447,7 @@ export default function UploadReportPage() {
                             <FormControl>
                               <Input
                                 type="file"
+                                className="max-sm:px-1 max-sm:file:mr-1 max-sm:file:px-2"
                                 accept={owned ? '.json,.pdf' : '.json'}
                                 name={name}
                                 ref={(element) => {

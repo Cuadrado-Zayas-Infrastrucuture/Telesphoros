@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
 import { HomeFailure } from '@/components/workspace/HomeFailure';
 import { HomeRow } from '@/components/workspace/HomeRow';
+import { FlaskConical } from 'lucide-react';
+import { HomeLoading } from './HomeLoading';
 import { HomeSection } from '@/components/workspace/HomeSection';
 import { openLabOrderGroup, readOpenLabOrders, type OpenLabOrdersRead } from '@/lib/labOrders';
 import { labOrderPatientPath } from '@/lib/labOrderPatientPath';
@@ -35,20 +37,20 @@ export function HomeLabOrders() {
   const read = current?.read;
   const orders = read?.state === 'listed' ? read.orders : [];
   return (
-    <HomeSection name="Lab orders" quiet={orders.length === 0}>
+    <HomeSection icon={FlaskConical} name="Lab orders" quiet={orders.length === 0}>
       {current?.failed ? (
         <HomeFailure retry="Retry lab orders" onRetry={() => setAttempt((value) => value + 1)}>
           Lab orders could not be loaded.
         </HomeFailure>
       ) : !read ? (
-        <p className="text-muted-foreground">Loading lab orders…</p>
+        <HomeLoading label="Loading lab orders…" />
       ) : read.state === 'off' ? (
         <p className="text-muted-foreground">Lab orders are switched off in this environment. This does not mean no orders are open.</p>
       ) : read.total === 0 ? (
         <p className="text-muted-foreground">No open lab orders awaiting results.</p>
       ) : (
         <>
-          <ul className="divide-y divide-divider">
+          <ul className="patient-reveal divide-y divide-divider">
             {orders.map((order) => (
               <HomeRow
                 key={order.id}

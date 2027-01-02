@@ -507,6 +507,16 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(panel.getByText(/Missing or unresolved gene findings: ABCG2/)).toBeVisible();
     await panel.getByRole('checkbox', { name: /Indication/ }).check();
     await expect(panel.getByText('1 of 4 reviewed')).toBeVisible();
+    await panel.screenshot({ path: test.info().outputPath(`compare-${theme}.png`) });
+    const details = panel.getByText('What to check');
+    const advice = panel.getByText(/Confirm the reason for considering rosuvastatin/);
+    await expect(advice).toBeHidden();
+    await details.press('Enter');
+    await expect(advice).toBeVisible();
+    expect(await sideways(page)).toBe(false);
+    await details.press('Enter');
+    await expect(advice).toBeHidden();
+    await expect(panel.getByRole('checkbox', { name: /Indication/ })).toBeChecked();
     await panel.getByRole('button', { name: 'Why, and the evidence' }).click();
     await expect(panel.getByText('Table 2, Synthetic Poor')).toBeVisible();
     expect(await sideways(page)).toBe(false);

@@ -1,4 +1,5 @@
-import { Check } from 'lucide-react';
+import { ReviewSteps } from '@/components/ui/ReviewSteps';
+import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { structuredRecordStateSchema, type StructuredPreview, type StructuredRecordState } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
@@ -156,34 +157,17 @@ export function StructuredRevisionRecord({ preview, patientPanel, sourcePanel }:
   const candidate = verified && state?.state === 'candidate-for-review' && state.record?.currentBinding;
   const step = !verified ? 0 : !candidate ? 1 : 2;
   return (
-    <section aria-label="Saved findings" aria-busy={busy} className="space-y-3">
-      <ol aria-label="PGx review progress" className="grid grid-cols-3 gap-2 bg-panel pt-2">
-        {['Patient', 'Source', 'Findings'].map((name, index) => (
-          <li
-            key={name}
-            aria-current={index === step ? 'step' : undefined}
-            className={`flex items-center gap-1.5 border-b-2 pb-2 ${index === step ? 'border-signal font-semibold' : 'border-divider text-muted-foreground'}`}
-          >
-            <span
-              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${index < step ? 'bg-success-surface text-success' : index === step ? 'bg-foreground text-panel' : 'bg-surface'}`}
-            >
-              {index < step ? (
-                <>
-                  <Check className="size-4" aria-hidden="true" />
-                  <span className="sr-only">Complete</span>
-                </>
-              ) : (
-                index + 1
-              )}
-            </span>
-            {name}
-          </li>
-        ))}
-      </ol>
+    <section aria-label="Saved findings" aria-busy={busy} className="space-y-2">
+      <ReviewSteps label="PGx review progress" steps={['Patient', 'Source', 'Findings']} step={step} />
       {patientPanel}
-      {busy && <p>Checking saved findings…</p>}
+      {busy && (
+        <>
+          <p role="status">Checking saved findings…</p>
+          {!state && <ContentSkeleton label="" variant="compact" />}
+        </>
+      )}
       {error && (
-        <p ref={reviewFocus} role="alert" tabIndex={-1}>
+        <p className="rounded-lg bg-destructive-surface p-3 text-destructive" ref={reviewFocus} role="alert" tabIndex={-1}>
           {error}
         </p>
       )}
@@ -230,7 +214,7 @@ export function StructuredRevisionRecord({ preview, patientPanel, sourcePanel }:
           )}
           {state.history.length > 0 && (
             <details>
-              <summary className="min-h-control cursor-pointer py-3 font-semibold">Saved source history ({state.history.length})</summary>
+              <summary className="min-h-control cursor-pointer border-t border-divider py-3 font-semibold text-primary">Saved source history ({state.history.length})</summary>
               <ul aria-label="Saved source history" className="divide-y divide-divider">
                 {state.history.map((item) => (
                   <li key={item.id} className="space-y-1 break-words py-2">
@@ -253,7 +237,7 @@ export function StructuredRevisionRecord({ preview, patientPanel, sourcePanel }:
       )}
       {candidate && sourcePanel ? (
         <details>
-          <summary className="min-h-control cursor-pointer py-3 font-semibold">Full laboratory report</summary>
+          <summary className="min-h-control cursor-pointer border-t border-divider py-3 font-semibold text-primary">Full laboratory report</summary>
           {sourcePanel}
         </details>
       ) : (

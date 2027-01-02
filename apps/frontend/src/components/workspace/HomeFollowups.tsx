@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { drugPresentation, type FollowupInboxFilters } from '@telesphoros/shared-types';
 import { HomeFailure } from '@/components/workspace/HomeFailure';
 import { HomeRow } from '@/components/workspace/HomeRow';
+import { CalendarDays } from 'lucide-react';
+import { HomeLoading } from './HomeLoading';
 import { HomeSection } from '@/components/workspace/HomeSection';
 import { useFollowups } from '@/hooks/useFollowups';
 import { onDate } from '@/lib/formatWhen';
@@ -23,7 +25,9 @@ export function HomeFollowups() {
   const shown = data?.items.slice(0, SHOWN) ?? [];
   return (
     <HomeSection
+      icon={CalendarDays}
       name="Follow-ups assigned to you"
+      title="My follow-ups"
       action={
         <Link className="inline-flex min-h-control items-center text-primary underline-offset-2 hover:underline" to="/follow-ups">
           All follow-ups
@@ -35,12 +39,12 @@ export function HomeFollowups() {
           Follow-ups could not be loaded.
         </HomeFailure>
       ) : !data ? (
-        <p className="text-muted-foreground">Loading follow-ups…</p>
+        <HomeLoading label="Loading follow-ups…" />
       ) : data.items.length === 0 ? (
         <p className="text-muted-foreground">No open follow-ups are assigned to you.</p>
       ) : (
         <>
-          <ul className="divide-y divide-divider">
+          <ul className="patient-reveal divide-y divide-divider">
             {shown.map((entry) => {
               const drug = drugPresentation({ name: entry.medicationName });
               const due = entry.next ? `${DUE_WORDS[entry.dueState]}, ${onDate(entry.next.date)}` : DUE_WORDS[entry.dueState];
@@ -62,7 +66,7 @@ export function HomeFollowups() {
             })}
           </ul>
           {shown.some((entry) => entry.dueState === 'overdue') && (
-            <p className="text-xs text-muted-foreground">Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.</p>
+            <p className="text-xs text-muted-foreground">Overdue tracks reminder dates only. Clinical urgency is separate.</p>
           )}
         </>
       )}

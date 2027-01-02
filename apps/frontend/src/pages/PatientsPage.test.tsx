@@ -83,6 +83,10 @@ describe('the Patients page (specs/034 D2)', () => {
     await userEvent.type(filter, 'SYN-27');
     expect(records.getByRole('link', { name: 'SYN-27' })).toBeVisible();
     expect(records.queryByRole('link', { name: 'SYN-26' })).not.toBeInTheDocument();
+    await userEvent.click(records.getByRole('button', { name: 'Clear patient search' }));
+    expect(filter).toHaveFocus();
+    expect(filter).toHaveValue('');
+    expect(records.getByRole('link', { name: 'SYN-26' })).toBeVisible();
   });
 
   it('shows a patient the chat adds while the page is open', async () => {

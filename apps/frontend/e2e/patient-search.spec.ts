@@ -28,6 +28,7 @@ test('finds the oldest of 25 patients, which is not on the loaded page, by typin
   const roster = page.getByRole('region', { name: 'Patient records' });
   await expect(roster.getByRole('link', { name: labels[24]!, exact: true })).toBeVisible();
 
+  await page.screenshot({ path: test.info().outputPath('roster.png') });
   const field = roster.getByRole('textbox', { name: 'Find a patient' });
   await field.fill(oldest);
   // Spec 040 D4 as amended: typing alone reaches the server, with nothing to press.

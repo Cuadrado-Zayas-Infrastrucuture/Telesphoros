@@ -145,6 +145,9 @@ it('shows each saved finding with its uncertainty and records an exact, evidence
   auth.apiFetch.mockResolvedValueOnce(response(saved));
   const { container } = render(<StructuredRevisionRecord preview={preview} />);
   await screen.findByText('Awaiting independent review');
+  const progress = screen.getByRole('progressbar', { name: 'Findings reviewed' });
+  expect(progress).toHaveAttribute('max', '1');
+  expect(progress).toHaveAttribute('value', '0');
   const list = screen.getByRole('list', { name: 'Findings for review' });
   expect(list).toHaveTextContent('GENEA');
   expect(list).toHaveTextContent('analytical result ambiguous');
@@ -154,6 +157,7 @@ it('shows each saved finding with its uncertainty and records an exact, evidence
   auth.apiFetch.mockResolvedValueOnce(response({ ...saved, review: reviewed }));
   await userEvent.click(screen.getByRole('button', { name: 'GENEA: Matches source' }));
   await screen.findByText('Findings review complete');
+  expect(screen.getByRole('progressbar', { name: 'Findings reviewed' })).toHaveAttribute('value', '1');
   const [url, init] = auth.apiFetch.mock.calls.find(([, options]) => options?.method === 'POST')!;
   expect(url).toBe(`/api/v1/reports/${reportId}/structured-preview/review`);
   expect(JSON.parse(init.body)).toEqual({

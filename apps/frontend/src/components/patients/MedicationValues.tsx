@@ -10,16 +10,24 @@ export function MedicationValues({ value, compact = false }: { value: PatientMed
   if (compact)
     return (
       <div className="grid min-w-0 flex-1 gap-1 sm:grid-cols-2 sm:gap-4">
-        <div className="min-w-0">
-          <h3 className="text-sm font-medium wrap-anywhere" aria-label={display.ariaLabel}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 className="text-sm font-semibold wrap-anywhere" aria-label={display.ariaLabel}>
             {display.displayName}
           </h3>
-          <p className="text-xs text-muted-foreground">{value.status === 'active' ? 'Active' : 'Stopped'}</p>
+          <p className={`rounded-md px-2 py-0.5 text-xs font-medium ${value.status === 'active' ? 'bg-surface text-muted-foreground' : 'bg-warning-surface text-warning'}`}>
+            {value.status === 'active' ? 'Active' : 'Stopped'}
+          </p>
         </div>
-        <div className="min-w-0 text-xs text-muted-foreground">
+        <div className="min-w-0 text-sm text-muted-foreground">
           <p>{origin}</p>
           <p>
-            Start: {value.startMonth ?? 'Not recorded'} · Stop: {value.stopMonth ?? 'Not recorded'}
+            {!value.startMonth && !value.stopMonth ? (
+              'Start and stop dates not recorded'
+            ) : (
+              <>
+                Start: {value.startMonth ?? 'Not recorded'} · Stop: {value.stopMonth ?? 'Not recorded'}
+              </>
+            )}
           </p>
         </div>
       </div>

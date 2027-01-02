@@ -67,7 +67,7 @@ it('lists the follow-ups assigned to the clinician: patient, medication, when it
   expect(home.getAllByRole('listitem')).toHaveLength(5);
   expect(home.getByRole('link', { name: 'All follow-ups' })).toHaveAttribute('href', '/follow-ups');
   // An overdue reminder is a late task, and the section says it does not grade clinical urgency.
-  expect(home.getByText('Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.')).toBeVisible();
+  expect(home.getByText('Overdue tracks reminder dates only. Clinical urgency is separate.')).toBeVisible();
   expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/v1/followups?') && String(url).includes('assignment=mine'))).toBe(true);
   expect(await axe(container)).toHaveNoViolations();
 });
@@ -122,7 +122,7 @@ it('shows the first-patient checklist when the account has no patients yet, and 
 });
 
 it('tells a clinician that results waiting for a decision are not listed here, so an empty list is not read as nothing to do', async () => {
-  const sentence = 'Results that still need a decision are not listed here. Open the patient to see them.';
+  const sentence = 'Pending decisions appear only in patient charts.';
   const clinician = open(['clinician'], () => json(list([])));
   expect(await screen.findByText(sentence)).toBeVisible();
   clinician.unmount();

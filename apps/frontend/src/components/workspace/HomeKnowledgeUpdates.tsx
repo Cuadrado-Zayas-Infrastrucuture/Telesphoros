@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
 import { HomeFailure } from '@/components/workspace/HomeFailure';
 import { HomeRow } from '@/components/workspace/HomeRow';
+import { BookOpen } from 'lucide-react';
+import { HomeLoading } from './HomeLoading';
 import { HomeSection } from '@/components/workspace/HomeSection';
 import { KNOWLEDGE_DIFF_WORDS } from '@/lib/knowledgeDiffWords';
 import { readKnowledgeUpdates, type KnowledgeUpdates } from '@/lib/knowledgeUpdates';
@@ -35,20 +37,20 @@ export function HomeKnowledgeUpdates() {
   const rows = updates?.state === 'listed' ? updates.rows : [];
 
   return (
-    <HomeSection name={KNOWLEDGE_DIFF_WORDS.worklistHeading} quiet={rows.length === 0}>
+    <HomeSection icon={BookOpen} name={KNOWLEDGE_DIFF_WORDS.worklistHeading} quiet={rows.length === 0}>
       {current?.failed ? (
         <HomeFailure retry={KNOWLEDGE_DIFF_WORDS.worklistRetry} onRetry={() => setAttempt((value) => value + 1)}>
           {KNOWLEDGE_DIFF_WORDS.worklistFailed}
         </HomeFailure>
       ) : !updates ? (
-        <p className="text-muted-foreground">{KNOWLEDGE_DIFF_WORDS.worklistLoading}</p>
+        <HomeLoading label={KNOWLEDGE_DIFF_WORDS.worklistLoading} />
       ) : updates.state === 'off' ? (
         <p className="text-muted-foreground">{KNOWLEDGE_DIFF_WORDS.worklistOff}</p>
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground">{KNOWLEDGE_DIFF_WORDS.worklistEmpty}</p>
       ) : (
         <>
-          <ul className="divide-y divide-divider">
+          <ul className="patient-reveal divide-y divide-divider">
             {rows.map((row) => (
               <HomeRow
                 key={row.evaluationId}

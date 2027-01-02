@@ -318,7 +318,9 @@ it('held results are in place from the start and do not wait for follow-ups to s
   const section = within(screen.getByRole('region', { name: 'Held results' }));
   expect(screen.getByRole('region', { name: 'Follow-ups assigned to you' })).toBeVisible();
   expect(section.getByText('Loading held results…')).toBeVisible();
+  expect(section.getByRole('status')).toHaveTextContent('Loading held results…');
   // And the held rows land even though follow-ups never answer.
   answerHeld();
   expect(await section.findByRole('link', { name: /^SYN-HELD-0 / })).toBeVisible();
+  expect(section.queryByRole('status')).toBeNull();
 });

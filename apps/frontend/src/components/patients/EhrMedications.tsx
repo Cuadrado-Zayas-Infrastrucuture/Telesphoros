@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ListChecks } from 'lucide-react';
+import { onDate } from '@/lib/formatWhen';
 import { Link } from 'react-router-dom';
 import type { PatientDto } from '@telesphoros/shared-types';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
+import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { SubmitError } from '@/lib/api';
 import { checkedMedications, importOrders, reconciliation, type Intake } from '@/lib/ehrIntake';
+import { EhrOrderName } from './EhrOrderName';
+import { EhrOrderResults } from './EhrOrderResults';
 
 type Review = Awaited<ReturnType<typeof reconciliation>>;
 
@@ -71,23 +76,80 @@ export function EhrMedications({ chart, source, version, linkId }: { chart: Pati
       if (!signal.aborted) setBusy(false);
     }
   }
+  const eligible = review?.rows.filter((row) => !row.reason) ?? [];
+  const excluded = review?.rows.filter((row) => row.reason) ?? [];
+  const canAdd = review && !done && !blocked && eligible.length > 0;
   return (
     <section className="flex flex-col gap-4 wrap-anywhere">
       <div>
         <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
           {done ? 'Import complete' : 'Review medications'}
         </h2>
-        <p className="mt-1 text-sm">
-          {source.identity.givenName} {source.identity.familyName} / {source.identity.dateOfBirth} / {chart.label}
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <strong className="text-base font-semibold">
+            {source.identity.givenName} {source.identity.familyName}
+          </strong>
+          <span className="text-muted-foreground">Born {onDate(source.identity.dateOfBirth)}</span>
+          <span className="rounded-md border border-divider bg-surface px-2 py-0.5 font-medium">{chart.label}</span>
         </p>
       </div>
-      {!review && !error && <p role="status">Comparing orders with the chart…</p>}
+      {!review && !error && (
+        <>
+          <p role="status" className="text-sm text-muted-foreground">
+            Comparing orders with the chart…
+          </p>
+          <ContentSkeleton label="" variant="list" />
+        </>
+      )}
       {review && (
         <>
-          {!done && (
-            <p className="text-sm">
-              Confirm current use with the patient. Selected ingredients are saved together as active, with the EHR source and your confirmation. Dose and schedule are excluded.
-            </p>
+          {!review.rows.length ? (
+            <p>No medication orders in this file.</p>
+          ) : done ? (
+            <EhrOrderResults rows={review.rows} saved={saved} done />
+          ) : (
+            <>
+              {eligible.length ? (
+                <div>
+                  <div className="mb-2 flex items-center gap-2">
+                    <ListChecks aria-hidden="true" className="size-5 text-primary" />
+                    <h3 className="text-sm font-semibold">Confirm current use</h3>
+                    <span className="ml-auto text-sm text-muted-foreground">
+                      {eligible.length} {eligible.length === 1 ? 'order' : 'orders'}
+                    </span>
+                  </div>
+                  <ul aria-label="Confirm current use" className="divide-y divide-divider rounded-xl border border-divider">
+                    {eligible.map((row) => {
+                      const checked = selected.includes(row.requestId);
+                      return (
+                        <li key={row.requestId}>
+                          <label
+                            className="review-choice flex min-h-control cursor-pointer items-center gap-3 rounded-lg border border-transparent p-3 hover:bg-surface has-checked:border-primary has-checked:bg-muted has-disabled:cursor-not-allowed"
+                            htmlFor={row.requestId}
+                          >
+                            <Checkbox
+                              id={row.requestId}
+                              disabled={busy || !!batchId || blocked}
+                              aria-label={`Taking ${row.verified}`}
+                              checked={checked}
+                              onChange={() => setSelected((prev) => (checked ? prev.filter((r) => r !== row.requestId) : [...prev, row.requestId]))}
+                            />
+                            <EhrOrderName row={row} />
+                            <span className={`hidden text-sm font-semibold text-primary sm:inline ${checked ? '' : 'invisible'}`}>Taking now</span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Confirm use with the patient. Selected ingredients are saved together as active, with the EHR source and your confirmation. Dose and schedule are excluded.
+                  </p>
+                </div>
+              ) : (
+                <p className="rounded-lg bg-surface p-3 text-sm font-medium">No orders can be added. Review the reasons below or open the patient chart.</p>
+              )}
+              {excluded.length > 0 && <EhrOrderResults rows={excluded} saved={saved} done={false} />}
+            </>
           )}
           {review.current.length > 0 && (
             <details className="rounded-lg border border-divider bg-panel px-4 text-sm">
@@ -105,52 +167,16 @@ export function EhrMedications({ chart, source, version, linkId }: { chart: Pati
               </ul>
             </details>
           )}
-          {review.rows.length === 0 ? (
-            <p>No medication orders in this file.</p>
-          ) : (
-            <ul aria-label="EHR medication orders" className="divide-y divide-divider rounded-lg border border-divider bg-panel px-4">
-              {review.rows.map((row) => {
-                const added = saved.includes(row.requestId);
-                const checked = selected.includes(row.requestId);
-                return (
-                  <li key={row.requestId} className="flex min-h-control flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
-                    <div className="min-w-0 flex-1 basis-36">
-                      <p className="font-semibold">{row.verified ?? row.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {row.verified && row.verified.toLowerCase() !== row.name.toLowerCase() && `EHR: ${row.name} / `} {row.status === 'active' ? 'Active order' : row.status}
-                        {row.code && ` / RxNorm ${row.code}`}
-                      </p>
-                    </div>
-                    {added ? (
-                      <span className="text-sm font-semibold text-primary">Added</span>
-                    ) : row.reason || done ? (
-                      <span
-                        className={
-                          row.reason && row.reason !== 'Already in chart' && row.reason !== 'Not an active order' ? 'text-sm font-medium text-warning' : 'text-sm font-medium'
-                        }
-                      >
-                        {row.reason ?? 'Skipped'}
-                      </span>
-                    ) : (
-                      <label htmlFor={row.requestId} className="flex min-h-control cursor-pointer items-center gap-2 text-sm font-medium">
-                        <Checkbox
-                          id={row.requestId}
-                          disabled={busy || !!batchId || blocked}
-                          aria-label={`Taking ${row.verified}`}
-                          checked={checked}
-                          onChange={() => setSelected((prev) => (checked ? prev.filter((r) => r !== row.requestId) : [...prev, row.requestId]))}
-                        />
-                        Taking now
-                      </label>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+          {!done && eligible.length > 0 && (
+            <p role="status" className="sr-only">
+              {pending.length} selected
+            </p>
           )}
-          <p role="status" className="text-sm font-medium">
-            {saved.length} added to chart{!done && ` / ${pending.length} selected`}
-          </p>
+          {done && (
+            <p role="status" className="rounded-lg bg-success-surface p-3 text-sm font-medium text-success">
+              {saved.length} added to chart
+            </p>
+          )}
         </>
       )}
       {error && (
@@ -170,15 +196,24 @@ export function EhrMedications({ chart, source, version, linkId }: { chart: Pati
           Retry comparison
         </Button>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {review && !done && !blocked && (
-          <Button disabled={!pending.length} pending={busy} pendingLabel="Adding…" onClick={() => void save()}>
-            {batchId ? 'Retry import' : 'Add selected medications'}
+      <div className="ehr-actions flex flex-wrap items-center justify-between gap-2 border-t border-divider bg-panel py-2">
+        {!busy && (
+          <Button asChild size="sm" variant={!review || canAdd ? 'outline' : 'default'}>
+            <Link to={`/patients/${chart.id}`}>Open patient chart</Link>
           </Button>
         )}
-        {!busy && (
-          <Button asChild variant={done ? 'default' : 'outline'}>
-            <Link to={`/patients/${chart.id}`}>Open patient chart</Link>
+        {canAdd && (
+          <Button className="ml-auto" size="sm" disabled={!pending.length} pending={busy} pendingLabel="Adding…" onClick={() => void save()}>
+            {batchId ? (
+              'Retry import'
+            ) : (
+              <>
+                <span>
+                  Add selected <span className="sr-only">medications </span>({pending.length})
+                </span>
+                <ArrowRight aria-hidden="true" className="hidden size-4 sm:block" />
+              </>
+            )}
           </Button>
         )}
       </div>

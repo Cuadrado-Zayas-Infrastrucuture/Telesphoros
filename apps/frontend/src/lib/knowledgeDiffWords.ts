@@ -11,7 +11,7 @@ export const KNOWLEDGE_DIFF_WORDS = {
   worklistFailed: 'Guideline updates could not be loaded.',
   worklistRetry: 'Retry guideline updates',
   worklistEmpty: 'No current evaluations were made under earlier guidelines.',
-  worklistRowDetail: 'Guidelines changed since this evaluation was recorded. Review before relying on it.',
+  worklistRowDetail: 'Review updated guidance before using this result.',
   compareOpen: 'Compare with current guidelines',
   compareClose: 'Hide guideline comparison',
   regionLabel: 'Guideline comparison',

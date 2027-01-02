@@ -1,37 +1,11 @@
 import { useState } from 'react';
-import { CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck, Dna, HeartPulse, Pill, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { lanes, laneOf, TimelineIcon } from './TimelineIcon';
 import { Button } from '@/components/ui/Button';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import type { TimelineEvent, TimelineWords } from '@/lib/patientTimeline';
 import { cn } from '@/lib/utils';
 import { TimelineEntry } from './TimelineEntry';
-
-const lanes = {
-  medicationsLane: Pill,
-  pgxLane: Dna,
-  decisionsLane: ClipboardCheck,
-  outcomesLane: HeartPulse,
-  followupsLane: CalendarClock,
-  patientLane: UserRound,
-};
-
-function laneOf(event: TimelineEvent): keyof typeof lanes {
-  switch (event.kind) {
-    case 'medication':
-      return 'medicationsLane';
-    case 'report-attached':
-    case 'report-link-verified':
-    case 'evaluation-recorded':
-      return 'pgxLane';
-    case 'decision':
-      return 'decisionsLane';
-    case 'follow-up':
-      return event.assessment ? 'outcomesLane' : 'followupsLane';
-    case 'patient-added':
-    case 'demographics':
-      return 'patientLane';
-  }
-}
 
 // Group by local recording day, matching the timestamps in the existing list. Columns are discrete dates, never an elapsed-time scale.
 const dayOf = (event: TimelineEvent) => new Date(event.at).toDateString();
@@ -64,9 +38,9 @@ export function TimelinePlot({ events, words, canReadFollowups }: PlotProps) {
   const selectedLane = laneOf(selected);
   const details = days[index]!.filter((event) => laneOf(event) === selectedLane);
   return (
-    <div ref={plot}>
+    <div ref={plot} className="flex flex-col">
       {days.length > size && (
-        <div className="flex items-center justify-between gap-1 px-1 py-1">
+        <div className="order-first flex items-center justify-between gap-1 border-t border-divider p-1">
           <Button size="sm" variant="ghost" aria-label={words.earlier} disabled={end === days.length} onClick={() => select(days[end]?.[0]?.key)}>
             <ChevronLeft size={18} aria-hidden />
           </Button>
@@ -101,7 +75,7 @@ export function TimelinePlot({ events, words, canReadFollowups }: PlotProps) {
         const Icon = lanes[lane];
         return (
           <div key={lane} className="flex border-t border-divider text-sm">
-            <div className="flex w-32 shrink-0 items-center gap-2 pl-2 font-medium">
+            <div className={cn('flex w-32 shrink-0 items-center gap-2 pl-2 font-medium', lane === selectedLane && 'bg-muted font-semibold text-primary')}>
               <Icon aria-hidden size={16} className="shrink-0 text-primary" />
               {words[lane]}
             </div>
@@ -112,7 +86,7 @@ export function TimelinePlot({ events, words, canReadFollowups }: PlotProps) {
               return (
                 <div
                   key={dayOf(day[0]!)}
-                  className={cn('flex min-h-12 min-w-0 flex-1 items-center justify-center border-l border-divider p-1', day.includes(selected) && 'bg-background')}
+                  className={cn('flex min-h-12 min-w-0 flex-1 items-center justify-center border-l border-divider p-1', day.includes(selected) && 'bg-surface')}
                 >
                   {group.length > 0 && (
                     <Button
@@ -123,9 +97,7 @@ export function TimelinePlot({ events, words, canReadFollowups }: PlotProps) {
                       aria-label={`${label} — ${words[lane]} — ${group.map((event) => event.text).join(' / ')}`}
                       onClick={() => select(group[0]!.key)}
                     >
-                      <span className={cn(!active && (lane === 'medicationsLane' ? 'w-full border-l-2 border-primary bg-muted px-1 py-1' : 'underline underline-offset-4'))}>
-                        {label}
-                      </span>
+                      <span className={cn(!active && 'w-full rounded-md bg-muted px-1 py-1.5')}>{label}</span>
                     </Button>
                   )}
                 </div>
@@ -135,8 +107,11 @@ export function TimelinePlot({ events, words, canReadFollowups }: PlotProps) {
         );
       })}
       <p className="border-t border-divider px-4 py-2 text-xs text-muted-foreground">{days.length === 1 ? words.oneDay : words.spacing}</p>
-      <div aria-live="polite" className="rounded-b-xl border-t border-divider bg-surface px-4 py-3 text-sm">
-        <h3 className="font-semibold">{words.dateGroup(words[selectedLane], new Date(selected.at).toLocaleDateString(undefined, { dateStyle: 'medium' }))}</h3>
+      <div aria-live="polite" className="order-first border-t border-divider bg-surface px-3 py-2 text-sm sm:order-last sm:rounded-b-xl sm:px-4">
+        <h3 className="flex items-center gap-2 font-semibold">
+          <TimelineIcon event={selected} />
+          {words.dateGroup(words[selectedLane], new Date(selected.at).toLocaleDateString(undefined, { dateStyle: 'medium' }))}
+        </h3>
         {details.map((event) => (
           <p key={event.key} className="wrap-anywhere">
             <TimelineEntry event={event} expanded />

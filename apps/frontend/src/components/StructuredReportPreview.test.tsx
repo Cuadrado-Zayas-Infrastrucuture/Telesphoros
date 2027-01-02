@@ -104,6 +104,11 @@ it('loads on demand, preserves uncertainty, and requires a reason and explicit c
     basisCode: 'documented-clinic-procedure',
   });
   expect(screen.getByText('verified', { exact: true })).toBeVisible();
+  const reason = screen.getByText(/Latest reason/);
+  expect(reason).not.toBeVisible();
+  expect(screen.getByText('SYN-CASE')).toBeVisible();
+  await userEvent.click(screen.getByText('Review patient link'));
+  expect(reason).toBeVisible();
 });
 it('hides review actions for the uploader or a clinician', async () => {
   auth.roles = ['clinician'];
