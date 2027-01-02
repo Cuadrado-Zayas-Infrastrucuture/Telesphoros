@@ -5,6 +5,7 @@ import { RESULTS_WORDS } from '@/lib/words/patient';
 import { useWords } from '@/lib/words/screens';
 import { PatientResults } from './PatientResults';
 import { FollowupsSection } from './FollowupsSection';
+import { TreatmentEpisodesSection } from './TreatmentEpisodesSection';
 
 /**
  * A patient's results and follow-ups. It also carries a decision from the result it was recorded on to the follow-up scheduled for it
@@ -63,6 +64,7 @@ export function PatientClinicalSections({ patientId }: { patientId: string }) {
           }}
           onEditingChange={setEditing}
         />
+        <TreatmentEpisodesSection patientId={patientId} />
       </div>
     </>
   );

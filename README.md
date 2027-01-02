@@ -179,6 +179,7 @@ the rules are in [`env.ts`](apps/backend/src/config/env.ts).
 | `EVALUATION_REQUESTS` | Evaluations through the queue | `disabled` | Refused in production |
 | `MEDICATION_WRITES` | Recording a patient's medications | `disabled` | |
 | `FOLLOWUP_WRITES` | Recording follow-ups | `disabled` | Has no effect in production |
+| `TREATMENT_EPISODE_WRITES` | Recording treatment episodes and structured outcomes | `disabled` | Refused in production unless `SYNTHETIC_ASSESSMENT=enabled` |
 | `HELP_MODEL` | Model-written answers in Help | `disabled` | Also needs the founder's clinical hold lifted ([help model switch](docs/ops/help-model-switch.md)) |
 | `ISSUER_URL` | Asking the issuer for a capability on every request | unset | |
 

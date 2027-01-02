@@ -18,6 +18,7 @@ const LINKS: ReadonlyArray<[address: string, tab: string, section: string | null
   ['#patient-results', 'history', 'patient-results'],
   ['?result=r1', 'history', 'patient-results'],
   ['#followups', 'history', 'followups-heading'],
+  ['#treatment-episodes', 'history', 'treatment-episodes-heading'],
   ['?followup=f1', 'history', null],
   ['?followup=f1&tab=history#followups', 'history', 'followups-heading'],
   ['?followup=f1#followups', 'history', null],
