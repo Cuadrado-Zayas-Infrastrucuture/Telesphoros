@@ -281,7 +281,7 @@ export function EhrIdentity({
           {lookup === 'unlinked' && <p className="text-sm">Confirming saves a link to this EHR record for future imports.</p>}
           <label
             htmlFor="confirm-identity"
-            className="ehr-choice flex min-h-control cursor-pointer items-center gap-3 rounded-lg border border-border p-3 text-sm font-medium has-checked:border-primary has-checked:bg-muted"
+            className="review-choice flex min-h-control cursor-pointer items-center gap-3 rounded-lg border border-border p-3 text-sm font-medium has-checked:border-primary has-checked:bg-muted"
           >
             <Checkbox id="confirm-identity" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} />
             {merged

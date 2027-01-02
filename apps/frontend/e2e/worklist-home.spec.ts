@@ -140,6 +140,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(followups.getByText('Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await axeViolations(page)).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath(`home-${colorScheme}.png`), fullPage: true });
   });
 }
 

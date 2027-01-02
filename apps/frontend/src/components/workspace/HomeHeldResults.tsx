@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
 import { HomeFailure } from '@/components/workspace/HomeFailure';
 import { HomeRow } from '@/components/workspace/HomeRow';
+import { FileClock } from 'lucide-react';
+import { HomeLoading } from './HomeLoading';
 import { HomeSection } from '@/components/workspace/HomeSection';
 import { holdLine, readHeldResults, type HeldResults, type HeldRow } from '@/lib/heldResults';
 
@@ -39,20 +41,20 @@ export function HomeHeldResults() {
   const rows = held?.state === 'listed' ? held.rows : [];
   const total = held?.state === 'listed' ? held.total : 0;
   return (
-    <HomeSection name="Held results" quiet={rows.length === 0}>
+    <HomeSection icon={FileClock} name="Held results" quiet={rows.length === 0}>
       {current?.failed ? (
         <HomeFailure retry="Retry held results" onRetry={() => setAttempt((value) => value + 1)}>
           Held results could not be loaded.
         </HomeFailure>
       ) : !held ? (
-        <p className="text-muted-foreground">Loading held results…</p>
+        <HomeLoading label="Loading held results…" />
       ) : held.state === 'off' ? (
         <p className="text-muted-foreground">Held results cannot be shown in this environment. This does not mean no results are held.</p>
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground">No results are held.</p>
       ) : (
         <>
-          <ul className="divide-y divide-divider">
+          <ul className="patient-reveal divide-y divide-divider">
             {rows.map((row) => (
               <HomeRow
                 key={row.evaluationId}

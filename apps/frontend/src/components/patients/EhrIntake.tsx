@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, FileInput, FileJson, PencilLine } from 'lucide-react';
+import { ReviewSteps } from '@/components/ui/ReviewSteps';
+import { FileInput, FileJson, PencilLine } from 'lucide-react';
 import type { PatientDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
 import { parseIntake, sampleCollection, type Intake } from '@/lib/ehrIntake';
@@ -41,30 +42,7 @@ export function EhrIntake() {
           </Button>
         )}
       </div>
-      <ol aria-label="Intake progress" className="flex flex-wrap items-center gap-y-2 border-b border-divider pb-3 text-xs sm:text-sm">
-        {['Source', 'Identity', 'Medications'].map((label, index) => (
-          <li
-            key={label}
-            aria-current={index === step ? 'step' : undefined}
-            className={`flex items-center gap-1 last:grow-0 grow sm:gap-2 ${index === step ? 'font-semibold text-primary' : 'font-medium text-muted-foreground'}`}
-          >
-            <span
-              className={`flex size-5 items-center justify-center rounded-full sm:size-6 ${index === step ? 'bg-primary text-primary-foreground' : index < step ? 'bg-muted text-primary' : 'border border-divider bg-surface'}`}
-            >
-              {index < step ? (
-                <>
-                  <Check className="size-4" aria-hidden="true" />
-                  <span className="sr-only">Completed</span>
-                </>
-              ) : (
-                index + 1
-              )}
-            </span>
-            {label}
-            {index < 2 && <span aria-hidden="true" className={`mx-1 h-px flex-1 sm:mx-2 ${index < step ? 'bg-primary' : 'bg-divider'}`} />}
-          </li>
-        ))}
-      </ol>
+      <ReviewSteps label="Intake progress" steps={['Source', 'Identity', 'Medications']} step={step} />
       {!source ? (
         <section className="flex flex-col items-start gap-4 py-2">
           <div className="flex items-center gap-3">

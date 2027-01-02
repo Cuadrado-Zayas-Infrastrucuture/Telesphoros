@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { PatientCodeSearch } from '@/components/patients/PatientCodeSearch';
 import { useTypedPatientSearch } from '@/hooks/useTypedPatientSearch';
 import { patientSummary } from '@/lib/patientSummary';
 import { SEARCHING_ALL, searchedAll } from '@/lib/patientSearchWords';
@@ -35,7 +35,7 @@ export function HomePatientSearch() {
   return (
     <form
       role="search"
-      className="flex min-w-0 flex-col gap-1 text-sm"
+      className="flex min-w-0 flex-1 flex-col gap-1 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
         if (exact) void navigate(`/patients/${exact}`);
@@ -48,26 +48,23 @@ export function HomePatientSearch() {
       <label htmlFor={`${id}-text`} className="font-medium">
         Find a patient
       </label>
-      <Input
+      <PatientCodeSearch
         id={`${id}-text`}
-        aria-describedby={state.status === 'refused' ? `${id}-refused` : `${id}-scope`}
-        aria-invalid={state.status === 'refused' || undefined}
         value={typed}
-        onChange={(event) => {
+        describedBy={state.status === 'refused' ? `${id}-refused` : `${id}-scope`}
+        invalid={state.status === 'refused'}
+        onChange={(value) => {
           setExpanded(false);
           entered.current = false;
-          type(event.target.value);
+          type(value);
         }}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="Patient code"
       />
       {state.status === 'refused' && (
         <p id={`${id}-refused`} className="text-xs text-destructive">
           {state.message}
         </p>
       )}
-      <p id={`${id}-scope`} aria-live="polite" className="text-xs text-muted-foreground">
+      <p id={`${id}-scope`} aria-live="polite" className="text-sm text-muted-foreground empty:hidden">
         {waiting ? SEARCHING_ALL : found ? searchedAll(found.total) : ''}
       </p>
       {state.status === 'failed' && (
@@ -91,9 +88,9 @@ export function HomePatientSearch() {
         </div>
       )}
       {shown.length > 0 && (
-        <ul aria-label="Matching patients" className="divide-y divide-divider">
+        <ul aria-label="Matching patients" className="patient-reveal divide-y divide-divider">
           {shown.map((patient) => (
-            <li key={patient.id} className="flex flex-wrap items-center justify-between gap-x-3">
+            <li key={patient.id} className="flex flex-wrap items-center justify-between gap-x-3 rounded-md px-2 hover:bg-muted">
               <Link
                 to={`/patients/${patient.id}`}
                 className="flex min-h-control min-w-0 flex-auto items-center font-medium slashed-zero underline-offset-2 wrap-anywhere hover:underline"

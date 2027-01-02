@@ -25,16 +25,16 @@ export default function WorklistPage() {
   // The sections read on their own and answer in any order (WL-1). Each is in place from the start with a loading line, so a late answer above
   // never adds a section that was not there (M2).
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="clinical-worklist flex max-w-5xl flex-col gap-3">
       <div>
         <h1 className="text-3xl leading-tight tracking-tight">What needs you today</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Synthetic data only. Clinical use not approved.</p>
+        <p className="mt-1 text-sm text-warning">Synthetic data only. Clinical use not approved.</p>
       </div>
       {canRead && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col items-stretch gap-2 rounded-xl border border-divider bg-panel p-3 sm:flex-row sm:items-start sm:gap-4 sm:px-4">
           <HomePatientSearch />
           {canWrite && (
-            <Button asChild variant="outline" className="min-h-control self-start">
+            <Button asChild size="sm" className="min-h-control sm:mt-6">
               <Link to="/reports/upload">
                 <ArrowUpFromLine aria-hidden="true" className="size-4" />
                 Attach a report

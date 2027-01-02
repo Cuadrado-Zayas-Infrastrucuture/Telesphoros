@@ -124,7 +124,7 @@ export function EhrMedications({ chart, source, version, linkId }: { chart: Pati
                       return (
                         <li key={row.requestId}>
                           <label
-                            className="ehr-choice flex min-h-control cursor-pointer items-center gap-3 rounded-lg border border-transparent p-3 hover:bg-surface has-checked:border-primary has-checked:bg-muted has-disabled:cursor-not-allowed"
+                            className="review-choice flex min-h-control cursor-pointer items-center gap-3 rounded-lg border border-transparent p-3 hover:bg-surface has-checked:border-primary has-checked:bg-muted has-disabled:cursor-not-allowed"
                             htmlFor={row.requestId}
                           >
                             <Checkbox

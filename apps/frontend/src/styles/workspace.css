@@ -56,7 +56,17 @@
 .workspace-navigation .workspace-menu-toggle { display: none; }
 .workspace-body { min-width: 0; }
 .workspace-main { width: 100%; min-width: 0; padding: 2rem; }
-.workspace-shell .workspace-main:has(.patient-workspace, .ehr-intake) { padding-block: 1rem; }
+.workspace-shell .workspace-main:has(.patient-workspace, .ehr-intake, .clinical-worklist, .patient-list-page) { padding-block: 1rem; }
+
+/* A finding may be shown in a narrow report panel on a wide screen. */
+.finding-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.review-progress { appearance: none; overflow: hidden; border: 0; border-radius: var(--radius-2); background: var(--divider); color: var(--primary); }
+.review-progress::-webkit-progress-bar { background: var(--divider); }
+.review-progress::-webkit-progress-value { background: var(--primary); }
+.review-progress::-moz-progress-bar { background: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .review-progress::-webkit-progress-value { transition: width var(--duration-popover) var(--ease-ui-out); }
+}
 
 /* Keep the import action in reach without covering focused controls or occupying a short landscape viewport. */
 @media (min-height: 36rem) {
@@ -66,7 +76,7 @@
 
 /* The current selection updates immediately. Only its surface and incoming content move. */
 @media (prefers-reduced-motion: no-preference) {
-  .ehr-choice, .patient-workspace [role="tab"], .medicine-choice {
+  .review-choice, .patient-workspace [role="tab"], .medicine-choice {
     transition: background-color var(--duration-press) var(--ease-ui-out), border-color var(--duration-press) var(--ease-ui-out);
   }
   .medicine-choice svg { transition: translate var(--duration-press) var(--ease-ui-out); }

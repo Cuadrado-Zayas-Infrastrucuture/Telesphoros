@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Columns2, Pill } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { GenomicClassComparison, GenomicProfileDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
@@ -52,26 +52,32 @@ export function PrescribingReview({
     heading.current?.scrollIntoView?.({ block: 'start' });
   }, []);
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4 wrap-anywhere">
+    <section aria-labelledby={id} className="patient-reveal flex min-w-0 flex-col gap-3 wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h3 ref={heading} id={id} tabIndex={-1} className="scroll-mt-16 text-xl font-semibold">
           Prescribing review
         </h3>
-        <Button size="sm" variant="ghost" onClick={onBack}>
+        <Button size="sm" variant="outline" onClick={onBack}>
           <ArrowLeft aria-hidden="true" className="size-4" />
           Back to medication
         </Button>
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <article aria-labelledby={id + '-drug'} className={`flex min-w-0 flex-col gap-2 rounded-lg border border-divider bg-panel p-4 ${checkAccent(check)}`}>
-          <p className="text-sm text-muted-foreground">Current medication</p>
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <article aria-labelledby={id + '-drug'} className={`flex min-w-0 flex-col gap-2 rounded-xl border border-divider bg-panel p-3 sm:p-4 ${checkAccent(check)}`}>
+          <p className="flex items-center gap-2 border-b border-divider pb-2 text-sm font-semibold">
+            <Pill className="size-4 text-primary" aria-hidden="true" />
+            Current medication
+          </p>
           <h4 id={id + '-drug'} className="text-lg font-semibold">
             {name}
           </h4>
           <GenomicCheckContent review comparison={canReview ? 'review' : 'read-only'} check={check} name={name} genes={profile.genes} combination={check.combination ?? false} />
         </article>
         <div className="flex min-w-0 flex-col gap-2">
-          <h4 className="text-lg font-semibold">Compare alternatives</h4>
+          <h4 className="flex items-center gap-2 text-lg font-semibold">
+            <Columns2 className="size-5 text-primary" aria-hidden="true" />
+            Compare alternatives
+          </h4>
           {groups.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No other medication is available to compare in the listed classes for {name}. Use the separate drug check to look up another option.
@@ -92,15 +98,15 @@ export function PrescribingReview({
                           size="sm"
                           variant="ghost"
                           aria-pressed={selected}
-                          className="h-auto min-h-control w-full justify-between py-2 text-left whitespace-normal aria-pressed:bg-muted"
+                          className="h-auto min-h-control w-full justify-between border border-transparent py-2.5 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-muted"
                           onClick={() => setSelection(selected ? null : { groupId: g.id, rxcui: p.rxcui })}
                         >
-                          <span>{p.displayName}</span>
+                          <span className="min-w-0 text-base wrap-anywhere">{p.displayName}</span>
                           <span className={`ml-auto text-right font-medium ${held ? 'text-warning' : 'text-muted-foreground'}`}>
                             {p.check ? checkWordLabel(p.check) : 'Not evaluated'}
                             {held && p.check?.word !== 'held' && ' / On hold'}
                           </span>
-                          <ChevronRight aria-hidden="true" className={`size-4 shrink-0 ${selected ? 'rotate-90' : ''}`} />
+                          <ChevronRight aria-hidden="true" className={`size-4 shrink-0 transition-transform motion-reduce:transition-none ${selected ? 'rotate-90' : ''}`} />
                         </Button>
                       );
                     })}
@@ -111,8 +117,8 @@ export function PrescribingReview({
                 </div>
               ))}
               {peer && (
-                <ul>
-                  <GenomicClassPeerRow key={peer.rxcui} peer={peer} genes={profile.genes} modifiersLoaded={profile.modifierLists?.loaded === true} comparison />
+                <ul key={peer.rxcui} className="patient-reveal">
+                  <GenomicClassPeerRow peer={peer} genes={profile.genes} modifiersLoaded={profile.modifierLists?.loaded === true} comparison />
                 </ul>
               )}
             </>
@@ -121,8 +127,10 @@ export function PrescribingReview({
       </div>
       <PrescribingChecklist key={JSON.stringify(selection)} medicine={medicine} peer={peer} profile={profile} />
       {canReview && shown.length === 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-medium">Document the result for {name}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-divider bg-panel p-3">
+          <p className="text-sm">
+            Document the result for <strong>{name}</strong>
+          </p>
           <GenomicDecisionControl primary resultId={shown[0]!.resultId} />
         </div>
       )}
