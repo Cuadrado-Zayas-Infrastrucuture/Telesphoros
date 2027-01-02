@@ -70,6 +70,15 @@ const relationships: [string, string, string, string][] = [
   // Spec 047: an acknowledgement names the dismiss version and the patient; the trigger checks they agree.
   ['patient_followup_closure_acks_followup_id_fkey', 'patient_followup_closure_acks', 'followup_id', 'patient_followups:id'],
   ['patient_followup_closure_acks_patient_fk', 'patient_followup_closure_acks', 'patient_id,tenant_id', 'patients:id,tenant_id'],
+  // V28.3 (0089): treatment episodes and structured longitudinal outcome observations.
+  ['treatment_episodes_medication_id_fkey', 'treatment_episodes', 'medication_id', 'patient_medications:id'],
+  ['treatment_episodes_patient_fk', 'treatment_episodes', 'patient_id,tenant_id', 'patients:id,tenant_id'],
+  ['treatment_episodes_evaluation_fk', 'treatment_episodes', 'evaluation_id,tenant_id,patient_id', 'evaluations:id,tenant_id,patient_id'],
+  ['treatment_episodes_decision_fk', 'treatment_episodes', 'decision_id,tenant_id', 'clinician_result_decisions:id,tenant_id'],
+  ['treatment_episodes_note_fk', 'treatment_episodes', 'note_id,tenant_id', 'event_notes:id,tenant_id'],
+  ['treatment_observations_patient_fk', 'treatment_observations', 'patient_id,tenant_id', 'patients:id,tenant_id'],
+  ['treatment_observations_episode_fk', 'treatment_observations', 'episode_version_id,tenant_id,patient_id', 'treatment_episodes:id,tenant_id,patient_id'],
+  ['treatment_observations_note_fk', 'treatment_observations', 'note_id,tenant_id', 'event_notes:id,tenant_id'],
   ['patient_medications_ehr_link_fk', 'patient_medications', 'ehr_link_id,tenant_id,patient_id', 'patient_identifiers:id,tenant_id,patient_id'],
   ['patient_medications_patient_fk', 'patient_medications', 'patient_id,tenant_id', 'patients:id,tenant_id'],
   ['patient_demographics_patient_fk', 'patient_demographics', 'patient_id,tenant_id', 'patients:id,tenant_id'],
@@ -165,6 +174,8 @@ const primaryKeys: Record<string, string> = {
   patient_medications: 'id',
   patient_followups: 'id',
   patient_followup_closure_acks: 'id',
+  treatment_episodes: 'id',
+  treatment_observations: 'id',
   patient_field_keys: 'tenant_id, patient_id',
   result_render_events: 'id',
   evaluations: 'id',
@@ -257,6 +268,10 @@ const uniqueKeys: Record<string, string> = {
   patient_followups_request_uq: 'tenant_id, created_by, creation_request_id',
   patient_followup_closure_acks_request_uq: 'tenant_id, created_by, creation_request_id',
   patient_followup_closure_acks_once_uq: 'tenant_id, followup_id',
+  treatment_episodes_id_tenant_patient_uq: 'id, tenant_id, patient_id',
+  treatment_episodes_version_uq: 'tenant_id, episode_id, version',
+  treatment_episodes_request_uq: 'tenant_id, created_by, creation_request_id',
+  treatment_observations_request_uq: 'tenant_id, created_by, creation_request_id',
   patient_medications_version_uq: 'tenant_id, entry_id, version',
   patient_demographics_version_uq: 'tenant_id, patient_id, version',
   patient_field_keys_version_uq: 'tenant_id, patient_id, key_version',
@@ -393,6 +408,10 @@ const checkNames: Record<string, string> = {
   pgx_lab_orders: 'tenant_id_len created_by_len order_number_len channel_valid status_valid genes_nonempty specimen_valid priority_valid tat_tier_valid sha256_format',
   pgx_ingestion_receipts: 'tenant_id_len created_by_len channel_valid status_valid sha256_format bytes_nonneg holds_arr result_obj attachments_arr',
   medication_list_reviews: 'tenant_id_len recorded_by_len list_version_format ingredient_count_nonneg',
+  treatment_episodes:
+    'tenant_id_len created_by_len version status discontinuation_reason route frequency source request_hash created_by_human dates status_end dose_shape indication_shape',
+  treatment_observations:
+    'tenant_id_len created_by_len kind timezone_len outcome adherence source request_hash created_by_human instrument_shape coding_shape custom_coded score_shape severity_shape',
 };
 for (const table of [
   'report_captures',
@@ -419,6 +438,8 @@ for (const table of [
   'structured_finding_reviews',
   'structured_source_resolutions',
   'patient_followup_closure_acks',
+  'treatment_episodes',
+  'treatment_observations',
   'ledger_checkpoints',
 ]) {
   relationships.push([`${table}_event_fk`, table, 'ledger_event_id,tenant_id', 'ledger_events:id,tenant_id']);
@@ -439,6 +460,12 @@ const queryIndexes: Record<string, string> = {
   patient_followups_patient_idx: 'INDEX patient_followups_patient_idx ON public.patient_followups USING btree (tenant_id, patient_id, thread_id, version DESC)',
   patient_followups_event_idx: 'INDEX patient_followups_event_idx ON public.patient_followups USING btree (ledger_event_id, tenant_id)',
   patient_followup_closure_acks_event_idx: 'INDEX patient_followup_closure_acks_event_idx ON public.patient_followup_closure_acks USING btree (ledger_event_id, tenant_id)',
+  treatment_episodes_patient_idx: 'INDEX treatment_episodes_patient_idx ON public.treatment_episodes USING btree (tenant_id, patient_id, episode_id, version DESC)',
+  treatment_episodes_tenant_episode_idx: 'INDEX treatment_episodes_tenant_episode_idx ON public.treatment_episodes USING btree (tenant_id, episode_id, version DESC)',
+  treatment_episodes_event_idx: 'INDEX treatment_episodes_event_idx ON public.treatment_episodes USING btree (ledger_event_id, tenant_id)',
+  treatment_observations_episode_idx: 'INDEX treatment_observations_episode_idx ON public.treatment_observations USING btree (tenant_id, episode_id, observed_on DESC, seq DESC)',
+  treatment_observations_patient_idx: 'INDEX treatment_observations_patient_idx ON public.treatment_observations USING btree (tenant_id, patient_id, observed_on DESC, seq DESC)',
+  treatment_observations_event_idx: 'INDEX treatment_observations_event_idx ON public.treatment_observations USING btree (ledger_event_id, tenant_id)',
   evaluation_requests_tenant_report: 'INDEX evaluation_requests_tenant_report ON public.evaluation_requests USING btree (tenant_id, report_id)',
   browser_sessions_expiry_idx: 'INDEX browser_sessions_expiry_idx ON public.browser_sessions USING btree (tenant_id, expires_at, handle_hash)',
   upload_attempt_run_idx: 'INDEX upload_attempt_run_idx ON public.report_upload_attempts USING btree (tenant_id, run_id, state)',
