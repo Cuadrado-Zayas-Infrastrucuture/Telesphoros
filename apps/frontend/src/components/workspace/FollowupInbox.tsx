@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { FollowupForm } from '@/components/patients/FollowupForm';
 import { FollowupResponseSummary } from './FollowupResponseSummary';
+import { TreatmentEpisodeSummaryPanel } from './TreatmentEpisodeSummaryPanel';
 import { FollowupClosureNotices } from './FollowupClosureNotices';
 import { useFollowups } from '@/hooks/useFollowups';
 import { drugPresentation, followupInboxFiltersSchema, type FollowupInboxFilters } from '@telesphoros/shared-types';
@@ -20,6 +21,7 @@ export function FollowupInbox() {
     return parsed.success ? parsed.data : allFilters;
   }, [location.search]);
   const [showSummary, setShowSummary] = useState(false);
+  const [showEpisodeSummary, setShowEpisodeSummary] = useState(false);
   const [filters, setFilters] = useState(initialFilters);
   const [documenting, setDocumenting] = useState<string | null>(null);
   const canDocument = roles.includes('clinician');
@@ -45,6 +47,18 @@ export function FollowupInbox() {
           Recorded treatment responses <span aria-hidden="true">{showSummary ? '−' : '+'}</span>
         </Button>
         {showSummary && <FollowupResponseSummary />}
+      </div>
+      <div>
+        <Button
+          variant="outline"
+          className="w-full justify-between"
+          aria-expanded={showEpisodeSummary}
+          aria-controls="treatment-episode-summary"
+          onClick={() => setShowEpisodeSummary((value) => !value)}
+        >
+          Treatment episode outcomes <span aria-hidden="true">{showEpisodeSummary ? '−' : '+'}</span>
+        </Button>
+        {showEpisodeSummary && <TreatmentEpisodeSummaryPanel />}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">

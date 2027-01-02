@@ -136,6 +136,7 @@ function storageServers(): Server[] {
               LOCAL_STORAGE_RUN_ID: runId,
               ISSUER_URL: `http://127.0.0.1:${ISSUER_PORT}`,
               LAB_REPORT_PIPELINE: 'disabled',
+              TREATMENT_EPISODE_WRITES: 'enabled',
               PATIENT_FIELD_LOCAL_KEY: 'ab'.repeat(32),
               REPORTS_BUCKET: `synthetic-storage-${runId}`,
             },

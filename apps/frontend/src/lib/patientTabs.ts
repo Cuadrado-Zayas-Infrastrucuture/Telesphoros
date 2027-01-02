@@ -17,6 +17,7 @@ export const SECTION_LINKS: Readonly<Record<string, { tab: PatientTab; focus?: s
   'timeline-heading': { tab: 'history' },
   'patient-results': { tab: 'history' },
   followups: { tab: 'history', focus: 'followups-heading' },
+  'treatment-episodes': { tab: 'history', focus: 'treatment-episodes-heading' },
   'demographics-heading': { tab: 'history' },
 };
 

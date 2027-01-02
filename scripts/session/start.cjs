@@ -215,7 +215,7 @@ async function main() {
       STORAGE_DRIVER: 'postgres', DATABASE_URL: databaseUrl('session_app'), LEDGER_VERIFIER_DATABASE_URL: databaseUrl('session_verifier'),
       OBJECT_STORAGE_DRIVER: 's3', S3_ENDPOINT: url('moto'), S3_FORCE_PATH_STYLE: 'true', AWS_REGION: REGION, REPORTS_BUCKET: BUCKET,
       SYNTHETIC_ASSESSMENT: 'enabled', SYNTHETIC_KNOWLEDGE_DIR: path.join(root, 'data/fixtures/knowledge/synthetic-structured'), BUILD_VERSION: 'local-session-1',
-      MEDICATION_WRITES: 'enabled', FOLLOWUP_WRITES: 'enabled', GENE_MODIFIERS_DIR: at('gene-modifiers'), KNOWLEDGE_SIGNER_KEYS: signerKeys,
+      MEDICATION_WRITES: 'enabled', FOLLOWUP_WRITES: 'enabled', TREATMENT_EPISODE_WRITES: 'enabled', GENE_MODIFIERS_DIR: at('gene-modifiers'), KNOWLEDGE_SIGNER_KEYS: signerKeys,
       RATE_LIMIT_ENABLED: 'false', // the seed makes a few hundred calls in seconds
     }), ok(`${url('api')}/api/v1/health`));
     await require('./seed.cjs').seedSession({ api: url('api'), idp, app });

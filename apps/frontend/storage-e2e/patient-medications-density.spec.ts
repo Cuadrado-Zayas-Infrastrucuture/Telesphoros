@@ -67,8 +67,9 @@ test('20 recorded medications stay compact, searchable and readable in both them
     }, theme);
     for (const width of info.project.name === 'desktop-1280' ? [390, 768, 1280] : [375]) {
       await page.setViewportSize({ width, height: 900 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      expect(await rows.first().evaluate((row) => row.getBoundingClientRect().height)).toBeLessThan(width >= 768 ? 90 : 130);
+      // PatientTabs switches its sticky vertical rail via ResizeObserver; poll until the post-resize layout settles.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await expect.poll(() => rows.first().evaluate((row) => row.getBoundingClientRect().height)).toBeLessThan(width >= 768 ? 90 : 130);
       expect(await axeViolations(page)).toEqual([]);
       if (info.project.name === 'desktop-1280') {
         const directory = process.env.MEDICATION_SCREENSHOTS ?? info.outputPath('medications');
