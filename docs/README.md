@@ -11,6 +11,7 @@ Start with [the local demo](start-here.md), then use the sections below for the 
 - [Third-party notices](legal/third-party-notices.md): the licences and attribution for content Telesphoros reuses, and what is still unlicensed.
 - [Repository layout decision](adr/0001-repository-layout.md): accepted folder rules and the remaining moves.
 - [Structured PGx report ingestion decision](adr/0002-structured-pgx-report-ingestion.md): accepted canonical structured ingestion strategy over PDF parsing (signed 2026-12-13).
+- [Data and serialization formats decision](adr/0003-data-and-serialization-formats.md): proposed boundary-matched format strategy across clinical APIs, transactional storage, knowledge artifacts, and future analytics.
 
 ## Make and verify a change
 
