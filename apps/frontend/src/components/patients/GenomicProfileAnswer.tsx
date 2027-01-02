@@ -18,7 +18,7 @@ export function GenomicProfileAnswer({ state, children }: { state: GenomicProfil
         </Button>
       </div>
     );
-  if (state.read === null) return <ContentSkeleton label={PROFILE_WORDS.loading} variant="detail" />;
+  if (state.read === null) return <ContentSkeleton label={PROFILE_WORDS.loading} variant="message" />;
   if (state.read.kind === 'unavailable') return <p>{PROFILE_WORDS.unavailable}</p>;
   return children(state.read.profile);
 }

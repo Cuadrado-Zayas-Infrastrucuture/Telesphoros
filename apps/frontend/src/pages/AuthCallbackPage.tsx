@@ -71,7 +71,7 @@ export default function AuthCallbackPage() {
   return (
     <div className="flex max-w-prose flex-col gap-4">
       <h1 className="font-sans text-4xl leading-tight font-medium tracking-tight">{words.heading}</h1>
-      <ContentSkeleton label={words.wait} variant="detail" />
+      <ContentSkeleton label={words.wait} variant="compact" />
     </div>
   );
 }

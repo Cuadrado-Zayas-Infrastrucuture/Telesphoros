@@ -1,4 +1,4 @@
-import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { matchesDrug, type DrugListInfo, type PatientMedicationDto } from '@telesphoros/shared-types';
@@ -101,7 +101,7 @@ export function MedicationsSection({
       <p className="text-sm text-muted-foreground">{words.disclaimer}</p>
       {items && items.length > 0 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground tabular-nums">
             {words.counts(String(items.filter((item) => item.status === 'active').length), String(items.filter((item) => item.status === 'stopped').length))}
           </p>
           <div className="flex flex-col gap-1.5">
@@ -123,7 +123,13 @@ export function MedicationsSection({
           </Button>
         </div>
       ) : items === null ? (
-        <ContentSkeleton label={words.loading} variant="list" />
+        <div role="status" className="flex flex-col gap-2">
+          <span className="sr-only">{words.loading}</span>
+          <div className="flex h-lh items-center">
+            <Skeleton className="h-4 w-60 max-w-full" />
+          </div>
+          <Skeleton className="h-control w-40" />
+        </div>
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{words.empty}</p>
       ) : ordered.length === 0 ? (

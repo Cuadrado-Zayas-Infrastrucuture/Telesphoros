@@ -88,7 +88,7 @@ export function PatientRoster() {
 
   return (
     <section aria-labelledby="patient-roster-heading" className="flex flex-col gap-3 rounded-xl border border-divider bg-panel p-3 sm:p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 max-sm:min-h-14">
         <h2 id="patient-roster-heading" className="text-xl">
           Patient records
         </h2>
@@ -127,7 +127,7 @@ export function PatientRoster() {
               {search.message}
             </p>
           )}
-          <p id="patient-roster-scope" aria-live="polite" className="text-sm text-muted-foreground">
+          <p id="patient-roster-scope" aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
             {scopeSentence(patients.length, hasMore, found ? found.total : null, waiting ? 'searching' : search.status === 'idle' ? 'idle' : 'unanswered')}
           </p>
           {search.status === 'failed' && (
@@ -197,7 +197,7 @@ export function PatientRoster() {
           More matches
         </Button>
       )}
-      {hasMore && !error && !found && (
+      {hasMore && !error && !found && !waiting && (
         <Button variant="outline" size="sm" className="self-start" pending={loading} pendingLabel="Loading patients…" onClick={loadMore}>
           More patients
         </Button>

@@ -84,3 +84,20 @@ test('from Home: typing finds the oldest of 25 patients, and the match, or the w
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: oldest })).toBeVisible();
 });
+
+test('Home keeps follow-up actions in place while an exact patient match loads and clears', async ({ page }) => {
+  const { labels } = await signInAndMakePatients(page, 1);
+  const field = page.getByRole('textbox', { name: 'Find a patient' });
+  const action = page.getByRole('link', { name: 'All follow-ups', exact: true });
+  await expect(action).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const top = () => action.evaluate((link) => link.getBoundingClientRect().top + window.scrollY);
+  const initial = await top();
+  await field.fill(labels[0]!);
+  await expect(field).toHaveAccessibleDescription('Searching all patients…');
+  expect(await top()).toBeCloseTo(initial, 0);
+  await expect(page.getByRole('list', { name: 'Matching patients' }).getByRole('link', { name: labels[0]!, exact: true })).toBeVisible();
+  expect(await top()).toBeCloseTo(initial, 0);
+  await page.getByRole('button', { name: 'Clear patient search' }).click();
+  expect(await top()).toBeCloseTo(initial, 0);
+});

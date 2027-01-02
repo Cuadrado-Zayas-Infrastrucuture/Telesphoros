@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { PatientCodeSearch } from '@/components/patients/PatientCodeSearch';
 import { useTypedPatientSearch } from '@/hooks/useTypedPatientSearch';
@@ -35,7 +36,7 @@ export function HomePatientSearch({ children }: { children: ReactNode }) {
   return (
     <form
       role="search"
-      className="flex min-w-0 flex-col gap-1 text-sm"
+      className="flex min-h-29 min-w-0 flex-col gap-1 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
         if (exact) void navigate(`/patients/${exact}`);
@@ -62,12 +63,13 @@ export function HomePatientSearch({ children }: { children: ReactNode }) {
         />
         {children}
       </div>
+      {!text && state.status === 'idle' && <p className="py-2 text-muted-foreground">Search by patient code. Press Enter with an exact match to open the chart.</p>}
       {state.status === 'refused' && (
         <p id={`${id}-refused`} className="text-xs text-destructive">
           {state.message}
         </p>
       )}
-      <p id={`${id}-scope`} aria-live="polite" className="text-sm text-muted-foreground empty:hidden">
+      <p id={`${id}-scope`} aria-live="polite" className="text-sm text-muted-foreground tabular-nums empty:hidden">
         {waiting ? SEARCHING_ALL : found ? searchedAll(found.total) : ''}
       </p>
       {state.status === 'failed' && (
@@ -88,6 +90,11 @@ export function HomePatientSearch({ children }: { children: ReactNode }) {
           >
             Retry
           </Button>
+        </div>
+      )}
+      {waiting && !shown.length && (
+        <div className="flex min-h-control items-center px-2">
+          <Skeleton className="h-4 w-48 max-w-full" />
         </div>
       )}
       {shown.length > 0 && (

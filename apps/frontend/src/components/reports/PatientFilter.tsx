@@ -50,14 +50,21 @@ export function PatientFilter({
           ))}
         </NativeSelect>
         {/* Icon buttons, each with its name in a tooltip on hover and on keyboard focus (specs/042 D6). */}
-        {/* Clear comes first: it appears once a patient is chosen, and Refresh, which is always there, then stays where it was instead of sliding left. */}
-        {value && (
-          <Tooltip label="Clear patient filter">
-            <Button variant="outline" size="sm" aria-label="Clear patient filter" className="shrink-0 px-0" onClick={onClear}>
-              <X aria-hidden="true" className="size-4 shrink-0" />
-            </Button>
-          </Tooltip>
-        )}
+        {/* Keep both controls mounted so choosing a patient does not resize the select. */}
+        <Tooltip label="Clear patient filter">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Clear patient filter"
+            aria-disabled={!value}
+            className="shrink-0 px-0"
+            onClick={() => {
+              if (value) onClear();
+            }}
+          >
+            <X aria-hidden="true" className="size-4 shrink-0" />
+          </Button>
+        </Tooltip>
         <Tooltip label="Refresh patient options">
           <Button
             variant="outline"
