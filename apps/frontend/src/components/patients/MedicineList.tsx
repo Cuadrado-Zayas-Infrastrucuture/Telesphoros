@@ -31,16 +31,18 @@ export function MedicineList({
     const kept = rows.filter((row, index) => outcome !== 'no-guideline' || index < FIRST_SHOWN || row.lines.length > 0 || row.key === openKey);
     const waiting = rows.length - kept.length;
     return (
-      <div key={outcome} className="flex flex-col gap-1">
-        <div className="flex items-baseline justify-between gap-2">
+      <div key={outcome} className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
           <h4 id={`${id}-${outcome}`} className={`text-sm font-semibold ${outcome === 'held' ? 'text-warning' : outcome === 'shown' ? 'text-primary' : ''}`}>
             {groupHeading(outcome, medicines.length)}
           </h4>
-          {outcome !== 'no-guideline' && <span className="text-sm text-muted-foreground">{medicines.length}</span>}
+          {outcome !== 'no-guideline' && (
+            <span className="rounded-md border border-divider bg-panel px-2 text-sm font-medium text-muted-foreground tabular-nums">{medicines.length}</span>
+          )}
         </div>
         {outcome === 'no-guideline' && <p className="text-sm text-muted-foreground">{NOT_SAFE_SENTENCE}</p>}
         {isNoGuidanceOutcome(outcome) && <p className="text-sm text-muted-foreground">{NO_GUIDANCE_MARKER}</p>}
-        <ul aria-labelledby={`${id}-${outcome}`} className="divide-y divide-divider rounded-md border border-divider bg-panel">
+        <ul aria-labelledby={`${id}-${outcome}`} className="divide-y divide-divider rounded-xl border border-divider bg-panel">
           {(all ? rows : kept).map((row) => (
             <li key={row.key}>
               <MedicineListRow pending={medicineFilters(row, decisions).pending} name={row.name} lines={row.lines} open={row.key === openKey} onOpen={() => onOpen(row.key)} />

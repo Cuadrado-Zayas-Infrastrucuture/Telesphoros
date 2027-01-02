@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FileInput, FileJson, PencilLine } from 'lucide-react';
+import { Check, FileInput, FileJson, PencilLine } from 'lucide-react';
 import type { PatientDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
 import { parseIntake, sampleCollection, type Intake } from '@/lib/ehrIntake';
@@ -26,9 +26,12 @@ export function EhrIntake() {
     }
   }
   return (
-    <div className="flex flex-col gap-5">
+    <div className="ehr-intake flex flex-col gap-3 rounded-xl border border-divider bg-panel p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Import from EHR</h1>
+        <div>
+          <h1 className={source ? 'sr-only' : 'text-2xl font-semibold'}>Import from EHR</h1>
+          <p className="text-sm font-medium text-muted-foreground">Synthetic only. No live EHR connection.</p>
+        </div>
         {!confirmed && (
           <Button variant="outline" size="sm" asChild>
             <Link to="/patients/new">
@@ -38,24 +41,38 @@ export function EhrIntake() {
           </Button>
         )}
       </div>
-      <ol aria-label="Intake progress" className="grid grid-cols-3 gap-2 text-sm">
+      <ol aria-label="Intake progress" className="flex flex-wrap items-center gap-y-2 border-b border-divider pb-3 text-xs sm:text-sm">
         {['Source', 'Identity', 'Medications'].map((label, index) => (
           <li
             key={label}
             aria-current={index === step ? 'step' : undefined}
-            className={`border-t-2 pt-2 ${index === step ? 'border-primary font-semibold text-primary' : 'border-divider text-muted-foreground'}`}
+            className={`flex items-center gap-1 last:grow-0 grow sm:gap-2 ${index === step ? 'font-semibold text-primary' : 'font-medium text-muted-foreground'}`}
           >
-            {index + 1}. {label}
+            <span
+              className={`flex size-5 items-center justify-center rounded-full sm:size-6 ${index === step ? 'bg-primary text-primary-foreground' : index < step ? 'bg-muted text-primary' : 'border border-divider bg-surface'}`}
+            >
+              {index < step ? (
+                <>
+                  <Check className="size-4" aria-hidden="true" />
+                  <span className="sr-only">Completed</span>
+                </>
+              ) : (
+                index + 1
+              )}
+            </span>
+            {label}
+            {index < 2 && <span aria-hidden="true" className={`mx-1 h-px flex-1 sm:mx-2 ${index < step ? 'bg-primary' : 'bg-divider'}`} />}
           </li>
         ))}
       </ol>
-      <p className="text-sm font-medium text-muted-foreground">Synthetic records only. No live EHR connection.</p>
       {!source ? (
-        <section className="flex flex-col items-start gap-4 rounded-lg border border-divider bg-panel p-5">
-          <FileInput className="size-7 text-primary" aria-hidden="true" />
-          <div>
-            <h2 className="text-xl font-semibold">Choose a patient record</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Review one patient and their medication orders before saving anything.</p>
+        <section className="flex flex-col items-start gap-4 py-2">
+          <div className="flex items-center gap-3">
+            <FileInput className="size-7 shrink-0 text-primary" aria-hidden="true" />
+            <div>
+              <h2 className="text-xl font-semibold">Choose a patient record</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Review one patient and their medication orders before saving anything.</p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <label className="relative inline-flex min-h-control cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">

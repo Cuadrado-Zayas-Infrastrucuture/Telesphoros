@@ -88,10 +88,10 @@ export function MedicineBrowser({
   const groupsToCompare = open ? comparisonGroups(profile, open) : [];
   const target = detailOnly || wide ? next : pending[0]?.medicine;
   const browser = (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-3">
       {medicines.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-panel p-2">
             {detailOnly ? (
               <Button
                 type="button"
@@ -141,12 +141,12 @@ export function MedicineBrowser({
               </>
             )}
             {canReview && pending.length > 0 && (
-              <div className="ml-auto flex items-center gap-3">
+              <div className="ml-auto flex items-center gap-2">
                 {!detailOnly && <span className="text-sm text-muted-foreground">{words.pendingCount(pending.length)}</span>}
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="default"
                   aria-describedby={hint}
                   title={words.nextHint}
                   disabled={!target || ((wide || detailOnly) && target.key === open?.key)}
@@ -186,7 +186,7 @@ export function MedicineBrowser({
           )}
         </>
       )}
-      <div className={open ? 'grid items-start gap-4 lg:grid-cols-5' : undefined}>
+      <div className={open ? 'grid items-start gap-3 lg:grid-cols-5' : undefined}>
         <div ref={rows} role="region" aria-label={words.regionLabel} className={`min-w-0 flex-col gap-4 lg:col-span-2 ${showMedicine ? 'hidden lg:flex' : 'flex'}`}>
           <MedicineList groups={groups} openKey={open?.key ?? null} decisions={decisions} onOpen={choose} />
           {children}

@@ -141,12 +141,12 @@ export function PatientTabs({
 
   return (
     <GenomicGlossary>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-y border-divider bg-panel px-3 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-panel p-3 sm:px-4">
         {children}
         {profileReady && (
-          <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+          <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
             {!held && (
-              <Button variant="outline" size="sm" asChild>
+              <Button variant="outline" size="sm" className="grow border-divider text-primary sm:grow-0" asChild>
                 <Link replace to={{ search: withTab(location.search, 'medications'), hash: '#genomic-check-heading' }}>
                   <Search aria-hidden="true" className="size-4" />
                   {words.checkMedicine}
@@ -158,7 +158,7 @@ export function PatientTabs({
         )}
       </div>
       {canReadResults && !held && <PatientOverdueFollowups patientId={patient.id} />}
-      <div ref={workspace} className={wide ? 'flex items-start gap-5' : 'flex flex-col gap-3'}>
+      <div ref={workspace} className={wide ? 'flex items-start gap-4' : 'flex flex-col gap-2'}>
         <PatientNavigation onChoose={choose} id={id} tabs={tabs} active={target.tab} wide={wide} held={held} canReadResults={canReadResults} />
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           {exporting === 'consult' && profile.read?.kind === 'loaded' && <GenomicConsultExportPanel profile={profile.read.profile} onClose={closeExport} />}

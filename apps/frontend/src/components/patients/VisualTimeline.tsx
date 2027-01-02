@@ -18,7 +18,7 @@ export function VisualTimeline({ events, words, readAt, canReadFollowups }: Plot
   const visible = period ? events.filter((event) => Date.parse(event.at) >= first.getTime() && Date.parse(event.at) <= readAt.getTime()) : events;
   const holds = events.flatMap((event) => event.currentHolds ?? []);
   return (
-    <div className="min-w-0 rounded-xl border border-divider bg-panel">
+    <div className="patient-reveal min-w-0 rounded-xl border border-divider bg-panel">
       {holds.length > 0 && (
         <div className="rounded-t-xl bg-warning-surface px-4 py-2 text-sm text-warning">
           <h3 className="font-semibold">{words.recordedHolds}</h3>
@@ -30,13 +30,13 @@ export function VisualTimeline({ events, words, readAt, canReadFollowups }: Plot
         </div>
       )}
 
-      <div role="group" aria-label={words.period} className="flex flex-wrap gap-x-2 px-2 sm:gap-x-4 sm:px-4">
+      <div role="group" aria-label={words.period} className="flex flex-wrap gap-1 p-1 sm:gap-2">
         {periods.map(([value, label]) => (
           <Button
             key={value}
             size="sm"
             variant="ghost"
-            className={cn('rounded-none border-b-2 px-1', value === period ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}
+            className={cn('grow px-1 sm:grow-0 sm:px-4', value === period ? 'bg-muted text-primary' : 'text-muted-foreground')}
             aria-pressed={value === period}
             onClick={() => setPeriod(value)}
           >

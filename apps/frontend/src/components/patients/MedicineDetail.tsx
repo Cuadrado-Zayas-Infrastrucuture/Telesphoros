@@ -22,7 +22,7 @@ export function MedicineDetail({
   const { check, name } = medicine;
   return (
     <article aria-labelledby={`${id}-name`} className={`flex flex-col gap-2 rounded-lg border border-divider bg-panel p-4 ${checkAccent(check)}`}>
-      <h4 ref={headingRef} tabIndex={-1} id={`${id}-name`} className="scroll-mt-20 text-xl font-semibold wrap-anywhere">
+      <h4 ref={headingRef} tabIndex={-1} id={`${id}-name`} className="patient-reveal scroll-mt-20 text-xl font-semibold wrap-anywhere">
         {name}
       </h4>
       <GenomicCheckContent beforeActions={beforeActions} review check={check} name={name} genes={genes} combination={check.combination ?? false} />

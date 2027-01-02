@@ -48,3 +48,7 @@ Look up the synthetic file again. Confirm the original and surviving chart codes
 **Replace link and review medications** withdraws the original identifier and registers a new one on the surviving chart in one transaction. The confirmation names the original link, both chart versions and the specific approved merge decision. A conflict requires another lookup. After an interrupted confirmation, check which chart the lookup returns before proceeding. The link persists even if no medication is imported. An unmerge ends shared medication visibility. It does not reverse a confirmed replacement. Review the saved link after an unmerge and withdraw it if incorrect.
 
 Earlier medications and source order references stay on their original chart. A current active or stopped entry for the same ingredient anywhere in the merged group blocks the import of that ingredient. The server rejects a conflicting submitted batch in full. Review the original entry before retrying. Do not assign a new source order ID to bypass a conflict.
+
+### Reviewing medication orders
+
+Wait for the comparison to finish. **Confirm current use** contains the orders eligible for selection. **Excluded from import** lists the reason for each blocked order. Expand **Chart before import** to check previous entries and their source charts. Select only orders whose current use you have confirmed with the patient. **Add selected** records active ingredients, excluding dose and schedule. Opening the chart does not submit a selection.

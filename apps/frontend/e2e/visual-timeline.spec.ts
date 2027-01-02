@@ -132,10 +132,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await timeline.getByRole('button', { name: 'List' }).click();
     await expect(list.getByRole('listitem')).toHaveCount(eventCount);
     expect(reads).toBe(baseline);
+    // The preference can change mid-session. It must not disturb the open chart or delay tab focus.
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await visual.click();
     const history = tabs.getByRole('tab', { name: 'History' });
     await history.press(vertical ? 'ArrowDown' : 'ArrowRight');
     await expect(tabs.getByRole('tab', { name: 'Medications' })).toBeFocused();
+    await expect(page.getByRole('tabpanel', { name: 'Medications' })).toHaveCSS('animation-name', 'none');
     const shortcuts = page.getByRole('navigation', { name: 'Patient shortcuts' });
     await shortcuts.getByRole('link', { name: 'Follow-ups' }).click();
     await expect(page.locator('#followups-heading')).toBeFocused();

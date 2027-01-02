@@ -1,0 +1,9 @@
+# Guided EHR intake and patient workspace
+
+Date: 2027-01-01
+
+The synthetic EHR intake compares identity fields side by side on larger screens and stacks them on phones. A saved link to a merged record still requires verification of both charts. Medication review separates orders requiring confirmation from excluded orders and keeps the source, exclusion reason and prior chart entries available.
+
+The patient header groups identifiers and actions. Tabs and shortcuts use separate visual treatments. The medication list emphasizes the selected row and the review action. History keeps the list and visual views, with the selected event near the date controls on phones.
+
+Identity lookup and order comparison use the shared delayed loading placeholders. Selection feedback and view transitions respect reduced motion. These changes preserve existing write paths, clinical holds, role checks and the isolated SMART pilot. No schema change or deployment.

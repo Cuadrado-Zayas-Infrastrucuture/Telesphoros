@@ -46,12 +46,12 @@ export function PatientNavigation({
     { hash: '#demographics-heading', label: words.demographics, icon: Contact, show: true },
   ];
   return (
-    <div className={wide ? 'sticky top-4 w-44 shrink-0' : 'min-w-0'}>
+    <div className={wide ? 'sticky top-4 w-44 shrink-0 rounded-xl border border-divider bg-panel p-1.5' : 'min-w-0'}>
       <div
         role="tablist"
         aria-label={words.tabsLabel}
         aria-orientation={wide ? 'vertical' : 'horizontal'}
-        className={wide ? 'flex flex-col gap-1' : 'flex flex-wrap border-b border-border'}
+        className={wide ? 'flex flex-col gap-1' : 'flex flex-wrap rounded-xl border border-divider bg-panel p-1'}
       >
         {tabs.map((tab, index) => {
           const Icon = icons[tab];
@@ -72,9 +72,9 @@ export function PatientNavigation({
               onClick={() => onChoose(tab)}
               onKeyDown={(event) => onTabKeyDown(index, event)}
               className={cn(
-                'flex min-h-control items-center gap-2 text-sm',
-                wide ? 'rounded-md border-l-2 px-3' : 'grow justify-center border-b-2 px-2',
-                selected ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-transparent font-medium hover:bg-muted',
+                'flex min-h-control items-center gap-2 rounded-lg text-sm',
+                wide ? 'px-3' : 'grow justify-center px-1.5',
+                selected ? 'bg-muted font-semibold text-primary' : 'font-medium hover:bg-surface',
               )}
             >
               {wide && <Icon aria-hidden="true" className="size-5" />}
@@ -84,7 +84,12 @@ export function PatientNavigation({
         })}
       </div>
       {!held && (
-        <nav aria-label={words.shortcuts} className={wide ? 'mt-3 flex flex-col border-t border-border pt-3' : 'flex flex-wrap justify-between gap-x-2'}>
+        <nav aria-label={words.shortcuts} className={wide ? 'mt-2 flex flex-col border-t border-divider pt-3' : 'flex flex-wrap justify-between gap-x-2'}>
+          {wide && (
+            <span aria-hidden="true" className="mb-1 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {words.shortcuts}
+            </span>
+          )}
           {shortcuts
             .filter((link) => link.show)
             .map(({ hash, label, icon: Icon }) => (
@@ -95,7 +100,7 @@ export function PatientNavigation({
                 aria-current={location.hash === hash ? 'location' : undefined}
                 className={cn(
                   'flex min-h-control items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline',
-                  wide && 'px-3',
+                  wide && 'rounded-lg px-3 hover:bg-surface',
                   location.hash === hash && 'font-semibold text-primary',
                 )}
               >

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { ClinicianDecisionHistoryDto, FollowupDto, PatientDto, PatientLinkDto, PatientMedicationDto } from '@telesphoros/shared-types';
 import { SessionEndedError, useAuth } from '@/auth/AuthProvider';
 import { FOLLOWUP_READ_ROLES } from '@/auth/roles';
+import { TimelineIcon } from './TimelineIcon';
 import { TimelineEntry } from './TimelineEntry';
 import { VisualTimeline } from './VisualTimeline';
 import { Button } from '@/components/ui/Button';
@@ -230,12 +231,24 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
           {heading}
           <p className="text-sm text-muted-foreground">{words.updated(readAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
         </div>
-        <div role="group" aria-label={words.view} className="flex gap-1 rounded-lg bg-surface p-1">
-          <Button size="sm" variant={visual ? 'ghost' : 'default'} aria-pressed={!visual} onClick={() => setVisual(false)}>
+        <div role="group" aria-label={words.view} className="flex gap-1 rounded-xl border border-divider bg-surface p-1">
+          <Button
+            size="sm"
+            variant={visual ? 'ghost' : 'outline'}
+            className="aria-pressed:border-divider aria-pressed:text-primary"
+            aria-pressed={!visual}
+            onClick={() => setVisual(false)}
+          >
             <List size={16} aria-hidden />
             {words.list}
           </Button>
-          <Button size="sm" variant={visual ? 'default' : 'ghost'} aria-pressed={visual} onClick={() => setVisual(true)}>
+          <Button
+            size="sm"
+            variant={visual ? 'outline' : 'ghost'}
+            className="aria-pressed:border-divider aria-pressed:text-primary"
+            aria-pressed={visual}
+            onClick={() => setVisual(true)}
+          >
             <ChartNoAxesGantt size={16} aria-hidden />
             {words.visual}
           </Button>
@@ -259,9 +272,10 @@ export function PatientTimeline({ patient, read }: { patient: PatientDto; read: 
       {visual ? (
         <VisualTimeline readAt={readAt} events={build.events} words={words} canReadFollowups={canReadFollowups} />
       ) : (
-        <ul aria-label={words.heading} className="flex flex-col gap-2">
+        <ul aria-label={words.heading} className="patient-reveal divide-y divide-divider rounded-xl border border-divider bg-panel px-3 sm:px-4">
           {shown.map((event) => (
-            <li key={event.key} className="text-sm">
+            <li key={event.key} className="flex min-h-control items-center gap-3 py-1 text-sm wrap-anywhere">
+              <TimelineIcon event={event} />
               <TimelineEntry event={event} />
             </li>
           ))}
