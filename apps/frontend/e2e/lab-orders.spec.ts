@@ -153,3 +153,27 @@ test('by keyboard: Enter opens an order, and on a small screen focus goes to it 
   await page.keyboard.press('Enter');
   await expect(row).toBeFocused();
 });
+
+test('the lab queue placeholder matches the empty result at the current viewport', async ({ page }) => {
+  await signInWithPatient(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === '/api/v1/lab-orders' && url.searchParams.get('open') === 'true',
+    async (route) => {
+      await pending;
+      await fulfil(route, 200, {
+        data: [],
+        meta: { total: 0, limit: 20, offset: 0, counts: { attention: 0, lateOrAtRisk: 0, onTrack: 0, notSubmitted: 0 } },
+      });
+    },
+  );
+  await openLabOrders(page);
+  const placeholder = page.getByRole('status').filter({ hasText: 'Loading lab orders…' });
+  const before = await placeholder.boundingBox().finally(release);
+  const after = await page.getByText('No open lab orders.', { exact: true }).boundingBox();
+  expect(before).not.toBeNull();
+  expect(after).toEqual(before);
+});

@@ -104,7 +104,7 @@ export function OpenLabOrders() {
           </Button>
         </>
       ) : !read ? (
-        <ContentSkeleton label="Loading lab orders…" variant="list" />
+        <ContentSkeleton label="Loading lab orders…" variant="line" />
       ) : read.state === 'off' ? (
         <p className="text-muted-foreground">Lab orders are switched off in this environment. This does not mean no orders are open.</p>
       ) : read.total === 0 ? (

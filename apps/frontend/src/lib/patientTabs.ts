@@ -1,6 +1,9 @@
 import type { Role } from '@telesphoros/shared-types';
 import { CLINICAL_READ_ROLES } from '@/auth/roles';
 
+// The tab rail depends on available chart space, including when the sidebar is resized.
+export const PATIENT_RAIL_MIN_WIDTH = 928;
+
 /** The patient page's tabs (specs/066 section 5.1), in the order shown. */
 export const PATIENT_TABS = ['medications', 'genes', 'lab', 'history'] as const;
 export type PatientTab = (typeof PATIENT_TABS)[number];
