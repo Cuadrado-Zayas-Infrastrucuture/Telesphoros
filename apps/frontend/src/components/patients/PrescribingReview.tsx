@@ -1,9 +1,9 @@
-import { ArrowLeft, ChevronRight, Columns2, Pill } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { GenomicClassComparison, GenomicProfileDto } from '@telesphoros/shared-types';
 import { Button } from '@/components/ui/Button';
 import { CLASS_MATRIX_WORDS } from '@/lib/genomicProfileWords';
-import { checkAccent, type Medicine } from '@/lib/medicineList';
+import type { Medicine } from '@/lib/medicineList';
 import { checkWordLabel } from '@/lib/resultStatus';
 import { PrescribingChecklist } from './PrescribingChecklist';
 import { GenomicCheckContent } from './GenomicCheckContent';
@@ -57,79 +57,82 @@ export function PrescribingReview({
         <h3 ref={heading} id={id} tabIndex={-1} className="scroll-mt-16 text-xl font-semibold">
           Prescribing review
         </h3>
-        <Button size="sm" variant="outline" onClick={onBack}>
+        <Button size="sm" variant="ghost" onClick={onBack} aria-label="Back to medication">
           <ArrowLeft aria-hidden="true" className="size-4" />
-          Back to medication
+          <span>
+            Back<span className="max-sm:sr-only"> to medication</span>
+          </span>
         </Button>
       </div>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        <article aria-labelledby={id + '-drug'} className={`flex min-w-0 flex-col gap-2 rounded-xl border border-divider bg-panel p-3 sm:p-4 ${checkAccent(check)}`}>
-          <p className="flex items-center gap-2 border-b border-divider pb-2 text-sm font-semibold">
-            <Pill className="size-4 text-primary" aria-hidden="true" />
-            Current medication
-          </p>
-          <h4 id={id + '-drug'} className="text-lg font-semibold">
-            {name}
-          </h4>
+      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-6">
+        <article aria-labelledby={id + '-drug'} className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h4 id={id + '-drug'} className="text-lg font-semibold">
+              {name}
+            </h4>
+            <span className="text-sm text-muted-foreground">Current medication</span>
+          </div>
           <GenomicCheckContent review comparison={canReview ? 'review' : 'read-only'} check={check} name={name} genes={profile.genes} combination={check.combination ?? false} />
         </article>
-        <div className="flex min-w-0 flex-col gap-2">
-          <h4 className="flex items-center gap-2 text-lg font-semibold">
-            <Columns2 className="size-5 text-primary" aria-hidden="true" />
-            Compare alternatives
-          </h4>
+        <div className="flex min-w-0 flex-col gap-1 border-t border-divider pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+          <h4 className="text-base font-semibold">Compare alternatives</h4>
           {groups.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No other medication is available to compare in the listed classes for {name}. Use the separate drug check to look up another option.
             </p>
           ) : (
             <>
-              <p className="text-sm text-muted-foreground">Choose a drug to inspect its evidence. Class membership alone does not establish suitability.</p>
+              <p className="text-sm text-muted-foreground">A shared drug class does not establish suitability.</p>
               {groups.map((g) => (
                 <div key={g.id} className="flex flex-col gap-1">
-                  <p className="text-sm font-medium">{g.label}</p>
-                  <div className="divide-y divide-divider rounded-lg border border-divider bg-panel">
+                  <details className="text-sm">
+                    <summary className="min-h-control cursor-pointer py-3 font-medium text-primary">{g.label}</summary>
+                    <p className="pb-2 text-muted-foreground">
+                      {CLASS_MATRIX_WORDS.sourcePrefix} {g.sourceCitation}
+                    </p>
+                  </details>
+                  <div className="divide-y divide-divider">
                     {g.peers.map((p) => {
                       const selected = g === group && p === peer;
                       const held = p.check?.results.some((r) => r.outcome === 'held');
                       return (
-                        <Button
-                          key={p.rxcui}
-                          size="sm"
-                          variant="ghost"
-                          aria-pressed={selected}
-                          className="h-auto min-h-control w-full justify-between border border-transparent py-2.5 text-left whitespace-normal aria-pressed:border-primary aria-pressed:bg-muted"
-                          onClick={() => setSelection(selected ? null : { groupId: g.id, rxcui: p.rxcui })}
-                        >
-                          <span className="min-w-0 text-base wrap-anywhere">{p.displayName}</span>
-                          <span className={`ml-auto text-right font-medium ${held ? 'text-warning' : 'text-muted-foreground'}`}>
-                            {p.check ? checkWordLabel(p.check) : 'Not evaluated'}
-                            {held && p.check?.word !== 'held' && ' / On hold'}
-                          </span>
-                          <ChevronRight aria-hidden="true" className={`size-4 shrink-0 transition-transform motion-reduce:transition-none ${selected ? 'rotate-90' : ''}`} />
-                        </Button>
+                        <div key={p.rxcui}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-expanded={selected}
+                            className="h-auto min-h-control w-full justify-between border border-divider bg-panel py-2.5 text-left whitespace-normal aria-expanded:border-primary aria-expanded:bg-muted"
+                            onClick={() => setSelection(selected ? null : { groupId: g.id, rxcui: p.rxcui })}
+                          >
+                            <span className="min-w-0 text-base wrap-anywhere">{p.displayName}</span>
+                            {!selected && (
+                              <span className={`ml-auto text-right font-medium ${held ? 'text-warning' : 'text-muted-foreground'}`}>
+                                {p.check ? checkWordLabel(p.check) : 'Not evaluated'}
+                                {held && p.check?.word !== 'held' && ' / On hold'}
+                              </span>
+                            )}
+                            <ChevronRight aria-hidden="true" className={`size-4 shrink-0 transition-transform motion-reduce:transition-none ${selected ? 'rotate-90' : ''}`} />
+                          </Button>
+                          {selected && (
+                            <ul className="patient-reveal">
+                              <GenomicClassPeerRow peer={p} genes={profile.genes} modifiersLoaded={profile.modifierLists?.loaded === true} comparison />
+                            </ul>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {CLASS_MATRIX_WORDS.sourcePrefix} {g.sourceCitation}
-                  </p>
                 </div>
               ))}
-              {peer && (
-                <ul key={peer.rxcui} className="patient-reveal">
-                  <GenomicClassPeerRow peer={peer} genes={profile.genes} modifiersLoaded={profile.modifierLists?.loaded === true} comparison />
-                </ul>
-              )}
             </>
           )}
         </div>
       </div>
       <PrescribingChecklist key={JSON.stringify(selection)} medicine={medicine} peer={peer} profile={profile} />
       {canReview && shown.length === 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-divider bg-panel p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3">
           <p className="text-sm">
-            Document the result for <strong>{name}</strong>
+            Decision for <strong>{name}</strong>
           </p>
           <GenomicDecisionControl primary resultId={shown[0]!.resultId} />
         </div>

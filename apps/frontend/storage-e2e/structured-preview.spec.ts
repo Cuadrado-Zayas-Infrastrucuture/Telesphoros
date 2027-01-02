@@ -35,7 +35,7 @@ test('upload, stored uncertain findings, and independent patient-link review', a
   await page.getByRole('checkbox', { name: 'Hispanic or Latino' }).check();
   const creation = page.waitForResponse((response) => response.url().endsWith('/api/v1/patients') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Create patient', exact: true }).click();
-  const createdPatient = await (await creation).json() as { id: string; label: string };
+  const createdPatient = (await (await creation).json()) as { id: string; label: string };
   await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
   await openWorkspaceNavigation(page);
   await page.getByRole('navigation', { name: 'Primary', exact: true }).getByRole('link', { name: 'Home', exact: true }).click();
@@ -108,10 +108,12 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     await expect(review.getByRole('list', { name: 'Saved source history' })).toContainText('Revision 1 (final)');
     await review.getByRole('list', { name: 'Saved source history' }).scrollIntoViewIfNeeded();
     expect(await reviewPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    expect(await reviewPage.evaluate(async () => {
-      // @ts-expect-error axe injected into this synthetic local browser.
-      return (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v: { id: string }) => v.id);
-    })).toEqual([]);
+    expect(
+      await reviewPage.evaluate(async () => {
+        // @ts-expect-error axe injected into this synthetic local browser.
+        return (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v: { id: string }) => v.id);
+      }),
+    ).toEqual([]);
     await reviewPage.screenshot({ path: test.info().outputPath('structured-verified.png'), fullPage: true });
     // A fresh read must retain the recorded state; it cannot be an optimistic local-only update.
     await reviewPage.getByRole('button', { name: 'Back to reports' }).click();
@@ -120,7 +122,9 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     await expect(review.getByText('verified', { exact: true })).toBeVisible();
     await expect(review.getByText('Saved · ready for findings review', { exact: true })).toBeVisible();
     await expect(review.getByRole('button', { name: 'Save findings for review', exact: true })).toHaveCount(0);
-  } finally { await reviewer.close(); }
+  } finally {
+    await reviewer.close();
+  }
 
   // Independent findings review: a third person, who neither uploaded (alice) nor saved (gina) the evidence.
   const independent = await browser.newContext({ viewport: page.viewportSize()! });
@@ -140,6 +144,12 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     const matches = panel.getByRole('button', { name: /: Matches source$/ });
     await matches.scrollIntoViewIfNeeded();
     await third.evaluate(() => document.fonts.ready.then(() => true));
+    // Each status aligns with its peers, without a two-plus-one wrap inside the report drawer.
+    const terms = findings.locator('dl').first().locator('dt');
+    await expect(terms).toHaveCount(3);
+    const positions = await terms.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()));
+    const axis = page.viewportSize()!.width < 640 ? 'left' : 'top';
+    expect(new Set(positions.map((position) => Math.round(position[axis]))).size).toBe(1);
     const progress = panel.getByRole('list', { name: 'PGx review progress' });
     await expect(progress.locator('[aria-current="step"]')).toContainText('Findings');
     const start = page.viewportSize()!.width < 640 ? panel.getByText('Awaiting independent review') : panel.getByText('Synthetic evidence only. Clinical use is not approved.');
@@ -149,10 +159,11 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     expect((await matches.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await third.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await third.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') });
-    const axe = () => third.evaluate(async () => {
-      // @ts-expect-error axe injected into this synthetic local browser.
-      return (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v: { id: string }) => v.id);
-    });
+    const axe = () =>
+      third.evaluate(async () => {
+        // @ts-expect-error axe injected into this synthetic local browser.
+        return (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v: { id: string }) => v.id);
+      });
     expect(await axe()).toEqual([]);
     await third.screenshot({ path: test.info().outputPath('structured-findings-review.png'), fullPage: true });
     // Measure and capture the finished theme, including the button fills.
@@ -186,5 +197,7 @@ test('upload, stored uncertain findings, and independent patient-link review', a
     await third.getByRole('button', { name: 'Show structured findings' }).click();
     await expect(panel.getByText('Findings review complete', { exact: true })).toBeVisible();
     await expect(panel.getByRole('button', { name: /: Matches source$/ })).toHaveCount(1);
-  } finally { await independent.close(); }
+  } finally {
+    await independent.close();
+  }
 });

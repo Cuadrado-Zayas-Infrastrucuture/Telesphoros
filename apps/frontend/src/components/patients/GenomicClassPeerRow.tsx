@@ -74,9 +74,9 @@ export function GenomicClassPeerRow({
 
   return (
     <li className="list-none">
-      <article aria-labelledby={`${id}-name`} className={`flex flex-col gap-3 rounded-lg border border-border bg-panel p-4 ${accent}`}>
+      <article aria-labelledby={`${id}-name`} className={comparison ? 'flex flex-col gap-1.5 pt-1' : `flex flex-col gap-3 rounded-lg border border-border bg-panel p-4 ${accent}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={comparison ? 'sr-only' : 'flex flex-wrap items-center gap-2'}>
             <h4 id={`${id}-name`} className="text-base font-semibold wrap-anywhere">
               {peer.displayName}
             </h4>
@@ -87,9 +87,9 @@ export function GenomicClassPeerRow({
           {signed && <SignedKnowledgeLabel evaluation={{ scope: SIGNED_ASSESSMENT_SCOPE }} />}
         </div>
 
-        <div className={comparison ? 'grid gap-3' : 'grid gap-3 md:grid-cols-3'}>
+        <div className={comparison ? 'grid gap-1.5' : 'grid gap-3 md:grid-cols-3'}>
           <div className="flex flex-col gap-1.5 text-sm">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{CLASS_MATRIX_WORDS.statusHeading}</p>
+            {!comparison && <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{CLASS_MATRIX_WORDS.statusHeading}</p>}
             {check ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
@@ -122,18 +122,18 @@ export function GenomicClassPeerRow({
               </>
             ) : (
               <>
-                <p className="font-medium text-muted-foreground">{CLASS_MATRIX_WORDS.notEvaluated}</p>
-                <p className="text-muted-foreground">{CLASS_MATRIX_WORDS.notEvaluatedDetail}</p>
+                <p className={comparison ? 'font-semibold text-warning' : 'font-medium text-muted-foreground'}>{CLASS_MATRIX_WORDS.notEvaluated}</p>
+                <p className="text-muted-foreground">{comparison ? 'Check this drug by RxNorm code before prescribing.' : CLASS_MATRIX_WORDS.notEvaluatedDetail}</p>
               </>
             )}
           </div>
 
           <div className="flex flex-col gap-1.5 text-sm">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{CLASS_MATRIX_WORDS.genesHeading}</p>
+            {!comparison && <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{CLASS_MATRIX_WORDS.genesHeading}</p>}
             {peer.genes.length === 0 ? (
               <p className="text-muted-foreground">{CLASS_MATRIX_WORDS.noListedGenes}</p>
             ) : (
-              <ul className="flex flex-col gap-1">
+              <ul className={comparison ? 'flex flex-wrap gap-x-4 gap-y-1' : 'flex flex-col gap-1'}>
                 {peer.genes.map((geneName) => {
                   const found = genes.find((entry) => entry.gene === geneName);
                   const value = found ? geneValue(found) : null;
@@ -161,7 +161,7 @@ export function GenomicClassPeerRow({
           </div>
 
           <div className="flex flex-col gap-2 text-sm">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{CLASS_MATRIX_WORDS.modifiersHeading}</p>
+            {!comparison && <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{CLASS_MATRIX_WORDS.modifiersHeading}</p>}
             <GenomicContextNotices notices={check?.contextNotices} place="row" checkRxcui={peer.rxcui} />
             <GenomicCandidateNotices notices={peer.candidateNotices} name={peer.displayName} />
             {!hasModifierNotice && <p className="text-muted-foreground">{modifiersLoaded ? CLASS_MATRIX_WORDS.modifiersCheckedEmpty : CLASS_MATRIX_WORDS.modifiersNotChecked}</p>}

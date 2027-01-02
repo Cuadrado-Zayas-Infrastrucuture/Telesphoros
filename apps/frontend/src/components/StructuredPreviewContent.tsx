@@ -112,6 +112,36 @@ export function StructuredPreviewContent({ reportId, patientId, sha256 }: { repo
     }
   }
   const lab = preview?.laboratoryReport;
+  const canReviewLink = preview?.canReview && roles.includes('reviewer');
+  const compactLink = canReviewLink && preview?.patientLink.state === 'verified' && !preview.patientLink.staleDecision;
+  const reason = preview?.patientLink.decision;
+  const latestReason = reason && <p className="pb-2 text-sm text-muted-foreground">Latest reason: {words(reason.basisCode ?? reason.method)}</p>;
+  const patientMatch = preview && (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
+      <span className="font-semibold">{compactLink ? preview.patientLabel : 'Patient match'}</span>
+      <strong className={preview.patientLink.state === 'verified' && !preview.patientLink.staleDecision ? 'text-success' : 'text-warning'}>{preview.patientLink.state}</strong>
+    </span>
+  );
+  const references = preview && lab && (
+    <dl className={compactLink ? 'py-1' : 'grid grid-cols-2 gap-x-3 py-1'}>
+      {!compactLink && (
+        <div className="min-w-0">
+          <dt className="flex items-center gap-1 text-muted-foreground">
+            <UserRound aria-hidden="true" className="size-4 shrink-0" />
+            Selected patient
+          </dt>
+          <dd className="wrap-anywhere font-semibold">{preview.patientLabel}</dd>
+        </div>
+      )}
+      <div className={compactLink ? 'flex flex-wrap items-center gap-x-2' : 'min-w-0'}>
+        <dt className="flex items-center gap-1 text-muted-foreground">
+          <FileText aria-hidden="true" className="size-4 shrink-0" />
+          Patient reference on file
+        </dt>
+        <dd className="wrap-anywhere font-semibold">{lab.patientId}</dd>
+      </div>
+    </dl>
+  );
   const reasons = decision === 'verified' ? LINK_VERIFY_BASIS_CODES : LINK_REJECT_BASIS_CODES;
   return (
     <section className="min-w-0 border-t border-divider pt-2 wrap-anywhere" aria-label="Structured report inspection">
@@ -129,7 +159,7 @@ export function StructuredPreviewContent({ reportId, patientId, sha256 }: { repo
         <ChevronDown aria-hidden="true" className={`ml-auto size-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </Button>
       {open && (
-        <div ref={guide} tabIndex={-1} className="mt-3 space-y-3 pt-2 text-sm focus:outline-none" aria-busy={busy}>
+        <div ref={guide} tabIndex={-1} className="mt-2 space-y-2 text-sm focus:outline-none" aria-busy={busy}>
           <p className="text-sm text-muted-foreground">Synthetic evidence only. Clinical use is not approved.</p>
           {busy && <p role="status">{preview ? 'Recording and checking the decision…' : 'Reading the pinned file…'}</p>}
           {busy && !preview && <ContentSkeleton label="" variant="compact" />}
@@ -148,45 +178,25 @@ export function StructuredPreviewContent({ reportId, patientId, sha256 }: { repo
               key={`${preview.source.sha256}:${preview.source.objectVersion}:${preview.patientLink.decision?.id ?? 'unreviewed'}`}
               preview={preview}
               patientPanel={
-                <div className="rounded-xl border border-divider bg-panel px-3 pt-2 pb-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold">Patient match</h3>
-                    <strong
-                      className={
-                        preview.patientLink.state === 'verified' && !preview.patientLink.staleDecision
-                          ? 'rounded-md bg-success-surface px-2 py-1 text-sm text-success'
-                          : 'rounded-md bg-warning-surface px-2 py-1 text-sm text-warning'
-                      }
-                    >
-                      {preview.patientLink.state}
-                    </strong>
-                  </div>
+                <div className="space-y-1">
+                  {!compactLink && <h3 className="text-base">{patientMatch}</h3>}
                   {preview.patientLink.staleDecision && <p className="text-warning">The earlier decision is stale. Recheck the patient reference.</p>}
-                  <dl className="my-2 grid grid-cols-1 divide-y divide-divider rounded-lg bg-surface sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-                    <div className="min-w-0 p-2.5">
-                      <dt className="flex items-center gap-2 text-muted-foreground">
-                        <UserRound aria-hidden="true" className="size-4" />
-                        Selected patient
-                      </dt>
-                      <dd className="mt-1 break-words text-base font-semibold">{preview.patientLabel}</dd>
-                    </div>
-                    <div className="min-w-0 p-2.5">
-                      <dt className="flex items-center gap-2 text-muted-foreground">
-                        <FileText aria-hidden="true" className="size-4" />
-                        Patient reference on file
-                      </dt>
-                      <dd className="mt-1 break-words text-base font-semibold">{lab.patientId}</dd>
-                    </div>
-                  </dl>
-                  {preview.patientLink.decision && (
-                    <p className="text-sm text-muted-foreground">Latest reason: {words(preview.patientLink.decision.basisCode ?? preview.patientLink.decision.method)}</p>
-                  )}
+                  {!compactLink && references}
+                  {!canReviewLink && latestReason}
                   {saved && <p role="status">Patient-link decision recorded. Findings remain source evidence only.</p>}
-                  {preview.canReview && roles.includes('reviewer') ? (
-                    <details key={preview.patientLink.decision?.id ?? 'unreviewed'}>
-                      <summary className="min-h-control cursor-pointer py-3 font-semibold text-primary">Review patient link</summary>
+                  {canReviewLink ? (
+                    <details className="group" key={preview.patientLink.decision?.id ?? 'unreviewed'}>
+                      <summary className="flex min-h-control cursor-pointer flex-wrap items-center justify-between gap-1 text-sm">
+                        {compactLink && patientMatch}
+                        <span className="flex items-center gap-1 font-medium text-primary">
+                          Review patient link
+                          <ChevronDown className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+                        </span>
+                      </summary>
+                      {compactLink && references}
+                      {latestReason}
                       <form
-                        className="grid grid-cols-1 gap-2 rounded-lg bg-background p-3 sm:grid-cols-2 sm:gap-x-4"
+                        className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-x-4"
                         onSubmit={(event) => {
                           event.preventDefault();
                           void save();
@@ -231,7 +241,7 @@ export function StructuredPreviewContent({ reportId, patientId, sha256 }: { repo
                             </option>
                           ))}
                         </select>
-                        <label className="review-choice flex min-h-control cursor-pointer items-center gap-3 rounded-lg border border-divider bg-panel p-3 has-checked:border-primary has-checked:bg-muted sm:col-span-2">
+                        <label className="review-choice flex min-h-control cursor-pointer items-center gap-3 rounded-md py-1 has-checked:bg-muted sm:col-span-2">
                           <input className="size-5 shrink-0" type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)} />
                           <span>I checked the file’s patient reference against the selected patient and confirm this decision.</span>
                         </label>

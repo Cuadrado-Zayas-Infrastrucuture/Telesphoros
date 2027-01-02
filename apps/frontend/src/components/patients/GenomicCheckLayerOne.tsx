@@ -7,7 +7,17 @@ import { becauseClauses, LIST_WORDS } from '@/lib/genomicProfileWords';
  * Layer 1 for one result whose wording comes from a verified cell: the recommendation quoted, its strength, and the gene it rests on. The
  * gene's value and the word Strength open their glossary entries when they have one (spec 044 slice B part 2; F5, signed 2026-12-14).
  */
-export function GenomicCheckLayerOne({ result, genes, review = false }: { review?: boolean; result: GenomicCheckResult; genes: readonly GenomicGene[] }) {
+export function GenomicCheckLayerOne({
+  result,
+  genes,
+  review = false,
+  compact = false,
+}: {
+  compact?: boolean;
+  review?: boolean;
+  result: GenomicCheckResult;
+  genes: readonly GenomicGene[];
+}) {
   const clauses = becauseClauses(result, genes);
   const reason = (
     <>
@@ -32,12 +42,22 @@ export function GenomicCheckLayerOne({ result, genes, review = false }: { review
       {review && reason}
       {review && result.recommendationText && <p className="mt-1 text-sm font-semibold">{LIST_WORDS.wording}</p>}
       {result.recommendationText && <blockquote className="rounded-md bg-muted px-3 py-2 whitespace-pre-line">{result.recommendationText}</blockquote>}
-      {result.strength && (
-        <p className="text-sm">
-          <GlossaryTerm text="Strength" />: {result.strength}
-        </p>
+      {(result.strength || (compact && clauses.length > 0)) && (
+        <div className={compact ? 'flex flex-wrap items-baseline gap-x-4 text-sm' : 'contents'}>
+          {result.strength && (
+            <p className="text-sm">
+              <GlossaryTerm text="Strength" />: {result.strength}
+            </p>
+          )}
+          {compact &&
+            clauses.map((clause) => (
+              <span key={clause.gene}>
+                <strong>{clause.gene}</strong> <GlossaryTerm text={clause.value} />
+              </span>
+            ))}
+        </div>
       )}
-      {!review && reason}
+      {!review && !compact && reason}
     </div>
   );
 }

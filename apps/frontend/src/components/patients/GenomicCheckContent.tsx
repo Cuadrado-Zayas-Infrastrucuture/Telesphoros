@@ -111,7 +111,7 @@ export function GenomicCheckContent({
       {shown.length > 1 && <p className="text-sm font-medium">{LIST_WORDS.chooseResult}</p>}
       {check.results.filter(showsWording).map((result) => (
         <div key={result.resultId} className="flex flex-col gap-2">
-          <GenomicCheckLayerOne result={result} genes={genes} review={review} />
+          <GenomicCheckLayerOne result={result} genes={genes} review={review && !comparison} compact={!!comparison} />
           {comparison !== 'read-only' && shown.length > 1 && result.outcome === 'shown' && (
             <GenomicDecisionControl resultId={result.resultId} which={LIST_WORDS.resultOf(shown.indexOf(result) + 1, shown.length)} />
           )}
@@ -128,7 +128,7 @@ export function GenomicCheckContent({
               <Button variant="outline" size="sm" aria-expanded={open} aria-controls={`${id}-layers`} onClick={() => setOpen((value) => !value)}>
                 {open ? PROFILE_WORDS.close : PROFILE_WORDS.open}
               </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => void copyBasis()}>
+              <Button type="button" variant="ghost" size="sm" title={comparison ? 'Copy evidence' : undefined} onClick={() => void copyBasis()}>
                 {copyState === 'copied' ? (
                   <>
                     <Check aria-hidden="true" className="size-4 text-primary" />
@@ -137,7 +137,7 @@ export function GenomicCheckContent({
                 ) : (
                   <>
                     <Copy aria-hidden="true" className="size-4" />
-                    Copy the evidence for this drug
+                    <span className={comparison ? 'sr-only' : undefined}>Copy the evidence for this drug</span>
                   </>
                 )}
               </Button>

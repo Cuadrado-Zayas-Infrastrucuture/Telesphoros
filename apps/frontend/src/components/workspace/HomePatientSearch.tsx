@@ -45,7 +45,7 @@ export function HomePatientSearch() {
         }
       }}
     >
-      <label htmlFor={`${id}-text`} className="font-medium">
+      <label htmlFor={`${id}-text`} className="sr-only">
         Find a patient
       </label>
       <PatientCodeSearch

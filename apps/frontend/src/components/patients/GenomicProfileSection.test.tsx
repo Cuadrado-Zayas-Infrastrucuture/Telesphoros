@@ -1221,6 +1221,12 @@ describe('Prescribing review', () => {
     await userEvent.click(panel.getByRole('button', { name: /rosuvastatin/ }));
     expect(panel.getByText('Not evaluated in stored reports')).toBeVisible();
     expect(panel.getByText(/GENEX:/)).toBeVisible();
+    const prompt = panel.getByText(/Confirm the reason for considering rosuvastatin/);
+    expect(prompt).not.toBeVisible();
+    await userEvent.click(panel.getByText('What to check'));
+    expect(prompt).toBeVisible();
+    await userEvent.click(panel.getByText('What to check'));
+    expect(panel.getByText(/Missing or unresolved gene findings: GENEX/)).toBeVisible();
     await userEvent.click(panel.getAllByRole('checkbox')[0]!);
     expect(panel.getAllByRole('checkbox')[0]).toBeChecked();
     await userEvent.click(panel.getByRole('button', { name: /atorvastatin/ }));

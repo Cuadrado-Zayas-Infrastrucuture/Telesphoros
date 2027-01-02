@@ -157,7 +157,7 @@ export function StructuredRevisionRecord({ preview, patientPanel, sourcePanel }:
   const candidate = verified && state?.state === 'candidate-for-review' && state.record?.currentBinding;
   const step = !verified ? 0 : !candidate ? 1 : 2;
   return (
-    <section aria-label="Saved findings" aria-busy={busy} className="space-y-3">
+    <section aria-label="Saved findings" aria-busy={busy} className="space-y-2">
       <ReviewSteps label="PGx review progress" steps={['Patient', 'Source', 'Findings']} step={step} />
       {patientPanel}
       {busy && (

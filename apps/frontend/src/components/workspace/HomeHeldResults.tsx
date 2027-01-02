@@ -41,7 +41,23 @@ export function HomeHeldResults() {
   const rows = held?.state === 'listed' ? held.rows : [];
   const total = held?.state === 'listed' ? held.total : 0;
   return (
-    <HomeSection icon={FileClock} name="Held results" quiet={rows.length === 0}>
+    <HomeSection
+      icon={FileClock}
+      name="Held results"
+      quiet={rows.length === 0}
+      action={
+        rows.length > 0 &&
+        total > rows.length && (
+          <Link
+            className="inline-flex min-h-control items-center text-primary underline-offset-2 hover:underline"
+            to="/held-results"
+            aria-label={`View all ${total} reports with held results`}
+          >
+            View all {total}
+          </Link>
+        )
+      }
+    >
       {current?.failed ? (
         <HomeFailure retry="Retry held results" onRetry={() => setAttempt((value) => value + 1)}>
           Held results could not be loaded.
@@ -53,31 +69,23 @@ export function HomeHeldResults() {
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground">No results are held.</p>
       ) : (
-        <>
-          <ul className="patient-reveal divide-y divide-divider">
-            {rows.map((row) => (
-              <HomeRow
-                key={row.evaluationId}
-                to={`/patients/${row.patientId}#patient-results`}
-                who={row.label ?? row.patientId}
-                isIdentifier={!row.label}
-                label={row.holds.some((hold) => hold.drugs.length > 0) ? plainName(row) : undefined}
-                what={row.holds.map((hold) => (
-                  <span key={hold.message} className="block">
-                    {holdLine(hold)}
-                  </span>
-                ))}
-                detail={nextSteps(row)}
-              />
-            ))}
-          </ul>
-          {total > rows.length && (
-            <Link className="inline-flex min-h-control items-center self-start text-primary underline-offset-2 hover:underline" to="/held-results">
-              View all {total} reports with held results
-            </Link>
-          )}
-          <p className="text-xs text-muted-foreground">A held result shows no guidance yet. Each line says why.</p>
-        </>
+        <ul className="patient-reveal divide-y divide-divider">
+          {rows.map((row) => (
+            <HomeRow
+              key={row.evaluationId}
+              to={`/patients/${row.patientId}#patient-results`}
+              who={row.label ?? row.patientId}
+              isIdentifier={!row.label}
+              label={row.holds.some((hold) => hold.drugs.length > 0) ? plainName(row) : undefined}
+              what={row.holds.map((hold) => (
+                <span key={hold.message} className="block">
+                  {holdLine(hold)}
+                </span>
+              ))}
+              detail={nextSteps(row)}
+            />
+          ))}
+        </ul>
       )}
     </HomeSection>
   );

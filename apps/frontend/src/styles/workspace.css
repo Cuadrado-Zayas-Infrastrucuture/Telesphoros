@@ -58,8 +58,6 @@
 .workspace-main { width: 100%; min-width: 0; padding: 2rem; }
 .workspace-shell .workspace-main:has(.patient-workspace, .ehr-intake, .clinical-worklist, .patient-list-page) { padding-block: 1rem; }
 
-/* A finding may be shown in a narrow report panel on a wide screen. */
-.finding-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .review-progress { appearance: none; overflow: hidden; border: 0; border-radius: var(--radius-2); background: var(--divider); color: var(--primary); }
 .review-progress::-webkit-progress-bar { background: var(--divider); }
 .review-progress::-webkit-progress-value { background: var(--primary); }

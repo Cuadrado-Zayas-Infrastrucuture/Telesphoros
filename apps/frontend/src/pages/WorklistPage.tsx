@@ -26,33 +26,39 @@ export default function WorklistPage() {
   // never adds a section that was not there (M2).
   return (
     <div className="clinical-worklist flex max-w-5xl flex-col gap-3">
-      <div>
-        <h1 className="text-3xl leading-tight tracking-tight">What needs you today</h1>
-        <p className="mt-1 text-sm text-warning">Synthetic data only. Clinical use not approved.</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h1 className="text-2xl leading-tight tracking-tight">What needs you today</h1>
+        <p className="text-sm text-warning">Synthetic data only. Clinical use not approved.</p>
       </div>
       {canRead && (
-        <div className="flex flex-col items-stretch gap-2 rounded-xl border border-divider bg-panel p-3 sm:flex-row sm:items-start sm:gap-4 sm:px-4">
+        <div className="flex items-start gap-2 sm:gap-3">
           <HomePatientSearch />
           {canWrite && (
-            <Button asChild size="sm" className="min-h-control sm:mt-6">
-              <Link to="/reports/upload">
+            <Button asChild size="sm" className="min-h-control max-sm:px-2">
+              <Link to="/reports/upload" aria-label="Attach a report">
                 <ArrowUpFromLine aria-hidden="true" className="size-4" />
-                Attach a report
+                <span>
+                  Attach<span className="max-sm:sr-only"> a report</span>
+                </span>
               </Link>
             </Button>
           )}
         </div>
       )}
-      {canFollowUp && <HomeFollowups />}
-      {canRead && <FirstPatientChecklist canWrite={canWrite} />}
-      {canRead && (
-        <>
-          <HomeHeldResults />
-          <HomeKnowledgeUpdates />
-          {canFollowUp && <HomeLabOrders />}
-        </>
-      )}
-      {canWrite && <p className="text-sm text-muted-foreground">Results that still need a decision are not listed here. Open the patient to see them.</p>}
+      {canRead || canFollowUp ? (
+        <div className="divide-y divide-divider rounded-xl border border-divider bg-panel px-3 sm:px-5">
+          {canFollowUp && <HomeFollowups />}
+          {canRead && <FirstPatientChecklist canWrite={canWrite} />}
+          {canRead && (
+            <>
+              <HomeHeldResults />
+              <HomeKnowledgeUpdates />
+              {canFollowUp && <HomeLabOrders />}
+            </>
+          )}
+        </div>
+      ) : null}
+      {canWrite && <p className="text-sm text-muted-foreground">Pending decisions appear only in patient charts.</p>}
       {!canRead && <p className="text-sm text-muted-foreground">Your account has no clinical role, so there is no work to show here.</p>}
     </div>
   );

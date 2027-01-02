@@ -24,7 +24,7 @@ export function PatientCodeSearch({
       <Input
         id={id}
         ref={field}
-        className="bg-panel pr-12 pl-10"
+        className={value ? 'bg-panel pr-12 pl-10' : 'bg-panel pr-2 pl-10'}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         value={value}

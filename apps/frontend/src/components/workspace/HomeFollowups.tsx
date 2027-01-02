@@ -27,6 +27,7 @@ export function HomeFollowups() {
     <HomeSection
       icon={CalendarDays}
       name="Follow-ups assigned to you"
+      title="My follow-ups"
       action={
         <Link className="inline-flex min-h-control items-center text-primary underline-offset-2 hover:underline" to="/follow-ups">
           All follow-ups
@@ -65,7 +66,7 @@ export function HomeFollowups() {
             })}
           </ul>
           {shown.some((entry) => entry.dueState === 'overdue') && (
-            <p className="text-xs text-muted-foreground">Overdue means the reminder date has passed. It does not indicate the level of clinical urgency.</p>
+            <p className="text-xs text-muted-foreground">Overdue tracks reminder dates only. Clinical urgency is separate.</p>
           )}
         </>
       )}
