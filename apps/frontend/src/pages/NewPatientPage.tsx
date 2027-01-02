@@ -15,7 +15,7 @@ export default function NewPatientPage() {
   // How-to text opens on demand; the synthetic-data notice always shows (specs/041 D7).
   const [about, setAbout] = useState(false);
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="patient-intake flex max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <Breadcrumb trail={[{ to: '/patients', label: 'Patients' }]} current={title} />
         <BackToHomeLink />

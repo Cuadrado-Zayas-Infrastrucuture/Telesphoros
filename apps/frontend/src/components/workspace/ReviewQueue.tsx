@@ -103,7 +103,7 @@ export function ReviewQueue() {
             </Button>
           </>
         ) : !links.section ? (
-          <ContentSkeleton label={words.loadingLinks} variant="list" />
+          <ContentSkeleton label={words.loadingLinks} variant="message" />
         ) : links.section.state === 'off' ? (
           <p className="text-muted-foreground">{words.offLinks}</p>
         ) : (
@@ -169,7 +169,7 @@ export function ReviewQueue() {
             </Button>
           </>
         ) : !findings.section ? (
-          <ContentSkeleton label={words.loadingFindings} variant="list" />
+          <ContentSkeleton label={words.loadingFindings} variant="message" />
         ) : findings.section.state === 'off' ? (
           <p className="text-muted-foreground">{words.offFindings}</p>
         ) : (
@@ -258,7 +258,7 @@ export function ReviewQueue() {
             </Button>
           </>
         ) : !quarantine.section ? (
-          <ContentSkeleton label={words.loadingQuarantine} variant="list" />
+          <ContentSkeleton label={words.loadingQuarantine} variant="message" />
         ) : quarantine.section.state === 'off' ? (
           <p className="text-muted-foreground">{words.offQuarantine}</p>
         ) : (

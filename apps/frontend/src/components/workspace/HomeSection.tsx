@@ -21,7 +21,7 @@ export function HomeSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={name} className={quiet ? 'py-3 text-sm text-muted-foreground' : 'grid items-start gap-x-4 py-2 text-sm xl:grid-cols-4'}>
+    <section aria-label={name} className={quiet ? 'py-2 text-sm text-muted-foreground' : 'grid items-start gap-x-4 py-2 text-sm xl:grid-cols-4'}>
       <div className={quiet ? 'sr-only' : 'flex min-h-control flex-wrap items-center justify-between gap-x-2 xl:flex-col xl:items-start'}>
         <h2 className="flex items-center min-h-control gap-2 text-base">
           <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
@@ -29,7 +29,7 @@ export function HomeSection({
         </h2>
         {action}
       </div>
-      <div className={quiet ? undefined : 'min-w-0 xl:col-span-3'}>{children}</div>
+      <div className={quiet ? 'flex min-h-15 flex-col justify-center sm:min-h-control' : 'min-w-0 max-sm:min-h-16 xl:col-span-3'}>{children}</div>
     </section>
   );
 }

@@ -17,6 +17,7 @@ export function KnowledgeSection({ apiFetch }: { apiFetch: ApiFetch }) {
       description="The knowledge set this server has loaded. Signers are not exposed by the public API."
       apiFetch={apiFetch}
       load={readOperationsKnowledge}
+      loadingRows={['Knowledge set', 'Allowlisted genes', 'Loaded genes', 'Therapeutic classes', 'Guidelines', 'Verified cells', 'Held cells', 'Modifiers']}
     >
       {(data) => (
         <dl>

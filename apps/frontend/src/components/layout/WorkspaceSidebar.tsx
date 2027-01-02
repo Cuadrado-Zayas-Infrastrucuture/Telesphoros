@@ -203,7 +203,7 @@ export function WorkspaceSidebar() {
       <div className="workspace-brand-row">
         <NavLink to="/" onClick={close} className="workspace-brand inline-flex min-h-control min-w-0 items-center gap-2 rounded-sm">
           {/* Specs/034 D7: the wordmark alone; the byline stays on the public pages and the sign-in header. */}
-          <img src={productMark} alt={words.logoAlt} width="64" height="66" loading="eager" className="brand-mark h-auto w-9 shrink-0" />
+          <img src={productMark} alt={words.logoAlt} width="64" height="64" loading="eager" className="brand-mark h-auto w-9 shrink-0" />
           <span className="workspace-brand-text min-w-0 truncate font-heading text-lg font-semibold tracking-tight">Telesphoros</span>
         </NavLink>
         <LazyTooltip label={collapsed ? words.expand : words.collapse} side={collapsed ? 'right' : 'bottom'}>

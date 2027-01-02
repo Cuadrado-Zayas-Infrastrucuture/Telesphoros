@@ -56,7 +56,7 @@
 .workspace-navigation .workspace-menu-toggle { display: none; }
 .workspace-body { min-width: 0; }
 .workspace-main { width: 100%; min-width: 0; padding: 2rem; }
-.workspace-shell .workspace-main:has(.patient-workspace, .ehr-intake, .clinical-worklist, .patient-list-page) { padding-block: 1rem; }
+.workspace-shell .workspace-main:has(.patient-workspace, .patient-intake, .clinical-worklist, .patient-list-page) { padding-block: 1rem; }
 
 .review-progress { appearance: none; overflow: hidden; border: 0; border-radius: var(--radius-2); background: var(--divider); color: var(--primary); }
 .review-progress::-webkit-progress-bar { background: var(--divider); }
@@ -83,8 +83,8 @@
     animation: patient-enter var(--duration-popover) var(--ease-ui-out);
   }
   @keyframes patient-enter {
-    from { translate: 0 .1875rem; }
-    to { translate: 0 0; }
+    from { opacity: .85; }
+    to { opacity: 1; }
   }
 }
 .workspace-shell .workspace-main:has(.chat-workspace) { padding-block: 1.5rem; }

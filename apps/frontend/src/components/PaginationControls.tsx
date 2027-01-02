@@ -54,7 +54,7 @@ export function PaginationControls({
     </Button>
   );
   const status = (
-    <p role="status" className="text-sm tabular-nums text-muted-foreground">
+    <p role="status" className={preserveFocus ? 'min-w-0 flex-auto text-sm text-muted-foreground tabular-nums max-sm:w-full' : 'text-sm text-muted-foreground tabular-nums'}>
       {statusMessage ??
         (preserveFocus && busy ? `Loading ${label.toLowerCase()} pages…` : meta.total === 0 ? 'No records.' : `Page ${meta.page} of ${meta.totalPages}. ${meta.total} records.`)}
     </p>

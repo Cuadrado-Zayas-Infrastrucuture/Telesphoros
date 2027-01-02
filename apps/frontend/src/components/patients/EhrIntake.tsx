@@ -30,7 +30,7 @@ export function EhrIntake() {
     <div className="ehr-intake flex flex-col gap-3 rounded-xl border border-divider bg-panel p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className={source ? 'sr-only' : 'text-2xl font-semibold'}>Import from EHR</h1>
+          <h1 className="text-2xl font-semibold">Import from EHR</h1>
           <p className="text-sm font-medium text-muted-foreground">Synthetic only. No live EHR connection.</p>
         </div>
         {!confirmed && (

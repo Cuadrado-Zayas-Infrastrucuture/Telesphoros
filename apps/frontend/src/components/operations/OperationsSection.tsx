@@ -3,6 +3,9 @@ import type { ApiFetch } from '@/lib/api';
 import { OperationsLoadError } from '@/lib/operations';
 import { when } from '@/lib/formatWhen';
 import { SettingsSection } from '@/components/settings/SettingsSection';
+import { ContentSkeleton } from '@/components/ui/ContentSkeleton';
+import { SettingsRow } from '@/components/settings/SettingsRow';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 
 type Loaded<T> = { state: 'loading' } | { state: 'failed'; message: string } | { state: 'ready'; data: T; readAt: Date };
@@ -18,6 +21,7 @@ export function OperationsSection<T>({
   description,
   apiFetch,
   load,
+  loadingRows,
   children,
 }: {
   id: string;
@@ -25,6 +29,7 @@ export function OperationsSection<T>({
   description: string;
   apiFetch: ApiFetch;
   load: (apiFetch: ApiFetch, signal: AbortSignal) => Promise<T>;
+  loadingRows?: string[];
   children: (data: T) => ReactNode;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -45,9 +50,25 @@ export function OperationsSection<T>({
   return (
     <SettingsSection id={id} title={title} description={description}>
       {loaded.state === 'loading' && (
-        <p role="status" className="text-muted-foreground">
-          Loading…
-        </p>
+        <div className="flex flex-col gap-3">
+          {loadingRows ? (
+            <>
+              <span role="status" className="sr-only">
+                Loading…
+              </span>
+              <dl aria-hidden="true">
+                {loadingRows.map((label) => (
+                  <SettingsRow key={label} label={label}>
+                    <Skeleton className="my-1 h-4 w-24" />
+                  </SettingsRow>
+                ))}
+              </dl>
+            </>
+          ) : (
+            <ContentSkeleton label="Loading…" variant="message" />
+          )}
+          <Skeleton className="h-5 w-48 max-w-full" />
+        </div>
       )}
       {loaded.state === 'failed' && (
         <div className="flex flex-wrap items-center gap-3">
@@ -65,7 +86,7 @@ export function OperationsSection<T>({
         </div>
       )}
       {loaded.state === 'ready' && (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 tabular-nums">
           {children(loaded.data)}
           <p className="text-sm text-muted-foreground">Read {when(loaded.readAt.toISOString())}.</p>
         </div>

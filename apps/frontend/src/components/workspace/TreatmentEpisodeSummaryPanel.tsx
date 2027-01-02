@@ -68,9 +68,11 @@ export function TreatmentEpisodeSummaryPanel() {
           Treatment episode summary is unavailable. Counts could not be verified.
         </p>
       ) : !data ? (
-        <ContentSkeleton label="Loading treatment episode summary…" variant="detail" />
+        <div className="text-sm">
+          <ContentSkeleton label="Loading treatment episode summary…" variant="message" />
+        </div>
       ) : data.distinctEpisodes === 0 ? (
-        <p className="text-sm">No treatment episodes recorded yet.</p>
+        <p className="text-sm max-sm:min-h-10">No treatment episodes recorded yet.</p>
       ) : (
         <>
           <p className="text-sm font-medium tabular-nums">

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronUp, Info, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { readGroupMedications } from '@/lib/patientMedications';
 import { MEDICATIONS_WORDS } from '@/lib/words/patient';
@@ -25,7 +26,17 @@ export function MergedMedications({ patientId }: { patientId: string }) {
       });
     return () => run.abort();
   }, [apiFetch, patientId, attempt]);
-  if (!group) return null;
+  // The message and retry button stack on a phone. Keep the same space on initial read and retry.
+  const statusRow = 'flex min-h-28 flex-wrap items-center justify-between gap-2 rounded-lg border border-divider bg-panel px-3 py-1 text-sm sm:min-h-14';
+  if (!group)
+    return (
+      <div role="status" className={statusRow}>
+        <span>
+          {words.mergedHeading} · {words.loading}
+        </span>
+        <Skeleton className="h-12 w-40" />
+      </div>
+    );
   const refresh = () => {
     setGroup(undefined);
     setExpanded(false);
@@ -33,7 +44,7 @@ export function MergedMedications({ patientId }: { patientId: string }) {
   };
   if (group === 'failed')
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider bg-panel px-3 py-1 text-sm">
+      <div className={statusRow}>
         <p role="alert" className="text-warning">
           {words.mergedFailed}
         </p>
@@ -43,7 +54,15 @@ export function MergedMedications({ patientId }: { patientId: string }) {
       </div>
     );
   const rows = group.items.filter((item) => item.patientId !== patientId);
-  if (!rows.length) return null;
+  if (!rows.length)
+    return (
+      <div className={statusRow}>
+        <span className="tabular-nums">{words.mergedHeading} (0)</span>
+        <Button variant="ghost" size="sm" aria-label={`${words.refresh}: ${words.mergedHeading}`} title={words.refresh} onClick={refresh}>
+          <RefreshCw aria-hidden="true" className="size-4" />
+        </Button>
+      </div>
+    );
   return (
     <section aria-label={words.mergedHeading} className="rounded-xl border border-divider bg-panel px-3 py-2 sm:px-4">
       <div className="flex items-center justify-between gap-x-2">

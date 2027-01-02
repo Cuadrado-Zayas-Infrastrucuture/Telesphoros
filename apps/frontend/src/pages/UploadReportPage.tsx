@@ -291,7 +291,14 @@ export default function UploadReportPage() {
                     setStep(0);
                   }}
                 >
-                  {guided ? 'Show full form' : 'Guide me step by step'}
+                  <span className="grid">
+                    <span aria-hidden={guided} className={cn('col-start-1 row-start-1', guided && 'invisible')}>
+                      Guide me step by step
+                    </span>
+                    <span aria-hidden={!guided} className={cn('col-start-1 row-start-1', !guided && 'invisible')}>
+                      Show full form
+                    </span>
+                  </span>
                 </Button>
               </div>
               <CardDescription>The file is checked in your browser before anything is submitted.</CardDescription>
@@ -317,10 +324,15 @@ export default function UploadReportPage() {
                       </h2>
                     </>
                   )}
-                  <fieldset disabled={isSubmitting || cancelling} className="flex min-w-0 flex-col gap-6">
+                  <fieldset disabled={isSubmitting || cancelling} className={guided ? 'grid min-w-0 grid-cols-1 gap-6' : 'flex min-w-0 flex-col gap-6'}>
                     <legend className="sr-only">Report details</legend>
+                    {/* In guided mode the tallest step sizes the shared grid row. Inactive steps keep their file and layout but cannot receive input. */}
 
-                    <div hidden={guided && step !== 0} className={guided && step !== 0 ? 'hidden' : 'flex flex-col gap-2'}>
+                    <div
+                      inert={guided && step !== 0}
+                      aria-hidden={guided && step !== 0}
+                      className={cn('flex min-w-0 flex-col gap-2', guided && 'col-start-1 row-start-1', guided && step !== 0 && 'invisible')}
+                    >
                       {(searchOffered || searchPending) && (
                         <PatientSearchField state={patientSearch} onSearch={searchPatients} onMore={moreMatches} onReset={resetSearch} disabled={!searchOffered} />
                       )}
@@ -346,15 +358,18 @@ export default function UploadReportPage() {
                                 }}
                               />
                             </FormControl>
-                            <FormDescription>Select a synthetic patient, or add a new one.</FormDescription>
-                            {chosenRow && incompleteness(chosenRow) === 'incomplete' && (
-                              <p className="text-sm text-warning">
-                                {INCOMPLETE_PROMPT}{' '}
-                                <Link to={`/patients/${chosenRow.id}`} className="underline underline-offset-2">
-                                  Open {chosenRow.label}
-                                </Link>
-                              </p>
-                            )}
+                            <FormDescription className="min-h-20 sm:min-h-10 lg:min-h-15 xl:min-h-10">
+                              {chosenRow && incompleteness(chosenRow) === 'incomplete' ? (
+                                <span className="text-warning">
+                                  {INCOMPLETE_PROMPT}{' '}
+                                  <Link to={`/patients/${chosenRow.id}`} className="underline underline-offset-2 wrap-anywhere">
+                                    Open {chosenRow.label}
+                                  </Link>
+                                </span>
+                              ) : (
+                                'Select a synthetic patient, or add a new one.'
+                              )}
+                            </FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}
@@ -385,8 +400,14 @@ export default function UploadReportPage() {
                     </div>
 
                     <div
-                      hidden={guided && step !== 1}
-                      className={cn(guided && step !== 1 ? 'hidden' : 'flex flex-col gap-6', fileDragOver && 'rounded-lg outline-2 outline-dashed outline-ring')}
+                      inert={guided && step !== 1}
+                      aria-hidden={guided && step !== 1}
+                      className={cn(
+                        'flex min-w-0 flex-col gap-6',
+                        guided && 'col-start-1 row-start-1',
+                        guided && step !== 1 && 'invisible',
+                        fileDragOver && 'rounded-lg outline-2 outline-dashed outline-ring',
+                      )}
                       onDragEnter={(event) => {
                         event.preventDefault();
                         fileDragDepth.current += 1;
@@ -464,7 +485,11 @@ export default function UploadReportPage() {
                         )}
                       />
                     </div>
-                    <div hidden={guided && step !== 2} className={guided && step !== 2 ? 'hidden' : 'flex flex-col gap-6'}>
+                    <div
+                      inert={guided && step !== 2}
+                      aria-hidden={guided && step !== 2}
+                      className={cn('flex min-w-0 flex-col gap-6', guided && 'col-start-1 row-start-1', guided && step !== 2 && 'invisible')}
+                    >
                       {guided && <UploadSummary patientLabel={selectedPatient?.label} values={values} />}
                       <FormField
                         control={form.control}
@@ -482,9 +507,9 @@ export default function UploadReportPage() {
                         )}
                       />
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className={cn('flex flex-wrap items-center gap-3', guided && 'min-h-14 justify-end')}>
                       {guided && step > 0 && (
-                        <Button variant="outline" onClick={() => setStep((current) => current - 1)}>
+                        <Button className="mr-auto" variant="outline" onClick={() => setStep((current) => current - 1)}>
                           Previous step
                         </Button>
                       )}
@@ -496,7 +521,7 @@ export default function UploadReportPage() {
                         pendingLabel="Uploading…"
                         size="lg"
                         disabled={isSubmitting || cancelling}
-                        className={guided && step < 2 ? 'hidden' : 'w-full sm:w-auto'}
+                        className={guided ? (step < 2 ? 'hidden' : 'max-sm:flex-1 max-sm:px-2 max-sm:text-sm') : 'w-full sm:w-auto'}
                       >
                         Upload report
                       </Button>
@@ -513,10 +538,14 @@ export default function UploadReportPage() {
                       )}
                     </div>
                   </fieldset>
-                  {(isSubmitting || serverError) && (
-                    <Button type="button" variant="outline" disabled={cancelling} onClick={requestCancel}>
-                      {cancelling ? 'Cancelling…' : 'Cancel upload'}
-                    </Button>
+                  {(!guided || step === 2 || isSubmitting || serverError) && (
+                    <div className="flex min-h-12 flex-col">
+                      {(isSubmitting || serverError) && (
+                        <Button type="button" variant="outline" disabled={cancelling} onClick={requestCancel}>
+                          {cancelling ? 'Cancelling…' : 'Cancel upload'}
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </form>
               </Form>

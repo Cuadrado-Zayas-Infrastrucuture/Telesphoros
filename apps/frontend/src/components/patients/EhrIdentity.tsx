@@ -140,6 +140,7 @@ export function EhrIdentity({
             <p className="mt-2 text-sm text-muted-foreground">
               {source.orders.length} medication {source.orders.length === 1 ? 'order' : 'orders'}
             </p>
+            <p className="text-sm text-muted-foreground tabular-nums">Exported {when(source.timestamp)}</p>
           </div>
           <div className="flex min-w-0 flex-col gap-2 p-3 sm:p-4">
             <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -152,8 +153,9 @@ export function EhrIdentity({
                   Checking for a saved EHR link…
                 </p>
                 <div aria-busy="true" className="flex flex-col gap-2">
-                  <Skeleton className="h-5 w-2/3" />
-                  <Skeleton className="h-4 w-1/2" />
+                  <Skeleton className="h-control w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-12 w-32" />
                 </div>
               </div>
             ) : lookup === 'failed' ? (
@@ -296,7 +298,6 @@ export function EhrIdentity({
           </Button>
         </>
       )}
-      <p className="text-sm text-muted-foreground">Exported {when(source.timestamp)}</p>
     </section>
   );
 }
